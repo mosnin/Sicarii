@@ -139,7 +139,7 @@ export default async function SettingsPage() {
 
       {/* API keys */}
       <FloatIn delay={0.1}>
-        <ApiKeysManager />
+        <ApiKeysManager mcpUrl={mcpUrl} />
       </FloatIn>
 
       {/* MCP connector */}

@@ -21,7 +21,7 @@ async function fetchKeys(): Promise<ApiKey[] | null> {
   return res.ok ? ((await res.json()).keys ?? []) : null;
 }
 
-export function ApiKeysManager() {
+export function ApiKeysManager({ mcpUrl }: { mcpUrl: string }) {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -69,11 +69,6 @@ export function ApiKeysManager() {
     await fetch(`/api/keys/${id}`, { method: "DELETE" });
     load();
   }
-
-  const mcpUrl =
-    typeof window !== "undefined"
-      ? `${window.location.origin}/api/mcp/mcp`
-      : "/api/mcp/mcp";
 
   return (
     <section>

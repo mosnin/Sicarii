@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Image from "next/image";
 import { AsciiField } from "@/components/dashboard/ascii-field";
@@ -26,16 +26,36 @@ function claimSession(): boolean {
   return true;
 }
 
+// Whether the preloader is up, decided once per page load on the client.
+// sessionStorage only exists in the browser, so the server (and hydration)
+// render without it and the client shows it right after hydrating; deciding
+// in a state initializer made the server and the first client render differ.
+let pending: boolean | null = null;
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function readPending(): boolean {
+  if (pending === null) pending = claimSession();
+  return pending;
+}
+
+function dismiss() {
+  pending = false;
+  for (const l of listeners) l();
+}
+
 export function DashboardPreloader({ name }: { name: string }) {
   const reduce = useReducedMotion();
-
-  // Lazy initializer: reads sessionStorage once, outside the render cycle.
-  const [show, setShow] = useState<boolean>(() => claimSession());
+  const show = useSyncExternalStore(subscribe, readPending, () => false);
 
   // Dismiss after hold duration.
   useEffect(() => {
     if (!show) return;
-    const t = setTimeout(() => setShow(false), reduce ? 900 : 2100);
+    const t = setTimeout(dismiss, reduce ? 900 : 2100);
     return () => clearTimeout(t);
   }, [show, reduce]);
 
