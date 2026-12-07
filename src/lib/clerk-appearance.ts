@@ -9,20 +9,24 @@ import type { SignIn } from "@clerk/nextjs";
 
 type ClerkAppearance = NonNullable<ComponentProps<typeof SignIn>["appearance"]>;
 
+// Colors resolve through Scalar's CSS variables, so one set follows light and
+// dark without swapping on the resolved theme.
+export const clerkVariables: NonNullable<ClerkAppearance["variables"]> = {
+  colorPrimary: "#5AB0E8",
+  colorForeground: "var(--foreground)",
+  colorMutedForeground: "var(--muted-foreground)",
+  colorBackground: "var(--card)",
+  colorInput: "var(--background)",
+  colorInputForeground: "var(--foreground)",
+  colorDanger: "#DC2626",
+  colorSuccess: "#16A34A",
+  borderRadius: "0.25rem",
+  fontFamily: "var(--font-sans)",
+  fontFamilyButtons: "var(--font-sans)",
+};
+
 export const clerkAppearance: ClerkAppearance = {
-  variables: {
-    colorPrimary: "#5AB0E8",
-    colorForeground: "var(--foreground)",
-    colorMutedForeground: "var(--muted-foreground)",
-    colorBackground: "var(--card)",
-    colorInput: "var(--background)",
-    colorInputForeground: "var(--foreground)",
-    colorDanger: "#DC2626",
-    colorSuccess: "#16A34A",
-    borderRadius: "0.25rem",
-    fontFamily: "var(--font-sans)",
-    fontFamilyButtons: "var(--font-sans)",
-  },
+  variables: clerkVariables,
   elements: {
     // min-w-0 lets the widget shrink below its intrinsic width on narrow
     // phones instead of overflowing its card and being clipped off-screen.

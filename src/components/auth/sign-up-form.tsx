@@ -40,20 +40,20 @@ export function SignUpForm() {
         )}
 
         <label className="flex cursor-pointer items-start gap-2.5 rounded-[8px] border border-border bg-card p-3 text-left transition-colors hover:border-primary/30">
+          <input
+            type="checkbox"
+            className="peer sr-only"
+            checked={agreed}
+            onChange={(e) => setAgreed(e.target.checked)}
+          />
           <span
             className={cn(
-              "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors",
+              "mt-0.5 flex peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors",
               agreed ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"
             )}
           >
             {agreed && <Check className="h-3 w-3" strokeWidth={3} />}
           </span>
-          <input
-            type="checkbox"
-            className="sr-only"
-            checked={agreed}
-            onChange={(e) => setAgreed(e.target.checked)}
-          />
           <span className="text-sm leading-relaxed text-muted-foreground">
             I agree to Scalar&apos;s{" "}
             <Link href="/terms" className="text-primary hover:underline">
