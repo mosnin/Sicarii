@@ -55,9 +55,9 @@ export function PulseMoment({ pulse }: { pulse: PulseData }) {
           <div className="rounded-[8px] border border-border bg-background px-3 py-2">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               <div className="flex items-center gap-2.5">
-                <span className="relative flex h-2 w-2">
-                  {!reduce && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-40" />}
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
+                <span className="relative flex size-2">
+                  {!reduce && <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-40" />}
+                  <span className="relative inline-flex size-2 rounded-full bg-primary" />
                 </span>
                 <span className="text-sm font-medium text-foreground">
                   While you were away
@@ -102,11 +102,11 @@ export function PulseMoment({ pulse }: { pulse: PulseData }) {
                 onClick={() => setOpen(false)}
                 aria-label="Dismiss"
                 className={cn(
-                  "flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-fg-tertiary transition-colors hover:bg-hover hover:text-foreground",
+                  "flex size-6 shrink-0 items-center justify-center rounded-[4px] text-fg-tertiary transition-colors hover:bg-hover hover:text-foreground",
                   pulse.best ? "" : "ml-auto",
                 )}
               >
-                <X className="h-4 w-4" strokeWidth={1.6} />
+                <X className="size-4" strokeWidth={1.6} />
               </button>
             </div>
           </div>

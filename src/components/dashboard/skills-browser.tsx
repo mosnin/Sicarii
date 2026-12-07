@@ -43,11 +43,11 @@ function SkillCard({ skill, index }: { skill: Skill; index: number }) {
 
       <div className="mt-3 flex items-center gap-1.5">
         <Button size="sm" variant="outline" onClick={copy}>
-          {copied ? <Check className="h-4 w-4 text-success" strokeWidth={1.6} /> : <Copy className="h-4 w-4" strokeWidth={1.6} />}
+          {copied ? <Check className="size-4 text-success" strokeWidth={1.6} /> : <Copy className="size-4" strokeWidth={1.6} />}
           {copied ? "Copied" : "Copy"}
         </Button>
         <Button size="sm" variant="outline" onClick={download}>
-          <Download className="h-4 w-4" strokeWidth={1.6} />
+          <Download className="size-4" strokeWidth={1.6} />
           .md
         </Button>
         <button
@@ -56,7 +56,7 @@ function SkillCard({ skill, index }: { skill: Skill; index: number }) {
           className="ml-auto inline-flex h-7 items-center gap-1 rounded-[4px] px-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           {open ? "Hide" : "Preview"}
-          <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} strokeWidth={1.6} />
+          <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} strokeWidth={1.6} />
         </button>
       </div>
 

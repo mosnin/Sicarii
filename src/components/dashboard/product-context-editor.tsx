@@ -57,7 +57,7 @@ export function ProductContextEditor({ initial }: { initial: string }) {
           onChange={(e) => setValue(e.target.value)}
           placeholder={PLACEHOLDER}
           rows={14}
-          className="w-full resize-y rounded-[4px] border border-input bg-background px-2.5 py-2 text-sm leading-relaxed text-foreground transition-[border-color,box-shadow] placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+          className="w-full resize-y rounded-[4px] border border-input bg-background px-2.5 py-2 text-sm leading-relaxed text-foreground transition-[border-color,box-shadow] placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
         />
         <div className="mt-3 flex items-center justify-between gap-3">
           <p className="text-xs text-muted-foreground">
@@ -74,7 +74,7 @@ export function ProductContextEditor({ initial }: { initial: string }) {
                   transition={{ duration: 0.15 }}
                   className="flex items-center gap-1 text-xs font-medium text-success"
                 >
-                  <Check className="h-4 w-4" strokeWidth={1.6} /> Saved
+                  <Check className="size-4" strokeWidth={1.6} /> Saved
                 </motion.span>
               )}
               {status === "error" && (
@@ -91,7 +91,7 @@ export function ProductContextEditor({ initial }: { initial: string }) {
             </AnimatePresence>
             <Button onClick={save} disabled={!dirty || status === "saving"} size="sm">
               {status === "saving" && (
-                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.6} />
+                <Loader2 className="size-4 animate-spin" strokeWidth={1.6} />
               )}
               {status === "saving" ? "Saving…" : "Save context"}
             </Button>

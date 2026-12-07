@@ -154,15 +154,15 @@ function DraftCard({
         <div className="flex shrink-0 items-center gap-1.5">
           {!editing && (
             <Button size="sm" variant="ghost" onClick={() => setEditing(true)} disabled={disabled}>
-              <Pencil className="h-4 w-4" strokeWidth={1.6} /> Edit
+              <Pencil className="size-4" strokeWidth={1.6} /> Edit
             </Button>
           )}
           <Button size="sm" variant="outline" onClick={dismiss} disabled={disabled}>
-            {busy === "dismiss" ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.6} /> : <X className="h-4 w-4" strokeWidth={1.6} />}
+            {busy === "dismiss" ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : <X className="size-4" strokeWidth={1.6} />}
             Dismiss
           </Button>
           <Button size="sm" onClick={approve} disabled={disabled}>
-            {busy === "approve" ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.6} /> : <Check className="h-4 w-4" strokeWidth={1.6} />}
+            {busy === "approve" ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : <Check className="size-4" strokeWidth={1.6} />}
             Approve
           </Button>
         </div>
@@ -186,7 +186,7 @@ function DraftCard({
               Cancel
             </Button>
             <Button size="sm" variant="outline" onClick={saveEdit} disabled={disabled}>
-              {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.6} /> : null} Save
+              {busy === "save" ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : null} Save
             </Button>
           </div>
         </div>

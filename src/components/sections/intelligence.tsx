@@ -115,7 +115,7 @@ function ContactMini() {
   return (
     <div className="mt-5 rounded-[4px] border border-border bg-background p-3">
       <div className="flex items-center gap-2">
-        <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+        <span className="size-1.5 rounded-full bg-primary" />
         <span className="text-sm font-medium text-foreground">Ava Chen</span>
         <span className="text-xs text-muted-foreground">VP Sales</span>
       </div>

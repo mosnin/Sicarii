@@ -11,18 +11,18 @@ export function ThemeToggle() {
   // Canonical next-themes hydration guard - render nothing until mounted.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setMounted(true), []);
-  if (!mounted) return <div className="h-7 w-7" />;
+  if (!mounted) return <div className="size-7" />;
 
   return (
     <button
       onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-      className="flex h-7 w-7 items-center justify-center rounded-[4px] text-fg-secondary hover:bg-hover hover:text-foreground transition-colors cursor-pointer"
+      className="flex size-7 items-center justify-center rounded-[4px] text-fg-secondary hover:bg-hover hover:text-foreground transition-colors cursor-pointer"
       aria-label="Toggle theme"
     >
       {theme === "dark" ? (
-        <Sun className="h-4 w-4" />
+        <Sun className="size-4" />
       ) : (
-        <Moon className="h-4 w-4" />
+        <Moon className="size-4" />
       )}
     </button>
   );

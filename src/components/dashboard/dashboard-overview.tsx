@@ -125,7 +125,7 @@ function CapabilityCard({
           <div className="flex items-start justify-between">
             <span className="twenty-label font-mono tabular-nums">{n}</span>
             <ArrowUpRight
-              className="h-4 w-4 text-fg-tertiary opacity-0 transition-opacity duration-100 group-hover:opacity-100"
+              className="size-4 text-fg-tertiary opacity-0 transition-opacity duration-100 group-hover:opacity-100"
               strokeWidth={1.6}
             />
           </div>
@@ -202,11 +202,11 @@ export function DashboardOverview({
       {/* ── HERO card (tall, full width) ─────────────────────────────────── */}
       {/* The hero clips only its decorative layers, so the search results
           can open past its bottom edge instead of being cut off. */}
-      <BentoCard hoverLift={false} className="relative z-20 min-h-[280px] overflow-visible lg:min-h-[300px]">
+      <BentoCard hoverLift={false} className="relative z-20 min-h-70 overflow-visible lg:min-h-75">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
           {/* ASCII field - reduced opacity on light mode to preserve text contrast */}
           <AsciiField
-            className="absolute inset-0 h-full w-full opacity-[0.18] dark:opacity-[0.30]"
+            className="absolute inset-0 size-full opacity-[0.18] dark:opacity-[0.30]"
             cell={13}
           />
 
@@ -223,7 +223,7 @@ export function DashboardOverview({
           {/* Top-left soft blue smear */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full opacity-20"
+            className="pointer-events-none absolute -left-20 -top-20 size-72 rounded-full opacity-20"
             style={{
               background:
                 "radial-gradient(circle, rgba(90,176,232,0.35) 0%, transparent 70%)",
@@ -358,9 +358,9 @@ export function DashboardOverview({
         {/* Agent accent card - spans 1 col on lg (rightmost in this row) */}
         <motion.div variants={cardVariants} className="h-full">
           <Link href="/agent" className="group block h-full">
-            <div className="relative flex h-full min-h-[96px] flex-col justify-between overflow-hidden rounded-[8px] border border-primary bg-primary px-3 py-2.5 transition-colors duration-100 hover:bg-[color-mix(in_oklab,var(--primary)_90%,black)]">
+            <div className="relative flex h-full min-h-24 flex-col justify-between overflow-hidden rounded-[8px] border border-primary bg-primary px-3 py-2.5 transition-colors duration-100 hover:bg-[color-mix(in_oklab,var(--primary)_90%,black)]">
               <div className="flex justify-end">
-                <ArrowUpRight className="h-4 w-4 text-white/70 transition-colors duration-100 group-hover:text-white" strokeWidth={1.6} />
+                <ArrowUpRight className="size-4 text-white/70 transition-colors duration-100 group-hover:text-white" strokeWidth={1.6} />
               </div>
               <div>
                 <p className="text-sm font-semibold text-white">Ask Scalar</p>
@@ -414,7 +414,7 @@ export function DashboardOverview({
                         <div className="flex items-center justify-between">
                           <p className="text-sm font-medium text-foreground">{item.label}</p>
                           <ArrowRight
-                            className="h-4 w-4 text-fg-tertiary opacity-0 transition-opacity duration-100 group-hover:opacity-100"
+                            className="size-4 text-fg-tertiary opacity-0 transition-opacity duration-100 group-hover:opacity-100"
                             strokeWidth={1.6}
                           />
                         </div>
@@ -445,7 +445,7 @@ export function DashboardOverview({
                   )}
                 </span>
                 <ArrowRight
-                  className="h-4 w-4 text-fg-tertiary opacity-0 transition-opacity duration-100 group-hover:opacity-100"
+                  className="size-4 text-fg-tertiary opacity-0 transition-opacity duration-100 group-hover:opacity-100"
                   strokeWidth={1.6}
                 />
               </Link>
@@ -478,7 +478,7 @@ export function DashboardOverview({
                   className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
                 >
                   Discover now
-                  <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
+                  <ArrowRight className="size-4" strokeWidth={1.6} />
                 </Link>
               </div>
             ) : (
@@ -528,7 +528,7 @@ export function DashboardOverview({
                   className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
                 >
                   Open CRM
-                  <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
+                  <ArrowRight className="size-4" strokeWidth={1.6} />
                 </Link>
               </div>
             )}

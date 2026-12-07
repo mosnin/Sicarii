@@ -32,7 +32,7 @@ export function ManifestoContent() {
     <section className="relative flex min-h-screen w-full flex-col items-center overflow-hidden bg-background px-4 pb-28 pt-36 sm:px-6">
       {/* The signature, the brand's soul */}
       <AsciiField
-        className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.12] dark:opacity-[0.22]"
+        className="pointer-events-none absolute inset-0 size-full opacity-[0.12] dark:opacity-[0.22]"
         cell={14}
         speed={0.07}
         gradient
@@ -46,7 +46,7 @@ export function ManifestoContent() {
         className="relative z-10 mx-auto flex w-full max-w-3xl flex-col items-center text-center"
       >
         <motion.div variants={line}>
-          <LogoMark className="h-12 w-12" />
+          <LogoMark className="size-12" />
         </motion.div>
 
         <motion.p
@@ -89,7 +89,7 @@ export function ManifestoContent() {
             className="inline-flex h-10 items-center gap-2 rounded-[8px] bg-primary px-5 text-base font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
             Get started
-            <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
+            <ArrowRight className="size-4" strokeWidth={1.6} />
           </Link>
           <Link
             href="/"

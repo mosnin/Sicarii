@@ -101,7 +101,7 @@ export default function AboutPage() {
               transition={{ duration: 0.25, ease: easeOut }}
               className="relative overflow-hidden rounded-[12px] border border-border bg-background p-8 sm:p-12 text-center"
             >
-              <LogoMark className="mx-auto h-10 w-10" />
+              <LogoMark className="mx-auto size-10" />
               <p className="mt-6 text-xs font-medium uppercase tracking-wide text-fg-tertiary">
                 The principle
               </p>
@@ -118,7 +118,7 @@ export default function AboutPage() {
               </p>
               <Button variant="outline" className="mt-8" asChild>
                 <Link href="/manifesto">
-                  Read the manifesto <ArrowRight className="ml-1 h-4 w-4" />
+                  Read the manifesto <ArrowRight className="ml-1 size-4" />
                 </Link>
               </Button>
             </motion.div>
@@ -138,7 +138,7 @@ export default function AboutPage() {
             <div className="mt-8 flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
               <Button size="lg" asChild>
                 <Link href="/sign-up">
-                  Get Started <ArrowRight className="ml-1 h-4 w-4" />
+                  Get Started <ArrowRight className="ml-1 size-4" />
                 </Link>
               </Button>
               <Button variant="outline" size="lg" asChild>

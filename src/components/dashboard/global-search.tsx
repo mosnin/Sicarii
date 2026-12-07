@@ -87,7 +87,7 @@ export function GlobalSearch() {
         type="search"
         aria-label="Search contacts and companies"
         placeholder="Search contacts & companies…"
-        className="h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground placeholder:text-fg-light focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+        className="h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground placeholder:text-fg-light focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
       />
 
       <AnimatePresence>

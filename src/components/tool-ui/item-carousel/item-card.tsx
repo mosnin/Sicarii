@@ -52,14 +52,14 @@ export function ItemCard({ item, onItemClick, onItemAction }: ItemCardProps) {
             decoding="async"
             draggable={false}
             className={cn(
-              "h-full w-full object-cover transition-transform duration-200",
+              "size-full object-cover transition-transform duration-200",
               isCardInteractive && "group-hover:scale-105",
             )}
           />
         ) : (
           <div
             className={cn(
-              "h-full w-full transition-transform duration-200",
+              "size-full transition-transform duration-200",
               isCardInteractive && "group-hover:scale-105",
             )}
             style={color ? { backgroundColor: color } : undefined}

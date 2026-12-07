@@ -161,7 +161,7 @@ export function ConnectionDemo() {
             onClick={copy}
             className="ml-auto inline-flex items-center gap-1.5 rounded-[4px] px-3 py-1.5 text-xs font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-foreground"
           >
-            {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
             {copied ? "Copied" : "Copy"}
           </button>
         </div>
@@ -211,7 +211,7 @@ export function ConnectionDemo() {
                 animate={{ opacity: 1 }}
                 className="flex items-center gap-1.5 pt-1 text-success"
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-success" />
+                <span className="size-1.5 rounded-full bg-success" />
                 connected
               </motion.p>
             )}

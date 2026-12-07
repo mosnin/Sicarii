@@ -77,7 +77,7 @@ const Result = ({ title, subtitle }: { title: string; subtitle: string }) => (
 export function DiscoverResearch() {
   return (
     <FitScale width={580} height={440}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div className="mx-auto w-130 pt-7">
           <div className="flex flex-col items-end">
             <div className="w-fit max-w-90 rounded-2xl rounded-br-sm bg-muted px-4 py-3 border border-border">

@@ -38,7 +38,7 @@ export function ContactAgentMail({ contactId }: { contactId: string }) {
     <section className="rounded-[8px] border border-border bg-background">
       <header className="flex h-10 items-center justify-between border-b border-border px-3">
         <h2 className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-          <Mail className="h-4 w-4 text-muted-foreground" strokeWidth={1.6} />
+          <Mail className="size-4 text-muted-foreground" strokeWidth={1.6} />
           Email
         </h2>
       </header>
@@ -58,7 +58,7 @@ export function ContactAgentMail({ contactId }: { contactId: string }) {
             </p>
             <Button asChild size="sm" variant="outline" className="mt-3">
               <Link href="/settings">
-                <KeyRound className="h-3.5 w-3.5" strokeWidth={1.6} />
+                <KeyRound className="size-3.5" strokeWidth={1.6} />
                 Add API key in settings
               </Link>
             </Button>

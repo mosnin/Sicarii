@@ -17,7 +17,7 @@ export function ThinkingIndicator() {
         {[0, 1, 2].map((i) => (
           <motion.span
             key={i}
-            className="block h-1.5 w-1.5 rounded-full bg-muted-foreground"
+            className="block size-1.5 rounded-full bg-muted-foreground"
             animate={
               reduce
                 ? {}

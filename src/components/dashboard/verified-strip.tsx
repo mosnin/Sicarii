@@ -25,7 +25,7 @@ export function VerifiedStrip({
       <div className="flex min-h-6 flex-wrap items-center gap-x-4 gap-y-1.5">
         <div className="flex items-center gap-2">
           {/* A small verified tick, drawn - not an icon-in-a-box badge (design rule). */}
-          <svg viewBox="0 0 24 24" className="h-4 w-4 text-primary" fill="none" aria-hidden>
+          <svg viewBox="0 0 24 24" className="size-4 text-primary" fill="none" aria-hidden>
             <path d="M4 12.5l5 5L20 6.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <span className="text-sm font-medium text-foreground">

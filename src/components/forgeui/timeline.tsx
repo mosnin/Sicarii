@@ -122,7 +122,7 @@ const Timeline = () => {
 
   return (
     <FitScale width={520} height={300}>
-      <div className="relative h-full w-full overflow-hidden">
+      <div className="relative size-full overflow-hidden">
         <div
           className="absolute h-px bg-neutral-200 dark:bg-neutral-800"
           style={{ left: RULER_LEFT, right: 520 - RULER_RIGHT, top: 60 }}

@@ -118,7 +118,7 @@ export const ImageCropperHandle = (
     <ArkImageCropper.Handle
       className={cn(
         "absolute flex touch-none items-center justify-center",
-        "h-[calc(var(--cropper-handler-size)+8px)] w-[calc(var(--cropper-handler-size)+8px)]",
+        "size-[calc(var(--cropper-handler-size)+8px)]",
         "data-disabled:hidden",
         "data-[position=ne]:cursor-nesw-resize data-[position=nw]:cursor-nwse-resize",
         "data-[position=se]:cursor-nwse-resize data-[position=sw]:cursor-nesw-resize",

@@ -59,7 +59,7 @@ export function FeaturePage({
         {/* Hero */}
         <section className="relative overflow-hidden py-24 sm:py-32">
           <AsciiField
-            className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.10] dark:opacity-[0.20]"
+            className="pointer-events-none absolute inset-0 size-full opacity-[0.10] dark:opacity-[0.20]"
             cell={14}
             speed={0.06}
             gradient
@@ -83,7 +83,7 @@ export function FeaturePage({
                 className="inline-flex h-10 items-center gap-2 rounded-[8px] bg-primary px-5 text-base font-medium text-primary-foreground transition-colors hover:bg-primary/90"
               >
                 Get started
-                <ArrowRight className="h-4 w-4" />
+                <ArrowRight className="size-4" />
               </Link>
               <Link
                 href="/#capabilities"
@@ -146,7 +146,7 @@ export function FeaturePage({
               className="mt-7 inline-flex h-10 items-center gap-2 rounded-[8px] bg-primary px-5 text-base font-medium text-primary-foreground transition-colors hover:bg-primary/90"
             >
               Get started
-              <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
+              <ArrowRight className="size-4" strokeWidth={1.6} />
             </Link>
           </div>
         </section>

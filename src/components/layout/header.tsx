@@ -106,7 +106,7 @@ function MegaPanel({ group }: { group: NavGroup }) {
           >
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium text-foreground">{link.label}</p>
-              <ArrowRight className="h-3.5 w-3.5 -translate-x-1 text-fg-tertiary opacity-0 transition-all duration-150 group-hover/link:translate-x-0 group-hover/link:opacity-100" />
+              <ArrowRight className="size-3.5 -translate-x-1 text-fg-tertiary opacity-0 transition-all duration-150 group-hover/link:translate-x-0 group-hover/link:opacity-100" />
             </div>
             <p className="mt-0.5 text-xs leading-relaxed text-fg-tertiary">{link.description}</p>
           </Link>
@@ -118,7 +118,7 @@ function MegaPanel({ group }: { group: NavGroup }) {
         href={group.featured.href}
         className="group/feat relative flex flex-col justify-between overflow-hidden rounded-[8px] border border-border bg-surface p-4 transition-colors hover:border-border-strong"
       >
-        <AsciiField className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.18] dark:opacity-30" cell={12} speed={0.07} gradient />
+        <AsciiField className="pointer-events-none absolute inset-0 size-full opacity-[0.18] dark:opacity-30" cell={12} speed={0.07} gradient />
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_70%_0%,rgba(90,176,232,0.16),transparent_60%)]" />
         <div className="relative">
           <p className="text-xs font-medium text-primary">{group.featured.eyebrow}</p>
@@ -127,7 +127,7 @@ function MegaPanel({ group }: { group: NavGroup }) {
         </div>
         <div className="relative mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
           {group.featured.cta}
-          <ArrowRight className="h-3.5 w-3.5 text-primary transition-transform duration-150 group-hover/feat:translate-x-0.5" />
+          <ArrowRight className="size-3.5 text-primary transition-transform duration-150 group-hover/feat:translate-x-0.5" />
         </div>
       </Link>
     </motion.div>
@@ -209,7 +209,7 @@ export function Header() {
           <div className="flex h-12 items-center justify-between pl-3 pr-2 sm:pl-4">
             {/* Logo */}
             <Link href="/" className="flex items-center gap-2" aria-label="Scalar home">
-              <LogoMark className="h-6 w-6" priority />
+              <LogoMark className="size-6" priority />
               <span className="hidden text-base font-semibold text-foreground sm:inline">Scalar</span>
             </Link>
 
@@ -235,7 +235,7 @@ export function Header() {
                     )}
                   >
                     {group.label}
-                    <ChevronDown className={cn("h-3 w-3 text-fg-tertiary transition-transform duration-150", isOpen && "rotate-180")} />
+                    <ChevronDown className={cn("size-3 text-fg-tertiary transition-transform duration-150", isOpen && "rotate-180")} />
                   </button>
                 );
               })}
@@ -287,7 +287,7 @@ export function Header() {
               <button
                 type="button"
                 aria-label="Open menu"
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[4px] text-foreground transition-colors hover:bg-hover lg:hidden"
+                className="flex size-8 cursor-pointer items-center justify-center rounded-[4px] text-foreground transition-colors hover:bg-hover lg:hidden"
                 onClick={() => setMobileOpen(true)}
               >
                 <Menu size={18} strokeWidth={1.6} />
@@ -326,7 +326,7 @@ export function Header() {
             transition={{ duration: 0.2 }}
           >
             <div className="absolute inset-0 bg-background/97 backdrop-blur-xl" />
-            <AsciiField className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.12] dark:opacity-30" cell={14} speed={0.09} gradient />
+            <AsciiField className="pointer-events-none absolute inset-0 size-full opacity-[0.12] dark:opacity-30" cell={14} speed={0.09} gradient />
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_15%,rgba(90,176,232,0.18),transparent_60%)]" />
 
             <motion.div
@@ -338,7 +338,7 @@ export function Header() {
             >
               <div className="flex items-center justify-between px-5 pt-6">
                 <Link href="/" className="flex items-center gap-2" onClick={() => setMobileOpen(false)}>
-                  <LogoMark className="h-6 w-6" />
+                  <LogoMark className="size-6" />
                   <span className="font-semibold text-foreground">Scalar</span>
                 </Link>
                 <div className="flex items-center gap-2">
@@ -346,7 +346,7 @@ export function Header() {
                   <button
                     type="button"
                     aria-label="Close menu"
-                    className="flex h-10 w-10 items-center justify-center rounded-[4px] border border-border bg-background text-foreground transition-colors hover:bg-hover"
+                    className="flex size-10 items-center justify-center rounded-[4px] border border-border bg-background text-foreground transition-colors hover:bg-hover"
                     onClick={() => setMobileOpen(false)}
                   >
                     <X size={18} strokeWidth={1.6} />
@@ -403,7 +403,7 @@ export function Header() {
                       className="flex h-11 w-full items-center justify-center gap-1.5 rounded-[8px] bg-primary text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
                     >
                       Get started
-                      <ArrowRight className="h-4 w-4" />
+                      <ArrowRight className="size-4" />
                     </Link>
                     <Link
                       href="/sign-in"

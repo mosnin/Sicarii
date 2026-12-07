@@ -42,7 +42,7 @@ export default function FieldPage() {
     <div className="space-y-5">
       <FloatIn>
         <div className="relative overflow-hidden rounded-[8px] border border-border bg-card">
-          <AsciiField className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.12] dark:opacity-30" />
+          <AsciiField className="pointer-events-none absolute inset-0 size-full opacity-[0.12] dark:opacity-30" />
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_30%_0%,rgba(90,176,232,0.10),transparent_60%)]" />
           <div className="relative z-10 px-4 py-6 sm:px-6 sm:py-8">
             <p className="text-xs font-medium text-primary/80">Scalar // Field</p>
@@ -178,13 +178,13 @@ function SegmentsPanel() {
               <textarea
                 value={goal} onChange={(e) => setGoal(e.target.value)} rows={3}
                 placeholder="e.g. Series A fintech founders in NYC who'd want automated lead intelligence"
-                className="w-full resize-y rounded-[4px] border border-input bg-background px-2.5 py-2 text-sm placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="w-full resize-y rounded-[4px] border border-input bg-background px-2.5 py-2 text-sm placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
               />
               <div className="flex items-center gap-2">
                 <label className="text-sm text-muted-foreground">How many</label>
                 <Input value={quantity} onChange={(e) => setQuantity(e.target.value)} className="w-20" />
                 <Button size="sm" onClick={build} disabled={busy || !goal.trim()}>
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.6} /> : null} Build segment
+                  {busy ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : null} Build segment
                 </Button>
               </div>
             </div>
@@ -259,7 +259,7 @@ function SegmentsPanel() {
                     <div className="flex items-center justify-end gap-1">
                       <Button size="sm" variant="outline" onClick={() => startPipeline(s)}>Start pipeline</Button>
                       <Button size="icon-sm" variant="ghost" className="hover:text-destructive" onClick={() => remove(s.id)}>
-                        <Trash2 className="h-4 w-4" strokeWidth={1.6} />
+                        <Trash2 className="size-4" strokeWidth={1.6} />
                       </Button>
                     </div>
                   </td>
@@ -421,7 +421,7 @@ function PipelinesPanel() {
               </div>
               {err && <p className="text-xs text-destructive">{err}</p>}
               <Button size="sm" onClick={create} disabled={creating || !name.trim() || !segmentId}>
-                {creating ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.6} /> : null} Create pipeline
+                {creating ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : null} Create pipeline
               </Button>
             </div>
           </motion.div>
@@ -499,7 +499,7 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
   return (
     <div className="space-y-4">
       <button type="button" onClick={onBack} className="inline-flex h-7 items-center gap-1.5 rounded-[4px] px-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
-        <ArrowLeft className="h-4 w-4" strokeWidth={1.6} /> All pipelines
+        <ArrowLeft className="size-4" strokeWidth={1.6} /> All pipelines
       </button>
       <div>
         <h2 className="text-xl font-semibold text-foreground">{name}</h2>

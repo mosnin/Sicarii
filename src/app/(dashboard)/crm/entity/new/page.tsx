@@ -68,7 +68,7 @@ export default function NewEntityPage() {
           href="/crm?tab=entities"
           className="inline-flex h-7 items-center gap-1 rounded-[4px] px-1.5 -ml-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <ArrowLeft className="h-4 w-4" strokeWidth={1.6} />
+          <ArrowLeft className="size-4" strokeWidth={1.6} />
           Back to entities
         </Link>
       </FloatIn>

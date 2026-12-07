@@ -190,7 +190,7 @@ const CloudOrbitScene = ({
             "shadow-[0_2px_2px_rgb(0,0,0,0.1)]",
             "bg-linear-to-b from-neutral-300 to-neutral-100",
             "dark:from-neutral-700 dark:to-neutral-900",
-            "flex h-10 w-10 items-center justify-center rounded-full",
+            "flex size-10 items-center justify-center rounded-full",
             "[--animated-border-rgb:0_0_0] dark:[--animated-border-rgb:255_255_255]",
           )}
           initial={{
@@ -230,7 +230,7 @@ const CloudOrbitScene = ({
         initial="close"
         animate="open"
         className={cn(
-          "absolute inset-x-0 top-1/2 mx-auto -mt-11.25 flex h-22.5 w-22.5",
+          "absolute inset-x-0 top-1/2 mx-auto -mt-11.25 flex size-22.5",
           "items-center justify-center rounded-full border",
           "border-neutral-200 dark:border-neutral-800",
           "bg-linear-to-br from-neutral-300 to-neutral-100 dark:from-neutral-800 dark:to-neutral-950",
@@ -290,7 +290,7 @@ const CloudOrbitScene = ({
 const AnimatedLeftPaths = () => {
   return (
     <svg
-      className="h-full w-full text-[#d4d4d4] dark:text-neutral-800"
+      className="size-full text-[#d4d4d4] dark:text-neutral-800"
       width="100%"
       height="100%"
       viewBox="0 0 70 90"
@@ -373,7 +373,7 @@ const AnimatedLeftPaths = () => {
 const AnimatedRightPaths = () => {
   return (
     <svg
-      className="h-full w-full text-[#d4d4d4] dark:text-neutral-800"
+      className="size-full text-[#d4d4d4] dark:text-neutral-800"
       width="100%"
       height="100%"
       viewBox="0 0 70 90"

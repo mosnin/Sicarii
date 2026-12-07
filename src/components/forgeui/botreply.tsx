@@ -67,7 +67,7 @@ const cite = "text-[#3d55d7] dark:text-[#a3aafb]";
 const BotReply = () => {
   return (
     <FitScale width={620} height={400}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div
           className="absolute overflow-hidden rounded-2xl shadow-[0_30px_50px_-30px_rgba(0,0,0,0.1)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.03),0_2px_4px_rgba(0,0,0,0.5),0_28px_62px_-26px_rgba(0,0,0,0.85)]"
           style={{ left: 48, top: 20, width: 700, height: 440 }}

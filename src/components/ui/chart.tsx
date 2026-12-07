@@ -242,7 +242,7 @@ export const ChartTooltipContent = (props: CustomTooltipProps) => {
               className={cn(
                 "w-full",
                 "flex flex-wrap items-stretch gap-2",
-                "[&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:text-muted-foreground",
+                "[&>svg]:size-2.5 [&>svg]:text-muted-foreground",
                 indicator === "dot" && "items-center"
               )}
               key={key}
@@ -336,7 +336,7 @@ export const ChartLegendContent = (props: ChartLegendContentProps) => {
           <div
             className={cn(
               "flex items-center gap-1.5",
-              "[&>svg]:h-3 [&>svg]:w-3 [&>svg]:text-muted-foreground"
+              "[&>svg]:size-3 [&>svg]:text-muted-foreground"
             )}
             key={item.value}
           >

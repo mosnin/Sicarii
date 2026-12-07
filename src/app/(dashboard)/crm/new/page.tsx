@@ -89,7 +89,7 @@ export default function NewContactPage() {
           href="/crm"
           className="inline-flex h-7 items-center gap-1 rounded-[4px] px-1.5 -ml-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <ArrowLeft className="h-4 w-4" strokeWidth={1.6} />
+          <ArrowLeft className="size-4" strokeWidth={1.6} />
           Back to CRM
         </Link>
       </FloatIn>
@@ -126,7 +126,7 @@ export default function NewContactPage() {
                   name="entityId"
                   value={entityId}
                   onChange={(e) => setEntityId(e.target.value)}
-                  className="flex h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                  className="flex h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
                 >
                   <option value="">Solo (no entity)</option>
                   {entities.map((e) => (

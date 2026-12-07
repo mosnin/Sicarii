@@ -77,7 +77,7 @@ function Spinner() {
 const PageScan = () => {
   return (
     <FitScale width={460} height={330}>
-      <div className="relative h-full w-full overflow-hidden">
+      <div className="relative size-full overflow-hidden">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"

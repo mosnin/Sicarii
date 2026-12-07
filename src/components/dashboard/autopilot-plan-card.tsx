@@ -110,13 +110,13 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
           <div className="flex shrink-0 items-center gap-2">
             {canApprove && (
               <Button size="sm" onClick={() => act("approve")} disabled={busy}>
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.6} /> : <CheckCircle2 className="h-4 w-4" strokeWidth={1.6} />}
+                {busy ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : <CheckCircle2 className="size-4" strokeWidth={1.6} />}
                 Approve
               </Button>
             )}
             {canPause && (
               <Button size="sm" variant="outline" onClick={() => act("pause")} disabled={busy}>
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.6} /> : <Pause className="h-4 w-4" strokeWidth={1.6} />}
+                {busy ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : <Pause className="size-4" strokeWidth={1.6} />}
                 Pause
               </Button>
             )}
@@ -124,9 +124,9 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
               type="button"
               onClick={() => setExpanded((e) => !e)}
               aria-label="Budget and run history"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className="inline-flex size-7 items-center justify-center rounded-[4px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
-              <ChevronDown className={cn("h-4 w-4 transition-transform", expanded && "rotate-180")} strokeWidth={1.6} />
+              <ChevronDown className={cn("size-4 transition-transform", expanded && "rotate-180")} strokeWidth={1.6} />
             </button>
           </div>
         </div>

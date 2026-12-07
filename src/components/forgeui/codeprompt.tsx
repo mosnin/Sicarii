@@ -78,7 +78,7 @@ function Ln({ n, children }: { n: number; children: React.ReactNode }) {
 const CodePrompt = () => {
   return (
     <FitScale width={580} height={384}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div
           className="absolute overflow-hidden rounded-tl-[16px] bg-neutral-50 shadow-[0_0_0_1px_rgba(0,0,0,0.1),0_28px_56px_-24px_rgba(0,0,0,0.12)] dark:bg-[#131313] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_30px_64px_-24px_rgba(0,0,0,0.9)]"
           style={{ left: 132, top: 44, width: 520, height: 380 }}

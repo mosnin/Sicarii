@@ -59,7 +59,7 @@ export function GradientCard({
   return (
     <motion.div
       ref={cardRef}
-      className={cn("relative h-full min-h-[420px] overflow-hidden rounded-[28px]", className)}
+      className={cn("relative h-full min-h-105 overflow-hidden rounded-[28px]", className)}
       style={{
         transformStyle: "preserve-3d",
         backgroundColor: "#0d0e12",
@@ -77,7 +77,7 @@ export function GradientCard({
       <div className="absolute inset-0 z-0 bg-[linear-gradient(180deg,#000_0%,#000_70%)]" />
 
       {/* Signature ASCII field */}
-      <AsciiField className="absolute inset-0 z-[5] h-full w-full opacity-[0.13]" cell={13} />
+      <AsciiField className="absolute inset-0 z-[5] size-full opacity-[0.13]" cell={13} />
 
       {/* Noise texture */}
       <div
@@ -111,7 +111,7 @@ export function GradientCard({
 
       {/* Bottom border highlight + glow */}
       <motion.div
-        className="absolute bottom-0 left-0 right-0 z-25 h-[2px]"
+        className="absolute bottom-0 left-0 right-0 z-25 h-0.5"
         style={{
           background:
             "linear-gradient(90deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.7) 50%, rgba(255,255,255,0.05) 100%)",
@@ -153,7 +153,7 @@ export function GradientCard({
                 className="group inline-flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-white"
               >
                 {cta ?? "Learn more"}
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
               </Link>
             )}
           </div>

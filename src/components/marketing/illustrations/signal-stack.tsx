@@ -226,9 +226,9 @@ export function SignalStack({
 
   return (
     <FitScale width={400} height={268}>
-      <div className="relative mx-auto flex h-full w-full max-w-100 items-center gap-1 px-1">
-        <div className="absolute top-0 left-0 h-full w-full p-2">
-          <div className="relative h-full w-full">
+      <div className="relative mx-auto flex size-full max-w-100 items-center gap-1 px-1">
+        <div className="absolute top-0 left-0 size-full p-2">
+          <div className="relative size-full">
             <Card
               innerRef={notification3Ref}
               top="top-[100px]"
@@ -265,8 +265,8 @@ export function SignalStack({
               )}
             >
               <div className="relative top-0 left-0 h-full w-70 rounded-sm">
-                <div className="absolute top-0 left-2 flex h-full w-full items-center gap-1.5">
-                  <span className="h-1 w-1 rounded-full bg-primary"></span>
+                <div className="absolute top-0 left-2 flex size-full items-center gap-1.5">
+                  <span className="size-1 rounded-full bg-primary"></span>
                   <p className="text-foreground text-xs">3 new signals</p>
                 </div>
                 <div
@@ -316,7 +316,7 @@ function Card({ innerRef, top, icon, title, description, time }: CardProps) {
       )}
     >
       <div className="flex items-center gap-2.5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-muted/60">
+        <span className="flex size-8 items-center justify-center rounded-md border border-border bg-muted/60">
           {icon}
         </span>
         <div className="flex flex-col justify-center gap-px">

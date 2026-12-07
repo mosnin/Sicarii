@@ -147,7 +147,7 @@ const APPS: App[] = [
 const IntegrationWall = () => {
   return (
     <FitScale width={460} height={300}>
-      <div className="relative h-full w-full overflow-hidden">
+      <div className="relative size-full overflow-hidden">
         <div
           className="absolute inset-0 flex items-center justify-center"
           style={{ perspective: "1400px" }}

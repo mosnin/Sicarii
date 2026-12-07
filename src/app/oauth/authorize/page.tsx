@@ -59,9 +59,9 @@ function Shell({ children }: { children: React.ReactNode }) {
         <Link
           href="/"
           aria-label="Scalar"
-          className="mb-6 flex h-10 w-10 items-center justify-center rounded-[8px] border border-border bg-card"
+          className="mb-6 flex size-10 items-center justify-center rounded-[8px] border border-border bg-card"
         >
-          <LogoMark className="h-6 w-6" />
+          <LogoMark className="size-6" />
         </Link>
         <div className="w-full rounded-[8px] border border-border bg-card p-5">{children}</div>
       </div>

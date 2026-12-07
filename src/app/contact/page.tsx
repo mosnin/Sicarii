@@ -51,7 +51,7 @@ export default function ContactPage() {
         {/* Hero */}
         <section className="relative overflow-hidden py-24 sm:py-32">
           <AsciiField
-            className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.10] dark:opacity-[0.20]"
+            className="pointer-events-none absolute inset-0 size-full opacity-[0.10] dark:opacity-[0.20]"
             cell={14}
             speed={0.06}
             gradient
@@ -90,7 +90,7 @@ export default function ContactPage() {
                         className="py-12 text-center"
                       >
                         <span className="inline-flex items-center gap-1.5 rounded-[4px] bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
-                          <span className="h-1.5 w-1.5 rounded-full bg-success" />
+                          <span className="size-1.5 rounded-full bg-success" />
                           Sent
                         </span>
                         <h3 className="mt-4 text-xl font-semibold text-foreground">Message sent</h3>
@@ -147,7 +147,7 @@ export default function ContactPage() {
                           <div>
                             <label className="mb-1.5 block text-sm font-medium">Topic</label>
                             <select
-                              className="flex h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                              className="flex h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
                               value={form.topic}
                               onChange={(e) => setForm({ ...form, topic: e.target.value })}
                             >
@@ -178,9 +178,9 @@ export default function ContactPage() {
                           disabled={loading}
                         >
                           {loading ? (
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            <Loader2 className="mr-2 size-4 animate-spin" />
                           ) : (
-                            <Send className="mr-2 h-4 w-4" />
+                            <Send className="mr-2 size-4" />
                           )}
                           Send message
                         </Button>

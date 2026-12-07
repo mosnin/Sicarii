@@ -671,8 +671,8 @@ function RecentResults() {
                 <p className="truncate text-sm font-medium text-foreground">{label}</p>
                 {sub && <p className="truncate text-sm text-muted-foreground">{sub}</p>}
               </div>
-              <Link href={href} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                <ExternalLink className="h-4 w-4" strokeWidth={1.6} />
+              <Link href={href} className="flex size-6 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+                <ExternalLink className="size-4" strokeWidth={1.6} />
               </Link>
             </motion.div>
           );
@@ -721,11 +721,11 @@ function ScheduleMonitorPanel({ query, toolId, onClose }: { query: string; toolI
     >
       <div className="flex h-10 items-center justify-between gap-3 border-b border-primary/15 px-3">
         <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-          <CalendarClock className="h-4 w-4 text-primary" strokeWidth={1.6} />
+          <CalendarClock className="size-4 text-primary" strokeWidth={1.6} />
           {isIntent ? "Schedule intent monitor" : "Schedule research"}
         </p>
-        <button type="button" onClick={onClose} className="flex h-6 w-6 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-foreground">
-          <X className="h-4 w-4" strokeWidth={1.6} />
+        <button type="button" onClick={onClose} className="flex size-6 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-foreground">
+          <X className="size-4" strokeWidth={1.6} />
         </button>
       </div>
 
@@ -738,7 +738,7 @@ function ScheduleMonitorPanel({ query, toolId, onClose }: { query: string; toolI
 
       {done ? (
         <p className="flex items-center gap-1.5 text-sm text-primary">
-          <Check className="h-4 w-4" strokeWidth={1.6} /> Scheduled - results will appear in your CRM automatically.
+          <Check className="size-4" strokeWidth={1.6} /> Scheduled - results will appear in your CRM automatically.
         </p>
       ) : (
         <div className="space-y-3">
@@ -751,7 +751,7 @@ function ScheduleMonitorPanel({ query, toolId, onClose }: { query: string; toolI
             <select
               value={frequency}
               onChange={(e) => setFrequency(e.target.value)}
-              className="h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+              className="h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
             >
               <option value="daily">Daily</option>
               <option value="weekly">Weekly</option>
@@ -826,9 +826,9 @@ function CrmPicker({
         onClick={toggle}
         className="inline-flex h-7 items-center gap-1.5 rounded-[4px] border border-border bg-background px-2 text-sm text-foreground transition-colors hover:bg-muted"
       >
-        <Building2 className="h-4 w-4 text-primary" strokeWidth={1.6} />
+        <Building2 className="size-4 text-primary" strokeWidth={1.6} />
         {type === "entity" ? "Select a company from your CRM" : "Select a contact from your CRM"}
-        <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", open && "rotate-180")} strokeWidth={1.6} />
+        <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} strokeWidth={1.6} />
       </button>
 
       <AnimatePresence>
@@ -1023,13 +1023,13 @@ export default function DiscoverPage() {
                   view === "swarm" ? "bg-muted text-foreground" : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
               >
-                <Network className="h-4 w-4" strokeWidth={1.6} />
+                <Network className="size-4" strokeWidth={1.6} />
                 Swarm
               </button>
             </div>
             <Button variant="outline" size="sm" asChild>
               <Link href="/crm/new">
-                <Plus className="mr-1 h-4 w-4" strokeWidth={1.6} />
+                <Plus className="mr-1 size-4" strokeWidth={1.6} />
                 Add manually
               </Link>
             </Button>
@@ -1068,7 +1068,7 @@ export default function DiscoverPage() {
                           onClick={() => dispatch({ type: "OPEN_TOOL", tool: t })}
                           className="group flex min-h-10 w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-muted/40"
                         >
-                          <t.icon className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.6} />
+                          <t.icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.6} />
                           <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
                             <h3 className="shrink-0 text-sm font-medium text-foreground sm:w-48">{t.title}</h3>
                             <p className="truncate text-sm text-muted-foreground">{t.body}</p>
@@ -1106,12 +1106,12 @@ export default function DiscoverPage() {
               onClick={() => dispatch({ type: "BACK" })}
               className="inline-flex h-7 items-center gap-1 rounded-[4px] px-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <ArrowLeft className="h-4 w-4" strokeWidth={1.6} /> All tools
+              <ArrowLeft className="size-4" strokeWidth={1.6} /> All tools
             </button>
 
             <div className="rounded-[8px] border border-border bg-background transition-colors focus-within:border-primary">
               <div className="flex h-10 items-center gap-2 border-b border-border px-3">
-                <active.icon className="h-4 w-4 text-muted-foreground" strokeWidth={1.6} />
+                <active.icon className="size-4 text-muted-foreground" strokeWidth={1.6} />
                 <h2 className="text-sm font-medium text-foreground">{active.title}</h2>
                 {active.badge && <Badge variant="primary">{active.badge}</Badge>}
               </div>
@@ -1143,7 +1143,7 @@ export default function DiscoverPage() {
                       <select
                         value={values[f.key] || f.options?.[0]?.value || ""}
                         onChange={(e) => dispatch({ type: "SET_VALUE", key: f.key, value: e.target.value })}
-                        className="h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                        className="h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
                       >
                         {f.options?.map((o) => (
                           <option key={o.value} value={o.value}>{o.label}</option>
@@ -1175,7 +1175,7 @@ export default function DiscoverPage() {
                   transition={{ duration: 0.2 }}
                   className="flex items-start gap-2 rounded-[8px] border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm"
                 >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" strokeWidth={1.6} />
+                  <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" strokeWidth={1.6} />
                   <span className="text-foreground">{error}</span>
                 </motion.div>
               )}
@@ -1215,11 +1215,11 @@ export default function DiscoverPage() {
               onClick={() => dispatch({ type: "BACK" })}
               className="inline-flex h-7 items-center gap-1 rounded-[4px] px-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <ArrowLeft className="h-4 w-4" strokeWidth={1.6} /> All tools
+              <ArrowLeft className="size-4" strokeWidth={1.6} /> All tools
             </button>
             <div className="rounded-[8px] border border-border bg-background p-6 text-center">
               <p className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
-                <Clock className="h-4 w-4 text-muted-foreground" strokeWidth={1.6} />
+                <Clock className="size-4 text-muted-foreground" strokeWidth={1.6} />
                 Processing
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1250,7 +1250,7 @@ export default function DiscoverPage() {
                 onClick={() => dispatch({ type: "OPEN_TOOL", tool: active })}
                 className="inline-flex h-7 items-center gap-1 rounded-[4px] px-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
-                <ArrowLeft className="h-4 w-4" strokeWidth={1.6} /> Back to tool
+                <ArrowLeft className="size-4" strokeWidth={1.6} /> Back to tool
               </button>
               <div className="flex items-center gap-1">
                 {canSchedule && !showSchedule && (
@@ -1259,7 +1259,7 @@ export default function DiscoverPage() {
                     onClick={() => setShowSchedule(true)}
                     className="inline-flex h-7 items-center gap-1.5 rounded-[4px] border border-border bg-background px-2 text-sm text-foreground transition-colors hover:bg-muted"
                   >
-                    <CalendarClock className="h-4 w-4 text-primary" strokeWidth={1.6} />
+                    <CalendarClock className="size-4 text-primary" strokeWidth={1.6} />
                     Schedule recurring
                   </button>
                 )}
@@ -1454,7 +1454,7 @@ function SwarmPanel() {
     >
       <div className="rounded-[8px] border border-border bg-background transition-colors focus-within:border-primary">
         <div className="flex h-10 items-center gap-2 border-b border-border px-3">
-          <Network className="h-4 w-4 text-muted-foreground" strokeWidth={1.6} />
+          <Network className="size-4 text-muted-foreground" strokeWidth={1.6} />
           <h2 className="text-sm font-medium text-foreground">Swarm discovery</h2>
         </div>
         <div className="p-3">
@@ -1507,7 +1507,7 @@ function SwarmPanel() {
                 <select
                   value={anglesN}
                   onChange={(e) => setAnglesN(Number(e.target.value))}
-                  className="h-8 rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                  className="h-8 rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
                 >
                   {[2, 3, 4, 5, 6].map((n) => (
                     <option key={n} value={n}>{n}</option>
@@ -1521,7 +1521,7 @@ function SwarmPanel() {
               <select
                 value={count}
                 onChange={(e) => setCount(Number(e.target.value))}
-                className="h-8 rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="h-8 rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
               >
                 {[5, 10, 15, 20].map((n) => (
                   <option key={n} value={n}>{n}</option>
@@ -1540,7 +1540,7 @@ function SwarmPanel() {
                 onChange={(e) => setCustomAngles(e.target.value)}
                 placeholder={"Series A devtools startups in NYC\nSeries A devtools startups hiring platform engineers\nOpen-core infra companies with recent funding"}
                 rows={3}
-                className="w-full rounded-[4px] border border-input bg-background px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="w-full rounded-[4px] border border-input bg-background px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
               />
             </div>
           )}
@@ -1565,7 +1565,7 @@ function SwarmPanel() {
               transition={{ duration: 0.2 }}
               className="mt-3 flex items-start gap-2 rounded-[8px] border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" strokeWidth={1.6} />
+              <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" strokeWidth={1.6} />
               <span className="text-foreground">{error}</span>
             </motion.div>
           )}
@@ -1597,7 +1597,7 @@ function SwarmPanel() {
                     onClick={() => setExpandedId(isOpen ? null : (h.id ?? null))}
                     className="flex min-h-10 w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-muted/40"
                   >
-                    <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", !isOpen && "-rotate-90")} strokeWidth={1.6} />
+                    <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !isOpen && "-rotate-90")} strokeWidth={1.6} />
                     <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
                       <p className="min-w-0 truncate text-sm font-medium text-foreground sm:flex-1">{h.goal}</p>
                       <p className="shrink-0 text-xs tabular-nums text-muted-foreground">
@@ -1685,7 +1685,7 @@ function SwarmResultView({ result }: { result: SwarmSummary }) {
                 {result.companies.map((c, i) => (
                   <tr key={i}>
                     <td className="whitespace-nowrap">
-                      <span className="inline-flex h-5 max-w-[16rem] items-center rounded-[4px] bg-muted px-1.5 text-sm text-foreground">
+                      <span className="inline-flex h-5 max-w-64 items-center rounded-[4px] bg-muted px-1.5 text-sm text-foreground">
                         <span className="truncate">{c.companyName}</span>
                       </span>
                     </td>
@@ -1693,7 +1693,7 @@ function SwarmResultView({ result }: { result: SwarmSummary }) {
                     <td className="py-1">
                       <div className="flex flex-wrap gap-1">
                         {c.angles.map((a, j) => (
-                          <Badge key={j} variant="primary" className="max-w-[14rem]">
+                          <Badge key={j} variant="primary" className="max-w-56">
                             <span className="truncate">{a}</span>
                           </Badge>
                         ))}
@@ -1702,7 +1702,7 @@ function SwarmResultView({ result }: { result: SwarmSummary }) {
                     <td className="whitespace-nowrap">
                       {c.status === "added" && c.entityId ? (
                         <Link href={`/crm/entity/${c.entityId}`} className="hover:opacity-80">
-                          <Badge variant="success"><Check className="h-3 w-3" strokeWidth={1.6} /> Added</Badge>
+                          <Badge variant="success"><Check className="size-3" strokeWidth={1.6} /> Added</Badge>
                         </Link>
                       ) : (
                         <Badge variant="secondary">Already in CRM</Badge>
@@ -1823,7 +1823,7 @@ function EnrichmentResult({ env }: { env: Record<string, unknown> }) {
         {domain && (
           state === "done" ? (
             <Button size="sm" variant="outline" disabled>
-              <Check className="mr-1 h-4 w-4 text-primary" strokeWidth={1.6} />
+              <Check className="mr-1 size-4 text-primary" strokeWidth={1.6} />
               {msg}
             </Button>
           ) : (
@@ -1831,13 +1831,13 @@ function EnrichmentResult({ env }: { env: Record<string, unknown> }) {
               {state === "saving" ? (
                 <>
                   <motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="mr-1 inline-flex">
-                    <RefreshCw className="h-4 w-4" strokeWidth={1.6} />
+                    <RefreshCw className="size-4" strokeWidth={1.6} />
                   </motion.span>
                   Saving…
                 </>
               ) : (
                 <>
-                  <Plus className="mr-1 h-4 w-4" strokeWidth={1.6} />
+                  <Plus className="mr-1 size-4" strokeWidth={1.6} />
                   Add &amp; enrich entity
                 </>
               )}
@@ -1846,7 +1846,7 @@ function EnrichmentResult({ env }: { env: Record<string, unknown> }) {
         )}
       </header>
 
-      <div className="max-h-[28rem] overflow-auto p-3">
+      <div className="max-h-112 overflow-auto p-3">
         <DataView value={cleanForView(data)} />
       </div>
 
@@ -1965,18 +1965,18 @@ function EntityFinderResults({ companies }: { companies: Record<string, unknown>
             {bulk === "saving" ? (
               <>
                 <motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="mr-1 inline-flex">
-                  <RefreshCw className="h-4 w-4" strokeWidth={1.6} />
+                  <RefreshCw className="size-4" strokeWidth={1.6} />
                 </motion.span>
                 Adding…
               </>
             ) : bulk === "done" && addableIdx.length === 0 ? (
               <>
-                <Check className="mr-1 h-4 w-4" strokeWidth={1.6} />
+                <Check className="mr-1 size-4" strokeWidth={1.6} />
                 All added
               </>
             ) : (
               <>
-                <Plus className="mr-1 h-4 w-4" strokeWidth={1.6} />
+                <Plus className="mr-1 size-4" strokeWidth={1.6} />
                 Add all ({addableIdx.length})
               </>
             )}
@@ -2009,45 +2009,45 @@ function EntityFinderResults({ companies }: { companies: Record<string, unknown>
                 >
                   <td className="whitespace-nowrap">
                     {c.website ? (
-                      <a href={c.website} target="_blank" rel="noopener noreferrer" className="inline-flex h-5 max-w-[14rem] items-center rounded-[4px] bg-muted px-1.5 text-sm font-medium text-foreground hover:text-primary">
+                      <a href={c.website} target="_blank" rel="noopener noreferrer" className="inline-flex h-5 max-w-56 items-center rounded-[4px] bg-muted px-1.5 text-sm font-medium text-foreground hover:text-primary">
                         <span className="truncate">{c.companyName}</span>
                       </a>
                     ) : (
-                      <span className="inline-flex h-5 max-w-[14rem] items-center rounded-[4px] bg-muted px-1.5 text-sm font-medium text-foreground">
+                      <span className="inline-flex h-5 max-w-56 items-center rounded-[4px] bg-muted px-1.5 text-sm font-medium text-foreground">
                         <span className="truncate">{c.companyName}</span>
                       </span>
                     )}
                   </td>
                   <td className="whitespace-nowrap text-muted-foreground">{c.domain ?? ""}</td>
-                  <td className="max-w-[14rem] truncate whitespace-nowrap text-muted-foreground">
+                  <td className="max-w-56 truncate whitespace-nowrap text-muted-foreground">
                     {[c.industry, c.address].filter(Boolean).join(" · ")}
                   </td>
                   <td className="py-1">
                     <div className="flex flex-wrap gap-1">
                       {c.keyDecisionMakers?.slice(0, 3).map((d, j) => (
-                        <Badge key={j} variant="primary" className="max-w-[14rem]">
+                        <Badge key={j} variant="primary" className="max-w-56">
                           <span className="truncate">{d.name}{d.title ? ` · ${d.title}` : ""}</span>
                         </Badge>
                       ))}
                     </div>
                   </td>
                   <td className="whitespace-nowrap tabular-nums text-muted-foreground">{c.phone ?? ""}</td>
-                  <td className="max-w-[18rem] truncate whitespace-nowrap text-muted-foreground" title={c.description}>
+                  <td className="max-w-72 truncate whitespace-nowrap text-muted-foreground" title={c.description}>
                     {c.description ?? ""}
                   </td>
                   <td className="whitespace-nowrap text-right">
                     {state === "incrm" ? (
                       <Badge variant="secondary">In CRM</Badge>
                     ) : state === "added" ? (
-                      <Badge variant="success"><Check className="h-3 w-3" strokeWidth={1.6} />Added</Badge>
+                      <Badge variant="success"><Check className="size-3" strokeWidth={1.6} />Added</Badge>
                     ) : (
                       <Button size="sm" variant="outline" className="h-6" onClick={() => addOne(i)} disabled={state === "saving"}>
                         {state === "saving" ? (
                           <motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="inline-flex">
-                            <RefreshCw className="h-4 w-4" strokeWidth={1.6} />
+                            <RefreshCw className="size-4" strokeWidth={1.6} />
                           </motion.span>
                         ) : (
-                          <><Plus className="mr-1 h-4 w-4" strokeWidth={1.6} />Add</>
+                          <><Plus className="mr-1 size-4" strokeWidth={1.6} />Add</>
                         )}
                       </Button>
                     )}
@@ -2148,7 +2148,7 @@ function ResultCard({ rec, saveAs }: { rec: Record<string, unknown>; saveAs: Sav
             )}
             {x.website && (
               <a href={x.website} target="_blank" rel="noopener noreferrer" className="shrink-0 text-muted-foreground hover:text-foreground">
-                <ExternalLink className="h-4 w-4" strokeWidth={1.6} />
+                <ExternalLink className="size-4" strokeWidth={1.6} />
               </a>
             )}
             {sub && <p className="hidden min-w-0 truncate text-sm text-muted-foreground sm:block">{sub}</p>}
@@ -2173,7 +2173,7 @@ function ResultCard({ rec, saveAs }: { rec: Record<string, unknown>; saveAs: Sav
 
       <details className="group mt-1.5">
         <summary className="flex cursor-pointer select-none list-none items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-          <ChevronDown className="h-3 w-3 -rotate-90 transition-transform group-open:rotate-0" strokeWidth={1.6} />
+          <ChevronDown className="size-3 -rotate-90 transition-transform group-open:rotate-0" strokeWidth={1.6} />
           View raw data
         </summary>
         <pre className="mt-1.5 max-h-64 overflow-auto rounded-[4px] border border-border bg-muted/40 p-2 font-mono text-xs">
@@ -2222,7 +2222,7 @@ function CrmAction({ rec, extracted, saveAs }: { rec: Record<string, unknown>; e
       <div className="flex h-7 w-24 shrink-0 items-center justify-center">
         <span className="flex gap-1">
           {[0, 1, 2].map((i) => (
-            <motion.span key={i} className="block h-1 w-1 rounded-full bg-muted-foreground"
+            <motion.span key={i} className="block size-1 rounded-full bg-muted-foreground"
               animate={{ opacity: [0.3, 1, 0.3] }}
               transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.2 }}
             />
@@ -2308,13 +2308,13 @@ function AddAction({
       <AnimatePresence mode="wait">
         {actionState === "done-added" && (
           <motion.div key="done-added" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, ease: SPRING }}>
-            <Badge variant="success"><Check className="h-3 w-3" strokeWidth={1.6} />Added</Badge>
+            <Badge variant="success"><Check className="size-3" strokeWidth={1.6} />Added</Badge>
           </motion.div>
         )}
         {actionState === "done-updated" && (
           <motion.div key="done-updated" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, ease: SPRING }} className="flex flex-col items-end gap-1">
-            <Badge variant="success"><Check className="h-3 w-3" strokeWidth={1.6} />Updated</Badge>
-            {addedFields.length > 0 && <p className="max-w-[140px] text-right text-xs leading-tight text-muted-foreground">added {addedFields.join(", ")}</p>}
+            <Badge variant="success"><Check className="size-3" strokeWidth={1.6} />Updated</Badge>
+            {addedFields.length > 0 && <p className="max-w-35 text-right text-xs leading-tight text-muted-foreground">added {addedFields.join(", ")}</p>}
           </motion.div>
         )}
         {!isDone && (
@@ -2324,17 +2324,17 @@ function AddAction({
               className={cn(isSaving && "opacity-70", isUpdate && "text-primary")}
             >
               {isSaving ? (
-                <><motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="mr-1 inline-flex"><RefreshCw className="h-4 w-4" strokeWidth={1.6} /></motion.span>Saving…</>
+                <><motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="mr-1 inline-flex"><RefreshCw className="size-4" strokeWidth={1.6} /></motion.span>Saving…</>
               ) : isUpdate ? (
-                <><RefreshCw className="mr-1 h-4 w-4" strokeWidth={1.6} />Update</>
+                <><RefreshCw className="mr-1 size-4" strokeWidth={1.6} />Update</>
               ) : (
-                <><Plus className="mr-1 h-4 w-4" strokeWidth={1.6} />Add to CRM</>
+                <><Plus className="mr-1 size-4" strokeWidth={1.6} />Add to CRM</>
               )}
             </Button>
           </motion.div>
         )}
       </AnimatePresence>
-      {errMsg && actionState === "error" && <p className="max-w-[140px] text-right text-xs text-destructive">{errMsg}</p>}
+      {errMsg && actionState === "error" && <p className="max-w-35 text-right text-xs text-destructive">{errMsg}</p>}
     </div>
   );
 }

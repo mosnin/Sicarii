@@ -256,8 +256,8 @@ function EmptyState() {
       className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center"
     >
       {/* Favicon badge */}
-      <div className="h-10 w-10 overflow-hidden rounded-[8px] border border-border">
-        <Image src="/icon-512.png" alt="Scalar" width={40} height={40} className="h-full w-full object-cover" priority />
+      <div className="size-10 overflow-hidden rounded-[8px] border border-border">
+        <Image src="/icon-512.png" alt="Scalar" width={40} height={40} className="size-full object-cover" priority />
       </div>
 
       {/* Greeting */}
@@ -325,7 +325,7 @@ function GrowingTextarea({
         "placeholder:text-fg-light",
         "focus:outline-none",
         "disabled:cursor-not-allowed disabled:opacity-50",
-        "max-h-[200px] overflow-y-auto",
+        "max-h-50 overflow-y-auto",
       )}
     />
   );
@@ -435,7 +435,7 @@ export default function AgentPage() {
               transition={{ duration: 0.15 }}
               className="mt-4 flex items-start gap-2 rounded-[8px] border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.6} />
+              <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={1.6} />
               <span>
                 {error.message ||
                   "Something went wrong. Is OPENAI_API_KEY set on the deployment?"}
@@ -463,7 +463,7 @@ export default function AgentPage() {
           className={cn(
             "rounded-[8px] border border-border bg-background",
             "transition-[border-color,box-shadow] duration-100",
-            "focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/15",
+            "focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/15",
           )}
         >
           <div className="px-3 pt-2.5">
@@ -498,7 +498,7 @@ export default function AgentPage() {
                       className="hover:bg-destructive/10 hover:text-destructive"
                       aria-label="Stop generating"
                     >
-                      <Square className="h-3 w-3 fill-current" strokeWidth={1.6} />
+                      <Square className="size-3 fill-current" strokeWidth={1.6} />
                     </Button>
                   </motion.div>
                 )}
@@ -512,7 +512,7 @@ export default function AgentPage() {
                 className="disabled:opacity-40"
                 aria-label="Send message"
               >
-                <Send className="h-4 w-4" strokeWidth={1.6} />
+                <Send className="size-4" strokeWidth={1.6} />
               </Button>
             </div>
           </div>

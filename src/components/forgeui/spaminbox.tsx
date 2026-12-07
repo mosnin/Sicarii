@@ -63,7 +63,7 @@ const AREA = `${LINE} L504,260 L0,260 Z`;
 const SpamInbox = () => {
   return (
     <FitScale width={460} height={300}>
-      <div className="relative h-full w-full overflow-hidden">
+      <div className="relative size-full overflow-hidden">
         <div className="absolute" style={{ left: 96, top: 58 }}>
           <div
             className="absolute rounded-3xl bg-neutral-100 shadow-[0_18px_50px_-24px_rgba(0,0,0,0.22)] ring-1 ring-neutral-200 dark:bg-[#0f0f0f] dark:ring-[#242424]"
@@ -91,7 +91,7 @@ const SpamInbox = () => {
                   viewBox="0 0 504 260"
                   fill="none"
                   preserveAspectRatio="none"
-                  className="h-full w-full text-emerald-500 dark:text-emerald-400"
+                  className="size-full text-emerald-500 dark:text-emerald-400"
                 >
                   <defs>
                     <linearGradient id="sbArea" x1="0" y1="0" x2="0" y2="1">

@@ -89,7 +89,7 @@ const MODES: Mode[] = [
 const ModePicker = () => {
   return (
     <FitScale width={500} height={380}>
-      <div className="relative h-full w-full overflow-hidden">
+      <div className="relative size-full overflow-hidden">
         <div className="absolute inset-x-0 top-0 px-9 pt-8">
           <p className="text-[13px] text-neutral-300 dark:text-neutral-700">
             Draft ready

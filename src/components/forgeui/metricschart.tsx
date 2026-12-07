@@ -151,10 +151,10 @@ const CARD =
 const MetricsChart = () => {
   return (
     <FitScale width={460} height={260}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <svg
           viewBox="0 0 460 260"
-          className="absolute inset-0 h-full w-full"
+          className="absolute inset-0 size-full"
           fill="none"
         >
           <defs>

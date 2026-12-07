@@ -265,7 +265,7 @@ const GlowingBox = ({ icon, boxRef }: GlowingBoxProps) => {
       ref={boxRef}
       style={{ boxShadow: "0px 0px 5px 2px rgba(90, 176, 232, 0)" }}
       className={cn(
-        "flex h-16 w-16 items-center justify-center rounded-md p-2",
+        "flex size-16 items-center justify-center rounded-md p-2",
         "border border-border",
         "bg-card",
       )}

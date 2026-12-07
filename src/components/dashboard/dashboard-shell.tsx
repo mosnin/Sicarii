@@ -232,7 +232,7 @@ function NavRow({
     >
       <Icon
         className={cn(
-          "h-4 w-4 shrink-0",
+          "size-4 shrink-0",
           active ? "text-foreground" : "text-fg-secondary group-hover:text-foreground"
         )}
         strokeWidth={active ? 2 : 1.6}
@@ -263,15 +263,15 @@ function Sidebar({
       aria-label="Primary sidebar"
     >
       {/* The ASCII signature, a whisper behind the drawer. */}
-      <AsciiField className="pointer-events-none absolute inset-0 -z-0 h-full w-full opacity-[0.14] dark:opacity-30" />
+      <AsciiField className="pointer-events-none absolute inset-0 -z-0 size-full opacity-[0.14] dark:opacity-30" />
       {/* ── Workspace header ── */}
       <div className="group/ws relative flex h-7 items-center justify-between gap-1 pl-1">
         <Link
           href="/dashboard"
           className="flex min-w-0 items-center gap-2 rounded-[4px] px-0.5 py-0.5 transition-colors hover:bg-hover"
         >
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border border-border bg-background">
-            <LogoMark className="h-3.5 w-3.5" />
+          <span className="flex size-5 shrink-0 items-center justify-center rounded-[4px] border border-border bg-background">
+            <LogoMark className="size-3.5" />
           </span>
           <span className="truncate text-sm font-semibold text-foreground">Scalar</span>
         </Link>
@@ -279,9 +279,9 @@ function Sidebar({
           type="button"
           onClick={onCollapse}
           aria-label="Collapse sidebar"
-          className="flex h-6 w-6 items-center justify-center rounded-[4px] text-fg-tertiary opacity-0 transition-[opacity,background-color] duration-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100 group-hover/ws:opacity-100"
+          className="flex size-6 items-center justify-center rounded-[4px] text-fg-tertiary opacity-0 transition-[opacity,background-color] duration-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100 group-hover/ws:opacity-100"
         >
-          <PanelLeftClose className="h-4 w-4" strokeWidth={1.6} />
+          <PanelLeftClose className="size-4" strokeWidth={1.6} />
         </button>
       </div>
 
@@ -320,7 +320,7 @@ function Sidebar({
               : "text-fg-secondary hover:bg-hover hover:text-foreground"
           )}
         >
-          <LayoutGrid className="h-4 w-4 shrink-0" strokeWidth={1.6} />
+          <LayoutGrid className="size-4 shrink-0" strokeWidth={1.6} />
           <span>Apps</span>
         </button>
         {settings && (
@@ -365,11 +365,11 @@ function MobileBottomNav({
             >
               <span
                 className={cn(
-                  "flex h-9 w-9 items-center justify-center rounded-[4px] transition-colors",
+                  "flex size-9 items-center justify-center rounded-[4px] transition-colors",
                   active ? "bg-pressed text-foreground" : "text-fg-tertiary"
                 )}
               >
-                <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 2 : 1.6} />
+                <Icon className="h-4.5 w-4.5" strokeWidth={active ? 2 : 1.6} />
               </span>
             </Link>
           );
@@ -386,11 +386,11 @@ function MobileBottomNav({
         >
           <span
             className={cn(
-              "flex h-9 w-9 items-center justify-center rounded-[4px] transition-colors",
+              "flex size-9 items-center justify-center rounded-[4px] transition-colors",
               launchpadOpen ? "bg-pressed text-foreground" : "text-fg-tertiary"
             )}
           >
-            <LayoutGrid className="h-[18px] w-[18px]" strokeWidth={1.6} />
+            <LayoutGrid className="h-4.5 w-4.5" strokeWidth={1.6} />
           </span>
         </button>
       </div>
@@ -452,7 +452,7 @@ function Launchpad({
           >
             <div className="flex h-10 shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5">
               <div className="flex items-center gap-2 text-sm">
-                <LayoutGrid className="h-4 w-4 text-fg-tertiary" strokeWidth={1.6} />
+                <LayoutGrid className="size-4 text-fg-tertiary" strokeWidth={1.6} />
                 <span className="font-medium text-foreground">Apps</span>
                 <span className="text-fg-tertiary">Everything in Scalar</span>
               </div>
@@ -460,9 +460,9 @@ function Launchpad({
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
-                className="flex h-7 w-7 items-center justify-center rounded-[4px] text-fg-tertiary transition-colors hover:bg-hover hover:text-foreground"
+                className="flex size-7 items-center justify-center rounded-[4px] text-fg-tertiary transition-colors hover:bg-hover hover:text-foreground"
               >
-                <X className="h-4 w-4" strokeWidth={1.6} />
+                <X className="size-4" strokeWidth={1.6} />
               </button>
             </div>
 
@@ -498,7 +498,7 @@ function Launchpad({
                           </span>
                         </span>
                         <ChevronRight
-                          className="h-4 w-4 shrink-0 text-fg-light opacity-0 transition-opacity group-hover:opacity-100"
+                          className="size-4 shrink-0 text-fg-light opacity-0 transition-opacity group-hover:opacity-100"
                           strokeWidth={1.6}
                         />
                       </Link>
@@ -544,15 +544,15 @@ function PageTopBar({
             type="button"
             onClick={onExpand}
             aria-label="Expand sidebar"
-            className="mr-1 hidden h-7 w-7 items-center justify-center rounded-[4px] text-fg-tertiary transition-colors hover:bg-hover hover:text-foreground lg:flex"
+            className="mr-1 hidden size-7 items-center justify-center rounded-[4px] text-fg-tertiary transition-colors hover:bg-hover hover:text-foreground lg:flex"
           >
-            <PanelLeft className="h-4 w-4" strokeWidth={1.6} />
+            <PanelLeft className="size-4" strokeWidth={1.6} />
           </button>
         )}
         {/* Mobile: the wordmark stands in for the drawer header. */}
         <Link href="/dashboard" className="mr-1 flex items-center lg:hidden" aria-label="Scalar home">
-          <span className="flex h-6 w-6 items-center justify-center rounded-[4px] border border-border">
-            <LogoMark className="h-3.5 w-3.5" />
+          <span className="flex size-6 items-center justify-center rounded-[4px] border border-border">
+            <LogoMark className="size-3.5" />
           </span>
         </Link>
         {root && (
@@ -564,7 +564,7 @@ function PageTopBar({
                 leaf ? "text-fg-tertiary" : "font-medium text-foreground"
               )}
             >
-              {Icon && <Icon className="h-4 w-4 shrink-0" strokeWidth={1.6} />}
+              {Icon && <Icon className="size-4 shrink-0" strokeWidth={1.6} />}
               <span className="truncate">{root.label}</span>
             </Link>
             {leaf && (

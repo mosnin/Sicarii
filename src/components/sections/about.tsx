@@ -49,7 +49,7 @@ export function AboutSection() {
               className="mt-8 inline-flex h-9 items-center gap-2 rounded-[8px] bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
             >
               Get started
-              <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
+              <ArrowRight className="size-4" strokeWidth={1.6} />
             </Link>
           </div>
 

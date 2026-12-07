@@ -52,7 +52,7 @@ export function BillingUpgrade() {
             disabled={pending !== null}
             onClick={() => upgrade(plan)}
           >
-            {pending === plan ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.6} /> : null}
+            {pending === plan ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : null}
             {label} <span className="font-normal text-muted-foreground">{price}</span>
           </Button>
         ))}

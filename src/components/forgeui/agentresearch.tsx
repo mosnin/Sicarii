@@ -118,7 +118,7 @@ const Result = ({ title, subtitle }: { title: string; subtitle: string }) => (
 const AgentResearch = () => {
   return (
     <FitScale width={580} height={380}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div className="mx-auto w-130 pt-7">
           <div className="flex flex-col items-end">
             <div className="w-fit max-w-90 rounded-2xl rounded-br-sm bg-linear-to-b from-white to-neutral-100 px-4 py-3 shadow-[inset_0_1px_0_rgba(0,0,0,0.03),inset_0_0_0_1px_rgba(0,0,0,0.07),0_5px_14px_-6px_rgba(0,0,0,0.08)] dark:from-[#262626] dark:to-[#1c1c1c] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),inset_0_0_0_1px_rgba(255,255,255,0.05),0_12px_22px_-10px_rgba(0,0,0,0.6)]">

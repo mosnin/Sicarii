@@ -75,7 +75,7 @@ export const DotLoader = ({
   return (
     <div {...props} ref={gridRef} className={cn("grid w-fit grid-cols-7 gap-0.5", className)}>
       {Array.from({ length: 49 }).map((_, i) => (
-        <div key={i} className={cn("h-1.5 w-1.5 rounded-sm", dotClassName)} />
+        <div key={i} className={cn("size-1.5 rounded-sm", dotClassName)} />
       ))}
     </div>
   );

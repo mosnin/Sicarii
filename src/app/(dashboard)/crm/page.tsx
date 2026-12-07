@@ -66,7 +66,7 @@ export default async function CrmPage({
           </Button>
           <Button asChild>
             <Link href={tab === "entities" ? "/crm/entity/new" : "/crm/new"}>
-              <Plus className="h-4 w-4" strokeWidth={1.6} />
+              <Plus className="size-4" strokeWidth={1.6} />
               {tab === "entities" ? "Add entity" : "Add contact"}
             </Link>
           </Button>
@@ -188,7 +188,7 @@ async function ContactsList({ userId, page }: { userId: string; page: number }) 
               </Button>
               <Button variant="outline" asChild>
                 <Link href="/crm/new">
-                  <Plus className="h-4 w-4" strokeWidth={1.6} />
+                  <Plus className="size-4" strokeWidth={1.6} />
                   Add manually
                 </Link>
               </Button>
@@ -239,7 +239,7 @@ async function EntitiesList({ userId, page }: { userId: string; page: number }) 
               </Button>
               <Button variant="outline" asChild>
                 <Link href="/crm/entity/new">
-                  <Plus className="h-4 w-4" strokeWidth={1.6} />
+                  <Plus className="size-4" strokeWidth={1.6} />
                   Add manually
                 </Link>
               </Button>

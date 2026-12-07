@@ -52,9 +52,9 @@ export function CrmHeaderMenu() {
         type="button"
         aria-label="More"
         onClick={() => setOpen((o) => !o)}
-        className="flex h-8 w-8 items-center justify-center rounded-[4px] border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="flex size-8 items-center justify-center rounded-[4px] border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
-        <MoreVertical className="h-4 w-4" strokeWidth={1.6} />
+        <MoreVertical className="size-4" strokeWidth={1.6} />
       </button>
       <AnimatePresence>
         {open && (
@@ -72,7 +72,7 @@ export function CrmHeaderMenu() {
                 onClick={() => setOpen(false)}
                 className="flex items-center gap-2 h-8 rounded-[4px] px-2 text-sm text-foreground transition-colors hover:bg-muted"
               >
-                <Map className="h-4 w-4 text-muted-foreground" strokeWidth={1.6} />
+                <Map className="size-4 text-muted-foreground" strokeWidth={1.6} />
                 Map view
               </Link>
               <button
@@ -80,7 +80,7 @@ export function CrmHeaderMenu() {
                 onClick={() => exportCsv("/api/contacts/export")}
                 className="flex w-full items-center gap-2 h-8 rounded-[4px] px-2 text-left text-sm text-foreground transition-colors hover:bg-muted"
               >
-                <Download className="h-4 w-4 text-muted-foreground" strokeWidth={1.6} />
+                <Download className="size-4 text-muted-foreground" strokeWidth={1.6} />
                 Export contacts (CSV)
               </button>
               <button
@@ -88,7 +88,7 @@ export function CrmHeaderMenu() {
                 onClick={() => exportCsv("/api/entities/export")}
                 className="flex w-full items-center gap-2 h-8 rounded-[4px] px-2 text-left text-sm text-foreground transition-colors hover:bg-muted"
               >
-                <Download className="h-4 w-4 text-muted-foreground" strokeWidth={1.6} />
+                <Download className="size-4 text-muted-foreground" strokeWidth={1.6} />
                 Export companies (CSV)
               </button>
               <button
@@ -97,7 +97,7 @@ export function CrmHeaderMenu() {
                 disabled={busy}
                 className="flex w-full items-center gap-2 h-8 rounded-[4px] px-2 text-left text-sm text-destructive transition-colors hover:bg-muted disabled:opacity-60"
               >
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" strokeWidth={1.6} />}
+                {busy ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" strokeWidth={1.6} />}
                 Clean up imported junk
               </button>
             </motion.div>

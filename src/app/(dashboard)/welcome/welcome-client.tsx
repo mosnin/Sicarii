@@ -204,7 +204,7 @@ export function WelcomeClient({ firstName }: { firstName?: string }) {
               <textarea
                 id="icp-input"
                 rows={3}
-                className="w-full resize-none rounded-[4px] border border-input bg-background px-2.5 py-2 text-sm text-foreground placeholder:text-fg-light focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15 disabled:opacity-50"
+                className="w-full resize-none rounded-[4px] border border-input bg-background px-2.5 py-2 text-sm text-foreground placeholder:text-fg-light focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15 disabled:opacity-50"
                 placeholder="e.g. Series A SaaS startups with 20-100 employees in the US that use Salesforce"
                 value={icp}
                 onChange={(e) => setIcp(e.target.value)}

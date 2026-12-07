@@ -25,7 +25,7 @@ function ConnectVisual() {
     <div className="flex items-center justify-between rounded-[4px] border border-border bg-background px-3 py-2.5">
       <span className="font-mono text-xs text-foreground/80">yourcompany.com</span>
       <span className="inline-flex items-center gap-1.5 rounded-[4px] bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success">
-        <span className="h-1.5 w-1.5 rounded-full bg-success" />
+        <span className="size-1.5 rounded-full bg-success" />
         connected
       </span>
     </div>
@@ -71,7 +71,7 @@ function OperateVisual() {
   return (
     <div className="rounded-[4px] border border-border bg-background px-3 py-2.5">
       <p className="flex items-center gap-2 text-xs text-foreground/80">
-        <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+        <span className="size-1.5 rounded-full bg-primary" />
         <span className="font-medium text-foreground">Scalar</span> enriched 12 companies
         <span className="text-muted-foreground">. just now</span>
       </p>
@@ -156,7 +156,7 @@ export function HowItWorksSection() {
               >
                 {/* node */}
                 <div className="relative z-10 flex justify-center">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-[8px] border border-border bg-background text-sm font-medium tabular-nums text-primary">
+                  <span className="flex size-10 items-center justify-center rounded-[8px] border border-border bg-background text-sm font-medium tabular-nums text-primary">
                     0{i + 1}
                   </span>
                 </div>
@@ -174,7 +174,7 @@ export function HowItWorksSection() {
                     already carries the step, so screen readers skip it. */}
                 <div
                   aria-hidden="true"
-                  className="mx-auto hidden w-full max-w-[430px] overflow-hidden rounded-[8px] border border-border bg-background px-2 py-3 lg:block"
+                  className="mx-auto hidden w-full max-w-107.5 overflow-hidden rounded-[8px] border border-border bg-background px-2 py-3 lg:block"
                 >
                   {step.figure}
                 </div>

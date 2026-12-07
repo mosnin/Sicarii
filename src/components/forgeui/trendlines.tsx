@@ -123,10 +123,10 @@ const ROWS = [
 const TrendLines = () => {
   return (
     <FitScale width={460} height={280}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <svg
           viewBox="0 0 460 280"
-          className="absolute inset-0 h-full w-full"
+          className="absolute inset-0 size-full"
           fill="none"
         >
           <line

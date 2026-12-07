@@ -77,14 +77,14 @@ export function CommandBox({ className }: { className?: string }) {
         }}
         className={cn(
           "group relative flex h-10 items-center gap-2 rounded-[8px] border border-border bg-background pl-2.5 pr-1 transition-[border-color,box-shadow] duration-100",
-          "focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/15",
+          "focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/15",
         )}
       >
         <span className="text-fg-tertiary">
           {loading ? (
-            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.6} />
+            <Loader2 className="size-4 animate-spin" strokeWidth={1.6} />
           ) : (
-            <Sparkles className="h-4 w-4" strokeWidth={1.6} />
+            <Sparkles className="size-4" strokeWidth={1.6} />
           )}
         </span>
 
@@ -122,17 +122,17 @@ export function CommandBox({ className }: { className?: string }) {
           disabled={!value.trim() || loading}
           aria-label="Run"
           className={cn(
-            "flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] transition-colors",
+            "flex size-7 shrink-0 items-center justify-center rounded-[4px] transition-colors",
             value.trim() && !loading
               ? "bg-primary text-primary-foreground hover:bg-[color-mix(in_oklab,var(--primary)_90%,black)]"
               : "bg-surface-2 text-fg-light",
           )}
         >
-          <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
+          <ArrowRight className="size-4" strokeWidth={1.6} />
         </button>
       </form>
 
-      <div className="mt-1.5 flex min-h-[1.25rem] items-center gap-2 text-xs text-fg-tertiary">
+      <div className="mt-1.5 flex min-h-5 items-center gap-2 text-xs text-fg-tertiary">
         {error ? (
           <span className="text-destructive">{error}</span>
         ) : loading ? (

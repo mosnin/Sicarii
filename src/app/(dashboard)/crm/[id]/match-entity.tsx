@@ -37,10 +37,10 @@ export function MatchEntity({ contactId }: { contactId: string }) {
       <Button size="sm" variant="outline" className="mt-2.5" onClick={match} disabled={busy}>
         {busy ? (
           <motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="inline-flex">
-            <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.6} />
+            <RefreshCw className="size-3.5" strokeWidth={1.6} />
           </motion.span>
         ) : (
-          <Building2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+          <Building2 className="size-3.5" strokeWidth={1.6} />
         )}
         {busy ? "Matching…" : "Match to company"}
       </Button>

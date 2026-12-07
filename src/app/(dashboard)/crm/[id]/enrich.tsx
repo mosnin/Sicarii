@@ -53,12 +53,12 @@ export function ContactEnrichAll({ contactId, missing }: { contactId: string; mi
       <Button size="sm" onClick={enrichAll} disabled={running} className="w-full">
         {running ? (
           <motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="inline-flex">
-            <RefreshCw className="h-4 w-4" strokeWidth={1.6} />
+            <RefreshCw className="size-4" strokeWidth={1.6} />
           </motion.span>
         ) : complete ? (
-          <Check className="h-4 w-4" strokeWidth={1.6} />
+          <Check className="size-4" strokeWidth={1.6} />
         ) : (
-          <Sparkles className="h-4 w-4" strokeWidth={1.6} />
+          <Sparkles className="size-4" strokeWidth={1.6} />
         )}
         {running ? "Enriching…" : complete ? "Re-enrich" : `Enrich (${missing.length} to find)`}
       </Button>
@@ -121,10 +121,10 @@ export function ContactEnrich({
             <Button key={f} variant="outline" size="sm" onClick={() => run(f)} disabled={isBusy}>
               {isBusy ? (
                 <motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="inline-flex">
-                  <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.6} />
+                  <RefreshCw className="size-3.5" strokeWidth={1.6} />
                 </motion.span>
               ) : (
-                <Icon className="h-3.5 w-3.5" strokeWidth={1.6} />
+                <Icon className="size-3.5" strokeWidth={1.6} />
               )}
               {label}
             </Button>

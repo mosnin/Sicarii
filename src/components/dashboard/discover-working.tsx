@@ -36,17 +36,17 @@ export function DiscoverWorking() {
 
   if (reduce) {
     return (
-      <div className="flex min-h-[160px] items-center justify-center rounded-[8px] border border-border bg-background p-6">
+      <div className="flex min-h-40 items-center justify-center rounded-[8px] border border-border bg-background p-6">
         <p className="text-sm text-muted-foreground">Working…</p>
       </div>
     );
   }
 
   return (
-    <div className="relative flex min-h-[160px] items-center justify-center overflow-hidden rounded-[8px] border border-border bg-card">
+    <div className="relative flex min-h-40 items-center justify-center overflow-hidden rounded-[8px] border border-border bg-card">
       {/* Soft ASCII backdrop */}
       <AsciiField
-        className="absolute inset-0 h-full w-full opacity-30"
+        className="absolute inset-0 size-full opacity-30"
         speed={0.025}
         cell={14}
       />
@@ -86,7 +86,7 @@ export function DiscoverWorking() {
           {[0, 1, 2].map((i) => (
             <motion.span
               key={i}
-              className="block h-1 w-1 rounded-full bg-primary"
+              className="block size-1 rounded-full bg-primary"
               animate={{ opacity: [0.3, 1, 0.3] }}
               transition={{
                 duration: 1.1,

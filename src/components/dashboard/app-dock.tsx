@@ -105,7 +105,7 @@ function DockButton({
 
         <span
           className={cn(
-            "flex h-full w-full items-center justify-center rounded-full transition-colors",
+            "flex size-full items-center justify-center rounded-full transition-colors",
             item.accent
               ? "bg-orange text-white shadow-lg shadow-orange/30"
               : active
@@ -114,13 +114,13 @@ function DockButton({
           )}
         >
           <motion.span style={{ width: iconSize, height: iconSize }} className="flex">
-            <Icon className="h-full w-full" strokeWidth={item.accent ? 2.4 : 2} />
+            <Icon className="size-full" strokeWidth={item.accent ? 2.4 : 2} />
           </motion.span>
         </span>
 
         {/* Running-app dot */}
         {active && !item.accent && (
-          <span className="absolute -bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-orange" />
+          <span className="absolute -bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-orange" />
         )}
       </motion.div>
     </Link>
@@ -204,14 +204,14 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
               </span>
               <span
                 className={cn(
-                  "flex h-full w-full items-center justify-center rounded-full transition-colors",
+                  "flex size-full items-center justify-center rounded-full transition-colors",
                   menuOpen
                     ? "bg-orange/15 text-orange ring-1 ring-inset ring-orange/30"
                     : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
                 )}
               >
                 <motion.span style={{ width: appsIcon, height: appsIcon }} className="flex">
-                  <LayoutGrid className="h-full w-full" />
+                  <LayoutGrid className="size-full" />
                 </motion.span>
               </span>
             </motion.div>
@@ -238,7 +238,7 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
               onClick={() => setMenuOpen(false)}
               className="absolute inset-0 cursor-default bg-charcoal-dark/95 backdrop-blur-xl"
             />
-            <AsciiField className="pointer-events-none absolute inset-0 h-full w-full opacity-40" />
+            <AsciiField className="pointer-events-none absolute inset-0 size-full opacity-40" />
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_25%,rgba(90,176,232,0.16),transparent_60%)]" />
 
             <motion.div
@@ -259,9 +259,9 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
                   type="button"
                   onClick={() => setMenuOpen(false)}
                   aria-label="Close"
-                  className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white transition-colors hover:bg-white/10"
+                  className="flex size-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white transition-colors hover:bg-white/10"
                 >
-                  <X className="h-5 w-5" />
+                  <X className="size-5" />
                 </button>
               </div>
 
@@ -293,7 +293,7 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
                           </span>
                           <ArrowUpRight
                             className={cn(
-                              "h-5 w-5 -translate-y-0.5 translate-x-0.5 opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:translate-y-0 group-hover:opacity-100",
+                              "size-5 -translate-y-0.5 translate-x-0.5 opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:translate-y-0 group-hover:opacity-100",
                               tile.highlight ? "text-orange" : "text-white"
                             )}
                           />

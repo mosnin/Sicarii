@@ -65,7 +65,7 @@ export function ShareToTeam({ contactId, teams }: { contactId: string; teams: Te
               type="checkbox"
               checked={includeMessages}
               onChange={(e) => setIncludeMessages(e.target.checked)}
-              className="h-4 w-4 rounded-[3px] border-input accent-primary"
+              className="size-4 rounded-[3px] border-input accent-primary"
             />
             Include emails, calls, and social messages
           </label>

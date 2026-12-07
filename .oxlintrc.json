@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": [
+    "./node_modules/outtrue/configs/recommended.json"
+  ],
+  "categories": {
+    "correctness": "off"
+  },
+  "settings": {
+    "design-system": {
+      "primitives": "src/components/ui"
+    }
+  }
+}

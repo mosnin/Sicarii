@@ -83,7 +83,7 @@ const TOOLS: Tool[] = [
 const HandoffMenu = () => {
   return (
     <FitScale width={380} height={290}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div className="absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-2.5">
           {TOOLS.map((t) => (
             <div

@@ -168,23 +168,23 @@ export function LiveDemo() {
         {/* window chrome */}
         <div className="flex items-center gap-3 border-b border-border px-4 py-3">
           <div className="flex gap-1.5">
-            <span className="h-3 w-3 rounded-full bg-muted-foreground/25" />
-            <span className="h-3 w-3 rounded-full bg-muted-foreground/25" />
-            <span className="h-3 w-3 rounded-full bg-muted-foreground/25" />
+            <span className="size-3 rounded-full bg-muted-foreground/25" />
+            <span className="size-3 rounded-full bg-muted-foreground/25" />
+            <span className="size-3 rounded-full bg-muted-foreground/25" />
           </div>
           <div className="mx-auto flex items-center gap-2 rounded-[4px] border border-border bg-background px-2.5 py-1 text-[11px] text-muted-foreground">
-            <span className="h-1.5 w-1.5 rounded-full bg-success" />
+            <span className="size-1.5 rounded-full bg-success" />
             app.tryscalar.xyz / crm
           </div>
         </div>
 
         {/* agent prompt bar with the typing prompt + live status */}
         <div className="relative overflow-hidden border-b border-border bg-surface px-4 py-3">
-          <AsciiField className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.08] dark:opacity-[0.10]" cell={12} speed={0.06} gradient />
+          <AsciiField className="pointer-events-none absolute inset-0 size-full opacity-[0.08] dark:opacity-[0.10]" cell={12} speed={0.06} gradient />
           <div className="relative z-10 flex items-center gap-2.5">
-            <span className="flex h-2 w-2 shrink-0 items-center justify-center">
-              <span className="absolute h-2 w-2 animate-ping rounded-full bg-primary/60" />
-              <span className="h-2 w-2 rounded-full bg-primary" />
+            <span className="flex size-2 shrink-0 items-center justify-center">
+              <span className="absolute size-2 animate-ping rounded-full bg-primary/60" />
+              <span className="size-2 rounded-full bg-primary" />
             </span>
             <p className="truncate font-mono text-xs text-foreground/85">
               <span className="text-muted-foreground">scalar </span>
@@ -194,7 +194,7 @@ export function LiveDemo() {
                   aria-hidden
                   animate={{ opacity: [1, 0] }}
                   transition={{ duration: 0.7, repeat: Infinity, repeatType: "reverse" }}
-                  className="ml-0.5 inline-block h-3 w-[2px] translate-y-[2px] bg-primary"
+                  className="ml-0.5 inline-block h-3 w-0.5 translate-y-0.5 bg-primary"
                 />
               )}
             </p>
@@ -225,7 +225,7 @@ export function LiveDemo() {
           </div>
 
           {/* Fixed height so the board does not jump as rows stream in. */}
-          <div className="min-h-[268px] space-y-1">
+          <div className="min-h-67 space-y-1">
             <AnimatePresence mode="popLayout">
               {build.rows.slice(0, revealed).map((row) => (
                 <motion.div

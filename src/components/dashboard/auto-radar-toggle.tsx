@@ -51,7 +51,7 @@ export function AutoRadarToggle({ initialOn }: { initialOn: boolean }) {
         onClick={toggle}
         disabled={saving}
         className={cn(
-          "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/20",
+          "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/20",
           on ? "bg-primary" : "bg-muted-foreground/30",
           saving && "opacity-70",
         )}
@@ -60,8 +60,8 @@ export function AutoRadarToggle({ initialOn }: { initialOn: boolean }) {
           layout
           transition={{ duration: 0.15, ease: "easeOut" }}
           className={cn(
-            "inline-block h-3 w-3 rounded-full bg-white",
-            on ? "ml-[14px]" : "ml-0.5",
+            "inline-block size-3 rounded-full bg-white",
+            on ? "ml-3.5" : "ml-0.5",
           )}
         />
       </button>

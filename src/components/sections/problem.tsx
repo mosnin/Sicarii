@@ -33,7 +33,7 @@ export function ProblemSection() {
           tracks its own mouse events, so it keeps pointer events; content
           sits above at z-10 and stays fully interactive. */}
       <DotGridSpotlight
-        className="absolute inset-0 h-full w-full"
+        className="absolute inset-0 size-full"
         dotColor="rgba(90, 176, 232, 0.10)"
         activeDotColor="rgba(90, 176, 232, 0.45)"
         spacing={26}
@@ -66,7 +66,7 @@ export function ProblemSection() {
               <ul className="mt-5 space-y-3">
                 {without.map((line) => (
                   <li key={line} className="flex items-start gap-3 text-sm text-muted-foreground">
-                    <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-muted-foreground/50" />
+                    <span className="mt-2 size-1 shrink-0 rounded-full bg-muted-foreground/50" />
                     {line}
                   </li>
                 ))}
@@ -87,7 +87,7 @@ export function ProblemSection() {
               <ul className="mt-5 space-y-3">
                 {withScalar.map((line) => (
                   <li key={line} className="flex items-start gap-3 text-sm text-foreground/80">
-                    <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" />
+                    <span className="mt-2 size-1 shrink-0 rounded-full bg-primary" />
                     {line}
                   </li>
                 ))}

@@ -177,7 +177,7 @@ export function EntityActions({
             title={hasDomain ? "Enrich this company" : "Add a domain to enrich"}
           >
             Enrich
-            <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", menuOpen && "rotate-180")} strokeWidth={1.6} />
+            <ChevronDown className={cn("size-3.5 transition-transform", menuOpen && "rotate-180")} strokeWidth={1.6} />
           </Button>
 
           <AnimatePresence>
@@ -207,10 +207,10 @@ export function EntityActions({
                       <span>{a.label}</span>
                       {running === a.id ? (
                         <motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="inline-flex">
-                          <RefreshCw className="h-3.5 w-3.5 text-muted-foreground" strokeWidth={1.6} />
+                          <RefreshCw className="size-3.5 text-muted-foreground" strokeWidth={1.6} />
                         </motion.span>
                       ) : done[a.id] ? (
-                        <Check className="h-3.5 w-3.5 text-green-500" strokeWidth={1.6} />
+                        <Check className="size-3.5 text-green-500" strokeWidth={1.6} />
                       ) : null}
                     </button>
                   ))}
@@ -227,7 +227,7 @@ export function EntityActions({
           disabled={busy || spawning}
           aria-label="Delete entity"
         >
-          <Trash2 className="h-4 w-4" strokeWidth={1.6} />
+          <Trash2 className="size-4" strokeWidth={1.6} />
         </Button>
       </div>
       {msg && <p className="text-xs text-muted-foreground">{msg}</p>}

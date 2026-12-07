@@ -108,7 +108,7 @@ const WorkflowRun = () => {
         .wf-spin { animation: wf-spin 1s linear infinite; }
       `}</style>
 
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div
           className="absolute"
           style={{ left: 34, top: 20, width: 330, height: 264 }}

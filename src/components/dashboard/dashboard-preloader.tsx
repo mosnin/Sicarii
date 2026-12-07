@@ -55,7 +55,7 @@ export function DashboardPreloader({ name }: { name: string }) {
         >
           {/* Brand ASCII field, toned down behind the calm loader */}
           <AsciiField
-            className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.12] dark:opacity-[0.2]"
+            className="pointer-events-none absolute inset-0 size-full opacity-[0.12] dark:opacity-[0.2]"
             cell={14}
           />
           <div
@@ -79,7 +79,7 @@ export function DashboardPreloader({ name }: { name: string }) {
                 alt=""
                 width={32}
                 height={32}
-                className="h-8 w-8 rounded-[8px] border border-border"
+                className="size-8 rounded-[8px] border border-border"
                 priority
               />
             </motion.div>
@@ -112,7 +112,7 @@ export function DashboardPreloader({ name }: { name: string }) {
               transition={{ delay: 0.2 }}
             >
               <motion.div
-                className="h-full w-full rounded-full bg-primary"
+                className="size-full rounded-full bg-primary"
                 style={{ originX: 0 }}
                 initial={{ scaleX: 0 }}
                 animate={{ scaleX: 1 }}

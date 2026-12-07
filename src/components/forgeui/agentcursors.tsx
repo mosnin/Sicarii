@@ -170,7 +170,7 @@ function AgentTag({ x, y, rot, color, icon: Icon, label }: Tag) {
 const AgentCursors = () => {
   return (
     <FitScale width={W} height={H}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <CodeRain />
 
         <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-[linear-gradient(to_bottom,var(--color-white),transparent)] dark:bg-[linear-gradient(to_bottom,var(--color-black),transparent)]" />

@@ -72,20 +72,20 @@ function IslandBody({
       }}
       aria-label={open ? "Collapse status" : "Expand status"}
       aria-expanded={open}
-      className="block h-full w-full cursor-pointer select-none focus-visible:outline-none"
+      className="block size-full cursor-pointer select-none focus-visible:outline-none"
     >
       {state.size === "compact" ? (
-        <DynamicContainer className="flex h-full w-full items-center justify-center gap-2 px-3">
-          <span className="relative flex h-1.5 w-1.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-40" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary" />
+        <DynamicContainer className="flex size-full items-center justify-center gap-2 px-3">
+          <span className="relative flex size-1.5">
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-40" />
+            <span className="relative inline-flex size-1.5 rounded-full bg-primary" />
           </span>
           <span className="text-sm font-medium tabular-nums text-foreground">
             {formatCredits(credits)} credits
           </span>
         </DynamicContainer>
       ) : (
-        <DynamicContainer className="flex h-full w-full items-center justify-between gap-4 px-3">
+        <DynamicContainer className="flex size-full items-center justify-between gap-4 px-3">
           <div className="flex flex-col items-start">
             <span className="twenty-label">
               {plan} plan
@@ -96,9 +96,9 @@ function IslandBody({
           </div>
           <div className="flex flex-col items-end gap-0.5">
             <span className="flex items-center gap-1.5 text-xs text-fg-tertiary">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-40" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary" />
+              <span className="relative flex size-1.5">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-40" />
+                <span className="relative inline-flex size-1.5 rounded-full bg-primary" />
               </span>
               {radarActive} radar{radarActive === 1 ? "" : "s"} live
             </span>
@@ -129,7 +129,7 @@ export function AgentIsland({
     // Tucked into the bottom-right corner, out of the way of the top bar and,
     // below lg, clear of the bottom tab bar. A compact floating chip/panel so it
     // reads as ambient chrome, never an obstruction.
-    <div className="pointer-events-none fixed bottom-[72px] right-4 z-40 hidden md:block lg:bottom-4">
+    <div className="pointer-events-none fixed bottom-18 right-4 z-40 hidden md:block lg:bottom-4">
       <div className="pointer-events-auto">
         <DynamicIslandProvider initialSize="compact">
           <DynamicIsland

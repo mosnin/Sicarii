@@ -105,9 +105,9 @@ export function ApiKeysManager() {
                 aria-label="Copy key"
               >
                 {copied ? (
-                  <Check className="h-4 w-4" strokeWidth={1.6} />
+                  <Check className="size-4" strokeWidth={1.6} />
                 ) : (
-                  <Copy className="h-4 w-4" strokeWidth={1.6} />
+                  <Copy className="size-4" strokeWidth={1.6} />
                 )}
               </Button>
             </div>
@@ -130,7 +130,7 @@ export function ApiKeysManager() {
             onKeyDown={(e) => e.key === "Enter" && create()}
           />
           <Button onClick={create} disabled={busy || !name.trim()}>
-            <Plus className="h-4 w-4" strokeWidth={1.6} />
+            <Plus className="size-4" strokeWidth={1.6} />
             Create
           </Button>
         </div>
@@ -178,7 +178,7 @@ export function ApiKeysManager() {
                           onClick={() => revoke(k.id)}
                           aria-label="Revoke key"
                         >
-                          <Trash2 className="h-4 w-4" strokeWidth={1.6} />
+                          <Trash2 className="size-4" strokeWidth={1.6} />
                         </Button>
                       )}
                     </td>

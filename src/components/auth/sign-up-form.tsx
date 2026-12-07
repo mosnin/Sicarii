@@ -48,11 +48,11 @@ export function SignUpForm() {
           />
           <span
             className={cn(
-              "mt-0.5 flex peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors",
+              "mt-0.5 flex peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card size-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors",
               agreed ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"
             )}
           >
-            {agreed && <Check className="h-3 w-3" strokeWidth={3} />}
+            {agreed && <Check className="size-3" strokeWidth={3} />}
           </span>
           <span className="text-sm leading-relaxed text-muted-foreground">
             I agree to Scalar&apos;s{" "}

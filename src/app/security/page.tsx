@@ -113,7 +113,7 @@ export default function SecurityPage() {
               transition={{ duration: 0.25, ease: easeOut }}
               className="relative overflow-hidden rounded-[12px] border border-border bg-background p-8 sm:p-12"
             >
-              <LogoMark className="h-10 w-10" />
+              <LogoMark className="size-10" />
               <p className="mt-6 text-xs font-medium uppercase tracking-wide text-fg-tertiary">
                 The practices
               </p>
@@ -151,7 +151,7 @@ export default function SecurityPage() {
             <div className="mt-8 flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
               <Button size="lg" asChild>
                 <Link href="/sign-up">
-                  Get Started <ArrowRight className="ml-1 h-4 w-4" />
+                  Get Started <ArrowRight className="ml-1 size-4" />
                 </Link>
               </Button>
               <Button variant="outline" size="lg" asChild>

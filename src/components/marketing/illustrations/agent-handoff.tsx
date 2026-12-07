@@ -34,12 +34,12 @@ const TOOLS: Tool[] = [
 export function AgentHandoff() {
   return (
     <FitScale width={400} height={372}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div className="absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-2.5">
           {TOOLS.map((t) => (
             <div
               key={t.label}
-              className="flex h-11 w-[330px] items-center gap-3 rounded-xl border border-border bg-muted/50 px-4"
+              className="flex h-11 w-82.5 items-center gap-3 rounded-xl border border-border bg-muted/50 px-4"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img

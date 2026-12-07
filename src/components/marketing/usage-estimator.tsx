@@ -110,7 +110,7 @@ export function UsageEstimator() {
             className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-[4px] bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
             Get started
-            <ArrowRight className="h-4 w-4" />
+            <ArrowRight className="size-4" />
           </Link>
         </div>
       </div>

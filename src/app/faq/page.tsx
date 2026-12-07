@@ -109,7 +109,7 @@ export default function FAQPage() {
                       >
                         <Accordion.Trigger className="flex w-full items-center justify-between p-4 text-left text-sm font-medium hover:bg-hover transition-colors cursor-pointer group [&[data-state=open]>svg]:rotate-180">
                           {item.q}
-                          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150" />
+                          <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-150" />
                         </Accordion.Trigger>
                         <Accordion.Content className="overflow-hidden data-[state=open]:animate-slideDown data-[state=closed]:animate-slideUp">
                           <div className="px-4 pb-4 text-sm text-muted-foreground leading-relaxed">
@@ -134,7 +134,7 @@ export default function FAQPage() {
             </p>
             <Button size="lg" className="mt-6" asChild>
               <Link href="/contact">
-                Contact Us <ArrowRight className="ml-1 h-4 w-4" />
+                Contact Us <ArrowRight className="ml-1 size-4" />
               </Link>
             </Button>
           </div>
