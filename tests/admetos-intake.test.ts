@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { sealSecret, secretAad, TokenCache, type BusConfig, type ConsumerConfig, type InboundEnvelope } from "@/lib/admetos/bus";
 import {
   applyInboundEvent,
+  CONSUMED_EVENT_TYPES,
   normalizeCompany,
   planContact,
   readIntake,
@@ -425,6 +426,7 @@ describe("the outbox", () => {
 describe("subscriptions", () => {
   const CONSUMER: ConsumerConfig = { ...CFG, secretKey: Buffer.alloc(32, 5) };
   const ENDPOINT = "https://tryscalar.xyz/api/webhooks/admetos";
+  const SUBS = CONSUMED_EVENT_TYPES.map((_, i) => `sub_${i + 1}`);
 
   function remoteBus(initial: { id: string; filter: string; endpoint: string }[]) {
     const remote = [...initial];
@@ -455,8 +457,8 @@ describe("subscriptions", () => {
   it("creates one subscription per consumed type and keeps its secret sealed", async () => {
     const b = remoteBus([]);
     const res = await ensureSubscriptions(db.client, CONSUMER, ORG, { deps: b.deps, endpoint: ENDPOINT });
-    expect(res).toEqual({ ok: true, kept: [], created: ["sub_1"], removed: [] });
-    expect(b.remote).toEqual([{ id: "sub_1", filter: TELLME_RESPONSE_SUBMITTED, endpoint: ENDPOINT }]);
+    expect(res).toEqual({ ok: true, kept: [], created: SUBS, removed: [] });
+    expect(b.remote).toEqual(CONSUMED_EVENT_TYPES.map((filter, i) => ({ id: `sub_${i + 1}`, filter, endpoint: ENDPOINT })));
     const row = db.t.admetosSubscription![0]!;
     expect(row.sealedSecret).not.toContain("whsec_sub_1");
   });
@@ -464,10 +466,10 @@ describe("subscriptions", () => {
   it("is idempotent, and replaces a subscription whose secret it does not hold", async () => {
     const b = remoteBus([{ id: "sub_lost", filter: TELLME_RESPONSE_SUBMITTED, endpoint: ENDPOINT }]);
     const first = await ensureSubscriptions(db.client, CONSUMER, ORG, { deps: b.deps, endpoint: ENDPOINT });
-    expect(first).toEqual({ ok: true, kept: [], created: ["sub_1"], removed: ["sub_lost"] });
+    expect(first).toEqual({ ok: true, kept: [], created: SUBS, removed: ["sub_lost"] });
     const again = await ensureSubscriptions(db.client, CONSUMER, ORG, { deps: b.deps, endpoint: ENDPOINT });
-    expect(again).toEqual({ ok: true, kept: ["sub_1"], created: [], removed: [] });
-    expect(b.remote).toHaveLength(1);
+    expect(again).toEqual({ ok: true, kept: SUBS, created: [], removed: [] });
+    expect(b.remote).toHaveLength(CONSUMED_EVENT_TYPES.length);
   });
 
   it("forgets rows for subscriptions the bus no longer lists", async () => {
@@ -481,7 +483,7 @@ describe("subscriptions", () => {
     });
     const b = remoteBus([]);
     const res = await ensureSubscriptions(db.client, CONSUMER, ORG, { deps: b.deps, endpoint: ENDPOINT });
-    expect(res).toMatchObject({ ok: true, created: ["sub_1"], removed: ["sub_gone"] });
-    expect(db.t.admetosSubscription!.map((s) => s.subscriptionId)).toEqual(["sub_1"]);
+    expect(res).toMatchObject({ ok: true, created: SUBS, removed: ["sub_gone"] });
+    expect(db.t.admetosSubscription!.map((s) => s.subscriptionId)).toEqual(SUBS);
   });
 });

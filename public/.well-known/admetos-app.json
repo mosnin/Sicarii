@@ -55,6 +55,24 @@
         "type": "com.admetos.scalar.deal.lost",
         "description": "A deal was lost. Carries its amount in minor units and currency when recorded."
       }
+    ],
+    "subscribes": [
+      {
+        "filter": "com.admetos.tellme.response.submitted",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.member.removed",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.member.role_changed",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.person.erased",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      }
     ]
   },
   "objects": [

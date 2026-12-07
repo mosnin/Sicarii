@@ -734,6 +734,7 @@ CREATE TABLE IF NOT EXISTS "admetos_inbound_events" (
     "orgId" TEXT NOT NULL,
     "eventId" TEXT NOT NULL,
     "type" TEXT NOT NULL,
+    "outcome" JSONB,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "admetos_inbound_events_pkey" PRIMARY KEY ("id")
@@ -979,6 +980,7 @@ ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "droppedAt" TIMESTAMP(3);
 ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "lastError" TEXT;
 ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "admetos_subscriptions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_inbound_events" ADD COLUMN IF NOT EXISTS "outcome" JSONB;
 ALTER TABLE "admetos_inbound_events" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "admetos_links" ADD COLUMN IF NOT EXISTS "is" TEXT;
 ALTER TABLE "admetos_links" ADD COLUMN IF NOT EXISTS "title" TEXT;

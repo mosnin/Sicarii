@@ -163,14 +163,17 @@ company is not an event Scalar publishes.
 ## Consuming TellMe responses
 
 With `ADMETOS_WEBHOOK_SECRET_KEY` (32 bytes, base64) also set, Scalar
-subscribes to `com.admetos.tellme.response.submitted` for every mapped org.
-Subscriptions are created through the bus API (`events:subscribe`), not the
-manifest: `ensure-admetos-subscriptions` runs daily, keeps a subscription
+subscribes to `com.admetos.tellme.response.submitted` and Accounts'
+`member.removed`, `member.role_changed` and `person.erased` (below) for every
+mapped org. The manifest's `events.subscribes` declares the four (the bus grants a
+subscription only for a type it names), and the subscriptions themselves are
+created through the bus API (`events:subscribe`): `ensure-admetos-subscriptions` runs daily, keeps a subscription
 whose secret it holds, deletes any it cannot verify, and seals the signing
 secret it is handed once (AES-256-GCM, additional data `<org>/<subscription>`).
 Run it from the Inngest dashboard to connect a new workspace at once.
 
-`POST /api/webhooks/admetos` answers 404 when consuming is off. It verifies
+`POST /api/webhooks/admetos` answers 404 when consuming is off
+(verification and dispatch in `src/lib/admetos/inbound.ts`). It verifies
 `admetos-signature` against that org's secrets (HMAC-SHA256 over `t.body`,
 constant time, 5-minute window; every refusal is 401), then applies the event
 in one transaction that records `(org, event id)` first, so a redelivery is a
@@ -193,6 +196,41 @@ nothing happens. With it, under the enrichment accuracy rule:
   contact even under a new event id. The contact page shows "From: <response
   title>", opened through the Admetos resolver (`<issuer>/l/<urn>`), never a
   TellMe URL.
+
+## Members leaving an org
+
+A membership mirrored from a sign-in would otherwise outlive the person's
+place in the org, since a removed person never signs in again. In the
+workspace mapped to the event's org (`src/lib/admetos/members.ts`), with the
+person resolved by (issuer, `data.userId`) in `admetos_identities`, never by
+email:
+
+- `com.admetos.accounts.member.removed`: the `team_members` row is deleted,
+  their Admetos sessions there are revoked, and the OAuth grants they approved
+  for that workspace are revoked with every token and code they issued.
+  Admetos bearer tokens hold no row: each request checks the membership this
+  removes. Contacts, deals, activity and the workspace's API keys stay; they
+  belong to the workspace.
+- `com.admetos.accounts.member.role_changed`: an existing membership takes
+  the role a sign-in would set (`owner` and `admin` are `admin`). It never
+  adds a membership.
+- `com.admetos.accounts.person.erased` (the person deleted their Admetos
+  account; sent in every workspace they were in): everything `member.removed`
+  does, so an erasure that arrives first still ends access; the workspace's
+  activity they authored reads "Former member"; and Scalar's copy of the
+  person is anonymised: first and last name, photo and email on their users
+  row, and the email on the identity link, are cleared, and their personal
+  account's API keys and OAuth grants are revoked. The (issuer, subject) link
+  stays, ids only, so the events of their other workspaces still resolve, and
+  with no email on record a later sign-in with the same address is a new
+  person. Their personal account's own records are kept, unreachable;
+  deleting them is not automatic.
+
+A payload whose `data.org` differs from the envelope's org, an unknown role,
+or a person who never signed in to Scalar is acknowledged and ignored. Each
+event is applied in one transaction with its `(org, event id)` row, whose
+`outcome` is the audit record of what changed (ids and counts only), so a
+redelivery is a no-op.
 
 ## MCP and API with Admetos tokens
 
@@ -234,6 +272,10 @@ serves discovery and a token endpoint that checks the PKCE verifier, redirect
 URI and resource; an in-memory database stands in for Prisma.
 `tests/admetos-bearer.test.ts` covers bearer tokens (every refusal, the role
 and scope rules), trace context and batched contact events.
+
+`tests/admetos-members.test.ts` runs member events through the webhook's
+verification: a signed removal, a replay, wrong signatures, another org's
+event, role changes, and erasure (including before the removal).
 
 `tests/admetos-shared-model.test.ts` pins the copied contract values (against
 the platform repo when it sits beside this one), the manifest's objects and
