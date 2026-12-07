@@ -7,6 +7,7 @@ import { getAuthenticatedUser } from "@/lib/auth-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { exaFindLinkedIn, isExaConfigured } from "@/lib/exa";
 import { findWorkEmail, findMobile, isPipe0Configured } from "@/lib/pipe0";
+import { sameCompany } from "@/lib/contact-enrich";
 import { OpError } from "@/lib/crm-operations";
 import { spendCredits, hasCredits, type CreditAction } from "@/lib/credits";
 
@@ -48,18 +49,6 @@ function toDomain(c?: string | null): string | undefined {
   if (!c) return undefined;
   try { return new URL(c.startsWith("http") ? c : `https://${c}`).hostname.replace(/^www\./, ""); }
   catch { return /^[\w-]+\.[\w.-]+$/.test(c.trim()) ? c.trim().toLowerCase().replace(/^www\./, "") : undefined; }
-}
-
-function registrable(host: string): string {
-  const parts = host.toLowerCase().replace(/^www\./, "").split(".");
-  return parts.length <= 2 ? parts.join(".") : parts.slice(-2).join(".");
-}
-// FORCE company fit: emails must belong to the company's domain.
-function sameCompany(a?: string, b?: string): boolean {
-  if (!a || !b) return false;
-  const x = a.toLowerCase().replace(/^www\./, "");
-  const y = b.toLowerCase().replace(/^www\./, "");
-  return x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`) || registrable(x) === registrable(y);
 }
 
 // POST /api/contacts/bulk-enrich - fill missing linkedin/email/phone for many

@@ -79,19 +79,15 @@ function toDomain(c?: string | null): string | undefined {
   }
 }
 
-// Registrable domain (eTLD+1 approximation) for company-fit comparison.
-function registrable(host: string): string {
-  const parts = host.toLowerCase().replace(/^www\./, "").split(".");
-  return parts.length <= 2 ? parts.join(".") : parts.slice(-2).join(".");
-}
-
-// True when two hosts belong to the same company domain (equal, subdomain, or
-// same registrable domain). Used to FORCE company fit on emails.
-function sameCompany(a?: string, b?: string): boolean {
+// True when two hosts belong to the same company domain: equal, or one is a
+// subdomain of the other. Used to FORCE company fit on emails. There is no
+// "last two labels" fallback: under a two-part suffix (acme.co.uk vs
+// globex.co.uk) it called two different companies the same one.
+export function sameCompany(a?: string, b?: string): boolean {
   if (!a || !b) return false;
   const x = a.toLowerCase().replace(/^www\./, "");
   const y = b.toLowerCase().replace(/^www\./, "");
-  return x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`) || registrable(x) === registrable(y);
+  return x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`);
 }
 
 // Strict person-identity match: we only accept an Explorium prospect whose first
