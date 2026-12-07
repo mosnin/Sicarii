@@ -12,11 +12,11 @@ type ClerkAppearance = NonNullable<ComponentProps<typeof SignIn>["appearance"]>;
 export const clerkAppearance: ClerkAppearance = {
   variables: {
     colorPrimary: "#5AB0E8",
-    colorText: "var(--foreground)",
-    colorTextSecondary: "var(--muted-foreground)",
+    colorForeground: "var(--foreground)",
+    colorMutedForeground: "var(--muted-foreground)",
     colorBackground: "var(--card)",
-    colorInputBackground: "var(--background)",
-    colorInputText: "var(--foreground)",
+    colorInput: "var(--background)",
+    colorInputForeground: "var(--foreground)",
     colorDanger: "#DC2626",
     colorSuccess: "#16A34A",
     borderRadius: "0.25rem",
