@@ -1,4 +1,4 @@
-# Gate Card 0004 — Secure MCP server + per-user API keys + shared ops layer
+# Gate Card 0004 - Secure MCP server + per-user API keys + shared ops layer
 
 Date: 2026-06-04 · Verdict: **SHIP** · Led by: the engineer
 
@@ -11,10 +11,10 @@ Date: 2026-06-04 · Verdict: **SHIP** · Led by: the engineer
 | Gate | Owner | Verdict | Rung | Evidence |
 |------|-------|---------|------|----------|
 | **Desirable** | vision · human | PASS | REASONED | The "agents plug into the context" soul. MCP + keys is the literal mechanism connected agents (OpenClaw/Hermes/Claude Cowork) use. |
-| ↳ 5-second gate | vision | n/a | — | Back-end capability; the spark is the agent (next). |
+| ↳ 5-second gate | vision | n/a | - | Back-end capability; the spark is the agent (next). |
 | **Feasible** | engineer | PASS | **TESTED** | `tsc` clean · `eslint` 0 errors · `next build` exit 0 (`/api/mcp/[transport]`, `/api/keys` present). Built on `mcp-handler` + MCP SDK against their real types. |
-| **Deliverable** | producer | PASS | REASONED | One **shared ops layer** (`crm-operations.ts`) backs REST + MCP + agent — no logic drift. Ownership scoped by userId in every op. |
-| **Viable** | banker | n/a | — | Foundation. |
+| **Deliverable** | producer | PASS | REASONED | One **shared ops layer** (`crm-operations.ts`) backs REST + MCP + agent - no logic drift. Ownership scoped by userId in every op. |
+| **Viable** | banker | n/a | - | Foundation. |
 
 ## Design
 
@@ -31,13 +31,13 @@ Date: 2026-06-04 · Verdict: **SHIP** · Led by: the engineer
 - **Most-inflated rung:** Feasible is TESTED for *build*, but the MCP protocol
   handshake is **not runtime-verified** (needs a real MCP client + a key). Honest:
   that's the open debt.
-- **Strongest case for KILL:** none — this is the connective tissue of the wedge.
+- **Strongest case for KILL:** none - this is the connective tissue of the wedge.
 - **What we missed:** rate-limiting on the MCP surface; scopes (all keys are
   full-access today). Acceptable for v1; tracked.
 
 ## Verdict & debt
 
-- **Verdict:** **SHIP** — secure MCP + keys + tools + shared ops, build-verified.
+- **Verdict:** **SHIP** - secure MCP + keys + tools + shared ops, build-verified.
 - **Verification debt:** runtime MCP handshake + a tool call from a real client
   (needs deploy + a key). _(founder + eng)_
 - **Owed to reality (founder):** Tavily/Synthoz keys to exercise those tools; an

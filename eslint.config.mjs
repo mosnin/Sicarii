@@ -39,7 +39,7 @@ const eslintConfig = defineConfig([
     // source library for the logged-out site's illustrations. Unreachable from
     // any page; the adapted, token-correct versions actually rendered live in
     // src/components/marketing/illustrations/ and are NOT ignored. Kept intact
-    // so upstream stays diffable — see illustration.md for the catalog and the
+    // so upstream stays diffable - see illustration.md for the catalog and the
     // adaptation contract. Prune deliberately when a wave lands or is dropped.
     "src/components/forgeui/**",
   ]),

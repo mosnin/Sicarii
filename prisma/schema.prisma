@@ -530,7 +530,7 @@ model ContactCall {
   @@map("contact_calls")
 }
 
-// Recurring Exa intent monitor — runs on a schedule, delivers results via webhook.
+// Recurring Exa intent monitor - runs on a schedule, delivers results via webhook.
 // Results are attributed to userId and saved as entities tagged "intent".
 model IntentMonitor {
   id           String    @id @default(uuid())

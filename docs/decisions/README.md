@@ -1,6 +1,6 @@
-# Decision Ledger — the ratchet
+# Decision Ledger - the ratchet
 
-> The product's **retained memory** — re-injected every session by the Ratchet
+> The product's **retained memory** - re-injected every session by the Ratchet
 > hook so gains compound instead of leaking. Keep it tight and current: it is read
 > in full at the start of every session, so every line must earn its place. The
 > individual Gate Cards in this folder are the history; this is the *living
@@ -10,7 +10,7 @@ The rule: **build on the patterns, pay the open debts, never re-open a kill or a
 falsified claim.** Re-litigating settled decisions is exactly the leak that turns
 exponential growth into a plateau.
 
-> The *current aim* — what to work on next — lives in the more volatile
+> The *current aim* - what to work on next - lives in the more volatile
 > `heading.md`. This ledger is the *accumulated* memory; the Heading is *where the
 > vector points right now*. The Ratchet surfaces the Heading first, then this
 > ledger.
@@ -39,7 +39,7 @@ exponential growth into a plateau.
   (Synthoz), build the request path, store the raw payload, gate behind the key
   (501), and parse once a real sample exists. _(Card 0003)_
 - **One shared ops layer.** REST, MCP, and the agent all call `crm-operations.ts`
-  (userId-scoped) — no logic drift across surfaces. _(Card 0004)_
+  (userId-scoped) - no logic drift across surfaces. _(Card 0004)_
 - **Secrets hashed at rest, shown once.** API keys stored as SHA-256; plaintext
   surfaced a single time at creation. _(Card 0004)_
 - **Verify third-party APIs against their real types.** Read the installed
@@ -63,7 +63,7 @@ exponential growth into a plateau.
 
 | Debt | Gate / Card | Evidence owed | Owner |
 |------|-------------|---------------|-------|
-| ~~Build passes~~ ✅ | 0003 · Feasible | DONE — tsc + eslint + `next build` all green | eng |
+| ~~Build passes~~ ✅ | 0003 · Feasible | DONE - tsc + eslint + `next build` all green | eng |
 | `prisma db push` live | 0003 · Deliverable | tables created on real Supabase | founder + eng |
 | 5-second "quiet leverage" | 0001 · Desirable | observe on the deployed app | founder |
 | Desirability with real users | 0001 · Desirable | first real users react | founder |

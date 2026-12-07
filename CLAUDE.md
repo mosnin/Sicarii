@@ -86,7 +86,8 @@ Deep context and all decisions are indexed in `@docs/README.md`.
 - **Package manager:** pnpm (`pnpm-lock.yaml`).
 - **Setup:** copy `.env.local.example` → `.env.local` and fill keys; `pnpm install`.
 - **Run (dev):** `pnpm dev` · **Build:** `pnpm build` · **Start:** `pnpm start`
-  · **Lint:** `pnpm lint`.
+  · **Lint:** `pnpm lint` (ESLint, then `pnpm lint:arch`: the mechanical rules in
+  this file and `AGENTS.md`, checked; see `lint/architecture.mjs`).
 - **Conventions:** import alias `@/*` → `src/*`. Route groups: `(auth)`,
   `(dashboard)`, `(admin)`. Theme tokens live in `src/app/globals.css`
   (**baby-blue `#5AB0E8` + white, light by default, on Twenty's structure:

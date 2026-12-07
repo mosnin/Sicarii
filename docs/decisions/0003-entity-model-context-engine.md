@@ -1,11 +1,11 @@
-# Gate Card 0003 — Entity model + context-engine data layer; build verified
+# Gate Card 0003 - Entity model + context-engine data layer; build verified
 
 Date: 2026-06-04 · Verdict: **SHIP** · Led by: the engineer (model by vision/human)
 
 > Founder sharpened the product to a "context engine for leads + conversations
 > that agents plug into for outbound cold email." This card adds Entities
-> (businesses) + Entity↔Contact links, the Synthoz client + enrich path, and —
-> crucially — **discharges the build-verification debt from 0002.**
+> (businesses) + Entity↔Contact links, the Synthoz client + enrich path, and -
+> crucially - **discharges the build-verification debt from 0002.**
 > Rungs: ASSERTED(0) · REASONED(1) · TESTED(2) · OBSERVED(3).
 
 ## The gates
@@ -16,7 +16,7 @@ Date: 2026-06-04 · Verdict: **SHIP** · Led by: the engineer (model by vision/h
 | ↳ 5-second gate | vision | PASS (provisional) | REASONED | CRM tabs + "context engine" framing read clearly. Not yet observed on a deployed instance. |
 | **Feasible** | engineer | PASS | **TESTED** | `tsc --noEmit` clean · `eslint` 0 errors · **`next build` exit 0, all 27 routes compiled**. Prisma client generates. |
 | **Deliverable** | producer | PASS | REASONED | One ORM, ownership on every route, reproducible build. `prisma db push` to real Supabase still pending. |
-| **Viable** | banker | n/a | — | Foundation; economics unchanged. |
+| **Viable** | banker | n/a | - | Foundation; economics unchanged. |
 
 ## The synthesis
 
@@ -30,15 +30,15 @@ Date: 2026-06-04 · Verdict: **SHIP** · Led by: the engineer (model by vision/h
 
 ## Red-team (one adversarial pass)
 
-- **Most-inflated rung:** Feasible — now genuinely TESTED (real `next build`), not
+- **Most-inflated rung:** Feasible - now genuinely TESTED (real `next build`), not
   asserted. Good.
-- **Strongest case for KILL:** none — this is core plumbing for the wedge.
+- **Strongest case for KILL:** none - this is core plumbing for the wedge.
 - **What we missed:** Synthoz/Tavily/AgentMail responses are unverified against real
   APIs; MCP not built yet; marketing copy still agency-flavored. All tracked.
 
 ## Verdict & debt
 
-- **Verdict:** **SHIP** — Entity model + CRM(entities+contacts) + Synthoz client +
+- **Verdict:** **SHIP** - Entity model + CRM(entities+contacts) + Synthoz client +
   enrich endpoint. Build verified.
 - **Verification debt:**
   - `prisma db push` on real Supabase creates tables. _(founder env + eng)_

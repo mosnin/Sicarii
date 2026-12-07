@@ -225,7 +225,7 @@ export function Citation(props: CitationProps) {
               <span className="truncate font-medium">{domain}</span>
               {(author || publishedAt) && (
                 <span className="opacity-70">
-                  <span className="opacity-60"> — </span>
+                  <span className="opacity-60"> - </span>
                   {author}
                   {author && publishedAt && ", "}
                   {publishedAt && (
