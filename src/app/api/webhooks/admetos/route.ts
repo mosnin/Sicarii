@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { consumerConfig, MAX_BODY_BYTES, parseEnvelope, WEBHOOK_SIGNATURE_HEADER } from "@/lib/admetos/bus";
 import { receiveDelivery } from "@/lib/admetos/inbound";
-import { TRACEPARENT_HEADER, withTraceparent } from "@/lib/admetos/trace";
+import { currentTraceparent, TRACEPARENT_HEADER, traceIdOf, withTraceparent } from "@/lib/admetos/trace";
 
 // POST /api/webhooks/admetos - deliveries from the Admetos event bus.
 //
@@ -35,7 +35,7 @@ async function handle(req: NextRequest) {
     return NextResponse.json({ ok: true, status: delivery.result });
   } catch (e) {
     const envelope = parseEnvelope(raw);
-    console.error(`[admetos] could not apply ${envelope?.type ?? "event"} ${envelope?.id ?? ""}`, e);
+    console.error(`[admetos] could not apply ${envelope?.type ?? "event"} ${envelope?.id ?? ""} trace=${traceIdOf(currentTraceparent())}`, e);
     // The bus retries a 5xx; the dedupe row rolled back with the effect.
     return NextResponse.json({ ok: false }, { status: 500 });
   }

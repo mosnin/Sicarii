@@ -3,15 +3,20 @@ import { NextResponse } from "next/server";
 import { isAdmetosEnabled } from "@/lib/admetos/config";
 import { backchannelLogout } from "@/lib/admetos/flow";
 import { admetosRuntime, jwksFor } from "@/lib/admetos/server";
+import { currentTraceparent, TRACEPARENT_HEADER, traceIdOf, withTraceparent } from "@/lib/admetos/trace";
 
 export const dynamic = "force-dynamic";
 
 /**
  * OIDC Back-Channel Logout 1.0: Admetos POSTs a signed logout_token; the
  * matching sessions (by sid, or every session of the sub) end. A replayed
- * token is refused.
+ * token is refused. Runs inside the issuer's trace (traceparent).
  */
-export async function POST(request: Request) {
+export function POST(request: Request) {
+  return withTraceparent(request.headers.get(TRACEPARENT_HEADER), () => handle(request));
+}
+
+async function handle(request: Request) {
   const headers = { "Cache-Control": "no-store" };
   if (!isAdmetosEnabled()) {
     return NextResponse.json({ error: "not_configured" }, { status: 404, headers });
@@ -34,7 +39,7 @@ export async function POST(request: Request) {
     logoutToken,
   });
   if (result.status !== 200) {
-    console.warn("[admetos] back-channel logout refused", result.reason);
+    console.warn(`[admetos] back-channel logout refused trace=${traceIdOf(currentTraceparent())}`, result.reason);
     return NextResponse.json({ error: "invalid_request" }, { status: 400, headers });
   }
   return new NextResponse(null, { status: 200, headers });

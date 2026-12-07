@@ -4,11 +4,19 @@ import { completeSignIn, FLOW_COOKIE, FLOW_COOKIE_PATH } from "@/lib/admetos/flo
 import { admetosRuntime, jwksFor } from "@/lib/admetos/server";
 import { SESSION_COOKIE, sessionCookieOptions, signSessionToken } from "@/lib/admetos/session";
 import { ACCOUNT_LINKED_ELSEWHERE } from "@/lib/admetos/store";
+import { currentTraceparent, TRACEPARENT_HEADER, traceIdOf, withTraceparent } from "@/lib/admetos/trace";
 
 export const dynamic = "force-dynamic";
 
-/** Finish Sign in with Admetos and open Scalar's own session cookie. */
-export async function GET(request: NextRequest) {
+/**
+ * Finish Sign in with Admetos and open Scalar's own session cookie, inside the
+ * caller's trace (traceparent), so the code exchange carries it on.
+ */
+export function GET(request: NextRequest) {
+  return withTraceparent(request.headers.get(TRACEPARENT_HEADER), () => handle(request));
+}
+
+async function handle(request: NextRequest) {
   const { origin, searchParams } = request.nextUrl;
   const failed = (error = "admetos") => {
     const res = NextResponse.redirect(`${origin}/sign-in?error=${error}`, { status: 303 });
@@ -32,11 +40,11 @@ export async function GET(request: NextRequest) {
       flowToken: request.cookies.get(FLOW_COOKIE)?.value,
     });
   } catch (e) {
-    console.error("[admetos] callback failed", e instanceof Error ? e.message : e);
+    console.error(`[admetos] callback failed trace=${traceIdOf(currentTraceparent())}`, e instanceof Error ? e.message : e);
     return failed();
   }
   if (!result.ok) {
-    console.warn("[admetos] sign-in refused", result.reason);
+    console.warn(`[admetos] sign-in refused trace=${traceIdOf(currentTraceparent())}`, result.reason);
     return failed(result.reason === ACCOUNT_LINKED_ELSEWHERE ? "admetos_linked" : "admetos");
   }
 

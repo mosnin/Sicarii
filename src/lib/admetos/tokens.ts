@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jose";
+import { createRemoteJWKSet, customFetch, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jose";
 import { z } from "zod";
 
 import { traceHeaders } from "./trace";
@@ -89,7 +89,15 @@ export async function discover(issuer: string, fetchImpl: typeof fetch = fetch):
 export function remoteJwks(jwksUri: string): JWTVerifyGetKey {
   let jwks = jwksCache.get(jwksUri);
   if (!jwks) {
-    jwks = createRemoteJWKSet(new URL(jwksUri), { timeoutDuration: HTTP_TIMEOUT_MS });
+    jwks = createRemoteJWKSet(new URL(jwksUri), {
+      timeoutDuration: HTTP_TIMEOUT_MS,
+      // A key-set refresh joins the trace of the request that needed it.
+      [customFetch]: (url, init) => {
+        const headers = new Headers(init.headers);
+        for (const [k, v] of Object.entries(traceHeaders())) headers.set(k, v);
+        return fetch(url, { ...init, headers });
+      },
+    });
     jwksCache.set(jwksUri, jwks);
   }
   return jwks;

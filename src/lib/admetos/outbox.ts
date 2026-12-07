@@ -10,7 +10,7 @@
 
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
-import { childTraceparent, currentTraceparent } from "./trace";
+import { childTraceparent, currentTraceparent, traceIdOf } from "./trace";
 import { busConfig, publish, RETRY_DELAYS_MS, TokenCache, type BusConfig, type BusDeps } from "./bus";
 import {
   buildEnvelope,
@@ -290,7 +290,8 @@ export async function drainOutbox(
         where: { id: row.id },
         data: { droppedAt: new Date(), attempts: row.attempts + 1, lastError: outcome.reason.slice(0, 500) },
       });
-      console.warn(`[admetos] dropped ${row.id}: ${outcome.reason}`);
+      const traceparent = (row.envelope as unknown as Envelope).traceparent;
+      console.warn(`[admetos] dropped ${row.id} trace=${traceIdOf(traceparent)}: ${outcome.reason}`);
       out.dropped++;
     }
   }

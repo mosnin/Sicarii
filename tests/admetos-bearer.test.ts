@@ -239,7 +239,12 @@ describe("trace context", () => {
   it("carries the request's trace into outbound headers", () => {
     expect(currentTraceparent()).toBeNull();
     withTraceparent(parent, () => {
-      expect(parseTraceparent(traceHeaders().traceparent)?.traceId).toBe("0af7651916cd43dd8448eb211c80319c");
+      // This work is a new span of the caller's trace, and each outbound call a span under it.
+      expect(parseTraceparent(currentTraceparent())?.traceId).toBe("0af7651916cd43dd8448eb211c80319c");
+      expect(currentTraceparent()!.split("-")[2]).not.toBe("b7ad6b7169203331");
+      const out = traceHeaders().traceparent;
+      expect(parseTraceparent(out)?.traceId).toBe("0af7651916cd43dd8448eb211c80319c");
+      expect(out).not.toBe(currentTraceparent());
     });
   });
 });

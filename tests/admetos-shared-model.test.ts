@@ -35,6 +35,7 @@ import {
   type BusConfig,
 } from "@/lib/admetos/bus";
 import { EVENTS_WEBHOOK_PATH, webhookEndpoint } from "@/lib/admetos/subscriptions";
+import { parseTraceparent } from "@/lib/admetos/trace";
 
 /**
  * Scalar's names, cards and events in the Admetos shared model, and the bus
@@ -241,12 +242,12 @@ describe("the bus", () => {
   });
 
   function fakeBus(answers: { token?: number; publish?: number[] } = {}) {
-    const calls: { url: string; body: string; auth: string | null }[] = [];
+    const calls: { url: string; body: string; auth: string | null; traceparent: string | null }[] = [];
     const publishes = [...(answers.publish ?? [202])];
     const f: typeof fetch = async (input, init) => {
       const url = String(input);
       const headers = new Headers(init?.headers);
-      calls.push({ url, body: String(init?.body ?? ""), auth: headers.get("authorization") });
+      calls.push({ url, body: String(init?.body ?? ""), auth: headers.get("authorization"), traceparent: headers.get("traceparent") });
       if (url.endsWith("/oauth2/token")) {
         const status = answers.token ?? 200;
         return status === 200
@@ -282,6 +283,20 @@ describe("the bus", () => {
     expect((await publish({ orgid: "o" }, CFG, fakeBus({ publish: [400] }).deps)).kind).toBe("dropped");
     expect((await publish({ orgid: "o" }, CFG, fakeBus({ token: 400 }).deps)).kind).toBe("dropped");
     expect((await publish({ orgid: "o" }, CFG, fakeBus({ token: 502 }).deps)).kind).toBe("retry");
+  });
+
+  it("continues the envelope's trace on the token mint and the publish, each a new span", async () => {
+    const bus = fakeBus();
+    const inbound = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    expect(await publish({ orgid: "org_t", traceparent: inbound }, CFG, bus.deps)).toEqual({ kind: "ok" });
+    expect(bus.calls.map((c) => c.url)).toEqual([`${CFG.issuer}/oauth2/token`, `${CFG.eventsUrl}/v1/events`]);
+    const spans = new Set<string>();
+    for (const c of bus.calls) {
+      expect(parseTraceparent(c.traceparent)?.traceId).toBe("4bf92f3577b34da6a3ce929d0e0e4736");
+      spans.add(c.traceparent!.split("-")[2]!);
+    }
+    expect(spans.has("00f067aa0ba902b7")).toBe(false);
+    expect(spans.size).toBe(2);
   });
 
   it("seals secrets bound to their org and subscription", () => {

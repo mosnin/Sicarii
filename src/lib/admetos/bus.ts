@@ -14,7 +14,7 @@
 
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-import { TRACEPARENT_HEADER, traceHeaders } from "./trace";
+import { TRACEPARENT_HEADER, traceHeaders, traceIdOf, withTraceparent } from "./trace";
 
 /** EVENTS_AUDIENCE in @admetos/contracts. */
 export const EVENTS_AUDIENCE = "urn:admetos:events";
@@ -116,10 +116,22 @@ export interface BusDeps {
   cache: TokenCache;
 }
 
-/** Every call to Admetos: a deadline, and a traceparent unless the caller set one. */
+/**
+ * Every call to Admetos: a deadline, a traceparent (a child span of the current
+ * work) unless the caller set one, and one log line naming the trace, so a
+ * failure here can be found on the Admetos side.
+ */
 export async function timedFetch(doFetch: typeof fetch, url: string, init: RequestInit): Promise<Response> {
   const headers = { ...traceHeaders(), ...((init.headers as Record<string, string> | undefined) ?? {}) };
-  return doFetch(url, { ...init, headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  const line = `[admetos] ${init.method ?? "GET"} ${new URL(url).pathname} trace=${traceIdOf(headers[TRACEPARENT_HEADER])}`;
+  try {
+    const res = await doFetch(url, { ...init, headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    (res.ok ? console.info : console.warn)(`${line} -> ${res.status}`);
+    return res;
+  } catch (err) {
+    console.warn(`${line} -> ${describe(err)}`);
+    throw err;
+  }
 }
 
 const transient = (status: number) => status === 429 || status >= 500;
@@ -167,8 +179,16 @@ export async function machineToken(
   return { ok: false, outcome: { kind: "dropped", reason: `installation refused: ${code}` } };
 }
 
-/** One attempt at publishing one envelope. The caller owns retries. */
+/**
+ * One attempt at publishing one envelope. The caller owns retries. The token
+ * mint and the publish run in the envelope's trace, so both calls carry it on.
+ */
 export async function publish(envelope: { orgid: string; traceparent?: string }, cfg: BusConfig, deps: BusDeps): Promise<Outcome> {
+  const attempt = () => publishOnce(envelope, cfg, deps);
+  return envelope.traceparent ? withTraceparent(envelope.traceparent, attempt) : attempt();
+}
+
+async function publishOnce(envelope: { orgid: string; traceparent?: string }, cfg: BusConfig, deps: BusDeps): Promise<Outcome> {
   const tok = await machineToken(cfg, envelope.orgid, "events:publish", deps);
   if (!tok.ok) return tok.outcome;
   let res: Response;
@@ -178,7 +198,6 @@ export async function publish(envelope: { orgid: string; traceparent?: string },
       headers: {
         authorization: `Bearer ${tok.token}`,
         "content-type": "application/json",
-        ...(envelope.traceparent ? { [TRACEPARENT_HEADER]: envelope.traceparent } : {}),
       },
       body: JSON.stringify({ events: [envelope] }),
     });

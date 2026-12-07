@@ -51,3 +51,8 @@ export function currentTraceparent(): string | null {
 export function traceHeaders(): Record<string, string> {
   return { [TRACEPARENT_HEADER]: childTraceparent(currentTraceparent()) };
 }
+
+/** The trace id a traceparent names, for log lines ("-" when it names none). */
+export function traceIdOf(traceparent: string | null | undefined): string {
+  return parseTraceparent(traceparent)?.traceId ?? "-";
+}

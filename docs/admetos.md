@@ -152,9 +152,12 @@ event per changed contact in one statement (`enqueueContactEvents`).
 
 Every envelope carries `traceparent` (W3C trace context): a child span of the
 request that made the change when it arrived with one (MCP, the Admetos
-webhook), otherwise a new trace. Every call Scalar makes to Admetos (token
-endpoint, discovery, the bus) sends a `traceparent` header the same way
-(`src/lib/admetos/trace.ts`).
+webhook, the sign-in callback, back-channel logout), otherwise a new trace.
+Every call Scalar makes to Admetos (token endpoint, discovery, key set, the
+bus, subscriptions) sends a `traceparent` header the same way
+(`src/lib/admetos/trace.ts`); publishing an outbox row runs in that row's
+trace. Each bus call logs one line, `[admetos] <METHOD> <path> trace=<id> ->
+<status>`, and Admetos failure lines name the trace too.
 
 There is no CSV import in Scalar (only CSV export), so it has no event to send.
 Autopilot runs create companies and spend on enrichment, not contacts; a
