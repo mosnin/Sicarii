@@ -46,8 +46,3 @@ overrides:
   follow-redirects@1: ^1.16.2
   body-parser@2: ^2.4.0
   cross-spawn@7: ^7.1.1
-  # eslint-config-next 16.5 pulls react-hooks 7.1, whose React Compiler rules
-  # flag 18 existing effects and ref reads in UI files this change does not
-  # touch. Held at 7.0.1 so the lint gate stays where it was; lifting the pin
-  # (and fixing those sites one by one, with screenshots) is a tracked debt.
-  eslint-plugin-react-hooks: 7.0.1

@@ -82,6 +82,10 @@ export default function FieldPage() {
 
 type Segment = { id: string; name: string; goal: string | null; source: string | null; _count: { members: number } };
 
+function fetchSegments(): Promise<{ segments?: Segment[] }> {
+  return fetch("/api/segments").then((r) => r.json()).catch(() => ({}));
+}
+
 function SegmentsPanel() {
   const [items, setItems] = useState<Segment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -94,12 +98,16 @@ function SegmentsPanel() {
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<"recent" | "name" | "size">("recent");
 
-  const load = useCallback(async () => {
-    const d = await fetch("/api/segments").then((r) => r.json()).catch(() => ({}));
+  const apply = useCallback((d: { segments?: Segment[] }) => {
     setItems(d.segments ?? []);
     setLoading(false);
   }, []);
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(async () => apply(await fetchSegments()), [apply]);
+  useEffect(() => {
+    let live = true;
+    fetchSegments().then((d) => { if (live) apply(d); });
+    return () => { live = false; };
+  }, [apply]);
 
   async function createManual() {
     if (!name.trim()) return;
@@ -346,6 +354,13 @@ function VariantStatsPanel({ segments }: { segments: Segment[] }) {
 type Pipeline = { id: string; name: string; goal: string | null; _count: { entries: number } };
 type SegmentOpt = { id: string; name: string; _count: { members: number } };
 
+function fetchPipelinesAndSegments(): Promise<[{ pipelines?: Pipeline[] }, { segments?: SegmentOpt[] }]> {
+  return Promise.all([
+    fetch("/api/pipelines").then((r) => r.json()).catch(() => ({})),
+    fetch("/api/segments").then((r) => r.json()).catch(() => ({})),
+  ]);
+}
+
 function PipelinesPanel() {
   const [items, setItems] = useState<Pipeline[]>([]);
   const [segments, setSegments] = useState<SegmentOpt[]>([]);
@@ -358,16 +373,17 @@ function PipelinesPanel() {
   const [err, setErr] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    const [p, s] = await Promise.all([
-      fetch("/api/pipelines").then((r) => r.json()).catch(() => ({})),
-      fetch("/api/segments").then((r) => r.json()).catch(() => ({})),
-    ]);
+  const apply = useCallback(([p, s]: [{ pipelines?: Pipeline[] }, { segments?: SegmentOpt[] }]) => {
     setItems(p.pipelines ?? []);
     setSegments(s.segments ?? []);
     setLoading(false);
   }, []);
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(async () => apply(await fetchPipelinesAndSegments()), [apply]);
+  useEffect(() => {
+    let live = true;
+    fetchPipelinesAndSegments().then((d) => { if (live) apply(d); });
+    return () => { live = false; };
+  }, [apply]);
 
   async function create() {
     if (!name.trim() || !segmentId) { setErr("Name and a segment are required."); return; }

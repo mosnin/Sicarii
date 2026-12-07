@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "motion/react";
+import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 
 type EntityHit = { id: string; name: string; domain: string | null; industry: string | null };
 type ContactHit = { id: string; name: string | null; email: string | null; company: string | null };
@@ -11,21 +11,19 @@ export function GlobalSearch() {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [entities, setEntities] = useState<EntityHit[]>([]);
-  const [contacts, setContacts] = useState<ContactHit[]>([]);
+  const reduceMotion = useReducedMotion();
+  // The last answer and the term it answers. Loading is derived from it, so
+  // the effect below only ever sets state from the fetch callback.
+  const [result, setResult] = useState<{ term: string; entities: EntityHit[]; contacts: ContactHit[] } | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const term = q.trim();
+  const entities = term.length >= 2 ? (result?.entities ?? []) : [];
+  const contacts = term.length >= 2 ? (result?.contacts ?? []) : [];
+  const loading = term.length >= 2 && result?.term !== term;
 
   // Debounced search.
   useEffect(() => {
-    const term = q.trim();
-    if (term.length < 2) {
-      setEntities([]);
-      setContacts([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
+    if (term.length < 2) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
@@ -33,19 +31,17 @@ export function GlobalSearch() {
           signal: ctrl.signal,
         });
         const data = await res.json().catch(() => ({}));
-        setEntities(data.entities ?? []);
-        setContacts(data.contacts ?? []);
+        setResult({ term, entities: data.entities ?? [], contacts: data.contacts ?? [] });
       } catch {
-        /* aborted or failed - ignore */
-      } finally {
-        setLoading(false);
+        // Aborted by the next keystroke, or failed: settle on what is shown.
+        if (!ctrl.signal.aborted) setResult((prev) => ({ term, entities: prev?.entities ?? [], contacts: prev?.contacts ?? [] }));
       }
     }, 220);
     return () => {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [q]);
+  }, [term]);
 
   // Close on outside click / Escape.
   useEffect(() => {
@@ -68,10 +64,19 @@ export function GlobalSearch() {
   }
 
   const hasResults = entities.length > 0 || contacts.length > 0;
-  const showPanel = open && q.trim().length >= 2;
+  const showPanel = open && term.length >= 2;
+
+  const status = !showPanel
+    ? ""
+    : loading && !hasResults
+      ? "Searching"
+      : `${entities.length + contacts.length} ${entities.length + contacts.length === 1 ? "match" : "matches"}`;
 
   return (
     <div ref={boxRef} className="relative w-full">
+      <p role="status" className="sr-only">
+        {status}
+      </p>
       <input
         value={q}
         onChange={(e) => {
@@ -79,6 +84,8 @@ export function GlobalSearch() {
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
+        type="search"
+        aria-label="Search contacts and companies"
         placeholder="Search contacts & companies…"
         className="h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground placeholder:text-fg-light focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
       />
@@ -86,9 +93,9 @@ export function GlobalSearch() {
       <AnimatePresence>
         {showPanel && (
           <motion.div
-            initial={{ opacity: 0, y: 4 }}
+            initial={{ opacity: 0, y: reduceMotion ? 0 : 4 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 2 }}
+            exit={{ opacity: 0, y: reduceMotion ? 0 : 2 }}
             transition={{ duration: 0.15, ease: "easeOut" }}
             className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-[8px] border border-border bg-background shadow-lg"
           >
@@ -96,7 +103,7 @@ export function GlobalSearch() {
               <p className="px-3 py-2.5 text-sm text-fg-tertiary">Searching…</p>
             ) : !hasResults ? (
               <p className="px-3 py-2.5 text-sm text-fg-tertiary">
-                No matches for &ldquo;{q.trim()}&rdquo;
+                No matches for &ldquo;{term}&rdquo;
               </p>
             ) : (
               <div className="max-h-80 overflow-y-auto py-1">

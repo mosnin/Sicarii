@@ -33,7 +33,7 @@ export function BillingUpgrade() {
         setMessage(data.error ?? "Couldn't start checkout - try again.");
         return;
       }
-      window.location.href = data.url;
+      window.location.assign(data.url);
     } catch {
       setMessage("Couldn't start checkout - try again.");
     } finally {

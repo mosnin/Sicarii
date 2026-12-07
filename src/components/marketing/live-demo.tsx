@@ -98,7 +98,7 @@ export function LiveDemo() {
   }, []);
 
   const runBuild = useCallback(
-    (idx: number, autoAdvance: boolean) => {
+    function run(idx: number, autoAdvance: boolean) {
       clearTimers();
       const build = builds[idx];
       setActiveIdx(idx);
@@ -144,7 +144,7 @@ export function LiveDemo() {
       // 4) Hold, then move to the next prompt.
       if (autoAdvance) {
         t += 3200;
-        at(t, () => runBuild((idx + 1) % builds.length, true));
+        at(t, () => run((idx + 1) % builds.length, true));
       }
     },
     [reduce, clearTimers, at],

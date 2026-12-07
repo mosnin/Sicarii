@@ -17,6 +17,10 @@ type Monitor = {
 
 const FREQ = ["hourly", "daily", "weekly"] as const;
 
+function fetchMonitors(): Promise<{ monitors?: Monitor[] }> {
+  return fetch("/api/intent-monitors").then((r) => r.json()).catch(() => ({}));
+}
+
 export default function RadarPage() {
   const [items, setItems] = useState<Monitor[]>([]);
   const [loading, setLoading] = useState(true);
@@ -28,12 +32,16 @@ export default function RadarPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    const d = await fetch("/api/intent-monitors").then((r) => r.json()).catch(() => ({}));
+  const apply = useCallback((d: { monitors?: Monitor[] }) => {
     setItems(d.monitors ?? []);
     setLoading(false);
   }, []);
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(async () => apply(await fetchMonitors()), [apply]);
+  useEffect(() => {
+    let live = true;
+    fetchMonitors().then((d) => { if (live) apply(d); });
+    return () => { live = false; };
+  }, [apply]);
 
   async function create() {
     if (!query.trim()) return;

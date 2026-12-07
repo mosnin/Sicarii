@@ -200,53 +200,57 @@ export function DashboardOverview({
       )}
 
       {/* ── HERO card (tall, full width) ─────────────────────────────────── */}
-      <BentoCard hoverLift={false} className="min-h-[280px] lg:min-h-[300px]">
-        {/* ASCII field - reduced opacity on light mode to preserve text contrast */}
-        <AsciiField
-          className="absolute inset-0 h-full w-full opacity-[0.18] dark:opacity-[0.30]"
-          cell={13}
-        />
+      {/* The hero clips only its decorative layers, so the search results
+          can open past its bottom edge instead of being cut off. */}
+      <BentoCard hoverLift={false} className="relative z-20 min-h-[280px] overflow-visible lg:min-h-[300px]">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+          {/* ASCII field - reduced opacity on light mode to preserve text contrast */}
+          <AsciiField
+            className="absolute inset-0 h-full w-full opacity-[0.18] dark:opacity-[0.30]"
+            cell={13}
+          />
 
-        {/* Blue radial accent - bottom-right */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              "radial-gradient(ellipse 70% 60% at 90% 110%, rgba(90,176,232,0.18) 0%, transparent 65%)",
-          }}
-        />
+          {/* Blue radial accent - bottom-right */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(ellipse 70% 60% at 90% 110%, rgba(90,176,232,0.18) 0%, transparent 65%)",
+            }}
+          />
 
-        {/* Top-left soft blue smear */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full opacity-20"
-          style={{
-            background:
-              "radial-gradient(circle, rgba(90,176,232,0.35) 0%, transparent 70%)",
-            filter: "blur(40px)",
-          }}
-        />
+          {/* Top-left soft blue smear */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full opacity-20"
+            style={{
+              background:
+                "radial-gradient(circle, rgba(90,176,232,0.35) 0%, transparent 70%)",
+              filter: "blur(40px)",
+            }}
+          />
 
-        {/* Bottom hairline */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-px"
-          style={{
-            background:
-              "linear-gradient(90deg, transparent, rgba(90,176,232,0.5) 50%, transparent)",
-          }}
-        />
+          {/* Bottom hairline */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-px"
+            style={{
+              background:
+                "linear-gradient(90deg, transparent, rgba(90,176,232,0.5) 50%, transparent)",
+            }}
+          />
 
-        {/* Subtle scrim behind the greeting text - boosts contrast on light mode */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 dark:hidden"
-          style={{
-            background:
-              "radial-gradient(ellipse 80% 70% at 20% 60%, rgba(255,255,255,0.55) 0%, transparent 70%)",
-          }}
-        />
+          {/* Subtle scrim behind the greeting text - boosts contrast on light mode */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 dark:hidden"
+            style={{
+              background:
+                "radial-gradient(ellipse 80% 70% at 20% 60%, rgba(255,255,255,0.55) 0%, transparent 70%)",
+            }}
+          />
+        </div>
 
         <div className="relative z-10 flex h-full flex-col justify-between p-4 sm:p-6">
           {/* Eyebrow */}

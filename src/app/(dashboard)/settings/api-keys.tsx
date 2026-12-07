@@ -16,6 +16,11 @@ type ApiKey = {
   createdAt: string;
 };
 
+async function fetchKeys(): Promise<ApiKey[] | null> {
+  const res = await fetch("/api/keys");
+  return res.ok ? ((await res.json()).keys ?? []) : null;
+}
+
 export function ApiKeysManager() {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [name, setName] = useState("");
@@ -24,12 +29,18 @@ export function ApiKeysManager() {
   const [copied, setCopied] = useState(false);
 
   async function load() {
-    const res = await fetch("/api/keys");
-    if (res.ok) setKeys((await res.json()).keys ?? []);
+    const next = await fetchKeys();
+    if (next) setKeys(next);
   }
 
   useEffect(() => {
-    load();
+    let live = true;
+    fetchKeys().then((next) => {
+      if (live && next) setKeys(next);
+    });
+    return () => {
+      live = false;
+    };
   }, []);
 
   async function create() {

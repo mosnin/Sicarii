@@ -1365,6 +1365,18 @@ function normalizeSwarmResult(raw: Record<string, unknown>): SwarmSummary {
   };
 }
 
+// Recent swarm runs. History is a nice-to-have: a failed load is null and the
+// list simply stays as it was.
+async function fetchSwarmHistory(): Promise<SwarmSummary[] | null> {
+  try {
+    const res = await fetch("/api/discover/swarm?limit=10");
+    const data = await res.json().catch(() => ({}));
+    return Array.isArray(data.runs) ? (data.runs as Record<string, unknown>[]).map(normalizeSwarmResult) : null;
+  } catch {
+    return null;
+  }
+}
+
 function SwarmPanel() {
   const [goal, setGoal] = useState("");
   const [mode, setMode] = useState<"auto" | "custom">("auto");
@@ -1379,23 +1391,21 @@ function SwarmPanel() {
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const loadHistory = useCallback(async () => {
-    try {
-      const res = await fetch("/api/discover/swarm?limit=10");
-      const data = await res.json().catch(() => ({}));
-      if (Array.isArray(data.runs)) {
-        setHistory((data.runs as Record<string, unknown>[]).map(normalizeSwarmResult));
-      }
-    } catch {
-      /* history is a nice-to-have; a failed load just leaves the list empty */
-    } finally {
-      setHistoryLoaded(true);
-    }
+  const applyHistory = useCallback((runs: SwarmSummary[] | null) => {
+    if (runs) setHistory(runs);
+    setHistoryLoaded(true);
   }, []);
+  const loadHistory = useCallback(async () => applyHistory(await fetchSwarmHistory()), [applyHistory]);
 
   useEffect(() => {
-    loadHistory();
-  }, [loadHistory]);
+    let live = true;
+    fetchSwarmHistory().then((runs) => {
+      if (live) applyHistory(runs);
+    });
+    return () => {
+      live = false;
+    };
+  }, [applyHistory]);
 
   async function run() {
     if (!goal.trim() || running) return;
@@ -2182,28 +2192,31 @@ type MatchResult = { contact: CrmContact | null; entity: CrmEntity | null };
 type MatchState = { status: "loading" } | { status: "ready"; match: MatchResult } | { status: "error" };
 
 function CrmAction({ rec, extracted, saveAs }: { rec: Record<string, unknown>; extracted: Extracted; saveAs: SaveAs }) {
-  const matchRef = useRef<MatchState>({ status: "loading" });
-  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  const email = extracted.email?.trim().toLowerCase() || "";
+  const domain = (extracted.domain?.trim().toLowerCase() || hostOf(extracted.website) || "").replace(/^www\./, "");
+  const key = `${email}|${domain}`;
+  // The answer and the lookup it answers; anything else is still loading.
+  const [answer, setAnswer] = useState<{ key: string; state: MatchState } | null>(null);
 
   useEffect(() => {
-    const email = extracted.email?.trim().toLowerCase() || "";
-    const domain = (extracted.domain?.trim().toLowerCase() || hostOf(extracted.website) || "").replace(/^www\./, "");
-    if (!email && !domain) {
-      matchRef.current = { status: "ready", match: { contact: null, entity: null } };
-      rerender();
-      return;
-    }
+    if (!email && !domain) return;
+    let live = true;
     const params = new URLSearchParams();
     if (email) params.set("email", email);
     if (domain) params.set("domain", domain);
     fetch(`/api/discover/match?${params.toString()}`)
       .then((r) => r.json())
-      .then((data: MatchResult) => { matchRef.current = { status: "ready", match: data }; rerender(); })
-      .catch(() => { matchRef.current = { status: "error" }; rerender(); });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+      .then((data: MatchResult) => { if (live) setAnswer({ key, state: { status: "ready", match: data } }); })
+      .catch(() => { if (live) setAnswer({ key, state: { status: "error" } }); });
+    return () => { live = false; };
+  }, [email, domain, key]);
 
-  const ms = matchRef.current;
+  const ms: MatchState =
+    !email && !domain
+      ? { status: "ready", match: { contact: null, entity: null } }
+      : answer?.key === key
+        ? answer.state
+        : { status: "loading" };
   if (ms.status === "loading") {
     return (
       <div className="flex h-7 w-24 shrink-0 items-center justify-center">

@@ -40,6 +40,23 @@ interface CircuitBoardProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?: "light" | "dark" | "auto"
 }
 
+function readPageDark() {
+  return document.documentElement.classList.contains("dark") ||
+    document.body.classList.contains("dark")
+}
+
+function subscribeTheme(onChange: () => void) {
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] })
+  observer.observe(document.body, { attributes: true, attributeFilter: ["class"] })
+  const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)")
+  mediaQuery.addEventListener("change", onChange)
+  return () => {
+    observer.disconnect()
+    mediaQuery.removeEventListener("change", onChange)
+  }
+}
+
 function CircuitBoard({
   nodes,
   connections,
@@ -57,37 +74,10 @@ function CircuitBoard({
   className,
   ...props
 }: CircuitBoardProps) {
-  // Theme-aware color defaults
-  const [isDark, setIsDark] = React.useState(true)
-
-  React.useEffect(() => {
-    if (variant !== "auto") {
-      setIsDark(variant === "dark")
-      return
-    }
-
-    // Check for dark class on html/body
-    const checkTheme = () => {
-      const isDarkMode = document.documentElement.classList.contains("dark") ||
-        document.body.classList.contains("dark")
-      setIsDark(isDarkMode)
-    }
-
-    checkTheme()
-
-    // Listen for changes
-    const observer = new MutationObserver(checkTheme)
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] })
-    observer.observe(document.body, { attributes: true, attributeFilter: ["class"] })
-
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)")
-    mediaQuery.addEventListener("change", checkTheme)
-
-    return () => {
-      observer.disconnect()
-      mediaQuery.removeEventListener("change", checkTheme)
-    }
-  }, [variant])
+  // Theme-aware color defaults: follow the page's dark class unless the
+  // caller fixes the variant. Dark until hydrated, as before.
+  const pageDark = React.useSyncExternalStore(subscribeTheme, readPageDark, () => true)
+  const isDark = variant === "auto" ? pageDark : variant === "dark"
 
   // Compute theme-aware colors
   const computedGridColor = gridColor || (isDark ? "rgba(163, 163, 163, 0.08)" : "rgba(64, 64, 64, 0.12)")
