@@ -8,8 +8,7 @@
  */
 
 import { useState } from "react";
-import { motion } from "motion/react";
-import { cn } from "@/lib/utils";
+import { Switch } from "@/components/ui/switch";
 
 export function AutoRadarToggle({ initialOn }: { initialOn: boolean }) {
   const [on, setOn] = useState(initialOn);
@@ -43,28 +42,12 @@ export function AutoRadarToggle({ initialOn }: { initialOn: boolean }) {
           something new when you return. Bounded by your credits; pause anytime.
         </p>
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-label="Toggle weekly ICP radar"
-        onClick={toggle}
-        disabled={saving}
-        className={cn(
-          "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/20",
-          on ? "bg-primary" : "bg-muted-foreground/30",
-          saving && "opacity-70",
-        )}
-      >
-        <motion.span
-          layout
-          transition={{ duration: 0.15, ease: "easeOut" }}
-          className={cn(
-            "inline-block size-3 rounded-full bg-white",
-            on ? "ml-3.5" : "ml-0.5",
-          )}
-        />
-      </button>
+      <Switch
+        checked={on}
+        onCheckedChange={toggle}
+        aria-label="Weekly ICP radar"
+        aria-busy={saving}
+      />
     </div>
   );
 }

@@ -13,7 +13,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Check, Copy, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Switch } from "@/components/ui/switch";
 
 export function VoiceSettingsForm({
   initialEnabled,
@@ -100,28 +100,13 @@ export function VoiceSettingsForm({
             while you were away.
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
-          aria-label="Toggle voice-native CRM"
-          onClick={toggle}
-          disabled={saving || !connected}
-          className={cn(
-            "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/20",
-            enabled ? "bg-primary" : "bg-muted",
-            (saving || !connected) && "opacity-50",
-          )}
-        >
-          <motion.span
-            layout
-            transition={{ duration: 0.15, ease: "easeOut" }}
-            className={cn(
-              "inline-block size-3 rounded-full bg-white",
-              enabled ? "ml-3.5" : "ml-0.5",
-            )}
-          />
-        </button>
+        <Switch
+          checked={enabled}
+          onCheckedChange={toggle}
+          aria-label="Voice-native CRM"
+          disabled={!connected}
+          aria-busy={saving}
+        />
       </div>
 
       {!connected && (

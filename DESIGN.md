@@ -55,6 +55,13 @@ Rules:
   so `text-primary` is the ink while `bg-primary` stays the fill. Never put
   `text-white` on `bg-primary`, and never restyle a call site to get around
   this: change the token.
+- **Switches are `Switch` (`components/ui/switch.tsx`), never a hand-built
+  `role="switch"`.** On keeps the baby-blue fill inside a `primary-ink` edge
+  with a charcoal thumb; off is an empty track inside an `fg-tertiary` edge.
+  Measured edges: on 5.4:1 on white and 7.7:1 on the dark card, off 4.7:1 and
+  7.3:1; thumbs 7.2:1 on the fill. A baby-blue track alone is 2.4:1 on white
+  and fails the 3:1 non-text minimum. Keep it focusable while it saves
+  (`aria-busy`, not `disabled`), so a keyboard press never drops focus.
 - **Baby blue is the only accent.** Everything else is neutral; status color comes
   from the tag palette via `Badge`. The sanctioned multi-hue is the ASCII gradient (section 5).
 - **Hairlines over shadows** (Twenty). In-page surfaces get `border border-border`;

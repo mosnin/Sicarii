@@ -8,7 +8,8 @@ import { AutoRadarToggle } from "@/components/dashboard/auto-radar-toggle";
 import { TaskWebhookForm } from "@/components/dashboard/task-webhook-form";
 import { WebhookUrl } from "@/components/dashboard/webhook-url";
 import { BillingUpgrade } from "@/components/dashboard/billing-upgrade";
-import { getDbUser } from "@/lib/server-user";
+import { getAuthContextOrNull } from "@/lib/auth-utils";
+import { isAdmetosEnabled } from "@/lib/admetos/config";
 import { getBilling } from "@/lib/credits";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +57,13 @@ function FieldRow({ label, children }: { label: string; children: React.ReactNod
 }
 
 export default async function SettingsPage() {
-  const user = await getDbUser();
+  const ctx = await getAuthContextOrNull();
+  // The account the page configures (the workspace row in team context) and
+  // the person signed in. The profile is always the person's, from whichever
+  // sign-in is active: getAuthContext is the one resolver for both.
+  const user = ctx?.account ?? null;
+  const person = ctx?.actor ?? null;
+  const personName = [person?.firstName, person?.lastName].filter(Boolean).join(" ");
   const agentMailLast4 = user?.agentMailApiKey ? user.agentMailApiKey.slice(-4) : null;
   const agentPhoneLast4 = user?.agentPhoneApiKey ? user.agentPhoneApiKey.slice(-4) : null;
   const billing = user ? await getBilling(user.id) : null;
@@ -82,12 +89,22 @@ export default async function SettingsPage() {
 
       {/* Account */}
       <FloatIn delay={0.04}>
-        <SettingsSection title="Account" description="Your profile information from Clerk." flush>
+        <SettingsSection
+          title="Account"
+          description={
+            isAdmetosEnabled()
+              ? "Managed in your Admetos account."
+              : "The name and email you sign in with."
+          }
+          flush
+        >
           <div className="divide-y divide-border">
             <FieldRow label="Name">
-              {user?.firstName} {user?.lastName}
+              {personName || <span className="text-muted-foreground">Not set</span>}
             </FieldRow>
-            <FieldRow label="Email">{user?.email}</FieldRow>
+            <FieldRow label="Email">
+              {person?.email || <span className="text-muted-foreground">Not set</span>}
+            </FieldRow>
           </div>
         </SettingsSection>
       </FloatIn>
