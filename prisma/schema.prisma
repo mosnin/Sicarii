@@ -103,6 +103,11 @@ model User {
   // that read this account (a workspace row only ever has the latter).
   oauthGrants       OauthGrant[] @relation("OauthGrantSubject")
   oauthTenantGrants OauthGrant[] @relation("OauthGrantAccount")
+  // Sign in with Admetos (docs/admetos.md). Relations only: no column on users.
+  admetosIdentities AdmetosIdentity[]
+  admetosWorkspace  AdmetosWorkspace?
+  admetosSessions   AdmetosSession[] @relation("AdmetosSessionUser")
+  admetosWsSessions AdmetosSession[] @relation("AdmetosSessionWorkspace")
 
   // Plain (non-unique) index for the webhook's findFirst lookup by secret -
   // see the voiceInboundSecret comment above for why this is not @unique.
@@ -1092,4 +1097,72 @@ model OauthToken {
   @@index([familyId])
   @@index([expiresAt])
   @@map("oauth_tokens")
+}
+
+// ── Sign in with Admetos (docs/admetos.md) ───────────────────────────────────
+// New tables only; nothing here alters `users`. An Admetos account is keyed by
+// (issuer, subject), never by email.
+model AdmetosIdentity {
+  id           String   @id @default(uuid())
+  issuer       String
+  subject      String
+  // The human users row this subject signs in as.
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Follows the ID token on every sign-in; never used to resolve the user.
+  email        String
+  lastSignInAt DateTime
+  createdAt    DateTime @default(now())
+
+  @@unique([issuer, subject])
+  // One Admetos subject per user per issuer: a second one is refused.
+  @@unique([userId, issuer])
+  @@map("admetos_identities")
+}
+
+// An Admetos organization is a team workspace: the workspace users row it maps
+// to, keyed by the org's immutable id (the slug can be renamed).
+model AdmetosWorkspace {
+  id          String   @id @default(uuid())
+  issuer      String
+  orgId       String
+  workspaceId String   @unique
+  workspace   User     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([issuer, orgId])
+  @@map("admetos_workspaces")
+}
+
+// One row per Scalar session opened through Admetos. The session cookie names
+// it, so back-channel logout (by sid or sub) and sign-out end it server-side.
+model AdmetosSession {
+  id          String    @id @default(uuid())
+  issuer      String
+  sid         String?
+  userId      String
+  user        User      @relation("AdmetosSessionUser", fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String
+  workspace   User      @relation("AdmetosSessionWorkspace", fields: [workspaceId], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([issuer, sid])
+  @@index([userId])
+  @@map("admetos_sessions")
+}
+
+// Back-channel logout token ids already acted on (replay protection). A row
+// may be pruned once expiresAt has passed: the token is too old to accept.
+model AdmetosLogoutToken {
+  id        String   @id @default(uuid())
+  issuer    String
+  jti       String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@unique([issuer, jti])
+  @@index([expiresAt])
+  @@map("admetos_logout_tokens")
 }

@@ -1,6 +1,6 @@
-import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthContext } from "@/lib/auth-utils";
+import { getAuthContextOrNull } from "@/lib/auth-utils";
+import { isAdmetosEnabled } from "@/lib/admetos/config";
 import { issueAuthorizationCode, verifyConsentTicket } from "@/lib/oauth-server";
 
 export const dynamic = "force-dynamic";
@@ -23,9 +23,9 @@ export async function POST(req: Request) {
     });
   }
 
-  const { userId: clerkId } = await auth();
-  if (!clerkId) return new Response("Sign in and start the connection again.", { status: 401 });
-  const { actor } = await getAuthContext();
+  const ctx = await getAuthContextOrNull();
+  if (!ctx) return new Response("Sign in and start the connection again.", { status: 401 });
+  const { actor } = ctx;
   // The ticket belongs to one human. Anyone else presenting it gets nothing.
   if (actor.id !== ticket.userId) {
     return new Response("This consent screen belongs to a different session.", { status: 403 });
@@ -40,10 +40,13 @@ export async function POST(req: Request) {
   }
 
   // The account being exposed must be one this human may actually act for:
-  // their own row, or a workspace they are a member of.
+  // their own row, or a workspace they are a member of. With Sign in with
+  // Admetos, only the workspace this session's token vouched for.
   const accountId = String(form.get("accountId") ?? "");
   let allowed = accountId === actor.id;
-  if (!allowed && accountId) {
+  if (!allowed && isAdmetosEnabled()) {
+    allowed = accountId === ctx.account.id;
+  } else if (!allowed && accountId) {
     const membership = await prisma.teamMember.findUnique({
       where: { workspaceId_userId: { workspaceId: accountId, userId: actor.id } },
     });

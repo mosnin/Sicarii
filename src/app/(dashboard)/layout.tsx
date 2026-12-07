@@ -1,6 +1,8 @@
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { AgentIsland } from "@/components/dashboard/agent-island";
-import { getDbUser } from "@/lib/server-user";
+import { getAuthContextOrNull } from "@/lib/auth-utils";
+import { isAdmetosEnabled } from "@/lib/admetos/config";
+import { workspaceDisplayName } from "@/lib/workspace";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +12,10 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const user = await getDbUser();
+  const ctx = await getAuthContextOrNull();
+  const user = ctx?.account ?? null;
+  const admetos =
+    ctx && isAdmetosEnabled() ? { workspaceName: workspaceDisplayName(ctx.account) } : null;
   const isStaff = user?.role === "admin" || user?.role === "team";
 
   // Live radar count for the AgentIsland HUD; non-critical chrome, never fail
@@ -27,7 +32,7 @@ export default async function DashboardLayout({
   }
 
   return (
-    <DashboardShell isStaff={isStaff}>
+    <DashboardShell isStaff={isStaff} admetos={admetos}>
       {user && (
         <AgentIsland
           credits={user.creditsRemaining}

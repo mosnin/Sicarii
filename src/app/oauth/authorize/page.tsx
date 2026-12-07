@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { auth } from "@clerk/nextjs/server";
 import { LogoMark } from "@/components/brand/logo-mark";
 import { Button } from "@/components/ui/button";
-import { getAuthContext } from "@/lib/auth-utils";
-import { listUserWorkspaces } from "@/lib/workspace";
+import { getAuthContextOrNull } from "@/lib/auth-utils";
+import { listUserWorkspaces, workspaceDisplayName } from "@/lib/workspace";
+import { isAdmetosEnabled } from "@/lib/admetos/config";
 import {
   DEFAULT_SCOPES,
   SCOPE_DESCRIPTIONS,
@@ -141,15 +141,22 @@ export default async function AuthorizePage({
 
   // Identity: the product's own session. Signed out means sign in and come back
   // to the same authorization request.
-  const { userId: clerkId } = await auth();
-  if (!clerkId) {
+  const ctx = await getAuthContextOrNull();
+  if (!ctx) {
     redirect(`/sign-in?redirect_url=${encodeURIComponent(selfUrl(params))}`);
   }
-  const { actor } = await getAuthContext();
+  const { actor } = ctx;
 
   // Which account the person is about to expose: their own, or a team workspace
-  // they belong to. The grant is bound to whichever they pick.
-  const workspaces = await listUserWorkspaces(actor.id);
+  // they belong to. The grant is bound to whichever they pick. With Sign in
+  // with Admetos the only workspace offered is the one this session's token
+  // vouched for: other memberships are a mirror from older sign-ins that a
+  // removal at Admetos never reaches.
+  const workspaces = isAdmetosEnabled()
+    ? ctx.workspaceRole
+      ? [{ workspaceId: ctx.account.id, name: workspaceDisplayName(ctx.account), role: ctx.workspaceRole }]
+      : []
+    : await listUserWorkspaces(actor.id);
   const accounts = [
     {
       id: actor.id,

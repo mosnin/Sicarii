@@ -1,0 +1,20 @@
+{
+  "manifestVersion": 1,
+  "id": "scalar",
+  "name": "Scalar",
+  "description": "The CRM your agents run: leads, enrichment, deals and email relationships, operated over MCP.",
+  "homepage": "https://tryscalar.xyz",
+  "publisher": {
+    "name": "Admetos",
+    "url": "https://tryscalar.xyz",
+    "firstParty": true
+  },
+  "auth": {
+    "redirectUris": ["https://tryscalar.xyz/api/auth/admetos/callback"],
+    "postLogoutRedirectUris": ["https://tryscalar.xyz/"],
+    "backchannelLogoutUri": "https://tryscalar.xyz/api/auth/admetos/backchannel-logout",
+    "scopes": ["openid", "profile", "email", "org:read"]
+  },
+  "mcp": { "url": "https://tryscalar.xyz/api/mcp/mcp" },
+  "categories": ["crm", "agents"]
+}

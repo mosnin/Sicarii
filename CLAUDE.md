@@ -70,7 +70,9 @@ Deep context and all decisions are indexed in `@docs/README.md`.
 ## Project specifics
 
 - **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v4.
-  Auth: **Clerk**. UI: Radix + shadcn-style kit in `src/components/ui`,
+  Auth: **Clerk**, or **Sign in with Admetos** as the only sign-in when the
+  `ADMETOS_*` env is set (`docs/admetos.md`; one resolver, `getAuthContext`).
+  UI: Radix + shadcn-style kit in `src/components/ui`,
   `lucide-react`, `motion`, `next-themes`. Payments: **Stripe** (cards; migrated
   off Creem.io 2026-06-12) + x402 USDC for agents. Uploads: Uploadthing.
 - **ORM / DB:** target is **Prisma** ORM on **Supabase** Postgres.

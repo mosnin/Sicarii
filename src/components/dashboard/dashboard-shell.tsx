@@ -31,7 +31,7 @@ import { usePathname } from "next/navigation";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { UserButton, OrganizationSwitcher } from "@clerk/nextjs";
+import { AccountControl, AccountControlsProvider, WorkspaceControl } from "@/components/dashboard/account-controls";
 import { AsciiField } from "@/components/dashboard/ascii-field";
 import {
   Home,
@@ -288,17 +288,7 @@ function Sidebar({
       {/* Personal vs team context: switching orgs re-scopes every page to the
           shared workspace CRM. */}
       <div className="relative px-0.5">
-        <OrganizationSwitcher
-          afterSelectOrganizationUrl="/dashboard"
-          afterSelectPersonalUrl="/dashboard"
-          appearance={{
-            elements: {
-              rootBox: "w-full",
-              organizationSwitcherTrigger:
-                "w-full justify-between rounded-[4px] px-1.5 py-1 text-sm hover:bg-hover focus:shadow-none",
-            },
-          }}
-        />
+        <WorkspaceControl />
       </div>
 
       {/* ── Nav sections ── */}
@@ -337,7 +327,7 @@ function Sidebar({
           <NavRow item={settings} active={isActivePath(pathname, settings.href)} />
         )}
         <div className="mt-2 flex h-8 items-center justify-between border-t border-border pl-1 pt-2">
-          <UserButton showName appearance={{ elements: { userButtonBox: "flex-row-reverse gap-2 text-sm text-foreground", avatarBox: "h-5 w-5" } }} />
+          <AccountControl />
           <ThemeToggle />
         </div>
       </div>
@@ -589,12 +579,9 @@ function PageTopBar({
 
       {/* Mobile keeps account controls in the top bar (no drawer below lg). */}
       <div className="flex items-center gap-1 lg:hidden">
-        <OrganizationSwitcher
-          afterSelectOrganizationUrl="/dashboard"
-          afterSelectPersonalUrl="/dashboard"
-        />
+        <WorkspaceControl compact />
         <ThemeToggle />
-        <UserButton />
+        <AccountControl compact />
       </div>
     </header>
   );
@@ -604,9 +591,12 @@ function PageTopBar({
 
 export function DashboardShell({
   isStaff,
+  admetos = null,
   children,
 }: {
   isStaff: boolean;
+  /** Set when the session came from Sign in with Admetos. */
+  admetos?: { workspaceName: string } | null;
   children: React.ReactNode;
 }) {
   void isStaff;
@@ -638,49 +628,51 @@ export function DashboardShell({
     : { duration: 0.22, ease: DRAWER_EASE };
 
   return (
-    <MobileNavContext.Provider value={{ navOpen: false }}>
-      <div className="app-shell flex min-h-dvh bg-surface text-foreground lg:h-dvh lg:overflow-hidden">
-        {/* ── Navigation drawer (desktop) ── */}
-        <AnimatePresence initial={false}>
-          {sidebarOpen && (
-            <motion.aside
-              key="drawer"
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: SIDEBAR_WIDTH, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={drawerTransition}
-              className="hidden shrink-0 overflow-hidden lg:block"
-            >
-              <Sidebar
-                onCollapse={collapse}
-                onOpenLaunchpad={openLaunchpad}
-                launchpadOpen={launchpadOpen}
-              />
-            </motion.aside>
-          )}
-        </AnimatePresence>
+    <AccountControlsProvider admetos={admetos}>
+      <MobileNavContext.Provider value={{ navOpen: false }}>
+        <div className="app-shell flex min-h-dvh bg-surface text-foreground lg:h-dvh lg:overflow-hidden">
+          {/* ── Navigation drawer (desktop) ── */}
+          <AnimatePresence initial={false}>
+            {sidebarOpen && (
+              <motion.aside
+                key="drawer"
+                initial={{ width: 0, opacity: 0 }}
+                animate={{ width: SIDEBAR_WIDTH, opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={drawerTransition}
+                className="hidden shrink-0 overflow-hidden lg:block"
+              >
+                <Sidebar
+                  onCollapse={collapse}
+                  onOpenLaunchpad={openLaunchpad}
+                  launchpadOpen={launchpadOpen}
+                />
+              </motion.aside>
+            )}
+          </AnimatePresence>
 
-        {/* ── Page panel ── */}
-        <div
-          className={cn(
-            "flex min-w-0 flex-1 flex-col lg:py-2 lg:pr-2",
-            !sidebarOpen && "lg:pl-2"
-          )}
-        >
-          <div className="flex min-h-0 flex-1 flex-col bg-background lg:overflow-hidden lg:rounded-[8px] lg:border lg:border-border">
-            <PageTopBar sidebarOpen={sidebarOpen} onExpand={expand} />
-            <main className="flex-1 pb-24 lg:overflow-y-auto lg:pb-10">
-              <div className="mx-auto max-w-7xl px-3 pt-5 sm:px-6 lg:px-8">{children}</div>
-            </main>
+          {/* ── Page panel ── */}
+          <div
+            className={cn(
+              "flex min-w-0 flex-1 flex-col lg:py-2 lg:pr-2",
+              !sidebarOpen && "lg:pl-2"
+            )}
+          >
+            <div className="flex min-h-0 flex-1 flex-col bg-background lg:overflow-hidden lg:rounded-[8px] lg:border lg:border-border">
+              <PageTopBar sidebarOpen={sidebarOpen} onExpand={expand} />
+              <main className="flex-1 pb-24 lg:overflow-y-auto lg:pb-10">
+                <div className="mx-auto max-w-7xl px-3 pt-5 sm:px-6 lg:px-8">{children}</div>
+              </main>
+            </div>
           </div>
+
+          {/* ── Mobile bottom nav - mobile only ── */}
+          <MobileBottomNav onOpenLaunchpad={openLaunchpad} launchpadOpen={launchpadOpen} />
+
+          {/* ── Launchpad overlay ── */}
+          <Launchpad open={launchpadOpen} onClose={closeLaunchpad} />
         </div>
-
-        {/* ── Mobile bottom nav - mobile only ── */}
-        <MobileBottomNav onOpenLaunchpad={openLaunchpad} launchpadOpen={launchpadOpen} />
-
-        {/* ── Launchpad overlay ── */}
-        <Launchpad open={launchpadOpen} onClose={closeLaunchpad} />
-      </div>
-    </MobileNavContext.Provider>
+      </MobileNavContext.Provider>
+    </AccountControlsProvider>
   );
 }

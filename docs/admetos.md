@@ -1,0 +1,115 @@
+# Sign in with Admetos
+
+Admetos is the one account across the Admetos family of products. Scalar is a
+standard OpenID Connect relying party of it (app id `scalar`).
+
+## Turning it on
+
+Set all three, then redeploy:
+
+| Variable | Value |
+|---|---|
+| `ADMETOS_ISSUER` | The issuer URL. Must equal the discovery document's `issuer`. |
+| `ADMETOS_CLIENT_ID` | Scalar's web client id. |
+| `ADMETOS_CLIENT_SECRET` | Its secret. Also the root of the session and flow cookie keys (HMAC-derived, one label per purpose), so rotating it signs everyone out. |
+
+`NEXT_PUBLIC_APP_URL` must be the public origin (`https://tryscalar.xyz`): the
+redirect URI sent to Admetos is built from it. The client is registered from
+`public/.well-known/admetos-app.json`: redirect
+`/api/auth/admetos/callback`, post-logout `/`, back-channel logout
+`/api/auth/admetos/backchannel-logout`, and the MCP endpoint `/api/mcp/mcp`.
+
+Apply the schema (`pnpm db:deploy`) first: four new tables, `admetos_identities`,
+`admetos_workspaces`, `admetos_sessions`, `admetos_logout_tokens`. Nothing on
+`users` changes.
+
+With any of the three unset, nothing changes: Clerk as before.
+
+With all three set, Admetos is the only sign-in:
+
+- `/sign-in` shows one action, "Continue with Admetos". `/sign-up` redirects to
+  `/sign-in`.
+- `getAuthContext` (`src/lib/auth-utils.ts`), the one place every page, route
+  and the OAuth consent screen ask "who is this", reads only the Admetos
+  session. A Clerk session is not consulted, so a Clerk session opened before
+  the switch opens nothing. The proxy (`src/proxy.ts`) checks the session
+  cookie's signature; the database check (not revoked, not expired, still a
+  member) happens in `getAuthContext`.
+- The shell shows the workspace name and "Sign out" instead of Clerk's
+  organization switcher and user button.
+
+Agent API keys, the MCP server and Scalar's own OAuth server are unaffected.
+
+## The flow
+
+`/api/auth/admetos/login` runs the authorization code flow with PKCE S256,
+`state` and `nonce` (held in a signed, 10 minute, path-scoped cookie), asks for
+`openid profile email org:read`, and sends `resource=urn:admetos:app:scalar`
+(RFC 8707) on both the authorization and the token request. The callback
+verifies (`src/lib/admetos/tokens.ts`):
+
+- discovery names the configured issuer exactly; keys come from its `jwks_uri`;
+- both tokens are ES256 against that JWKS, with `iss` the issuer;
+- the ID token: `aud` the client id (`azp` when there are several), `nonce`,
+  a subject, an email;
+- the access token: `typ: at+jwt`, `aud` `urn:admetos:app:scalar`, exactly one
+  well-formed `org`;
+- both tokens name the same subject.
+
+## Accounts
+
+Admetos accounts are keyed by (issuer, `sub`) in `admetos_identities`, never by
+email.
+
+- On a subject's first sign-in, and only then, it is linked to the existing
+  human row with the same email (case-insensitive) when the ID token says
+  `email_verified: true`. Later sign-ins resolve by subject, so an email change
+  at Admetos neither moves nor breaks the link.
+- `email_verified` false or absent on a first sign-in: refused.
+- Two human rows with that email: refused.
+- A row already linked to a different subject: refused ("This Scalar account
+  is linked to a different Admetos account.").
+- No match: a new human row (`clerkId` `admetos:<uuid>`, free plan, 200
+  credits, the same grant a Clerk sign-up gets).
+
+Scalar copies a user's email from Clerk without checking that Clerk verified
+it, so an account may have been registered under someone else's address. With
+Admetos on, Clerk sessions are not accepted at all, and when linking, Scalar
+asks Clerk whether that Clerk user verified the address. If not (or Clerk
+cannot be reached), linking revokes the account's API keys and OAuth grants,
+the credentials a registrant could otherwise carry into the account the
+mailbox owner just claimed.
+
+## Organizations
+
+The access token's `org` is a team workspace (decision 0009): a workspace
+`users` row mapped by (issuer, org id) in `admetos_workspaces`, created on the
+org's first sign-in on the free plan. On every sign-in the workspace name
+follows the token and the `team_members` role is set from it (`owner` and
+`admin` are `admin`, `member` is `member`), so a demotion at Admetos is a
+demotion here. A session is scoped to the one workspace its token named;
+switching orgs means signing in again. For the same reason the OAuth consent
+screen offers only the person's own account and that workspace: other
+`team_members` rows are a mirror of older sign-ins that a removal at Admetos
+never reaches.
+
+## Sessions and logout
+
+A session is a row in `admetos_sessions` (with the Admetos `sid`) plus an
+httpOnly HS256 cookie naming it, valid 7 days. Sign-out (`POST
+/api/auth/admetos/logout`) revokes the row, clears the cookie, and continues
+to the issuer's `end_session_endpoint`.
+
+`POST /api/auth/admetos/backchannel-logout` takes a `logout_token`, verifies
+its signature, `iss`, `aud`, `typ` (`logout+jwt` when present), the `events`
+claim, the absence of `nonce`, a `jti`, a target, and freshness (5 minutes).
+In one transaction it records the `jti` (a replay is refused with 400) and
+revokes the sessions matching `sid`, or every session of `sub`. Records older
+than the acceptance window are pruned on the next delivery.
+
+## Tests
+
+`tests/admetos.test.ts` and `tests/admetos-auth-context.test.ts` run offline:
+a fake issuer (`tests/admetos-fakes.ts`) signs with a local ES256 key and
+serves discovery and a token endpoint that checks the PKCE verifier, redirect
+URI and resource; an in-memory database stands in for Prisma.
