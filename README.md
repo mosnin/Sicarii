@@ -61,7 +61,7 @@ Both the CLI and the route read the same check logic from
   (including `STRIPE_PRICE_TEAM` for the team plan).
 - Clerk: enable Organizations and subscribe the webhook to `organization.*`
   and `organizationMembership.*` events (Teams).
-- Supabase: run `prisma/supabase-setup.sql` section 4 (pgvector HNSW index)
+- Supabase: run `prisma/supabase-setup.sql` (generated from the schema; its last statement is the pgvector HNSW index)
   once in the SQL editor; `db push` cannot create it.
 
 ## MCP

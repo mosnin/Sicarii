@@ -75,9 +75,11 @@ Deep context and all decisions are indexed in `@docs/README.md`.
   UI: Radix + shadcn-style kit in `src/components/ui`,
   `lucide-react`, `motion`, `next-themes`. Payments: **Stripe** (cards; migrated
   off Creem.io 2026-06-12) + x402 USDC for agents. Uploads: Uploadthing.
-- **ORM / DB:** target is **Prisma** ORM on **Supabase** Postgres.
-  ⚠️ _The tree still ships the original **Drizzle + Neon** layer (`src/db/`,
-  `drizzle.config.ts`). Migration to Prisma is an open cycle - see the Heading._
+- **ORM / DB:** **Prisma** ORM on **Supabase** Postgres; `prisma/schema.prisma`
+  is the one source of truth. The Drizzle + Neon layer is gone.
+  `prisma/supabase-setup.sql` is generated from the schema
+  (`node scripts/supabase-sql.mjs`; a test fails when it drifts). Apply schema
+  changes with `pnpm db:deploy`.
 - **Package manager:** pnpm (`pnpm-lock.yaml`).
 - **Setup:** copy `.env.local.example` → `.env.local` and fill keys; `pnpm install`.
 - **Run (dev):** `pnpm dev` · **Build:** `pnpm build` · **Start:** `pnpm start`
