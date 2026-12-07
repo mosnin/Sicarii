@@ -24,7 +24,7 @@ const buttonVariants = cva(
         // Twenty "tertiary": text-only until hover.
         ghost: "text-fg-secondary hover:bg-hover hover:text-foreground",
         link: "text-primary underline-offset-4 hover:underline",
-        glow: "glow-button text-white",
+        glow: "glow-button text-primary-foreground",
       },
       size: {
         default: "h-8 px-3",

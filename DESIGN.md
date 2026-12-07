@@ -38,12 +38,23 @@ Tokens live in `src/app/globals.css` (`:root` light / `.dark` dark, exposed via 
 | `text-foreground` | `#1C1C1C` | `#F5F5F5` | Primary text |
 | `text-fg-secondary` / `-tertiary` / `-light` | `#525252` / `#737373` / `#A3A3A3` | `#D4D4D4` / `#A3A3A3` / `#737373` | Secondary text, labels, placeholders |
 | `border-border` / `-strong` / `-light` | `#E5E5E5` / `#D4D4D4` / `#F0F0F0` | `#2A2A2A` / `#3A3A3A` / `#1C1C1C` | Hairlines |
-| **`primary`** | **`#5AB0E8`** | **`#5AB0E8`** | The accent |
+| **`bg-primary`** (and `border-` / `ring-primary`) | **`#5AB0E8`** | **`#5AB0E8`** | The accent fill |
+| `text-primary-foreground` | `#1C1C1C` | `#1C1C1C` | Text and icons on the fill (7.2:1) |
+| `text-primary` (reads `--primary-ink`) | `#1F6FA6` | `#5AB0E8` | Blue words and links on surfaces (5.4:1 on white, 4.8:1 on `primary-soft`; 8.3:1 on dark) |
 | `accent` / `bg-primary-soft` | `#E6F3FC` | `#1C1C1C` / `#0F2A3D` | Tints |
 | `tag-{blue,green,red,orange,purple,gray}` (+ `-bg`) | | | Status tags (`Badge`) |
 | `destructive` / `success` / `warning` | `#DC2626` / `#16A34A` / `#EAB308` | same | Status only |
 
 Rules:
+- **Baby blue is a fill, never a text colour on light.** White on `#5AB0E8`
+  measures 2.4:1 and `#5AB0E8` on white measures the same, so both fail WCAG
+  AA. Text and icons on a baby-blue fill are charcoal (`text-primary-foreground`,
+  also Clerk's `colorPrimaryForeground`); blue text on a light surface is the
+  ink (`text-primary`, `.prose a`, `accent-foreground`, `tag-blue`). The ink is
+  wired in the tokens: `@theme` maps `--text-color-primary` to `--primary-ink`,
+  so `text-primary` is the ink while `bg-primary` stays the fill. Never put
+  `text-white` on `bg-primary`, and never restyle a call site to get around
+  this: change the token.
 - **Baby blue is the only accent.** Everything else is neutral; status color comes
   from the tag palette via `Badge`. The sanctioned multi-hue is the ASCII gradient (section 5).
 - **Hairlines over shadows** (Twenty). In-page surfaces get `border border-border`;

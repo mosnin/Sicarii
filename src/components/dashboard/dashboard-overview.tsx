@@ -360,11 +360,11 @@ export function DashboardOverview({
           <Link href="/agent" className="group block h-full">
             <div className="relative flex h-full min-h-24 flex-col justify-between overflow-hidden rounded-[8px] border border-primary bg-primary px-3 py-2.5 transition-colors duration-100 hover:bg-[color-mix(in_oklab,var(--primary)_90%,black)]">
               <div className="flex justify-end">
-                <ArrowUpRight className="size-4 text-white/70 transition-colors duration-100 group-hover:text-white" strokeWidth={1.6} />
+                <ArrowUpRight className="size-4 text-primary-foreground/70 transition-colors duration-100 group-hover:text-primary-foreground" strokeWidth={1.6} />
               </div>
               <div>
-                <p className="text-sm font-semibold text-white">Ask Scalar</p>
-                <p className="mt-0.5 text-sm text-white/80">
+                <p className="text-sm font-semibold text-primary-foreground">Ask Scalar</p>
+                <p className="mt-0.5 text-sm text-primary-foreground/80">
                   Your agent, ready to enrich and discover.
                 </p>
               </div>

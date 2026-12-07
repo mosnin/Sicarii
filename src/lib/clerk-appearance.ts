@@ -13,6 +13,8 @@ type ClerkAppearance = NonNullable<ComponentProps<typeof SignIn>["appearance"]>;
 // dark without swapping on the resolved theme.
 export const clerkVariables: NonNullable<ClerkAppearance["variables"]> = {
   colorPrimary: "#5AB0E8",
+  // Charcoal on the baby-blue fill: Clerk's default white measures 2.4:1.
+  colorPrimaryForeground: "var(--primary-foreground)",
   colorForeground: "var(--foreground)",
   colorMutedForeground: "var(--muted-foreground)",
   colorBackground: "var(--card)",

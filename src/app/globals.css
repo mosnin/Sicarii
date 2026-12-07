@@ -28,14 +28,18 @@
   --card-foreground: #1C1C1C;
   --popover: #ffffff;
   --popover-foreground: #1C1C1C;
+  /* Baby blue is a fill. Text on it is charcoal (white measures 2.4:1), and
+     blue text on light surfaces is the darker primary ink (text-primary,
+     links), never the fill colour. See DESIGN.md "Colour". */
   --primary: #5AB0E8;
-  --primary-foreground: #ffffff;
+  --primary-foreground: #1C1C1C;
+  --primary-ink: #1F6FA6;
   --secondary: #F5F5F5;
   --secondary-foreground: #1C1C1C;
   --muted: #F5F5F5;
   --muted-foreground: #737373;
   --accent: #E6F3FC;
-  --accent-foreground: #5AB0E8;
+  --accent-foreground: var(--primary-ink);
   --destructive: #DC2626;
   --destructive-foreground: #ffffff;
   --border: #E5E5E5;
@@ -59,7 +63,7 @@
   --primary-soft-strong: #CDE8F9;
 
   /* Status tags (text / background) */
-  --tag-blue: #2E7DB3;   --tag-blue-bg: #E6F3FC;
+  --tag-blue: #1F6FA6;   --tag-blue-bg: #E6F3FC;
   --tag-green: #15803D;  --tag-green-bg: #E8F7EE;
   --tag-red: #B91C1C;    --tag-red-bg: #FDECEC;
   --tag-orange: #B45309; --tag-orange-bg: #FEF5E1;
@@ -110,7 +114,8 @@
   --popover: #141414;
   --popover-foreground: #F5F5F5;
   --primary: #5AB0E8;
-  --primary-foreground: #ffffff;
+  --primary-foreground: #1C1C1C;
+  --primary-ink: #5AB0E8;
   --secondary: #1C1C1C;
   --secondary-foreground: #F5F5F5;
   --muted: #1C1C1C;
@@ -185,6 +190,10 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  /* text-primary reads the ink, so every blue word and link passes AA while
+     bg-primary, border-primary and ring-primary keep the baby-blue fill. */
+  --text-color-primary: var(--primary-ink);
+  --color-primary-ink: var(--primary-ink);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -727,7 +736,7 @@ h1,
   }
   .prose a:not(.not-prose a) {
     font-weight: 500;
-    color: var(--color-primary);
+    color: var(--primary-ink);
     text-decoration: underline;
     text-underline-offset: var(--spacing);
   }
