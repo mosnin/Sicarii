@@ -146,7 +146,19 @@ per-org machine token (client credentials, `resource=urn:admetos:events`,
 `scope=events:publish`, cached until 30 seconds before expiry), retries
 outages after 30 seconds, 2 and 10 minutes, and drops refusals (kept in the
 table with the reason). Envelope ids are deterministic in the record and the
-change, so a retry or a second write of the same change is one event.
+change, so a retry or a second write of the same change is one event, and
+each envelope carries an `idempotencykey` derived from its type, record and
+id, so every attempt sends the same key and the bus stores one event per key
+(Admetos ADR 0024). The bus's event-safety refusals, 422 `hop_limit` or
+`cycle` and 429 `unlinked_budget`, are permanent: dropped after one try and
+logged once with the trace. Any other 429 is a rate limit and is retried.
+
+An event Scalar publishes because of an event it consumed names that event as
+its `causationid`, so the bus can count hops and refuse cycles: a contact made
+or merged from a TellMe response carries the response event's id, from the
+webhook (`inbound.ts`) through `applyInboundEvent` to `contactEnvelope` and
+the outbox. Contact and deal writes by people and agents start a chain and
+carry none; Accounts member events publish nothing.
 Writes that touch many contacts (bulk enrichment, a discovery run) queue one
 event per changed contact in one statement (`enqueueContactEvents`).
 

@@ -16,6 +16,7 @@ import {
   buildEnvelope,
   contactEventData,
   dealEventData,
+  idempotencyKey,
   type Envelope,
   type PipelineStage,
   type ScalarEventName,
@@ -271,7 +272,10 @@ export async function drainOutbox(
     take: opts.limit ?? 50,
   });
   for (const row of due) {
-    const outcome = await publish(row.envelope as unknown as Envelope, cfg, deps);
+    const stored = row.envelope as unknown as Envelope;
+    // Every attempt sends the key stored with the row; a row from before keys gets the same derived one each time.
+    const envelope = stored.idempotencykey ? stored : { ...stored, idempotencykey: idempotencyKey(stored.type, stored.subject, stored.id) };
+    const outcome = await publish(envelope, cfg, deps);
     if (outcome.kind === "ok") {
       await db.admetosOutbox.update({ where: { id: row.id }, data: { publishedAt: new Date(), attempts: row.attempts + 1 } });
       out.published++;
@@ -290,8 +294,8 @@ export async function drainOutbox(
         where: { id: row.id },
         data: { droppedAt: new Date(), attempts: row.attempts + 1, lastError: outcome.reason.slice(0, 500) },
       });
-      const traceparent = (row.envelope as unknown as Envelope).traceparent;
-      console.warn(`[admetos] dropped ${row.id} trace=${traceIdOf(traceparent)}: ${outcome.reason}`);
+      // One line per dropped event, with its trace. A safety refusal is never retried: no attempt changes its answer.
+      console.warn(`[admetos] dropped ${row.id} trace=${traceIdOf(envelope.traceparent)}: ${outcome.reason}`);
       out.dropped++;
     }
   }

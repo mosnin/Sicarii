@@ -14,7 +14,7 @@ import {
   TELLME_RESPONSE_SUBMITTED,
 } from "@/lib/admetos/intake";
 import { cardChanged, drainOutbox, writeOutbox } from "@/lib/admetos/outbox";
-import { buildEnvelope } from "@/lib/admetos/objects";
+import { buildEnvelope, idempotencyKey, type Envelope } from "@/lib/admetos/objects";
 import { ensureSubscriptions } from "@/lib/admetos/subscriptions";
 
 /**
@@ -371,12 +371,13 @@ describe("the outbox", () => {
     );
   }
 
-  function bus(statuses: number[]) {
+  function bus(answers: (number | { status: number; body: unknown })[]) {
     const sent: string[] = [];
     const f: typeof fetch = async (input, init) => {
       if (String(input).endsWith("/oauth2/token")) return Response.json({ access_token: "tok", expires_in: 600 });
       sent.push(String(init?.body));
-      return new Response(null, { status: statuses.shift() ?? 202 });
+      const next = answers.shift() ?? 202;
+      return typeof next === "number" ? new Response(null, { status: next }) : Response.json(next.body, { status: next.status });
     };
     return { sent, deps: { fetch: f, now: () => 0, cache: new TokenCache() } };
   }
@@ -413,6 +414,75 @@ describe("the outbox", () => {
       now = new Date(now.getTime() + 60 * 60_000);
     }
     expect((await drainOutbox(db.client, { cfg: CFG, deps: bus([503]).deps, now })).dropped).toBe(1);
+  });
+
+  const sentEvents = (sent: string[]) => sent.map((b) => (JSON.parse(b) as { events: Envelope[] }).events[0]!);
+
+  it("sends the same idempotency key on every retry, derived from the record and the event id", async () => {
+    await queue("c1");
+    let now = new Date("2026-12-02T00:00:00Z");
+    const b = bus([503, 503, 202]);
+    for (let i = 0; i < 3; i++) {
+      await drainOutbox(db.client, { cfg: CFG, deps: b.deps, now });
+      now = new Date(now.getTime() + 60 * 60_000);
+    }
+    const events = sentEvents(b.sent);
+    expect(events).toHaveLength(3);
+    expect(new Set(events.map((e) => e.idempotencykey)).size).toBe(1);
+    expect(events[0]!.idempotencykey).toBe(idempotencyKey(events[0]!.type, events[0]!.subject, events[0]!.id));
+    expect(events[0]!.idempotencykey).toMatch(/^scalar_[0-9a-f]{40}$/);
+    // Another record, another key. Scalar's own writes start a chain: no cause.
+    const other = buildEnvelope({ name: "contact.created", kind: "contact", recordId: "c2", at: new Date(0), orgId: ORG, data: {} });
+    expect(other.idempotencykey).not.toBe(events[0]!.idempotencykey);
+    expect(events[0]!.causationid).toBeUndefined();
+  });
+
+  it("gives a row queued before keys existed the same derived key on every attempt", async () => {
+    const { idempotencykey, ...legacy } = buildEnvelope({ name: "contact.created", kind: "contact", recordId: "c9", at: new Date(0), orgId: ORG, data: {} });
+    await writeOutbox(db.client, legacy);
+    const b = bus([503, 202]);
+    await drainOutbox(db.client, { cfg: CFG, deps: b.deps, now: new Date("2026-12-02T00:00:00Z") });
+    await drainOutbox(db.client, { cfg: CFG, deps: b.deps, now: new Date("2026-12-02T01:00:00Z") });
+    expect(sentEvents(b.sent).map((e) => e.idempotencykey)).toEqual([idempotencykey, idempotencykey]);
+  });
+
+  it("publishes a contact made from a TellMe response with that event's id as its cause", async () => {
+    const e = response({ email: "ada@acme.com", name: "Ada Lovelace" });
+    expect((await applyInboundEvent(db.client, CFG, e, TENANT)).status).toBe("created");
+    const b = bus([202]);
+    expect(await drainOutbox(db.client, { cfg: CFG, deps: b.deps, now: new Date("2026-12-02T00:00:00Z") })).toMatchObject({ published: 1 });
+    const [sent] = sentEvents(b.sent);
+    expect(sent).toMatchObject({ type: "com.admetos.scalar.contact.created", causationid: e.id });
+    expect(sent!.idempotencykey).toMatch(/^scalar_/);
+  });
+
+  it("drops a hop, cycle or unlinked budget refusal after one try, and retries a plain rate limit", async () => {
+    for (const id of ["c1", "c2", "c3", "c4"]) await queue(id);
+    const b = bus([
+      { status: 422, body: { error: "too deep", code: "hop_limit", index: 0 } },
+      { status: 422, body: { error: "loop", code: "cycle", index: 0 } },
+      { status: 429, body: { error: "over budget", code: "unlinked_budget", index: 0, retryAfter: 60 } },
+      { status: 429, body: { error: "slow down" } },
+    ]);
+    const lines: string[] = [];
+    const warn = console.warn;
+    console.warn = (...args: unknown[]) => void lines.push(String(args[0]));
+    const now = new Date("2026-12-02T00:00:00Z");
+    try {
+      expect(await drainOutbox(db.client, { cfg: CFG, deps: b.deps, now })).toEqual({ published: 0, retried: 1, dropped: 3 });
+    } finally {
+      console.warn = warn;
+    }
+    const rows = db.t.admetosOutbox!;
+    expect(rows.slice(0, 3).map((r) => r.lastError)).toEqual(["bus HTTP 422 hop_limit", "bus HTTP 422 cycle", "bus HTTP 429 unlinked_budget"]);
+    expect(rows[3]).toMatchObject({ droppedAt: null, attempts: 1 });
+    const dropped = lines.filter((l) => l.startsWith("[admetos] dropped"));
+    expect(dropped).toHaveLength(3);
+    for (const l of dropped) expect(l).toMatch(/trace=[0-9a-f]{32}/);
+    // Only the rate-limited row comes back.
+    const again = bus([202]);
+    expect(await drainOutbox(db.client, { cfg: CFG, deps: again.deps, now: new Date(now.getTime() + 60 * 60_000) })).toEqual({ published: 1, retried: 0, dropped: 0 });
+    expect(sentEvents(again.sent).map((e) => e.subject)).toEqual(["urn:admetos:scalar:contact:c4"]);
   });
 
   it("does nothing when the bus is not configured", async () => {

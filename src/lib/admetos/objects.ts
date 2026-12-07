@@ -251,7 +251,14 @@ export interface Envelope {
   orgid: string;
   actortype: "system";
   actorid: string;
+  /** The consumed event this one reacts to (ADR 0024): absent when the event starts a chain. */
   causationid?: string;
+  /**
+   * Stable across retries: derived from the event's type, record and id, never
+   * per attempt, so the bus stores one event per key. Absent only on outbox rows
+   * written before keys existed; the drain derives the same one for those.
+   */
+  idempotencykey?: string;
   /** W3C trace context of the change that produced the event (CloudEvents distributed tracing). */
   traceparent?: string;
 }
@@ -265,6 +272,11 @@ export const SCALAR_EVENT_TYPES: Record<ScalarEventName, string> = {
   "deal.lost": `com.admetos.${SCALAR_APP_ID}.deal.lost`,
 };
 
+/** The bus stores one event per (org, app, key). Same type, record and id, same key. */
+export function idempotencyKey(type: string, subject: string, id: string): string {
+  return `scalar_${createHash("sha256").update(`${type}\u0000${subject}\u0000${id}`).digest("hex").slice(0, 40)}`;
+}
+
 export function buildEnvelope(input: {
   name: ScalarEventName;
   kind: ScalarKind;
@@ -275,18 +287,21 @@ export function buildEnvelope(input: {
   causationId?: string;
 }): Envelope {
   const type = SCALAR_EVENT_TYPES[input.name];
+  const id = busEventId(input.at, type, input.recordId, input.at.toISOString());
+  const subject = formatUrn(input.kind, input.recordId);
   return {
     specversion: "1.0",
-    id: busEventId(input.at, type, input.recordId, input.at.toISOString()),
+    id,
     source: `adm://${SCALAR_APP_ID}`,
     type,
     time: input.at.toISOString(),
-    subject: formatUrn(input.kind, input.recordId),
+    subject,
     datacontenttype: "application/json",
     data: input.data,
     orgid: input.orgId,
     actortype: "system",
     actorid: SCALAR_APP_ID,
+    idempotencykey: idempotencyKey(type, subject, id),
     ...(input.causationId ? { causationid: input.causationId } : {}),
   };
 }

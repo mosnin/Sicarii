@@ -69,8 +69,8 @@ export function consumerConfig(env: Env = process.env): ConsumerConfig | null {
 
 export type Outcome =
   | { kind: "ok" }
-  /** Permanent: log it and stop. */
-  | { kind: "dropped"; reason: string }
+  /** Permanent: log it and stop. `code` names a safety refusal. */
+  | { kind: "dropped"; reason: string; code?: SafetyRefusal }
   /** Transient: try again later. */
   | { kind: "retry"; reason: string };
 
@@ -135,6 +135,20 @@ export async function timedFetch(doFetch: typeof fetch, url: string, init: Reque
 }
 
 const transient = (status: number) => status === 429 || status >= 500;
+
+/**
+ * The bus's event-safety answers (Admetos ADR 0024) that no retry changes: a
+ * chain over the hop limit, a cycle, an agent over its unlinked budget.
+ */
+export type SafetyRefusal = "hop_limit" | "cycle" | "unlinked_budget";
+
+/** A safety refusal, or null. Only 422 `hop_limit`/`cycle` and 429 `unlinked_budget`; any other 429 is a rate limit. */
+export function safetyRefusal(status: number, body: unknown): SafetyRefusal | null {
+  const code = body && typeof body === "object" ? (body as { code?: unknown }).code : undefined;
+  if (status === 422 && (code === "hop_limit" || code === "cycle")) return code;
+  if (status === 429 && code === "unlinked_budget") return code;
+  return null;
+}
 const describe = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export type Scope = "events:publish" | "events:subscribe";
@@ -205,6 +219,10 @@ async function publishOnce(envelope: { orgid: string; traceparent?: string }, cf
     return { kind: "retry", reason: `bus unreachable: ${describe(err)}` };
   }
   if (res.ok) return { kind: "ok" };
+  if (res.status === 422 || res.status === 429) {
+    const refused = safetyRefusal(res.status, await res.clone().json().catch(() => null));
+    if (refused) return { kind: "dropped", reason: `bus HTTP ${res.status} ${refused}`, code: refused };
+  }
   if (res.status === 401) {
     deps.cache.evict(tokenKey(cfg, envelope.orgid, "events:publish"));
     return { kind: "retry", reason: "bus HTTP 401" };
