@@ -715,6 +715,10 @@ model PipelineEntry {
   stage              PipelineStage      @default(NEW)
   dealScore          Int? // 1-100 likelihood the deal closes
   conversationStatus ConversationStatus @default(OPEN)
+  // The deal's value: integer minor units (cents) and an ISO 4217 code. Both
+  // or neither. Published on deal.won / deal.lost (docs/admetos.md).
+  amount             Int?
+  currency           String?
   lastActivityAt     DateTime?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
@@ -1165,4 +1169,74 @@ model AdmetosLogoutToken {
   @@unique([issuer, jti])
   @@index([expiresAt])
   @@map("admetos_logout_tokens")
+}
+
+// ── Admetos shared model (docs/admetos.md) ──────────────────────────────────
+
+// Events waiting for the Admetos bus. A row is written right after the change
+// it describes and drained by an Inngest cron, so a request never waits on,
+// or fails because of, the bus. `id` is the envelope id: deterministic per
+// record and change, so writing the same event twice is one row.
+model AdmetosOutbox {
+  id            String    @id
+  orgId         String
+  envelope      Json
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  publishedAt   DateTime?
+  droppedAt     DateTime?
+  lastError     String?
+  createdAt     DateTime  @default(now())
+
+  @@index([publishedAt, droppedAt, nextAttemptAt])
+  @@map("admetos_outbox")
+}
+
+// Webhook subscriptions this deployment holds on the Admetos bus, one per
+// (org, consumed type). The signing secret the bus returns once is sealed
+// (AES-256-GCM under ADMETOS_WEBHOOK_SECRET_KEY, bound to org/subscription).
+model AdmetosSubscription {
+  id             String   @id @default(uuid())
+  orgId          String
+  subscriptionId String   @unique
+  filter         String
+  endpoint       String
+  sealedSecret   String
+  createdAt      DateTime @default(now())
+
+  @@index([orgId])
+  @@map("admetos_subscriptions")
+}
+
+// Bus events already applied, keyed by (org, event id). Written in the same
+// transaction as the effect, so a redelivery changes nothing.
+model AdmetosInboundEvent {
+  id        String   @id @default(uuid())
+  orgId     String
+  eventId   String
+  type      String
+  createdAt DateTime @default(now())
+
+  @@unique([orgId, eventId])
+  @@index([createdAt])
+  @@map("admetos_inbound_events")
+}
+
+// Links from a Scalar record to a record in another Admetos product, by URN.
+// A contact made from a TellMe response carries rel "from" to it; the unique
+// key makes one response produce at most one contact per account.
+model AdmetosLink {
+  id         String   @id @default(uuid())
+  userId     String // tenant: the account the record belongs to
+  recordType String // "contact"
+  recordId   String
+  rel        String // from | about | part_of | blocks | mentions | result_of | same_as
+  urn        String
+  is         String?
+  title      String?
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, recordType, rel, urn])
+  @@index([recordType, recordId])
+  @@map("admetos_links")
 }

@@ -11,6 +11,9 @@ import { runAutopilotPlanOnce } from "@/lib/autopilot-run";
 import { rolloverAutopilotWindow, cadenceMs } from "@/lib/autopilot-operations";
 import { checkCreationBudget } from "@/lib/creation-guard";
 import { spendCredits } from "@/lib/credits";
+import { consumerConfig } from "@/lib/admetos/bus";
+import { drainOutbox } from "@/lib/admetos/outbox";
+import { ensureSubscriptions, mappedOrgs } from "@/lib/admetos/subscriptions";
 
 type CreatedItem = { id: string; kind: "entity" | "contact"; name?: string | null; domain?: string | null; url?: string | null };
 
@@ -290,4 +293,44 @@ export const runAutopilotPlans = inngest.createFunction(
   }
 );
 
-export const functions = [runIntentMonitors, runResearchSchedules, runAutopilotPlans];
+// ── Admetos event bus ─────────────────────────────────────────────────────────
+// Both inert until the bus is configured (docs/admetos.md).
+
+// Publishes what writes queued in admetos_outbox. A request never waits on the
+// bus; this is the only place Scalar's events leave.
+export const drainAdmetosOutbox = inngest.createFunction(
+  {
+    id: "drain-admetos-outbox",
+    name: "Publish Admetos events",
+    triggers: [{ cron: "* * * * *" }], // every minute
+  },
+  async () => drainOutbox(prisma)
+);
+
+// Keeps one subscription per consumed event type for every mapped org, so a
+// newly connected workspace starts receiving within a day (or at once, when
+// run by hand from the Inngest dashboard).
+export const ensureAdmetosSubscriptions = inngest.createFunction(
+  {
+    id: "ensure-admetos-subscriptions",
+    name: "Ensure Admetos subscriptions",
+    triggers: [{ cron: "40 3 * * *" }], // daily
+  },
+  async () => {
+    const cfg = consumerConfig();
+    if (!cfg) return { skipped: "Admetos bus not configured" };
+    const results: Record<string, unknown> = {};
+    for (const orgId of await mappedOrgs(prisma, cfg)) {
+      results[orgId] = await ensureSubscriptions(prisma, cfg, orgId);
+    }
+    return results;
+  }
+);
+
+export const functions = [
+  runIntentMonitors,
+  runResearchSchedules,
+  runAutopilotPlans,
+  drainAdmetosOutbox,
+  ensureAdmetosSubscriptions,
+];

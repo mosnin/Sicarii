@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { cardChanged, enqueueContactEvent } from "@/lib/admetos/outbox";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 
 const CONTACT_STATUSES = [
@@ -104,6 +105,7 @@ export async function PATCH(
     }
 
     const contact = await prisma.contact.update({ where: { id }, data });
+    if (cardChanged(existing, contact)) await enqueueContactEvent(contact.id, "contact.updated");
 
     return NextResponse.json({ contact });
   } catch (e) {

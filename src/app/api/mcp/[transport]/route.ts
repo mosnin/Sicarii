@@ -809,13 +809,15 @@ const handler = createMcpHandler(
 
     server.tool(
       "update_pipeline_entry",
-      "Update a pipeline entry: move its stage, set a 0-100 deal score, or set conversation status. Set conversationStatus to CLOSED when a conversation is over so the agent stops following up.",
+      "Update a pipeline entry: move its stage, set a 0-100 deal score, set conversation status, or record the deal's value. Set conversationStatus to CLOSED when a conversation is over so the agent stops following up. Value is amount in integer minor units (cents) plus an ISO 4217 currency, always together.",
       {
         pipelineId: z.string(),
         entryId: z.string(),
         stage: z.enum(["NEW", "ENRICHED", "PROSPECTING", "ENGAGING", "REPLYING", "WON", "LOST"]).optional(),
         dealScore: z.number().int().min(0).max(100).nullable().optional(),
         conversationStatus: z.enum(["OPEN", "AWAITING_REPLY", "STALLED", "CLOSED"]).optional(),
+        amount: z.number().int().min(0).nullable().optional(),
+        currency: z.string().regex(/^[A-Z]{3}$/).nullable().optional(),
       },
       { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       async ({ pipelineId, entryId, ...patch }, extra) =>

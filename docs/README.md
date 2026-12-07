@@ -33,6 +33,7 @@
 | `decisions/0009-teams-v1.md` | Teams v1: Clerk Orgs + synthetic workspace accounts, lead sharing (deep copy + dedup-merge), workspace agent keys with attribution, team plan $299/30d | Revisiting teams / workspaces |
 | `decisions/0016-twenty-structure.md` | UI revamp: Twenty's structure and finish (drawer, page panel, tables, tags, 4/8px, 13px) on Scalar's baby-blue palette, ASCII and bento Home kept | Revisiting the design system / shell |
 | `decisions/0017-sign-in-with-admetos.md` | Sign in with Admetos: env-gated OIDC relying party, the only sign-in when on; org = team workspace; back-channel logout | Revisiting auth / identity |
+| `decisions/0018-shared-model-and-events.md` | Admetos shared model: contact = person, company = organization, deal = work, conversation = thread; contact and deal events through an outbox; TellMe responses become contacts under the accuracy rule | Revisiting Admetos events / intake |
 | `decisions/0010-budgeted-autopilot.md` | Budgeted Autopilot: propose a spend plan (draft), human-only approval, atomic per-category budget guard on top of the real credit meter, scheduled execution loop (discovery/enrichment/outreach) over the existing Inngest cron | Revisiting autopilot / scheduled agent budgets |
 
 ## Working knowledge (grows with the product)

@@ -107,9 +107,90 @@ In one transaction it records the `jti` (a replay is refused with 400) and
 revokes the sessions matching `sid`, or every session of `sub`. Records older
 than the acceptance window are pruned on the next delivery.
 
+## Records in the shared model
+
+Every Scalar record has one name outside Scalar,
+`urn:admetos:scalar:<kind>:<id>`, and the manifest's `objects` say what each
+noun is in the Admetos model (`src/lib/admetos/objects.ts`, `SCALAR_OBJECTS`):
+
+| Kind | Is | Opens at |
+|---|---|---|
+| contact | person | `/crm/{id}` |
+| company (an entity) | organization | `/crm/entity/{id}` |
+| deal (a pipeline entry) | work | `/o/deal/{id}`, which resolves to the contact's page for the account that owns it (404 for anyone else) |
+| conversation | thread | `/crm/{id}#conversations`: one merged email and social thread per contact, so its id is the contact's id |
+
+Scalar owns organizations: a contact's person card points at its company with
+`organization: {urn, is: "organization", title}` and links `part_of` it.
+Cards carry only what the workspace already sees on the record (name, email,
+company); notes, phone, socials and enrichment never leave Scalar.
+
+## Events
+
+Off unless `ADMETOS_EVENTS_URL` is set beside the three sign-in variables.
+Then, for accounts that are a workspace mapped to an Admetos org (personal
+accounts never publish), Scalar publishes:
+
+| Type | When | `data` |
+|---|---|---|
+| `com.admetos.scalar.contact.created` | a contact is added (REST, MCP, the agent, a TellMe response) | `object` (person card), `links` |
+| `com.admetos.scalar.contact.updated` | its name, email, company or company link changed | same |
+| `com.admetos.scalar.deal.won` / `deal.lost` | a pipeline entry moves into WON or LOST | `object` (work card), `links` (`about` the contact and its company), `amount` (integer minor units) and `currency` (ISO 4217), both null when no value is recorded |
+
+A deal's value is set with `amount` and `currency` together on
+`PATCH /api/pipelines/<id>/entries` or the `update_pipeline_entry` MCP tool.
+
+Writes queue the envelope in `admetos_outbox`; a request never waits on the
+bus. The `drain-admetos-outbox` Inngest job publishes every minute with a
+per-org machine token (client credentials, `resource=urn:admetos:events`,
+`scope=events:publish`, cached until 30 seconds before expiry), retries
+outages after 30 seconds, 2 and 10 minutes, and drops refusals (kept in the
+table with the reason). Envelope ids are deterministic in the record and the
+change, so a retry or a second write of the same change is one event.
+
+## Consuming TellMe responses
+
+With `ADMETOS_WEBHOOK_SECRET_KEY` (32 bytes, base64) also set, Scalar
+subscribes to `com.admetos.tellme.response.submitted` for every mapped org.
+Subscriptions are created through the bus API (`events:subscribe`), not the
+manifest: `ensure-admetos-subscriptions` runs daily, keeps a subscription
+whose secret it holds, deletes any it cannot verify, and seals the signing
+secret it is handed once (AES-256-GCM, additional data `<org>/<subscription>`).
+Run it from the Inngest dashboard to connect a new workspace at once.
+
+`POST /api/webhooks/admetos` answers 404 when consuming is off. It verifies
+`admetos-signature` against that org's secrets (HMAC-SHA256 over `t.body`,
+constant time, 5-minute window; every refusal is 401), then applies the event
+in one transaction that records `(org, event id)` first, so a redelivery is a
+no-op.
+
+TellMe includes a `respondent` block ({email, name?, company?}) only when the
+form allows sharing with connected apps and the respondent agreed. Without it,
+nothing happens. With it, under the enrichment accuracy rule:
+
+- Candidates are the account's contacts with that email, case-insensitive. A
+  name is never looked up on its own.
+- A candidate fits when nothing on record contradicts the respondent: names
+  equal ignoring case, accents and punctuation, companies equal ignoring
+  suffixes such as Inc or GmbH. A missing value is not a contradiction.
+- Exactly one fit: fill only its empty fields, never overwrite. Zero or
+  several: create a new contact (source `tellme`). A duplicate can be merged
+  later; a stranger's answers on someone else's record cannot be taken back.
+- The contact gets a `from` link to the response (`admetos_links`, unique per
+  account and response URN), so the same response never makes a second
+  contact even under a new event id. The contact page shows "From: <response
+  title>", opened through the Admetos resolver (`<issuer>/l/<urn>`), never a
+  TellMe URL.
+
 ## Tests
 
 `tests/admetos.test.ts` and `tests/admetos-auth-context.test.ts` run offline:
 a fake issuer (`tests/admetos-fakes.ts`) signs with a local ES256 key and
 serves discovery and a token endpoint that checks the PKCE verifier, redirect
 URI and resource; an in-memory database stands in for Prisma.
+
+`tests/admetos-shared-model.test.ts` pins the copied contract values (against
+the platform repo when it sits beside this one), the manifest's objects and
+events, cards, envelopes, signatures and sealing. `tests/admetos-intake.test.ts`
+covers the identity rules, dedupe, rollback, the outbox and subscriptions
+against an in-memory database.

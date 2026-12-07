@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { enqueueContactEvent } from "@/lib/admetos/outbox";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -120,6 +121,7 @@ export async function POST(req: NextRequest) {
         userId: user.id,
       },
     });
+    await enqueueContactEvent(contact.id, "contact.created");
 
     return NextResponse.json({ contact }, { status: 201 });
   } catch (e) {

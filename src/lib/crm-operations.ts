@@ -5,6 +5,7 @@
 
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { cardChanged, enqueueContactEvent } from "@/lib/admetos/outbox";
 import { enrichDomain, isExploriumConfigured } from "@/lib/explorium";
 import { exaFindCompanies, isExaConfigured } from "@/lib/exa";
 import { googleMapsLeads, scrapeSiteContacts, apifyGoogleSearch, isApifyConfigured } from "@/lib/apify";
@@ -627,7 +628,7 @@ async function assertEntityOwned(userId: string, entityId: string) {
 export async function createContact(userId: string, input: ContactInput) {
   const { enrichment, tags, entityId, ...rest } = input;
   if (entityId) await assertEntityOwned(userId, entityId);
-  return prisma.contact.create({
+  const contact = await prisma.contact.create({
     data: {
       ...rest,
       tags: tags ?? [],
@@ -636,6 +637,8 @@ export async function createContact(userId: string, input: ContactInput) {
       userId,
     },
   });
+  await enqueueContactEvent(contact.id, "contact.created");
+  return contact;
 }
 
 export async function updateContact(
@@ -654,7 +657,9 @@ export async function updateContact(
     data.enrichment =
       enrichment === null ? Prisma.DbNull : (enrichment as Prisma.InputJsonValue);
   }
-  return prisma.contact.update({ where: { id }, data });
+  const contact = await prisma.contact.update({ where: { id }, data });
+  if (cardChanged(existing, contact)) await enqueueContactEvent(contact.id, "contact.updated");
+  return contact;
 }
 
 export async function deleteContact(userId: string, id: string) {

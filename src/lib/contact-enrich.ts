@@ -9,6 +9,7 @@
 // returning nothing over a wrong value.
 
 import { prisma } from "@/lib/prisma";
+import { enqueueContactEvent } from "@/lib/admetos/outbox";
 import { OpError } from "@/lib/crm-operations";
 import { spendCredits, ensureCredits } from "@/lib/credits";
 import { exaFindLinkedIn, isExaConfigured } from "@/lib/exa";
@@ -262,6 +263,8 @@ export async function enrichContactField(
       ...(contact.status === "NEW" ? { status: "ENRICHED" } : {}),
     },
   });
+
+  if (field === "email") await enqueueContactEvent(contactId, "contact.updated");
 
   // Debit only on a hit (the not-found paths above throw before this point);
   // a miss never costs credits.

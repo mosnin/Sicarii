@@ -3,6 +3,7 @@
 // the same behavior as the app.
 
 import { prisma } from "@/lib/prisma";
+import { enqueueDealEvent } from "@/lib/admetos/outbox";
 import { OpError } from "@/lib/crm-operations";
 import { buildSegmentMatches } from "@/lib/segment-build";
 import { ensureCredits, spendCredits } from "@/lib/credits";
@@ -174,18 +175,34 @@ export async function updatePipelineEntry(
   userId: string,
   pipelineId: string,
   entryId: string,
-  patch: { stage?: Stage; dealScore?: number | null; conversationStatus?: Convo },
+  patch: {
+    stage?: Stage;
+    dealScore?: number | null;
+    conversationStatus?: Convo;
+    /** Integer minor units (cents), set together with currency; null clears both. */
+    amount?: number | null;
+    currency?: string | null;
+  },
 ) {
   const entry = await prisma.pipelineEntry.findUnique({ where: { id: entryId } });
   if (!entry || entry.userId !== userId || entry.pipelineId !== pipelineId) throw new OpError("Entry not found", 404);
   if (patch.stage && !STAGES.includes(patch.stage)) throw new OpError("Invalid stage", 400);
   if (patch.conversationStatus && !CONVO.includes(patch.conversationStatus)) throw new OpError("Invalid conversation status", 400);
   if (patch.dealScore != null && (patch.dealScore < 0 || patch.dealScore > 100)) throw new OpError("dealScore must be 0-100", 400);
+  if ((patch.amount === undefined) !== (patch.currency === undefined) || (patch.amount === null) !== (patch.currency === null)) {
+    throw new OpError("amount and currency are set together", 400);
+  }
+  if (patch.amount != null && (!Number.isSafeInteger(patch.amount) || patch.amount < 0)) {
+    throw new OpError("amount must be a whole number of minor units (cents), 0 or more", 400);
+  }
+  if (patch.currency != null && !/^[A-Z]{3}$/.test(patch.currency)) throw new OpError("currency must be an ISO 4217 code like USD", 400);
 
-  return prisma.pipelineEntry.update({
+  const updated = await prisma.pipelineEntry.update({
     where: { id: entryId },
     data: { ...patch, lastActivityAt: new Date() },
   });
+  if (patch.stage) await enqueueDealEvent(updated.id, entry.stage);
+  return updated;
 }
 
 // Progress metrics across a pipeline.

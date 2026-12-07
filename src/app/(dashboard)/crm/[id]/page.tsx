@@ -9,6 +9,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FloatIn } from "@/components/ui/float-in";
 import { getDbUser } from "@/lib/server-user";
 import { prisma } from "@/lib/prisma";
+import { admetosConfig } from "@/lib/admetos/config";
+import { openUrl } from "@/lib/admetos/objects";
 import { statusBadgeVariant, statusLabel } from "@/lib/contact-status";
 import { ContactActions } from "./actions";
 import { ContactEnrich, ContactEnrichAll } from "./enrich";
@@ -40,6 +42,15 @@ export default async function ContactDetailPage({
     include: { entity: { select: { id: true, name: true } } },
   });
   if (!contact || contact.userId !== user.id) notFound();
+
+  // Where the contact came from in another Admetos app (a TellMe response),
+  // opened through the Admetos resolver, never that app's own URL.
+  const issuer = admetosConfig()?.issuer ?? null;
+  const origin = await prisma.admetosLink.findFirst({
+    where: { userId: user.id, recordType: "contact", recordId: id, rel: "from" },
+    orderBy: { createdAt: "asc" },
+    select: { urn: true, title: true },
+  });
 
   const emails = await prisma.contactEmail.findMany({
     where: { contactId: id },
@@ -174,7 +185,13 @@ export default async function ContactDetailPage({
                     {contact.entity.name}
                   </Link>
                 )}
-                {contact.source && <span>Source: {contact.source}</span>}
+                {origin && issuer ? (
+                  <a href={openUrl(origin.urn, issuer)} className="hover:text-foreground hover:underline">
+                    From: {origin.title || "another app"}
+                  </a>
+                ) : (
+                  contact.source && <span>Source: {contact.source}</span>
+                )}
               </div>
             </div>
           </div>
@@ -285,7 +302,7 @@ export default async function ContactDetailPage({
             )}
           </Panel>
 
-          <Panel title="Conversations">
+          <Panel title="Conversations" id="conversations">
             <LogSocialMessage contactId={contact.id} />
             {conversations.length === 0 ? (
               <EmptyState
@@ -345,9 +362,9 @@ export default async function ContactDetailPage({
 }
 
 // Twenty show-page panel: hairline border, 40px header row, padded body.
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+function Panel({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-[8px] border border-border bg-background">
+    <section id={id} className="scroll-mt-4 rounded-[8px] border border-border bg-background">
       <header className="flex h-10 items-center border-b border-border px-3">
         <h2 className="text-sm font-medium text-foreground">{title}</h2>
       </header>
