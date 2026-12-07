@@ -133,7 +133,7 @@ accounts never publish), Scalar publishes:
 
 | Type | When | `data` |
 |---|---|---|
-| `com.admetos.scalar.contact.created` | a contact is added (REST, MCP, the agent, a TellMe response) | `object` (person card), `links` |
+| `com.admetos.scalar.contact.created` | a contact is added (REST, MCP, the agent, a TellMe response, a team share, a radar discovery, a company's spawn-contacts, site analysis or deep report) | `object` (person card), `links` |
 | `com.admetos.scalar.contact.updated` | its name, email, company or company link changed | same |
 | `com.admetos.scalar.deal.won` / `deal.lost` | a pipeline entry moves into WON or LOST | `object` (work card), `links` (`about` the contact and its company), `amount` (integer minor units) and `currency` (ISO 4217), both null when no value is recorded |
 
@@ -147,6 +147,18 @@ per-org machine token (client credentials, `resource=urn:admetos:events`,
 outages after 30 seconds, 2 and 10 minutes, and drops refusals (kept in the
 table with the reason). Envelope ids are deterministic in the record and the
 change, so a retry or a second write of the same change is one event.
+Writes that touch many contacts (bulk enrichment, a discovery run) queue one
+event per changed contact in one statement (`enqueueContactEvents`).
+
+Every envelope carries `traceparent` (W3C trace context): a child span of the
+request that made the change when it arrived with one (MCP, the Admetos
+webhook), otherwise a new trace. Every call Scalar makes to Admetos (token
+endpoint, discovery, the bus) sends a `traceparent` header the same way
+(`src/lib/admetos/trace.ts`).
+
+There is no CSV import in Scalar (only CSV export), so it has no event to send.
+Autopilot runs create companies and spend on enrichment, not contacts; a
+company is not an event Scalar publishes.
 
 ## Consuming TellMe responses
 
@@ -182,12 +194,46 @@ nothing happens. With it, under the enrichment accuracy rule:
   title>", opened through the Admetos resolver (`<issuer>/l/<urn>`), never a
   TellMe URL.
 
+## MCP and API with Admetos tokens
+
+`/api/mcp` and the x402 purchase routes accept an Admetos access token as the
+bearer (`src/lib/admetos/bearer.ts`), beside Scalar's own API keys and OAuth
+tokens. This is how a member's AI client reaches Scalar through the Admetos
+MCP gateway, and how an agent Govern verified calls Scalar in its own name.
+The manifest declares `context:read` and `context:write`, and
+`auth.agents.scopes` the same two.
+
+The token is verified offline against the issuer's keys: ES256, `iss`, `aud`
+`urn:admetos:app:scalar`, header `typ: at+jwt`, `exp` (30 seconds of clock
+tolerance), `iat`, and a lifetime of at most 5 minutes. Refused: the gateway's
+own audience `urn:admetos:mcp`, a machine token (`org.role` app), a delegated
+token (`act`), and an agent token that is not well formed (`sub` must be
+`agent:<agent.id>`, `org.role` agent, one audience, no `sid`). A JWT from any
+other issuer falls through to Scalar's own credentials.
+
+Nothing is provisioned on the way in. A person must have signed in to Scalar
+with Admetos once, the token's org must already be a workspace, and they must
+be a member of it; otherwise the request is unauthorized. They act in that
+workspace as themselves (Activity names them). An agent needs only the mapped
+workspace and is named in Activity by its Govern name.
+
+What a caller may do is the lesser of two answers:
+
+- Role: Scalar's membership role and the token's org role, admin only when
+  both say so. Buying credits or a plan (`buy_credits`, `buy_plan`, the x402
+  routes) is admin only, as billing checkout is in the app.
+- Scope: read tools need `context:read` or `context:write`; every tool that
+  writes, spends credits or calls a paid provider needs `context:write`. A
+  tool not on the read list is treated as a write.
+
 ## Tests
 
 `tests/admetos.test.ts` and `tests/admetos-auth-context.test.ts` run offline:
 a fake issuer (`tests/admetos-fakes.ts`) signs with a local ES256 key and
 serves discovery and a token endpoint that checks the PKCE verifier, redirect
 URI and resource; an in-memory database stands in for Prisma.
+`tests/admetos-bearer.test.ts` covers bearer tokens (every refusal, the role
+and scope rules), trace context and batched contact events.
 
 `tests/admetos-shared-model.test.ts` pins the copied contract values (against
 the platform repo when it sits beside this one), the manifest's objects and

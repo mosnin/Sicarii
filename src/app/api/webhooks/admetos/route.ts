@@ -12,6 +12,7 @@ import {
   WEBHOOK_SIGNATURE_HEADER,
 } from "@/lib/admetos/bus";
 import { applyInboundEvent } from "@/lib/admetos/intake";
+import { TRACEPARENT_HEADER, withTraceparent } from "@/lib/admetos/trace";
 
 // POST /api/webhooks/admetos - deliveries from the Admetos event bus.
 //
@@ -24,7 +25,13 @@ import { applyInboundEvent } from "@/lib/admetos/intake";
 
 export const runtime = "nodejs";
 
-export async function POST(req: NextRequest) {
+// Runs inside the delivery's trace (the bus's traceparent header), so the
+// contact events this delivery causes join it.
+export function POST(req: NextRequest) {
+  return withTraceparent(req.headers.get(TRACEPARENT_HEADER), () => handle(req));
+}
+
+async function handle(req: NextRequest) {
   const cfg = consumerConfig();
   if (!cfg) return new NextResponse(null, { status: 404 });
 

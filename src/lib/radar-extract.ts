@@ -8,6 +8,7 @@ import { z } from "zod";
 import { generateObject } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { prisma } from "@/lib/prisma";
+import { enqueueContactEvents } from "@/lib/admetos/outbox";
 import { checkCreationBudget } from "@/lib/creation-guard";
 
 const MODEL = process.env.OPENAI_REFINER_MODEL ?? "gpt-5-mini";
@@ -155,6 +156,7 @@ ${items.map((i) => `- ${i.title ?? ""} (${i.url ?? ""}) ${i.summary ?? ""}`).joi
 
   // ── Create contacts (linked to a matching entity by company name, deduped) ──
   let contactsAdded = 0;
+  const newContactIds: string[] = [];
   const seenContacts = new Set<string>();
   for (const c of object.contacts) {
     if (!real(c.name)) continue;
@@ -182,7 +184,8 @@ ${items.map((i) => `- ${i.title ?? ""} (${i.url ?? ""}) ${i.summary ?? ""}`).joi
     });
     if (dupe) continue;
 
-    await prisma.contact.create({
+    const contact = await prisma.contact.create({
+      select: { id: true },
       data: {
         userId,
         name: c.name.trim(),
@@ -196,7 +199,9 @@ ${items.map((i) => `- ${i.title ?? ""} (${i.url ?? ""}) ${i.summary ?? ""}`).joi
       },
     });
     contactsAdded++;
+    newContactIds.push(contact.id);
   }
+  await enqueueContactEvents(newContactIds.map((id) => ({ id, name: "contact.created" as const })));
 
   return { entitiesAdded, contactsAdded, created };
 }

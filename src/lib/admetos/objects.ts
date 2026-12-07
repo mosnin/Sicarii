@@ -252,6 +252,8 @@ export interface Envelope {
   actortype: "system";
   actorid: string;
   causationid?: string;
+  /** W3C trace context of the change that produced the event (CloudEvents distributed tracing). */
+  traceparent?: string;
 }
 
 export type ScalarEventName = "contact.created" | "contact.updated" | "deal.won" | "deal.lost";

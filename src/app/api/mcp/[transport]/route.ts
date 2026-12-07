@@ -5,6 +5,10 @@ import { authenticateApiKeyDetailed, bearerFromRequest } from "@/lib/api-auth";
 import { userIdFromAccessToken } from "@/lib/oauth";
 import { authenticateOauthAccessToken } from "@/lib/oauth-server";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { prisma } from "@/lib/prisma";
+import { admetosConfig } from "@/lib/admetos/config";
+import { mayCall, resolveAdmetosBearer } from "@/lib/admetos/bearer";
+import { TRACEPARENT_HEADER, withTraceparent } from "@/lib/admetos/trace";
 import {
   topUpHint,
   isX402Configured,
@@ -278,8 +282,58 @@ async function buyPlanViaMcp(
   return { step: "settled", plan, credits: PLANS[plan].credits, period: "30 days", network: x402Network(), transaction: settled.transaction };
 }
 
+// Tools that only read the workspace. Everything else writes, spends credits
+// or calls a paid provider, and an Admetos token needs `context:write` for it.
+// A tool missing from this list is treated as a write: the safe default.
+const READ_TOOLS = new Set([
+  "list_entities", "get_entity", "list_contacts", "get_contact", "list_emails",
+  "list_social_messages", "search_crm", "list_swarm_runs", "get_swarm_run",
+  "list_segments", "get_segment", "list_pipelines", "get_pipeline", "pipeline_metrics",
+  "get_autopilot_status", "recall", "get_balance", "get_usage", "list_contact_calls",
+  "list_due_followups", "list_activities", "list_pending_drafts", "get_provenance",
+  "list_variant_stats",
+]);
+// Buying credits or a plan is billing; a workspace member cannot do it in the
+// app either (billing checkout is admin only).
+const ADMIN_TOOLS = new Set(["buy_credits", "buy_plan"]);
+
+type AdmetosExtra = { admetos?: { role: "admin" | "member" | "agent"; scopes: string[] } };
+
+/** Why an Admetos principal may not call this tool, or null. Scalar's own keys and OAuth are unaffected. */
+function admetosDenial(tool: string, extra: { authInfo?: AuthInfo }): string | null {
+  const a = (extra.authInfo?.extra as AdmetosExtra | undefined)?.admetos;
+  if (!a) return null;
+  const mode = READ_TOOLS.has(tool) ? "read" : "write";
+  if (!mayCall(a, mode)) {
+    return mode === "read"
+      ? "This Admetos token does not grant context:read for Scalar."
+      : "This Admetos token does not grant context:write for Scalar, so it can only read.";
+  }
+  if (a.role === "member" && ADMIN_TOOLS.has(tool)) return "Only a workspace admin can buy credits or a plan.";
+  return null;
+}
+
+type ToolCallback = (...args: unknown[]) => unknown;
+
+/** Put the Admetos fence in front of every tool this server registers. */
+function fenceTools<S extends { tool: (...args: never[]) => unknown }>(server: S): S {
+  const register = server.tool.bind(server) as unknown as (...args: unknown[]) => unknown;
+  (server as unknown as { tool: (...args: unknown[]) => unknown }).tool = (...args: unknown[]) => {
+    const name = String(args[0]);
+    const cb = args[args.length - 1] as ToolCallback;
+    args[args.length - 1] = (...callArgs: unknown[]) => {
+      const extra = callArgs[callArgs.length - 1] as { authInfo?: AuthInfo };
+      const denial = admetosDenial(name, extra);
+      return denial ? fail(denial) : cb(...callArgs);
+    };
+    return register(...args);
+  };
+  return server;
+}
+
 const handler = createMcpHandler(
-  (server) => {
+  (rawServer) => {
+    const server = fenceTools(rawServer);
     /* -------------------------- Entities -------------------------- */
     server.tool(
       "list_entities",
@@ -1215,6 +1269,26 @@ const authHandler = withMcpAuth(
       };
     }
 
+    // An Admetos access token for this app (docs/admetos.md, "MCP and API
+    // with Admetos tokens"): a member through the Admetos MCP gateway, or an
+    // agent Govern verified. Tokens from another issuer fall through.
+    const admetos = await resolveAdmetosBearer(prisma, admetosConfig(), token);
+    if (admetos) {
+      if (!admetos.ok) return undefined;
+      const p = admetos.principal;
+      return {
+        token,
+        clientId: p.actorId,
+        scopes: p.scopes,
+        extra: {
+          userId: p.accountId,
+          actorId: p.actorId,
+          actorLabel: p.actorLabel,
+          admetos: { role: p.role, scopes: p.scopes },
+        },
+      };
+    }
+
     // Access token from the OAuth 2.1 authorization server (/oauth/*). The
     // grant is bound to an account, so a team member's token operates the
     // shared workspace CRM exactly as their session would.
@@ -1250,4 +1324,10 @@ export function HEAD() {
   return new Response(null, { status: 204 });
 }
 
-export { authHandler as GET, authHandler as POST, authHandler as DELETE };
+// Every request runs inside the caller's trace (W3C traceparent), so calls to
+// Admetos and events this request queues join it.
+function traced(req: Request): Promise<Response> {
+  return withTraceparent(req.headers.get(TRACEPARENT_HEADER), () => authHandler(req));
+}
+
+export { traced as GET, traced as POST, traced as DELETE };

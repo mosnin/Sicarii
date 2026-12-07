@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { enqueueContactEvents } from "@/lib/admetos/outbox";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { generateObject } from "ai";
@@ -151,6 +152,7 @@ For keyDecisionMakers, include only real named people (executives/leaders) with 
     const existingNames = new Set(entity.contacts.map((c) => c.name?.trim().toLowerCase()).filter(Boolean));
     let created = 0;
     const seen = new Set<string>();
+    const newIds: string[] = [];
     for (const p of report.keyDecisionMakers) {
       const name = p.name?.trim();
       if (!isMeaningful(name)) continue;
@@ -161,7 +163,8 @@ For keyDecisionMakers, include only real named people (executives/leaders) with 
       const email = emailRaw && emailRaw.includes("@") &&
         (!entityDomain || sameCompany(emailRaw.split("@")[1], entityDomain)) ? emailRaw : undefined;
       if (email && existingEmails.has(email)) continue;
-      await prisma.contact.create({
+      const made = await prisma.contact.create({
+        select: { id: true },
         data: {
           userId: user.id,
           entityId: id,
@@ -177,7 +180,10 @@ For keyDecisionMakers, include only real named people (executives/leaders) with 
         },
       });
       created++;
+      newIds.push(made.id);
     }
+
+    await enqueueContactEvents(newIds.map((cid) => ({ id: cid, name: "contact.created" as const })));
 
     // Debit only after the report was built and stored - a failed run is free.
     await spendCredits(user.id, "deep_report", { ref: id });

@@ -6,6 +6,8 @@ import { authenticateApiKey, bearerFromRequest } from "@/lib/api-auth";
 import { resolveWorkspace } from "@/lib/workspace";
 import { isAdmetosEnabled } from "@/lib/admetos/config";
 import { currentAdmetosSession } from "@/lib/admetos/server";
+import { admetosConfig } from "@/lib/admetos/config";
+import { mayCall, resolveAdmetosBearer } from "@/lib/admetos/bearer";
 
 export type DbUser = User;
 
@@ -125,12 +127,23 @@ export async function getAuthenticatedUser(): Promise<DbUser> {
  * like the x402 payment routes. The API key is tried first so agent traffic never
  * depends on a browser session. A workspace-minted key resolves to the workspace
  * account, so team agents pay into and spend from the pooled team meter.
+ *
+ * An Admetos access token works too (docs/admetos.md): its workspace pays,
+ * when the token grants context:write and, for a person, they are a workspace
+ * admin (these routes only buy; buying is an admin's call in the app too).
  */
 export async function resolveRequestUser(req: Request): Promise<DbUser | null> {
   const token = bearerFromRequest(req);
   if (token) {
     const byKey = await authenticateApiKey(token);
     if (byKey) return byKey;
+    const admetos = await resolveAdmetosBearer(prisma, admetosConfig(), token);
+    if (admetos) {
+      if (!admetos.ok) return null;
+      const p = admetos.principal;
+      if (!mayCall(p, "write") || p.role === "member") return null;
+      return prisma.user.findUnique({ where: { id: p.accountId } });
+    }
   }
   try {
     return await getAuthenticatedUser();

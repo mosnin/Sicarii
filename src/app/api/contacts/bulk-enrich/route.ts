@@ -1,5 +1,6 @@
 export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
+import { enqueueContactEvents } from "@/lib/admetos/outbox";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
@@ -83,6 +84,8 @@ export async function POST(req: NextRequest) {
     let enriched = 0;
     let fieldsFilled = 0;
     let outOfCredits = false;
+    // Contacts whose card (name, email, company) changed: one Admetos event each.
+    const changed: string[] = [];
     for (const c of contacts) {
       if (outOfCredits) break;
       // Block before any paid provider call once the balance can't cover even
@@ -131,6 +134,7 @@ export async function POST(req: NextRequest) {
         });
         enriched++;
         fieldsFilled += keys.length;
+        if (update.email) changed.push(c.id);
         // Debit per field actually found (a miss costs nothing); out of
         // credits stops the batch cleanly.
         for (const key of keys) {
@@ -143,6 +147,8 @@ export async function POST(req: NextRequest) {
         }
       }
     }
+
+    await enqueueContactEvents(changed.map((id) => ({ id, name: "contact.updated" as const })));
 
     if (outOfCredits && enriched === 0) {
       return NextResponse.json(

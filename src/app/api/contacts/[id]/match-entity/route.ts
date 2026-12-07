@@ -1,5 +1,6 @@
 export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
+import { enqueueContactEvent } from "@/lib/admetos/outbox";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -140,6 +141,8 @@ export async function POST(
         ...(!contact.company && entity.name ? { company: entity.name } : {}),
       },
     });
+
+    if (contact.entityId !== entity.id) await enqueueContactEvent(id, "contact.updated");
 
     return NextResponse.json({ entity, created });
   } catch (e) {

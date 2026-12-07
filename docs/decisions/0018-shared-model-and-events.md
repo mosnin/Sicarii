@@ -42,12 +42,13 @@ cannot be undone cleanly; a duplicate can.
 
 ## Debts owed to reality
 
-- `pnpm db:deploy` for the four tables and the deal value columns
-  (`prisma/supabase-setup.sql` predates the Admetos tables and was not
-  regenerated).
+- `pnpm db:deploy` for the four tables and the deal value columns.
+  `prisma/supabase-setup.sql` is now generated from the schema
+  (`scripts/supabase-sql.mjs`, checked by `tests/supabase-sql.test.ts`), so the
+  hand-run path carries them too.
 - Set `ADMETOS_EVENTS_URL` and `ADMETOS_WEBHOOK_SECRET_KEY`; one live delivery
   from TellMe and one publish observed on the bus.
-- Not yet published: bulk enrichment, CSV import, share-to-team copies and
-  radar or autopilot discoveries create or change contacts without an event.
-  The contact's `status` WON and LOST (separate from pipeline stages) is not a
+- Bulk enrichment, share-to-team copies, radar discoveries and the company
+  pages' contact creation now publish, one event per changed contact. Scalar
+  has no CSV import, and autopilot creates no contacts. The contact's `status` WON and LOST (separate from pipeline stages) is not a
   deal event.

@@ -10,6 +10,7 @@
 
 import type { Prisma, PrismaClient } from "@prisma/client";
 
+import { childTraceparent, currentTraceparent } from "./trace";
 import { busConfig, publish, RETRY_DELAYS_MS, TokenCache, type BusConfig, type BusDeps } from "./bus";
 import {
   buildEnvelope,
@@ -98,8 +99,21 @@ export async function dealEnvelope(db: Db, cfg: BusConfig, entryId: string): Pro
 
 /** Write one envelope to the outbox. Its id is deterministic, so a repeat is one row. */
 export async function writeOutbox(db: Db, envelope: Envelope): Promise<void> {
+  await writeOutboxMany(db, [envelope]);
+}
+
+/**
+ * Write envelopes in one statement, each stamped with the trace of the work
+ * that produced it (a child span of the current request, or a new trace).
+ */
+export async function writeOutboxMany(db: Db, envelopes: readonly Envelope[]): Promise<void> {
+  if (envelopes.length === 0) return;
+  const parent = currentTraceparent();
   await db.admetosOutbox.createMany({
-    data: [{ id: envelope.id, orgId: envelope.orgid, envelope: envelope as unknown as Prisma.InputJsonValue }],
+    data: envelopes.map((e) => {
+      const envelope: Envelope = e.traceparent ? e : { ...e, traceparent: childTraceparent(parent) };
+      return { id: envelope.id, orgId: envelope.orgid, envelope: envelope as unknown as Prisma.InputJsonValue };
+    }),
     skipDuplicates: true,
   });
 }
@@ -133,6 +147,91 @@ export async function enqueueContactEvent(
     if (envelope) await writeOutbox(db, envelope);
   } catch (e) {
     console.warn(`[admetos] could not queue ${name} for ${contactId}`, e);
+  }
+}
+
+export type ContactEventName = "contact.created" | "contact.updated";
+export interface ContactChange {
+  id: string;
+  name: ContactEventName;
+}
+
+const BATCH = 500;
+
+/**
+ * One event per changed contact, as of now, for a batch of writes (bulk
+ * enrich, a team share, a discovery run). A contact named twice is one event,
+ * and "created" wins over "updated". Contacts in accounts that are not a
+ * workspace mapped to an org on this issuer produce nothing. A fixed number
+ * of reads per 500 contacts, however many tenants they span.
+ */
+export async function contactEnvelopes(db: Db, cfg: BusConfig, changes: readonly ContactChange[]): Promise<Envelope[]> {
+  const byId = new Map<string, ContactEventName>();
+  for (const c of changes) {
+    if (!c.id) continue;
+    if (!byId.has(c.id) || c.name === "contact.created") byId.set(c.id, c.name);
+  }
+  const ids = [...byId.keys()];
+  const out: Envelope[] = [];
+  for (let i = 0; i < ids.length; i += BATCH) {
+    const chunk = ids.slice(i, i + BATCH);
+    const contacts = await db.contact.findMany({
+      where: { id: { in: chunk } },
+      select: { id: true, userId: true, name: true, email: true, company: true, entityId: true, updatedAt: true },
+    });
+    if (contacts.length === 0) continue;
+    const tenants = [...new Set(contacts.map((c) => c.userId))];
+    const mapped = await db.admetosWorkspace.findMany({
+      where: { workspaceId: { in: tenants }, issuer: cfg.issuer },
+      select: { workspaceId: true, orgId: true },
+    });
+    const orgOf = new Map(mapped.map((m) => [m.workspaceId, m.orgId]));
+    const inOrg = contacts.filter((c) => orgOf.has(c.userId));
+    if (inOrg.length === 0) continue;
+    const entityIds = [...new Set(inOrg.map((c) => c.entityId).filter((x): x is string => !!x))];
+    const entities = entityIds.length
+      ? await db.entity.findMany({ where: { id: { in: entityIds } }, select: { id: true, name: true } })
+      : [];
+    const entityOf = new Map(entities.map((e) => [e.id, e]));
+    const stored = await db.admetosLink.findMany({
+      where: { recordType: "contact", recordId: { in: inOrg.map((c) => c.id) } },
+      select: { userId: true, recordId: true, rel: true, urn: true, is: true, title: true },
+      orderBy: { createdAt: "asc" },
+    });
+    const linksOf = new Map<string, typeof stored>();
+    for (const l of stored) {
+      const key = `${l.userId}|${l.recordId}`;
+      const list = linksOf.get(key) ?? [];
+      if (list.length < 19) list.push(l);
+      linksOf.set(key, list);
+    }
+    for (const c of inOrg) {
+      const entity = c.entityId ? entityOf.get(c.entityId) ?? null : null;
+      out.push(
+        buildEnvelope({
+          name: byId.get(c.id)!,
+          kind: "contact",
+          recordId: c.id,
+          at: c.updatedAt,
+          orgId: orgOf.get(c.userId)!,
+          data: contactEventData({ ...c, entity }, linksOf.get(`${c.userId}|${c.id}`) ?? []),
+        }),
+      );
+    }
+  }
+  return out;
+}
+
+/** After a batch of contact writes. One statement per 500 events. Never throws. */
+export async function enqueueContactEvents(changes: readonly ContactChange[]): Promise<void> {
+  const cfg = busConfig();
+  if (!cfg || changes.length === 0) return;
+  try {
+    const db = await getPrisma();
+    const envelopes = await contactEnvelopes(db, cfg, changes);
+    for (let i = 0; i < envelopes.length; i += BATCH) await writeOutboxMany(db, envelopes.slice(i, i + BATCH));
+  } catch (e) {
+    console.warn(`[admetos] could not queue ${changes.length} contact events`, e);
   }
 }
 

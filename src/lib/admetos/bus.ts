@@ -14,6 +14,8 @@
 
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
+import { TRACEPARENT_HEADER, traceHeaders } from "./trace";
+
 /** EVENTS_AUDIENCE in @admetos/contracts. */
 export const EVENTS_AUDIENCE = "urn:admetos:events";
 /** WEBHOOK_SIGNATURE_HEADER in @admetos/contracts. */
@@ -114,8 +116,10 @@ export interface BusDeps {
   cache: TokenCache;
 }
 
+/** Every call to Admetos: a deadline, and a traceparent unless the caller set one. */
 export async function timedFetch(doFetch: typeof fetch, url: string, init: RequestInit): Promise<Response> {
-  return doFetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  const headers = { ...traceHeaders(), ...((init.headers as Record<string, string> | undefined) ?? {}) };
+  return doFetch(url, { ...init, headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
 }
 
 const transient = (status: number) => status === 429 || status >= 500;
@@ -164,14 +168,18 @@ export async function machineToken(
 }
 
 /** One attempt at publishing one envelope. The caller owns retries. */
-export async function publish(envelope: { orgid: string }, cfg: BusConfig, deps: BusDeps): Promise<Outcome> {
+export async function publish(envelope: { orgid: string; traceparent?: string }, cfg: BusConfig, deps: BusDeps): Promise<Outcome> {
   const tok = await machineToken(cfg, envelope.orgid, "events:publish", deps);
   if (!tok.ok) return tok.outcome;
   let res: Response;
   try {
     res = await timedFetch(deps.fetch, `${cfg.eventsUrl}/v1/events`, {
       method: "POST",
-      headers: { authorization: `Bearer ${tok.token}`, "content-type": "application/json" },
+      headers: {
+        authorization: `Bearer ${tok.token}`,
+        "content-type": "application/json",
+        ...(envelope.traceparent ? { [TRACEPARENT_HEADER]: envelope.traceparent } : {}),
+      },
       body: JSON.stringify({ events: [envelope] }),
     });
   } catch (err) {

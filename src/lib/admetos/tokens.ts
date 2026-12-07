@@ -1,6 +1,8 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jose";
 import { z } from "zod";
 
+import { traceHeaders } from "./trace";
+
 /**
  * The OpenID Connect half of Sign in with Admetos: discovery, PKCE, the
  * authorization URL, the code exchange, and verification of the three token
@@ -66,7 +68,7 @@ export async function discover(issuer: string, fetchImpl: typeof fetch = fetch):
   let body: unknown;
   try {
     const res = await fetchImpl(`${issuer}/.well-known/openid-configuration`, {
-      headers: { accept: "application/json" },
+      headers: { accept: "application/json", ...traceHeaders() },
       signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
     });
     if (!res.ok) throw new AdmetosError("discovery_failed");
@@ -156,6 +158,7 @@ export async function exchangeCode(opts: {
         "content-type": "application/x-www-form-urlencoded",
         accept: "application/json",
         authorization: `Basic ${basic}`,
+        ...traceHeaders(),
       },
       body: new URLSearchParams({
         grant_type: "authorization_code",

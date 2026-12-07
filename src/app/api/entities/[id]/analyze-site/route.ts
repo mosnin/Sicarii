@@ -1,5 +1,6 @@
 export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
+import { enqueueContactEvents } from "@/lib/admetos/outbox";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
@@ -88,6 +89,7 @@ export async function POST(
     let created = 0;
     let skipped = 0;
     const seen = new Set<string>();
+    const newIds: string[] = [];
     for (const p of analysis.contacts) {
       const name = p.name?.trim();
       if (!isMeaningful(name)) { skipped++; continue; }
@@ -100,7 +102,8 @@ export async function POST(
       if ((email && existingEmails.has(email)) || namesOnEntity.has(nameKey) || seen.has(nameKey)) { skipped++; continue; }
       seen.add(nameKey);
 
-      await prisma.contact.create({
+      const made = await prisma.contact.create({
+        select: { id: true },
         data: {
           userId: user.id,
           entityId: id,
@@ -117,7 +120,10 @@ export async function POST(
         },
       });
       created++;
+      newIds.push(made.id);
     }
+
+    await enqueueContactEvents(newIds.map((cid) => ({ id: cid, name: "contact.created" as const })));
 
     // Debit only after the analysis succeeded and was stored - a miss is free.
     await spendCredits(user.id, "analyze_site", { ref: id });

@@ -1,5 +1,6 @@
 export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
+import { enqueueContactEvents } from "@/lib/admetos/outbox";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -52,6 +53,7 @@ export async function POST(
     let created = 0;
     let skipped = 0;
     const seen = new Set<string>();
+    const newIds: string[] = [];
     for (const p of found) {
       const name = p.name?.trim();
       // Hard guard: never create a contact without a real name.
@@ -69,7 +71,8 @@ export async function POST(
       if (email) seen.add(email);
       if (nameKey) seen.add(nameKey);
 
-      await prisma.contact.create({
+      const made = await prisma.contact.create({
+        select: { id: true },
         data: {
           userId: user.id,
           entityId: id,
@@ -86,7 +89,10 @@ export async function POST(
         },
       });
       created++;
+      newIds.push(made.id);
     }
+
+    await enqueueContactEvents(newIds.map((cid) => ({ id: cid, name: "contact.created" as const })));
 
     return NextResponse.json({ created, skipped });
   } catch (e) {
