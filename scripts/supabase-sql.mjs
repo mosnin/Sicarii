@@ -22,8 +22,15 @@ const target = path.join(root, "prisma/supabase-setup.sql");
 
 const ddl = execFileSync(
   "npx",
-  ["prisma", "migrate", "diff", "--from-empty", "--to-schema-datamodel", "prisma/schema.prisma", "--script"],
-  { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  ["prisma", "migrate", "diff", "--from-empty", "--to-schema", "prisma/schema.prisma", "--script"],
+  {
+    cwd: root,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    // The diff never connects, but Prisma 7's schema engine refuses to start
+    // without a datasource. A placeholder keeps the script runnable offline.
+    env: { ...process.env, POSTGRES_URL_NON_POOLING: process.env.POSTGRES_URL_NON_POOLING ?? "postgresql://offline@localhost:5432/scalar" },
+  },
 );
 
 const guard = (stmt) => `DO $$ BEGIN\n  ${stmt.trim().replace(/\n/g, "\n  ")}\nEXCEPTION WHEN duplicate_object THEN null; END $$;`;

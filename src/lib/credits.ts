@@ -5,7 +5,7 @@
 // returns data. The atomic decrement on User is the source of truth; the
 // CreditLedger row is a best-effort audit trail.
 
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/crm-operations";
 

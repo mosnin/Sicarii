@@ -1,7 +1,7 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import type { User } from "@prisma/client";
+import type { User } from "@/generated/prisma/client";
 import { authenticateApiKey, bearerFromRequest } from "@/lib/api-auth";
 import { resolveWorkspace } from "@/lib/workspace";
 import { isAdmetosEnabled } from "@/lib/admetos/config";

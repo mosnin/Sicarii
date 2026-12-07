@@ -7,7 +7,7 @@
 // maps a Clerk org to that row and keeps membership mirrored.
 
 import { prisma } from "@/lib/prisma";
-import type { User } from "@prisma/client";
+import type { User } from "@/generated/prisma/client";
 
 /** Map a Clerk org role ("org:admin" / "org:member") to our role string. */
 export function roleFromClerk(orgRole?: string | null): string {

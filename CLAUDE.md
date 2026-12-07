@@ -75,8 +75,11 @@ Deep context and all decisions are indexed in `@docs/README.md`.
   UI: Radix + shadcn-style kit in `src/components/ui`,
   `lucide-react`, `motion`, `next-themes`. Payments: **Stripe** (cards; migrated
   off Creem.io 2026-06-12) + x402 USDC for agents. Uploads: Uploadthing.
-- **ORM / DB:** **Prisma** ORM on **Supabase** Postgres; `prisma/schema.prisma`
-  is the one source of truth. The Drizzle + Neon layer is gone.
+- **ORM / DB:** **Prisma 7** ORM on **Supabase** Postgres; `prisma/schema.prisma`
+  is the one source of truth. The client is generated into `src/generated/prisma`
+  (import from `@/generated/prisma/client`, never `@prisma/client`) and connects
+  through the pg adapter in `src/lib/prisma.ts`; the CLI reads its URL from
+  `prisma.config.ts`. The Drizzle + Neon layer is gone.
   `prisma/supabase-setup.sql` is generated from the schema
   (`node scripts/supabase-sql.mjs`; a test fails when it drifts). Apply schema
   changes with `pnpm db:deploy`.

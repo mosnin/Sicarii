@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Prisma client, written by `prisma generate`.
+    "src/generated/**",
     // Vendored static assets for the ritual framework site, not app code.
     ".ritual/**",
     // Vendored chart engine from the metrics-01 registry component. Registry

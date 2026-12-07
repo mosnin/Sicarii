@@ -16,10 +16,11 @@ onlyBuiltDependencies:
   - unrs-resolver
 
 # Security floors for transitive dependencies (pnpm audit, high and critical),
-# each held inside its current major so nothing changes shape. Not overridden,
-# because the fix is a breaking major: zod 3 under x402/wagmi (no 3.x fix),
-# decode-uri-component under wagmi (0.5 is ESM only) and deepmerge-ts under
-# prisma's config loader (8.x is a major).
+# each held inside its current major so nothing changes shape. The highs that
+# needed a major were fixed at the source instead of overridden: Prisma 7
+# (deepmerge-ts 8 in its config loader), @x402/core in place of the x402 v1
+# package (which pulled zod 3 and decode-uri-component through wagmi), the CDP
+# JWT signed with @coinbase/cdp-sdk 1.64+ (zod 4) and vite 8.4.
 overrides:
   effect@3: ^3.22.1
   picomatch@2: ^2.3.2

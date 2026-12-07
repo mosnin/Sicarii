@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { extractAndAddToCrm, type ExtractItem } from "@/lib/radar-extract";
 import { exaWebhookTokenValid } from "@/lib/exa";

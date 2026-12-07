@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@/generated/prisma/client";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { sealSecret, secretAad, TokenCache, type BusConfig, type ConsumerConfig, type InboundEnvelope } from "@/lib/admetos/bus";

@@ -8,7 +8,7 @@
 // one transaction.
 
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { OpError } from "@/lib/crm-operations";
 import { enqueueContactEvents, type ContactEventName } from "@/lib/admetos/outbox";
 

@@ -26,7 +26,7 @@ import { enrichDomain, isExploriumConfigured } from "@/lib/explorium";
 import { getCompanyNews, isPipe0Configured } from "@/lib/pipe0";
 import { createEntity } from "@/lib/crm-operations";
 import { maybeSeedIcpRadar } from "@/lib/radar-seed";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 
 // --------------------------------------------------------------------------
 // Public types - consumed by the route handler and the client

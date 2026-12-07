@@ -23,7 +23,7 @@
  */
 
 import { decodeJwt, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jose";
-import type { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@/generated/prisma/client";
 import { z } from "zod";
 
 import { AdmetosError, OrgClaim, discover, remoteJwks } from "./tokens";

@@ -1,18 +1,17 @@
-// Scalar — Prisma schema (Postgres on Supabase)
+// Scalar Prisma schema (Postgres on Supabase)
 // Auth is Clerk; users are mirrored here via the Clerk webhook.
 
 generator client {
-  provider        = "prisma-client-js"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
   previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
   provider   = "postgresql"
-  // Read the Supabase Vercel integration's auto-injected vars directly so no
-  // manual env control is needed. POSTGRES_PRISMA_URL = pooled (pgbouncer),
-  // POSTGRES_URL_NON_POOLING = direct connection (migrations / db push).
-  url        = env("POSTGRES_PRISMA_URL")
-  directUrl  = env("POSTGRES_URL_NON_POOLING")
+  // Connection URLs live outside the schema (Prisma 7): the CLI reads the
+  // direct one from prisma.config.ts, the app passes the pooled one to the
+  // pg adapter in src/lib/prisma.ts.
   // pgvector powers the agent's token-efficient recall (memory_chunks.embedding).
   extensions = [vector]
 }

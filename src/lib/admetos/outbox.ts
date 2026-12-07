@@ -8,7 +8,7 @@
  * Personal accounts never publish: their records are not the workspace's.
  */
 
-import type { Prisma, PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
 import { childTraceparent, currentTraceparent } from "./trace";
 import { busConfig, publish, RETRY_DELAYS_MS, TokenCache, type BusConfig, type BusDeps } from "./bus";

@@ -11,7 +11,7 @@
  * Inngest job runs it for every mapped org (src/inngest/functions.ts).
  */
 
-import type { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@/generated/prisma/client";
 
 import { siteOrigin } from "./config";
 import {
