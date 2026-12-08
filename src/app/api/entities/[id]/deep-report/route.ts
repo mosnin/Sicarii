@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { enqueueContactEvents } from "@/lib/admetos/outbox";
+import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { generateObject } from "ai";
@@ -152,7 +152,6 @@ For keyDecisionMakers, include only real named people (executives/leaders) with 
     const existingNames = new Set(entity.contacts.map((c) => c.name?.trim().toLowerCase()).filter(Boolean));
     let created = 0;
     const seen = new Set<string>();
-    const newIds: string[] = [];
     for (const p of report.keyDecisionMakers) {
       const name = p.name?.trim();
       if (!isMeaningful(name)) continue;
@@ -163,27 +162,30 @@ For keyDecisionMakers, include only real named people (executives/leaders) with 
       const email = emailRaw && emailRaw.includes("@") &&
         (!entityDomain || sameCompany(emailRaw.split("@")[1], entityDomain)) ? emailRaw : undefined;
       if (email && existingEmails.has(email)) continue;
-      const made = await prisma.contact.create({
-        select: { id: true },
-        data: {
-          userId: user.id,
-          entityId: id,
-          name,
-          email: email ?? null,
-          title: isMeaningful(p.title) ? p.title : null,
-          linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
-          company: entity.name,
-          website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
-          status: "NEW",
-          source: "deep-report",
-          tags: ["report"],
-        },
-      });
+      await withEvents(
+        // The contact and its event commit together (Admetos ADR 0060).
+        (tx) =>
+          tx.contact.create({
+            select: { id: true },
+            data: {
+              userId: user.id,
+              entityId: id,
+              name,
+              email: email ?? null,
+              title: isMeaningful(p.title) ? p.title : null,
+              linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
+              company: entity.name,
+              website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
+              status: "NEW",
+              source: "deep-report",
+              tags: ["report"],
+            },
+          }),
+        (tx, made, cfg) => queueContactEvent(tx, cfg, made.id, "contact.created"),
+        prisma,
+      );
       created++;
-      newIds.push(made.id);
     }
-
-    await enqueueContactEvents(newIds.map((cid) => ({ id: cid, name: "contact.created" as const })));
 
     // Debit only after the report was built and stored - a failed run is free.
     await spendCredits(user.id, "deep_report", { ref: id });

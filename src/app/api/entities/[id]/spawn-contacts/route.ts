@@ -1,6 +1,6 @@
 export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
-import { enqueueContactEvents } from "@/lib/admetos/outbox";
+import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -53,7 +53,6 @@ export async function POST(
     let created = 0;
     let skipped = 0;
     const seen = new Set<string>();
-    const newIds: string[] = [];
     for (const p of found) {
       const name = p.name?.trim();
       // Hard guard: never create a contact without a real name.
@@ -71,28 +70,31 @@ export async function POST(
       if (email) seen.add(email);
       if (nameKey) seen.add(nameKey);
 
-      const made = await prisma.contact.create({
-        select: { id: true },
-        data: {
-          userId: user.id,
-          entityId: id,
-          name,
-          email: email ?? null,
-          title: isMeaningful(p.title) ? p.title : null,
-          linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
-          company: entity.name,
-          website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
-          status: "NEW",
-          source: "exa:spawn-contacts",
-          tags: ["spawned"],
-          ...(p.sourceUrl ? { notes: `Researched from ${p.sourceUrl}` } : {}),
-        },
-      });
+      await withEvents(
+        // The contact and its event commit together (Admetos ADR 0060).
+        (tx) =>
+          tx.contact.create({
+            select: { id: true },
+            data: {
+              userId: user.id,
+              entityId: id,
+              name,
+              email: email ?? null,
+              title: isMeaningful(p.title) ? p.title : null,
+              linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
+              company: entity.name,
+              website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
+              status: "NEW",
+              source: "exa:spawn-contacts",
+              tags: ["spawned"],
+              ...(p.sourceUrl ? { notes: `Researched from ${p.sourceUrl}` } : {}),
+            },
+          }),
+        (tx, made, cfg) => queueContactEvent(tx, cfg, made.id, "contact.created"),
+        prisma,
+      );
       created++;
-      newIds.push(made.id);
     }
-
-    await enqueueContactEvents(newIds.map((cid) => ({ id: cid, name: "contact.created" as const })));
 
     return NextResponse.json({ created, skipped });
   } catch (e) {

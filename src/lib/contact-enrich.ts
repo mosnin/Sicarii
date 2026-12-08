@@ -9,7 +9,7 @@
 // returning nothing over a wrong value.
 
 import { prisma } from "@/lib/prisma";
-import { enqueueContactEvent } from "@/lib/admetos/outbox";
+import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { OpError } from "@/lib/crm-operations";
 import { spendCredits, ensureCredits } from "@/lib/credits";
 import { exaFindLinkedIn, isExaConfigured } from "@/lib/exa";
@@ -252,15 +252,21 @@ export async function enrichContactField(
     throw new OpError(`Couldn't find a ${field} for this contact.`, 404);
   }
 
-  const updated = await prisma.contact.update({
-    where: { id: contactId },
-    data: {
-      [field]: value,
-      ...(contact.status === "NEW" ? { status: "ENRICHED" } : {}),
+  // The new email and the contact's event commit together (Admetos ADR 0060).
+  const updated = await withEvents(
+    (tx) =>
+      tx.contact.update({
+        where: { id: contactId },
+        data: {
+          [field]: value,
+          ...(contact.status === "NEW" ? { status: "ENRICHED" } : {}),
+        },
+      }),
+    async (tx, _contact, cfg) => {
+      if (field === "email") await queueContactEvent(tx, cfg, contactId, "contact.updated");
     },
-  });
-
-  if (field === "email") await enqueueContactEvent(contactId, "contact.updated");
+    prisma,
+  );
 
   // Debit only on a hit (the not-found paths above throw before this point);
   // a miss never costs credits.

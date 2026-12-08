@@ -230,3 +230,29 @@ export declare function untracedRequests(requests: readonly RecordedRequest[]): 
 export declare function objectEventProblems(manifest: unknown, input: unknown): string[];
 export declare function runConformance(app: AppUnderTest, opts?: { issuer?: MockIssuer }): Promise<{ ok: boolean; results: CheckResult[] }>;
 export declare function formatResults(results: readonly CheckResult[]): string;
+
+// Delivery guarantees (ADR 0060), kit 0.8.0: the outbox contract and the rules that check a publisher against it.
+export interface PublisherUnderTest {
+  change(platform: FakePlatform): Promise<void>;
+  recover(platform: FakePlatform, now: number): Promise<void>;
+  deadLetters(): Promise<unknown[]>;
+  redrive(eventId: string, now: number): Promise<void>;
+}
+export declare const DELIVERY_RULES: readonly string[];
+export declare const DEFAULT_DELIVERY_POLICY: Readonly<{ maxAttempts: number; baseDelayMs: number; maxDelayMs: number; leaseMs: number; callTimeoutMs: number }>;
+export declare function publishVerdict(status: number | null, body?: unknown): "published" | "retry" | "dead";
+export declare function retryDelayMs(attempts: number): number;
+export declare const DeadLetter: { safeParse(v: unknown): { success: boolean } };
+export declare function checkDelivery(t: {
+  app: string;
+  issuer?: string;
+  eventsUrl?: string;
+  fresh(): PublisherUnderTest | Promise<PublisherUnderTest>;
+  now?: number;
+  notApplicable?: Record<string, string>;
+}): Promise<CheckResult[]>;
+export declare function claimDelivery(...args: unknown[]): unknown;
+export declare function settleDelivery(...args: unknown[]): unknown;
+export declare function redriveDelivery(...args: unknown[]): unknown;
+export declare function newDelivery(now: number): unknown;
+export declare function isDue(...args: unknown[]): boolean;

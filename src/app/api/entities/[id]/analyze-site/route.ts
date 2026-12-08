@@ -1,6 +1,6 @@
 export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
-import { enqueueContactEvents } from "@/lib/admetos/outbox";
+import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
@@ -89,7 +89,6 @@ export async function POST(
     let created = 0;
     let skipped = 0;
     const seen = new Set<string>();
-    const newIds: string[] = [];
     for (const p of analysis.contacts) {
       const name = p.name?.trim();
       if (!isMeaningful(name)) { skipped++; continue; }
@@ -102,28 +101,31 @@ export async function POST(
       if ((email && existingEmails.has(email)) || namesOnEntity.has(nameKey) || seen.has(nameKey)) { skipped++; continue; }
       seen.add(nameKey);
 
-      const made = await prisma.contact.create({
-        select: { id: true },
-        data: {
-          userId: user.id,
-          entityId: id,
-          name,
-          email: email ?? null,
-          title: isMeaningful(p.title) ? p.title : null,
-          linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
-          imageUrl: isHttpUrl(p.photo) ? p.photo : null,
-          company: entity.name,
-          website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
-          status: "NEW",
-          source: "firecrawl",
-          tags: ["website"],
-        },
-      });
+      await withEvents(
+        // The contact and its event commit together (Admetos ADR 0060).
+        (tx) =>
+          tx.contact.create({
+            select: { id: true },
+            data: {
+              userId: user.id,
+              entityId: id,
+              name,
+              email: email ?? null,
+              title: isMeaningful(p.title) ? p.title : null,
+              linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
+              imageUrl: isHttpUrl(p.photo) ? p.photo : null,
+              company: entity.name,
+              website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
+              status: "NEW",
+              source: "firecrawl",
+              tags: ["website"],
+            },
+          }),
+        (tx, made, cfg) => queueContactEvent(tx, cfg, made.id, "contact.created"),
+        prisma,
+      );
       created++;
-      newIds.push(made.id);
     }
-
-    await enqueueContactEvents(newIds.map((cid) => ({ id: cid, name: "contact.created" as const })));
 
     // Debit only after the analysis succeeded and was stored - a miss is free.
     await spendCredits(user.id, "analyze_site", { ref: id });

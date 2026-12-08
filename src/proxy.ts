@@ -25,6 +25,8 @@ const isPublicRoute = createRouteMatcher([
   "/refund-policy(.*)",
   "/api/webhooks(.*)",
   "/api/inngest(.*)",
+  // Operator endpoints authenticate themselves with the CRON_SECRET bearer.
+  "/api/cron(.*)",
   // Env-doctor report - safe to expose: booleans + env var names only, never
   // secret values. Meant to be curled after a deploy with no shell access.
   "/api/health(.*)",

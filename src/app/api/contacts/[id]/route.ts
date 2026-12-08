@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { cardChanged, enqueueContactEvent } from "@/lib/admetos/outbox";
+import { cardChanged, queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { getAuthContext, getAuthenticatedUser } from "@/lib/auth-utils";
 import { publishEnrichmentCorrection } from "@/lib/admetos/corrections";
 
@@ -106,7 +106,14 @@ export async function PATCH(
         enrichment === null ? Prisma.DbNull : (enrichment as Prisma.InputJsonValue);
     }
 
-    const contact = await prisma.contact.update({ where: { id }, data });
+    // The change and its event commit together (Admetos ADR 0060).
+    const contact = await withEvents(
+      (tx) => tx.contact.update({ where: { id }, data }),
+      async (tx, updated, cfg) => {
+        if (cardChanged(existing, updated)) await queueContactEvent(tx, cfg, updated.id, "contact.updated");
+      },
+      prisma,
+    );
     // A person fixing a field an Admetos agent enriched corrects the agent (ADR 0056).
     await publishEnrichmentCorrection(prisma, {
       recordType: "contact",
@@ -116,7 +123,6 @@ export async function PATCH(
       before: existing,
       after: rest,
     });
-    if (cardChanged(existing, contact)) await enqueueContactEvent(contact.id, "contact.updated");
 
     return NextResponse.json({ contact });
   } catch (e) {

@@ -1223,10 +1223,11 @@ model AdmetosLogoutToken {
 
 // ── Admetos shared model (docs/admetos.md) ──────────────────────────────────
 
-// Events waiting for the Admetos bus. A row is written right after the change
-// it describes and drained by an Inngest cron, so a request never waits on,
-// or fails because of, the bus. `id` is the envelope id: deterministic per
-// record and change, so writing the same event twice is one row.
+// Events waiting for the Admetos bus (Admetos ADR 0060). A row is written in
+// the same transaction as the change it describes, so a crash can never keep
+// the change and lose its event, and drained by an Inngest cron, so a request
+// never waits on the bus. `id` is the envelope id: deterministic per record
+// and change, so writing the same event twice is one row.
 model AdmetosOutbox {
   id            String    @id
   orgId         String
@@ -1234,11 +1235,18 @@ model AdmetosOutbox {
   attempts      Int       @default(0)
   nextAttemptAt DateTime  @default(now())
   publishedAt   DateTime?
+  // When the row became a dead letter (Admetos ADR 0060): refused, or still
+  // failing after the last attempt. Listed and redriven by an operator.
   droppedAt     DateTime?
   lastError     String?
+  // The drain holding the row's lease, while one does. Only it settles the row.
+  claimId       String?
+  // When an operator last put the dead letter back.
+  redrivenAt    DateTime?
   createdAt     DateTime  @default(now())
 
   @@index([publishedAt, droppedAt, nextAttemptAt])
+  @@index([droppedAt])
   @@map("admetos_outbox")
 }
 

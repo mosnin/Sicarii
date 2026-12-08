@@ -38,7 +38,11 @@ vi.mock("@/lib/provenance", () => ({
   recordProvenance: vi.fn(async () => undefined),
   recordProvenanceBulk: vi.fn(async () => undefined),
 }));
-vi.mock("@/lib/admetos/outbox", () => ({ enqueueContactEvent: vi.fn(async () => undefined) }));
+// The write runs against the mocked client; the bus is off, so no event is queued.
+vi.mock("@/lib/admetos/outbox", () => ({
+  queueContactEvent: vi.fn(async () => undefined),
+  withEvents: vi.fn(async (write: (tx: unknown) => Promise<unknown>, _queue: unknown, db: unknown) => write(db)),
+}));
 vi.mock("@/lib/http", () => ({
   fetchWithTimeout: vi.fn(
     async () => new Response(JSON.stringify({ results: m.exaResults }), { status: 200 }),

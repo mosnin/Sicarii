@@ -625,6 +625,17 @@ describe("the vendored conformance kit", () => {
         "CLIENT_TOOL_RULES",
         "MODERN_PROTOCOL_VERSION",
         "MODERN_UNSUPPORTED_VERSION_CODE",
+        "DEFAULT_DELIVERY_POLICY",
+        "DELIVERY_RULES",
+        "DeadLetter",
+        "checkDelivery",
+        "claimDelivery",
+        "isDue",
+        "newDelivery",
+        "publishVerdict",
+        "redriveDelivery",
+        "retryDelayMs",
+        "settleDelivery",
       ].sort(),
     );
   });

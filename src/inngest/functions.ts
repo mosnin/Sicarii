@@ -296,8 +296,10 @@ export const runAutopilotPlans = inngest.createFunction(
 // ── Admetos event bus ─────────────────────────────────────────────────────────
 // Both inert until the bus is configured (docs/admetos.md).
 
-// Publishes what writes queued in admetos_outbox. A request never waits on the
-// bus; this is the only place Scalar's events leave.
+// Publishes what writes queued in admetos_outbox, in the same transaction as
+// the change (Admetos ADR 0060): claims each due row, retries on the
+// contract's schedule, keeps what it gives up on as a dead letter. A request
+// never waits on the bus; this is the only place Scalar's events leave.
 export const drainAdmetosOutbox = inngest.createFunction(
   {
     id: "drain-admetos-outbox",
