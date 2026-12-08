@@ -5,6 +5,7 @@ import { SquircleFilters } from "@/components/ui/squircle-filter";
 import "./globals.css";
 import "@/components/agent-orb/agent-orb.css";
 import "@/components/reveal-03/reveal-03.css";
+import "@/components/reveal-06/reveal-06.css";
 
 export const metadata: Metadata = {
   title: "Scalar | The CRM Your Agents Run",

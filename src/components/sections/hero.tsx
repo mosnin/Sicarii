@@ -5,6 +5,7 @@ import Link from "next/link";
 import { motion, useScroll, useTransform, useReducedMotion } from "motion/react";
 import { AsciiField } from "@/components/dashboard/ascii-field";
 import { RotatingWord } from "@/components/ui/rotating-word";
+import { Reveal06 } from "@/components/reveal-06/Reveal06";
 import { LiveDemo } from "@/components/marketing/live-demo";
 import { ArrowRight } from "@/components/jiggicons";
 
@@ -60,7 +61,9 @@ export function HeroSection() {
           <span className="block">
             <RotatingWord words={["Lead", "Company", "People", "Intent"]} className="text-gradient-orange" />
           </span>
-          <span className="block">intelligence at agent speed</span>
+          <span className="block">
+            <Reveal06>intelligence at agent speed</Reveal06>
+          </span>
         </motion.h1>
 
         <motion.p variants={item} className="max-w-2xl text-lg text-fg-secondary sm:text-xl">
