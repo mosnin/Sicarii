@@ -79,7 +79,7 @@ const AX = 230;
 const SERIES = [
   {
     key: "green",
-    color: "#10b981",
+    color: "var(--success)",
     fill: "url(#mc-green)",
     pts: [
       [0, 196],
@@ -99,7 +99,7 @@ const SERIES = [
   },
   {
     key: "red",
-    color: "#ef4444",
+    color: "var(--destructive)",
     fill: "url(#mc-red)",
     pts: [
       [0, 214],
@@ -119,7 +119,7 @@ const SERIES = [
   },
   {
     key: "gray",
-    color: "#8b909a",
+    color: "var(--muted-foreground)",
     fill: "url(#mc-gray)",
     pts: [
       [0, 230],
@@ -140,9 +140,9 @@ const SERIES = [
 ];
 
 const ROWS = [
-  { color: "#10b981", label: "Active users", value: "2,480" },
-  { color: "#ef4444", label: "New signups", value: "1,320" },
-  { color: "#8b909a", label: "Upgrades", value: "640" },
+  { color: "var(--success)", label: "Active users", value: "2,480" },
+  { color: "var(--destructive)", label: "New signups", value: "1,320" },
+  { color: "var(--muted-foreground)", label: "Upgrades", value: "640" },
 ];
 
 const CARD =
@@ -159,16 +159,16 @@ const MetricsChart = () => {
         >
           <defs>
             <linearGradient id="mc-green" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#10b981" stopOpacity="0.12" />
-              <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+              <stop offset="0%" stopColor="var(--success)" stopOpacity="0.12" />
+              <stop offset="100%" stopColor="var(--success)" stopOpacity="0" />
             </linearGradient>
             <linearGradient id="mc-red" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#ef4444" stopOpacity="0.12" />
-              <stop offset="100%" stopColor="#ef4444" stopOpacity="0" />
+              <stop offset="0%" stopColor="var(--destructive)" stopOpacity="0.12" />
+              <stop offset="100%" stopColor="var(--destructive)" stopOpacity="0" />
             </linearGradient>
             <linearGradient id="mc-gray" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#8b909a" stopOpacity="0.1" />
-              <stop offset="100%" stopColor="#8b909a" stopOpacity="0" />
+              <stop offset="0%" stopColor="var(--muted-foreground)" stopOpacity="0.1" />
+              <stop offset="100%" stopColor="var(--muted-foreground)" stopOpacity="0" />
             </linearGradient>
           </defs>
           {[...SERIES].reverse().map((s) => (
@@ -225,7 +225,7 @@ const MetricsChart = () => {
             {ROWS.map((r) => (
               <div key={r.label} className="flex items-center gap-2">
                 <span
-                  className="size-2 shrink-0 rounded-[2px]"
+                  className="size-2 shrink-0 rounded-xs"
                   style={{ backgroundColor: r.color }}
                 />
                 <span className="text-[12px] text-neutral-500 dark:text-neutral-400">

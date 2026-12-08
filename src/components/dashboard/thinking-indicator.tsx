@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import { preloadStreamReveal } from "@/components/reveal-03/streaming";
 import { ScalarAvatar } from "./scalar-avatar";
 

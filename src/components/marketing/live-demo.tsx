@@ -68,12 +68,6 @@ const builds: Build[] = [
   },
 ];
 
-const intentDot: Record<Intent, string> = {
-  hot: "bg-success",
-  warm: "bg-primary",
-  cool: "bg-muted-foreground/40",
-};
-
 const intentLabel: Record<Intent, string> = {
   hot: "In-market",
   warm: "Researching",
