@@ -19,6 +19,15 @@ const BINARY = ["**/*.{png,jpg,jpeg,gif,webp,ico,woff,woff2,ttf,otf,mp3,mp4,webm
 const config = {
   rules: [
     {
+      id: "no-dots",
+      doc: 'DESIGN.md and CLAUDE.md: "No dots or pulsing dots. The only acceptable dot shows whether a human is online (and when they were last online). Use a word, a count, or nothing."',
+      files: ["src/**/*.{tsx,css}"],
+      // Human presence is the one allowed dot, and never for an agent.
+      exclude: ["**/*.test.tsx", "src/components/ui/avatar.tsx", "src/components/ui/badge.tsx", "src/components/ui/switch.tsx", "src/components/ui/slider.tsx", "src/components/ui/radio-group.tsx"],
+      pattern: /(?![^"`\n]*(?:transition-transform|translate-x))(?<![\w-])(?:size-(?:0\.5|0\.75|1|1\.5|2|2\.5|3)|h-(?:1|1\.5|2|2\.5|3) w-(?:1|1\.5|2|2\.5|3))(?![\w./-])[^"`\n]*\brounded-full\b|\brounded-full\b[^"`\n]*(?<![\w-])size-(?:0\.5|0\.75|1|1\.5|2|2\.5|3)(?![\w./-])|animate-ping|\b(?:StatusDot|UnreadDot|PresenceDot|LiveDot|PriorityDot)\b/,
+      message: "dots are for human presence only; use a word, a count, or nothing",
+    },
+    {
       id: "no-em-or-en-dash",
       doc: 'AGENTS.md, Copy: "The application must NEVER use em dashes (the long dash) or en dashes anywhere: not in UI copy, code, comments, docs, commit messages, or model-generated text." CLAUDE.md repeats it as a hard rule.',
       files: ["**/*"],

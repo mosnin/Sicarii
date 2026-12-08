@@ -2190,14 +2190,7 @@ function CrmAction({ rec, extracted, saveAs }: { rec: Record<string, unknown>; e
   if (ms.status === "loading") {
     return (
       <div className="flex h-7 w-24 shrink-0 items-center justify-center">
-        <span className="flex gap-1">
-          {[0, 1, 2].map((i) => (
-            <motion.span key={i} className="block size-1 rounded-full bg-muted-foreground"
-              animate={{ opacity: [0.3, 1, 0.3] }}
-              transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.2 }}
-            />
-          ))}
-        </span>
+        <span className="text-xs text-muted-foreground">Checking</span>
       </div>
     );
   }

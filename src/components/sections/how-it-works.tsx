@@ -25,7 +25,6 @@ function ConnectVisual() {
     <div className="flex items-center justify-between rounded-[4px] border border-border bg-background px-3 py-2.5">
       <span className="font-mono text-xs text-foreground/80">yourcompany.com</span>
       <span className="inline-flex items-center gap-1.5 rounded-[4px] bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success">
-        <span className="size-1.5 rounded-full bg-success" />
         connected
       </span>
     </div>
@@ -71,7 +70,6 @@ function OperateVisual() {
   return (
     <div className="rounded-[4px] border border-border bg-background px-3 py-2.5">
       <p className="flex items-center gap-2 text-xs text-foreground/80">
-        <span className="size-1.5 rounded-full bg-primary" />
         <span className="font-medium text-foreground">Scalar</span> enriched 12 companies
         <span className="text-muted-foreground">. just now</span>
       </p>
@@ -134,7 +132,6 @@ export function HowItWorksSection() {
             A calm, transparent process that keeps you in control the whole way through.
           </p>
         </div>
-
         <div ref={trackRef} className="relative mx-auto mt-16 max-w-6xl">
           {/* Connecting line: muted track + primary fill that follows scroll */}
           <div className="absolute bottom-10 left-5 top-5 w-px bg-border" aria-hidden />
@@ -143,7 +140,6 @@ export function HowItWorksSection() {
             style={reduce ? { scaleY: 1 } : { scaleY: fillScale }}
             aria-hidden
           />
-
           <div className="space-y-10">
             {steps.map((step, i) => (
               <motion.div
@@ -160,7 +156,6 @@ export function HowItWorksSection() {
                     0{i + 1}
                   </span>
                 </div>
-
                 {/* content */}
                 <div className="pb-2">
                   <h3 className="text-xl font-medium text-foreground sm:text-2xl">{step.title}</h3>
@@ -169,7 +164,6 @@ export function HowItWorksSection() {
                     {step.visual}
                   </div>
                 </div>
-
                 {/* The same moment, drawn out. Decorative: the copy above
                     already carries the step, so screen readers skip it. */}
                 <div

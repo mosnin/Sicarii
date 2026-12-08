@@ -49,13 +49,8 @@ export function NeedsYou({ needs }: { needs: NeedsData }) {
           <span className="text-sm tabular-nums text-fg-tertiary">{total} {total === 1 ? "thing" : "things"}</span>
         )}
       </header>
-
       {items.length === 0 ? (
         <div className="flex items-start gap-2.5 px-3 py-4">
-          <span className="relative mt-1.5 flex size-2 shrink-0">
-            {!reduce && <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-40" />}
-            <span className="relative inline-flex size-2 rounded-full bg-primary" />
-          </span>
           <div>
             <h3 className="text-sm font-medium text-foreground">You&apos;re all caught up.</h3>
             <p className="mt-0.5 text-sm text-fg-tertiary">Your agent is still watching. Check back after your next radar run.</p>

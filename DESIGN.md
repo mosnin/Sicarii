@@ -97,8 +97,16 @@ Rules:
 
 **Radius:** `rounded-[4px]` for controls, chips, rows, buttons, inputs;
 `rounded-[8px]` for panels, cards, popovers, modals. `rounded-full` only for
-avatars (people), dots, spinners, progress, switches. (The global radius scale is
+avatars (people), spinners, progress, switches. (The global radius scale is
 also shrunk, so legacy `rounded-2xl` lands near 8px.)
+Every rounded corner is a squircle (the Admetos product standard, section 6):
+`lib/squircles.ts` sets each element's radius to the smaller of 22% of its
+shorter side and its class's radius, up to 12px, and every browser draws the
+Figma squircle at smoothing 0.6 (Chromium natively with `corner-shape`,
+Safari and Firefox through the engine's `border-image` paint). `rounded-full`
+stays a circle. The goo filter in `squircle.md` still runs where it is applied
+(`Card` and opt-ins); on a corner the engine has already drawn it changes
+little.
 
 **Page header**
 ```tsx
@@ -155,6 +163,12 @@ bordered panel. `CountUp` (`ui/count-up.tsx`) still tweens the number.
 
 ---
 
+**No dots (owner rule, checked by the `no-dots` rule in `lint/architecture.mjs`).**
+The only acceptable dot shows whether a human is online, plus when they were last
+online. Status, unread, live, "connected", typing, traffic-light chrome, bullets
+and background dot fields all go: use a word ("Live", "Paused"), a count, the agent
+mark for agents, or nothing. Nothing pings or pulses.
+
 ## 5. The ASCII signature
 
 `AsciiField` (`src/components/dashboard/ascii-field.tsx`) is the brand's soul:
@@ -204,7 +218,6 @@ system. In production use:
 | Effect | File | Where | Notes |
 |---|---|---|---|
 | **AgentCircuit** | `sections/agent-circuit.tsx` (wraps `ui/circuit-board.tsx`) | Homepage + `/product/how-it-works` | Scalar's real data flow as an animated circuit: agent, discover/radar, verify/enrich, CRM core, email/calls. Pulses in `#5AB0E8`. Scale-to-fit via `react-use-measure`. |
-| **DotGridSpotlight** | `dot-grid-spotlight.tsx` | Problem section background | Cursor-lit dot field in primary blue at whisper opacity. Content stays `z-10`. |
 | **ShimmeringText** | `shimmering-text.tsx` | CTA heading accent | Character shimmer from `--primary` to `--foreground`. Use on ONE phrase per page. |
 | **Footer reveal** | pattern in `app/page.tsx` | Homepage | Content (`z-10`, opaque bg) slides up over the sticky footer (`sticky bottom-0 z-0`). Pure CSS. |
 | **CompoundingSection** | `sections/compounding.tsx` (vendored chart engine) | Homepage | Single-series line chart of record growth + metric tiles, labeled "Illustrative view". Chart colors are the validated tokens: `--chart-1` is `#2E7DB3` light / `#3E96D6` dark (3:1+ contrast on both surfaces, dataviz-validated). One series, crosshair tooltip, recessive grid. |

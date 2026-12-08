@@ -25,4 +25,9 @@ jobs:
       - name: Design-system lint
         run: pnpm lint:ds
       - run: pnpm typecheck
-      - run: pnpm test
+      - name: Test
+        run: pnpm test
+        env:
+          # MCPJam (tests/mcp-check.test.ts) sends anonymous usage events unless told not to.
+          DO_NOT_TRACK: "1"
+          MCPJAM_TELEMETRY_DISABLED: "1"

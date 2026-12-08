@@ -1,0 +1,198 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { POST as mcpPost } from "@/app/api/mcp/[transport]/route";
+import { prismaAdmetosStore } from "@/lib/admetos/store";
+import { resetKeyCaches } from "@/lib/admetos/tokens";
+import { FakeDb } from "./admetos-fakes";
+import { mockIssuer, TEST_ORG, type MockIssuer } from "./support/admetos-conformance/index.js";
+import { formatMcpCheck, readToolsFromManifest, runMcpCheck, runMcpEvals } from "./support/mcp-check";
+
+// Scalar's /api/mcp/mcp under MCPJam (the Admetos repository's platform/docs/testing/mcp.md): the real route,
+// its real auth and the real tool code, with Postgres the in-memory fake the conformance suite uses and the
+// Admetos issuer a local key. `pnpm mcp:check` runs this file alone and prints every rule;
+// `MCP_CHECK_UPDATE=1` rewrites the committed tool surface. Model evals sit behind MCP_EVALS=1.
+
+const live = vi.hoisted(() => ({ db: {} as object }));
+vi.mock("@/lib/prisma", () => ({ prisma: new Proxy({}, { get: (_t, key) => Reflect.get(live.db, key) }) }));
+
+const SITE = "https://tryscalar.xyz";
+const MCP_URL = `${SITE}/api/mcp/mcp`;
+const AUDIENCE = "urn:admetos:app:scalar";
+const SNAPSHOT = path.join(__dirname, "mcp-surface/scalar.json");
+const manifest = JSON.parse(readFileSync(path.join(__dirname, "../public/.well-known/admetos-app.json"), "utf8"));
+
+let issuerHttp: Server | undefined;
+let iss: MockIssuer;
+
+/** Prisma models the in-memory fake does not hold answer as empty tables, so a read tool over them finds nothing, as it does for a new workspace. */
+function withEmptyTables(base: Record<string, unknown>): object {
+  const empty = {
+    findMany: async () => [],
+    findFirst: async () => null,
+    findUnique: async () => null,
+    count: async () => 0,
+    $executeRaw: async () => 0,
+    $queryRaw: async () => [],
+    aggregate: async () => ({ _sum: {}, _count: 0, _avg: {}, _max: {}, _min: {} }),
+    groupBy: async () => [],
+  };
+  return new Proxy(base, { get: (t, key) => (key in t ? t[key as string] : typeof key !== "string" ? undefined : key.startsWith("$") ? empty[key as "$executeRaw" | "$queryRaw"] : empty) });
+}
+
+async function serveIssuer(): Promise<MockIssuer> {
+  let url = "";
+  issuerHttp = createServer((req, res) => {
+    const pathname = new URL(req.url!, url).pathname;
+    const send = (status: number, body: unknown) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    if (pathname === "/.well-known/openid-configuration") {
+      return send(200, {
+        issuer: url,
+        authorization_endpoint: `${url}/oauth2/authorize`,
+        token_endpoint: `${url}/oauth2/token`,
+        jwks_uri: `${url}/.well-known/jwks.json`,
+        end_session_endpoint: `${url}/oauth2/end-session`,
+      });
+    }
+    if (pathname === "/.well-known/jwks.json") return send(200, issuer.publicJwks);
+    send(404, {});
+  });
+  await new Promise<void>((r) => issuerHttp!.listen(0, "127.0.0.1", r));
+  url = `http://127.0.0.1:${(issuerHttp.address() as AddressInfo).port}`;
+  const issuer = await mockIssuer(url);
+  return issuer;
+}
+
+beforeAll(async () => {
+  iss = await serveIssuer();
+  vi.stubEnv("ADMETOS_ISSUER", iss.issuer);
+  vi.stubEnv("ADMETOS_CLIENT_ID", "scalar");
+  vi.stubEnv("ADMETOS_CLIENT_SECRET", "placeholder-mcp-check-secret");
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", SITE);
+  vi.stubEnv("DO_NOT_TRACK", "1");
+  vi.stubEnv("MCPJAM_TELEMETRY_DISABLED", "1");
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  if (issuerHttp) await new Promise((r) => issuerHttp!.close(r));
+});
+
+const handler: typeof fetch = async (input, init) => mcpPost(new Request(input, init));
+
+/** A workspace with an owner signed in through Admetos, and a contact and a company made through the MCP itself. */
+async function seed() {
+  resetKeyCaches();
+  const db = new FakeDb();
+  const client = db.client();
+  live.db = withEmptyTables(client as unknown as Record<string, unknown>);
+  await prismaAdmetosStore(client).signIn({
+    issuer: iss.issuer,
+    subject: "usr_test0001",
+    email: "owner@mcp-check.invalid",
+    emailVerified: true,
+    name: "Test Owner",
+    sid: `sid_${randomUUID()}`,
+    org: { ...TEST_ORG, slug: TEST_ORG.id, role: TEST_ORG.role as "owner" | "admin" | "member" },
+    expiresAt: new Date(Date.now() + 3600_000),
+  });
+  return db;
+}
+
+const write = () => iss.accessToken({ audience: AUDIENCE, sub: "usr_test0001", scope: "context:write" });
+const readOnly = () => iss.accessToken({ audience: AUDIENCE, sub: "usr_test0001", scope: "context:read" });
+
+async function make(token: string, tool: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const res = await handler(MCP_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: args } }),
+  });
+  const text = await res.text();
+  const body = JSON.parse(text.startsWith("event:") ? text.split("\n").find((l) => l.startsWith("data:"))!.slice(5) : text) as {
+    result?: { isError?: boolean; content: { text: string }[] };
+  };
+  const out = body.result?.content[0]?.text ?? "";
+  if (body.result?.isError) throw new Error(`${tool}: ${out}`);
+  return JSON.parse(out) as Record<string, unknown>;
+}
+
+describe("Scalar MCP check", { timeout: 180_000 }, () => {
+  it("passes the MCPJam check against /api/mcp/mcp", async () => {
+    await seed();
+    const token = await write();
+    const entity = (await make(token, "create_entity", { name: "Prospect Co", website: "https://prospect.example.invalid" })) as { entity?: { id: string }; id?: string };
+    const entityId = entity.entity?.id ?? entity.id!;
+    const contact = (await make(token, "create_contact", { name: "Ada Prospect", email: "ada@prospect.example.invalid", entityId })) as { contact?: { id: string }; id?: string };
+    const contactId = contact.contact?.id ?? contact.id!;
+
+    const report = await runMcpCheck({
+      name: "scalar",
+      target: { url: MCP_URL, fetch: handler, token },
+      readTools: readToolsFromManifest(manifest),
+      fixtures: {
+        get_entity: { id: entityId },
+        get_contact: { id: contactId },
+        list_emails: { contactId },
+        list_social_messages: { contactId },
+        list_contact_calls: { contactId },
+        list_activities: { contactId },
+        search_crm: { query: "Ada" },
+        recall: { query: "Ada" },
+        get_provenance: { recordType: "contact", recordId: contactId },
+        get_swarm_run: { id: "run_none" },
+        get_segment: { id: "seg_none" },
+        get_pipeline: { id: "pipe_none" },
+        pipeline_metrics: { pipelineId: "pipe_none" },
+      },
+      toolErrorsExpected: {
+        get_swarm_run: "the workspace has no swarm runs",
+        get_segment: "the workspace has no segments",
+        get_pipeline: "the workspace has no pipelines",
+        pipeline_metrics: "the workspace has no pipelines",
+      },
+      snapshot: { path: SNAPSHOT },
+      auth: {
+        forbidden: { token: await iss.accessToken({ audience: AUDIENCE, sub: "usr_test0001", scope: "profile" }), why: "an Admetos token with neither context scope" },
+      },
+    });
+    expect(report.failures, formatMcpCheck(report)).toEqual([]);
+  });
+
+  it("refuses a write from a token that may only read, as a tool error", async () => {
+    await seed();
+    const token = await readOnly();
+    await expect(make(token, "create_entity", { name: "Nope Co" })).rejects.toThrow(/create_entity: .*(scope|write|not allowed|insufficient)/i);
+    // Reads stay open to the same token.
+    await expect(make(token, "list_entities", {})).resolves.toBeTruthy();
+  });
+
+  it("answers a valid token with no context scope 403 insufficient_scope, and a bad token 401", async () => {
+    await seed();
+    const init = (token: string) => ({ method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
+    const noScope = await handler(MCP_URL, init(await iss.accessToken({ audience: AUDIENCE, sub: "usr_test0001", scope: "profile" })));
+    expect(noScope.status).toBe(403);
+    expect(noScope.headers.get("www-authenticate")).toContain("insufficient_scope");
+    expect(((await noScope.json()) as { error: string }).error).toBe("insufficient_scope");
+    const bad = await handler(MCP_URL, init("not-a-token"));
+    expect(bad.status).toBe(401);
+    expect(bad.headers.get("www-authenticate")).toContain("resource_metadata");
+  });
+
+  it("model evals pick the tool a person means (only with MCP_EVALS=1)", async () => {
+    await seed();
+    const out = await runMcpEvals({
+      target: { url: MCP_URL, fetch: handler, token: await write() },
+      cases: [
+        { id: "find-lead", prompt: "Find the contact named Ada Prospect in my CRM", expectTool: "search_crm" },
+        { id: "balance", prompt: "How many credits do I have left?", expectTool: "get_balance" },
+      ],
+    });
+    if (out) for (const r of out) expect(r.accuracy, r.id).toBeGreaterThanOrEqual(0.66);
+  });
+});

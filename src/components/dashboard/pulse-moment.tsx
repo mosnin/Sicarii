@@ -55,15 +55,10 @@ export function PulseMoment({ pulse }: { pulse: PulseData }) {
           <div className="rounded-[8px] border border-border bg-background px-3 py-2">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               <div className="flex items-center gap-2.5">
-                <span className="relative flex size-2">
-                  {!reduce && <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-40" />}
-                  <span className="relative inline-flex size-2 rounded-full bg-primary" />
-                </span>
                 <span className="text-sm font-medium text-foreground">
                   While you were away
                 </span>
               </div>
-
               <motion.div
                 className="flex flex-wrap items-center gap-x-5 gap-y-1"
                 initial="hidden"
@@ -79,7 +74,6 @@ export function PulseMoment({ pulse }: { pulse: PulseData }) {
                   </motion.div>
                 ))}
               </motion.div>
-
               {pulse.best && (
                 <motion.div
                   initial={reduce ? false : { opacity: 0 }}

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
+import { admitMembershipChange } from "./membership";
 import { AdmetosError, type LogoutTarget, type OrgClaim } from "./tokens";
 
 /**
@@ -37,6 +38,8 @@ export const EMAIL_UNVERIFIED = "email_unverified";
 export const EMAIL_AMBIGUOUS = "email_ambiguous";
 /** person.erased arrived for this subject: it never signs in, or fills its users row in, again. */
 export const ACCOUNT_ERASED = "account_erased";
+/** The token was minted before a membership change Scalar already applied (membership.ts): sign in again. */
+export const MEMBERSHIP_STALE = "membership_stale";
 
 export interface AdmetosSignIn {
   /** The configured issuer; the tokens were verified against it. */
@@ -238,6 +241,11 @@ export function prismaAdmetosStore(
     const link = await planLink(input);
     const now = clock();
     return db.$transaction(async (tx) => {
+      // The token's role is only as current as its membership version: one
+      // older than a removal or role change already applied would put back
+      // what Accounts took away. Refusing rolls back everything below.
+      const admitted = await admitMembershipChange(tx, { issuer: input.issuer, orgId: input.org.id, subject: input.subject }, input.org.membershipVersion, now);
+      if (!admitted) throw new AdmetosError(MEMBERSHIP_STALE);
       const userId = await resolveUser(tx, input, link, now);
       const workspaceId = await resolveWorkspace(tx, input);
       const role = mapOrgRole(input.org.role);

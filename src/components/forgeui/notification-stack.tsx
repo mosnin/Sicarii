@@ -261,7 +261,6 @@ const NotifyStack = ({
               description={notificationCardItems[2].description}
               time={notificationCardItems[2].time}
             />
-
             <Card
               innerRef={notification2Ref}
               top="top-[70px]"
@@ -270,7 +269,6 @@ const NotifyStack = ({
               description={notificationCardItems[1].description}
               time={notificationCardItems[1].time}
             />
-
             <Card
               innerRef={notification1Ref}
               top="top-[40px]"
@@ -290,7 +288,6 @@ const NotifyStack = ({
             >
               <div className="relative top-0 left-0 h-full w-70 rounded-sm">
                 <div className="absolute top-0 left-2 flex size-full items-center gap-1.5">
-                  <span className="size-1 rounded-full bg-yellow-500"></span>
                   <p className="text-primary/80 text-xs">3 New Notifications</p>
                 </div>
                 <div

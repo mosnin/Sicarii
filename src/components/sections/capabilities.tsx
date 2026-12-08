@@ -96,7 +96,6 @@ function DiscoverPanel({ reduce }: { reduce: boolean | null }) {
             className="flex items-center justify-between rounded-[4px] border border-border bg-card px-3 py-2.5"
           >
             <div className="flex items-center gap-2">
-              <span className="size-1.5 rounded-full bg-primary" />
               <span className="text-sm font-medium text-foreground">{f.name}</span>
             </div>
             <span className="font-mono text-[11px] text-muted-foreground">{f.domain}</span>
@@ -183,7 +182,6 @@ function ConnectPanel({ reduce }: { reduce: boolean | null }) {
           </motion.p>
         ))}
         <motion.p variants={panelItem} className="flex items-center gap-1.5 pt-1 text-success">
-          <span className="size-1.5 rounded-full bg-success" />
           connected
         </motion.p>
       </div>
@@ -253,7 +251,6 @@ export function CapabilitiesSection() {
             Operated by your agent, observed by you, on data that stays yours.
           </p>
         </div>
-
         <div
           className="mt-14 overflow-hidden rounded-[12px] border border-border bg-background"
           onMouseEnter={() => setPaused(true)}
@@ -292,7 +289,6 @@ export function CapabilitiesSection() {
                 );
               })}
             </div>
-
             {/* Copy + animated panel */}
             <div className="grid gap-6 p-6 sm:p-8 lg:grid-cols-2 lg:items-center">
               <AnimatePresence mode="wait">
@@ -307,7 +303,6 @@ export function CapabilitiesSection() {
                   <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{cap.body}</p>
                 </motion.div>
               </AnimatePresence>
-
               <div className="relative min-h-75 rounded-[8px] border border-border bg-surface p-3">
                 <AnimatePresence mode="wait">
                   <motion.div

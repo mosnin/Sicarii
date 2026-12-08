@@ -71,6 +71,8 @@ The agent-facing server is `/api/mcp/mcp` (streamable HTTP; SSE at
 Settings) or OAuth. The tool contract is documented in
 `plugins/scalar/skills/scalar-mcp-agent/SKILL.md`.
 
+The MCP check (`pnpm mcp:check`, MCPJam through `tests/mcp-check.test.ts`) runs in the normal test run, offline: initialize, every input schema, every read tool called once, a 401 without a credential, a read-only token's write refused, and the tool surface plus a digest of the instructions held to `tests/mcp-surface/scalar.json` (`MCP_CHECK_UPDATE=1` rewrites it). Model evals run only with `MCP_EVALS=1`.
+
 Smoke-test a live server (proves list limits are enforced; the key is never
 printed):
 

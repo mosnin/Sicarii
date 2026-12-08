@@ -367,7 +367,6 @@ function CrmBrowser<T extends { id: string }>({
           <div className="t-clear-placeholder" aria-hidden="true">{searchPlaceholder}</div>
           <div className="t-clear-glow" aria-hidden="true" />
         </div>
-
         <div className="flex items-center gap-1 sm:ml-auto">
           <div className="relative">
             <Button
@@ -382,7 +381,6 @@ function CrmBrowser<T extends { id: string }>({
               )}
               <ChevronDown className={cn("size-3.5 transition-transform", filterOpen && "rotate-180")} />
             </Button>
-
             <AnimatePresence>
               {filterOpen && (
                 <>
@@ -433,7 +431,6 @@ function CrmBrowser<T extends { id: string }>({
               )}
             </AnimatePresence>
           </div>
-
           {!selectMode ? (
             <Button variant="ghost" size="sm" onClick={() => setSelectMode(true)}>
               Select
@@ -443,7 +440,6 @@ function CrmBrowser<T extends { id: string }>({
           )}
         </div>
       </div>
-
       {smartErr && <p className="text-xs text-destructive">{smartErr}</p>}
 
       {/* Select-mode action bar */}

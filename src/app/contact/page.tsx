@@ -68,7 +68,6 @@ export default function ContactPage() {
             </p>
           </div>
         </section>
-
         {/* Form + info */}
         <section className="pb-24 sm:pb-32">
           <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
@@ -90,7 +89,6 @@ export default function ContactPage() {
                         className="py-12 text-center"
                       >
                         <span className="inline-flex items-center gap-1.5 rounded-[4px] bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
-                          <span className="size-1.5 rounded-full bg-success" />
                           Sent
                         </span>
                         <h3 className="mt-4 text-xl font-semibold text-foreground">Message sent</h3>
@@ -192,7 +190,6 @@ export default function ContactPage() {
                   </CardContent>
                 </Card>
               </motion.div>
-
               {/* Info: clean text rows, no icon-in-box badges */}
               <motion.div
                 initial={reduce ? false : { opacity: 0, y: 8 }}
@@ -209,21 +206,18 @@ export default function ContactPage() {
                     hello@tryscalar.xyz
                   </a>
                 </div>
-
                 <div>
                   <p className="text-xs font-medium uppercase tracking-wide text-fg-tertiary">Response time</p>
                   <p className="mt-2 text-sm text-muted-foreground">
                     We typically reply within a day during business days.
                   </p>
                 </div>
-
                 <div>
                   <p className="text-xs font-medium uppercase tracking-wide text-fg-tertiary">Where</p>
                   <p className="mt-2 text-sm text-muted-foreground">
                     Remote first. Scalar works wherever your agents do.
                   </p>
                 </div>
-
                 <div className="rounded-[8px] border border-border bg-background p-6">
                   <h3 className="text-base font-medium text-foreground">Prefer to skip the form?</h3>
                   <p className="mt-1.5 text-sm text-muted-foreground">

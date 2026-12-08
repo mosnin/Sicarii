@@ -115,7 +115,6 @@ function ContactMini() {
   return (
     <div className="mt-5 rounded-[4px] border border-border bg-background p-3">
       <div className="flex items-center gap-2">
-        <span className="size-1.5 rounded-full bg-primary" />
         <span className="text-sm font-medium text-foreground">Ava Chen</span>
         <span className="text-xs text-muted-foreground">VP Sales</span>
       </div>
@@ -167,20 +166,17 @@ export function IntelligenceSection() {
             buy, faster than you could open a new tab.
           </p>
         </div>
-
         <div className="mt-14 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {/* Buying intent: the accent, a wide feature tile */}
           <Tile className="lg:col-span-2" delay={0}>
             <TileHead label="Buying intent" body="Who is actively looking for what you sell, scored and refreshed, so your agent reaches them while the window is open." />
             <IntentMini />
           </Tile>
-
           {/* Decision-makers with a mini contact card */}
           <Tile delay={0.06}>
             <TileHead label="Decision-makers" body="The right people, with verified email and mobile." />
             <ContactMini />
           </Tile>
-
           {/* Three compact text tiles */}
           <Tile delay={0}>
             <TileHead label="Firmographics" body="Size, industry, location, and the shape of the business." />
@@ -191,18 +187,15 @@ export function IntelligenceSection() {
           <Tile delay={0.12}>
             <TileHead label="Tech stack" body="What they run, so your agent leads with relevance." />
           </Tile>
-
           {/* Web traffic with a sparkline */}
           <Tile className="lg:col-span-2" delay={0}>
             <TileHead label="Web traffic" body="Growth and momentum, read at a glance instead of guessed." />
             <Sparkline />
           </Tile>
-
           {/* Recent news, compact */}
           <Tile delay={0.06}>
             <TileHead label="Recent news" body="The triggers worth a first line." />
           </Tile>
-
           {/* Deep research, full width, with a sourced answer */}
           <Tile className="lg:col-span-3" delay={0}>
             <div className="grid gap-4 lg:grid-cols-2 lg:items-center">
@@ -213,7 +206,6 @@ export function IntelligenceSection() {
             </div>
           </Tile>
         </div>
-
         <motion.p
           initial={{ opacity: 0 }}
           whileInView={{ opacity: 1 }}

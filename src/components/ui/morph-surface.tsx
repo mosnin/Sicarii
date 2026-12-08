@@ -607,13 +607,6 @@ const MorphSurfaceFeedback = React.forwardRef<
           </motion.div>
         )}
       </AnimatePresence>
-      {showFeedback && (
-        <motion.div
-          layoutId={`morph-surface-dot-${triggerLabel}`}
-          className="size-2 bg-primary rounded-full absolute top-[18.5px] left-4"
-          transition={logoSpring}
-        />
-      )}
     </form>
   )
 })

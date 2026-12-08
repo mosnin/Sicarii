@@ -93,7 +93,6 @@ function DockButton({
         <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border/60 bg-background/90 px-2.5 py-1 text-xs font-medium opacity-0 shadow-lg backdrop-blur-md transition-opacity duration-150 group-hover:opacity-100 dark:border-white/10 dark:bg-charcoal/90">
           {item.label}
         </span>
-
         <span
           className={cn(
             "flex size-full items-center justify-center rounded-full transition-colors",
@@ -108,11 +107,7 @@ function DockButton({
             <Icon variant={active ? "solid" : "outline"} className="size-full" />
           </motion.span>
         </span>
-
         {/* Running-app dot */}
-        {active && !item.accent && (
-          <span className="absolute -bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-orange" />
-        )}
       </motion.div>
     </Link>
   );
@@ -176,7 +171,6 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
           ))}
 
           <span className="mx-0.5 mb-3 h-7 w-px self-center bg-border/60 dark:bg-white/10" aria-hidden="true" />
-
           {/* Apps launcher */}
           <button
             type="button"
@@ -209,7 +203,6 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
           </button>
         </div>
       </motion.nav>
-
       {/* ── Full-page launchpad ── */}
       <AnimatePresence>
         {menuOpen && (
@@ -231,7 +224,6 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
             />
             <AsciiField className="pointer-events-none absolute inset-0 size-full opacity-40" />
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_25%,rgba(90,176,232,0.16),transparent_60%)]" />
-
             <motion.div
               initial={{ opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
@@ -255,7 +247,6 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
                   <Dismiss className="size-5" />
                 </button>
               </div>
-
               <div className="pointer-events-auto mx-auto w-full max-w-5xl flex-1 px-5 py-10 sm:px-10">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {launchpadTiles.map((tile, i) => {
@@ -299,7 +290,6 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
                     );
                   })}
                 </div>
-
                 <div className="mt-10">
                   <p className="text-xs uppercase tracking-[0.25em] text-white/40">What we do</p>
                   <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
