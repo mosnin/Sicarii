@@ -17,6 +17,7 @@
       {
         "layers": [
           "src/components/jiggicons",
+          "src/components/number-flow",
           "src/components/ui",
           "src/components",
           "src/app"
