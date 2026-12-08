@@ -37,7 +37,8 @@ export interface ConsumerConfig extends BusConfig {
   secretKey: Buffer;
 }
 
-function usable(raw: string): boolean {
+/** An https URL, or plain http to this machine. */
+export function usable(raw: string): boolean {
   try {
     const u = new URL(raw);
     if (u.protocol === "https:") return true;
@@ -121,11 +122,11 @@ export interface BusDeps {
  * work) unless the caller set one, and one log line naming the trace, so a
  * failure here can be found on the Admetos side.
  */
-export async function timedFetch(doFetch: typeof fetch, url: string, init: RequestInit): Promise<Response> {
+export async function timedFetch(doFetch: typeof fetch, url: string, init: RequestInit, timeoutMs = TIMEOUT_MS): Promise<Response> {
   const headers = { ...traceHeaders(), ...((init.headers as Record<string, string> | undefined) ?? {}) };
   const line = `[admetos] ${init.method ?? "GET"} ${new URL(url).pathname} trace=${traceIdOf(headers[TRACEPARENT_HEADER])}`;
   try {
-    const res = await doFetch(url, { ...init, headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const res = await doFetch(url, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) });
     (res.ok ? console.info : console.warn)(`${line} -> ${res.status}`);
     return res;
   } catch (err) {
@@ -151,16 +152,25 @@ export function safetyRefusal(status: number, body: unknown): SafetyRefusal | nu
 }
 const describe = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-export type Scope = "events:publish" | "events:subscribe";
-export const tokenKey = (cfg: BusConfig, orgId: string, scope: Scope) => `${cfg.issuer}|${cfg.clientId}|${orgId}|${scope}`;
+/** RESEARCH_AUDIENCE in @admetos/contracts (ADR 0033). */
+export const RESEARCH_AUDIENCE = "urn:admetos:research";
+/** RESEARCH_SCOPES in @admetos/contracts, as one token asks for them. */
+export const RESEARCH_TOKEN_SCOPE = "research:read research:run catalog:call";
+
+export type Scope = "events:publish" | "events:subscribe" | typeof RESEARCH_TOKEN_SCOPE;
+/** The audience a machine token is for: the bus, or research. */
+export type Resource = typeof EVENTS_AUDIENCE | typeof RESEARCH_AUDIENCE;
+export const tokenKey = (cfg: BusConfig, orgId: string, scope: Scope, resource: Resource = EVENTS_AUDIENCE) =>
+  `${cfg.issuer}|${cfg.clientId}|${orgId}|${resource}|${scope}`;
 
 export async function machineToken(
   cfg: BusConfig,
   orgId: string,
   scope: Scope,
   deps: BusDeps,
+  resource: Resource = EVENTS_AUDIENCE,
 ): Promise<{ ok: true; token: string } | { ok: false; outcome: Outcome }> {
-  const key = tokenKey(cfg, orgId, scope);
+  const key = tokenKey(cfg, orgId, scope, resource);
   if (deps.cache.isRefused(key, deps.now())) return { ok: false, outcome: { kind: "dropped", reason: "installation refused (cached)" } };
   const cached = deps.cache.get(key, deps.now());
   if (cached) return { ok: true, token: cached };
@@ -175,7 +185,7 @@ export async function machineToken(
         accept: "application/json",
         authorization: `Basic ${Buffer.from(`${enc(cfg.clientId)}:${enc(cfg.clientSecret)}`).toString("base64")}`,
       },
-      body: new URLSearchParams({ grant_type: "client_credentials", org: orgId, resource: EVENTS_AUDIENCE, scope }).toString(),
+      body: new URLSearchParams({ grant_type: "client_credentials", org: orgId, resource, scope }).toString(),
     });
   } catch (err) {
     return { ok: false, outcome: { kind: "retry", reason: `token endpoint unreachable: ${describe(err)}` } };

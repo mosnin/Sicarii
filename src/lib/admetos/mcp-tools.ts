@@ -99,6 +99,15 @@ export const SCALAR_MCP_TOOLS: readonly ToolDeclaration[] = [
     "place_call",
     "sync_call",
     "draft_breakups",
+    // Admetos research (ADR 0033): research and the tool catalog, outside
+    // Scalar. research_web, research_start and catalog_call are paid from the
+    // Admetos wallet; the rest are free reads.
+    "research_web",
+    "research_start",
+    "research_get",
+    "catalog_search",
+    "catalog_describe",
+    "catalog_call",
   ]),
   { name: "buy_credits", effect: "external", areas: ["billing"] },
   { name: "buy_plan", effect: "external", areas: ["billing"] },
