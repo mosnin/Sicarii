@@ -36,7 +36,7 @@ type Seen = { url: string; method: string; headers: Record<string, string>; body
 function fakeAdmetos(answer: (req: Seen) => { status: number; json: unknown } = () => ({ status: 200, json: { result: { results: [] }, receipt: { id: "rsr_aaaaaaaaaaaaaaaa" } } })) {
   const seen: Seen[] = [];
   let minted = 0;
-  const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const req: Seen = { url, method: init?.method ?? "GET", headers: (init?.headers ?? {}) as Record<string, string>, body: typeof init?.body === "string" ? init.body : "" };
     seen.push(req);
@@ -46,8 +46,8 @@ function fakeAdmetos(answer: (req: Seen) => { status: number; json: unknown } = 
     }
     const a = answer(req);
     return Response.json(a.json, { status: a.status });
-  }) as typeof fetch;
-  const deps: BusDeps = { fetch, now: () => 1_000_000, cache: new TokenCache() };
+  }) as typeof globalThis.fetch;
+  const deps: BusDeps = { fetch: fakeFetch, now: () => 1_000_000, cache: new TokenCache() };
   return { seen, deps, minted: () => minted };
 }
 
