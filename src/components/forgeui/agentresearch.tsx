@@ -58,18 +58,7 @@ function FitScale({
 }
 
 const PulseDots = () => (
-  <span className="grid shrink-0 grid-cols-3 gap-0.5">
-    {[0, 1, 2].map((r) =>
-      [0, 1, 2].map((c) => (
-        <span
-          key={`${r}-${c}`}
-          className="ar-dot size-0.75 rounded-full bg-neutral-400 dark:bg-neutral-500"
-          style={{ animationDelay: `${(r + c) * 0.13}s` }}
-        />
-      )),
-    )}
-    <style>{`@keyframes ar-pulse{0%,100%{opacity:.2}50%{opacity:.95}}.ar-dot{animation:ar-pulse 1.5s ease-in-out infinite}`}</style>
-  </span>
+  <span className="shrink-0 text-xs text-neutral-400 dark:text-neutral-500">Working</span>
 );
 
 const Result = ({ title, subtitle }: { title: string; subtitle: string }) => (
@@ -98,17 +87,14 @@ const AgentResearch = () => {
               </p>
             </div>
           </div>
-
           <div className="mt-6 flex items-center gap-2 text-[12.5px] text-neutral-400 dark:text-neutral-500">
             <PulseDots />
             <span>Planned for 12s</span>
           </div>
-
           <p className="mt-3 text-[13.5px] leading-[1.55] text-neutral-600 dark:text-neutral-300">
             On it — I&apos;ll compare the top-rated options and pull out the
             best value picks for a small home office.
           </p>
-
           <div className="mt-4 flex flex-col items-start gap-2.5 rounded-t-xl border border-b-0 border-neutral-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-neutral-800 dark:bg-neutral-950 dark:shadow-none">
             <div className="flex w-full gap-2.5 border-b px-4 py-3">
               <Search className="size-4.5 shrink-0 text-neutral-400 dark:text-neutral-500" animate="none" />
@@ -116,7 +102,6 @@ const AgentResearch = () => {
                 Best budget standing desks under $400 — 2026 picks
               </span>
             </div>
-
             <div className="mt-2 space-y-3.5 px-4">
               <Result
                 title="The 7 Best Standing Desks of 2026"
@@ -129,7 +114,6 @@ const AgentResearch = () => {
             </div>
           </div>
         </div>
-
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-[linear-gradient(to_top,var(--color-white),transparent)] dark:bg-[linear-gradient(to_top,var(--color-black),transparent)]" />
       </div>
     </FitScale>

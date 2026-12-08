@@ -180,7 +180,6 @@ export function ConnectionDemo() {
           </motion.pre>
         </AnimatePresence>
       </div>
-
       {/* Live handshake + tools */}
       <div className="flex flex-col overflow-hidden rounded-[12px] border border-border bg-card">
         <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
@@ -213,7 +212,6 @@ export function ConnectionDemo() {
                 animate={{ opacity: 1 }}
                 className="flex items-center gap-1.5 pt-1 text-success"
               >
-                <span className="size-1.5 rounded-full bg-success" />
                 connected
               </motion.p>
             )}

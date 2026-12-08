@@ -29,9 +29,6 @@ export function ManifestoRail() {
             aria-expanded={open}
             className="flex h-8 items-center gap-2 rounded-[4px] px-3 text-sm font-medium text-foreground transition-colors hover:bg-hover"
           >
-            <span className="relative flex size-2">
-              <span className="relative inline-flex size-2 rounded-full bg-primary" />
-            </span>
             <span>{open ? "Close" : "Why we built this"}</span>
           </button>
         )}

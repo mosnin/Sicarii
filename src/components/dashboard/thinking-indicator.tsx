@@ -20,27 +20,8 @@ export function ThinkingIndicator() {
   return (
     <div className="flex items-start gap-2 py-1">
       <ScalarAvatar active />
-      <div className="flex items-center gap-1 h-8 rounded-[8px] border border-border bg-background px-3">
-        {[0, 1, 2].map((i) => (
-          <motion.span
-            key={i}
-            className="block size-1.5 rounded-full bg-muted-foreground"
-            animate={
-              reduce
-                ? {}
-                : {
-                    y: [0, -2, 0],
-                    opacity: [0.4, 1, 0.4],
-                  }
-            }
-            transition={{
-              duration: 0.9,
-              repeat: Infinity,
-              delay: i * 0.18,
-              ease: "easeInOut",
-            }}
-          />
-        ))}
+      <div className="flex items-center gap-1 h-8 rounded-[8px] border border-border bg-background px-3 text-sm text-muted-foreground">
+        Thinking
       </div>
     </div>
   );

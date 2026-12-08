@@ -103,6 +103,7 @@ Deep context and all decisions are indexed in `@docs/README.md`.
   Other companies' marks go through `BrandLogo` (`src/components/brand-logo.tsx`).
   **No sparkle, magic or lightning icons, in any icon set or as emoji. AI and agent concepts use `agents` or `bot`.**
   Motion, sound and the Sounds setting: `DESIGN.md` section 7. `pnpm lint:arch` checks all of it.
+- **No dots hard rule:** the only acceptable dot shows whether a human is online (plus when they were last online). No status, unread, live, typing or decorative dots, no ping or pulse animations: use a word, a count, the agent mark, or nothing. `pnpm lint:arch` (`no-dots`) enforces it. See `DESIGN.md` section 4.
 - **Copy hard rule:** NEVER use em dashes or en dashes anywhere (UI, code,
   comments, docs, commits). Use commas, periods, colons, or a plain hyphen `-`.
 - **Enrichment accuracy hard rule:** enrichment must NEVER attach data for the

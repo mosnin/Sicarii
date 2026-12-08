@@ -330,7 +330,6 @@ function CrmBrowser<T extends { id: string }>({
           <div className="t-clear-placeholder" aria-hidden="true">{searchPlaceholder}</div>
           <div className="t-clear-glow" aria-hidden="true" />
         </div>
-
         <div className="flex items-center gap-1 sm:ml-auto">
           <div className="relative">
             <Button
@@ -340,12 +339,8 @@ function CrmBrowser<T extends { id: string }>({
               className={cn(filterOpen && "bg-muted text-foreground")}
             >
               Filter
-              {(smart || fitActive || sortId !== sortOptions[0].id) && (
-                <span className="inline-block size-1.5 rounded-full bg-primary" />
-              )}
               <ChevronDown className={cn("size-3.5 transition-transform", filterOpen && "rotate-180")} />
             </Button>
-
             <AnimatePresence>
               {filterOpen && (
                 <>
@@ -396,7 +391,6 @@ function CrmBrowser<T extends { id: string }>({
               )}
             </AnimatePresence>
           </div>
-
           {!selectMode ? (
             <Button variant="ghost" size="sm" onClick={() => setSelectMode(true)}>
               Select
@@ -406,7 +400,6 @@ function CrmBrowser<T extends { id: string }>({
           )}
         </div>
       </div>
-
       {smartErr && <p className="text-xs text-destructive">{smartErr}</p>}
 
       {/* Select-mode action bar */}
@@ -437,7 +430,6 @@ function CrmBrowser<T extends { id: string }>({
           </motion.div>
         )}
       </AnimatePresence>
-
       {/* Record table */}
       {pageItems.length === 0 ? (
         <div className="rounded-[8px] border border-border px-6 py-10 text-center">

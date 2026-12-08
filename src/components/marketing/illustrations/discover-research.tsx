@@ -17,18 +17,7 @@ import { FitScale } from "./fit-scale";
 import { ArrowEnterLeft, Search } from "@/components/jiggicons";
 
 const PulseDots = () => (
-  <span className="grid shrink-0 grid-cols-3 gap-0.5">
-    {[0, 1, 2].map((r) =>
-      [0, 1, 2].map((c) => (
-        <span
-          key={`${r}-${c}`}
-          className="ar-dot size-0.75 rounded-full bg-primary/70"
-          style={{ animationDelay: `${(r + c) * 0.13}s` }}
-        />
-      )),
-    )}
-    <style>{`@keyframes ar-pulse{0%,100%{opacity:.2}50%{opacity:.95}}.ar-dot{animation:ar-pulse 1.5s ease-in-out infinite}@media(prefers-reduced-motion:reduce){.ar-dot{animation:none;opacity:.6}}`}</style>
-  </span>
+  <span className="shrink-0 text-xs text-neutral-400 dark:text-neutral-500">Working</span>
 );
 
 const Result = ({ title, subtitle }: { title: string; subtitle: string }) => (
@@ -57,17 +46,14 @@ export function DiscoverResearch() {
               </p>
             </div>
           </div>
-
           <div className="mt-6 flex items-center gap-2 text-[12.5px] text-muted-foreground">
             <PulseDots />
             <span>Planned in 4s</span>
           </div>
-
           <p className="mt-3 text-[13.5px] leading-[1.55] text-muted-foreground">
             On it - real companies only, each checked against your CRM by
             domain before anything is written.
           </p>
-
           <div className="mt-4 flex flex-col items-start gap-2.5 rounded-xl border border-border bg-card">
             <div className="flex w-full gap-2.5 border-b border-border px-4 py-3">
               <Search className="size-4.5 shrink-0 text-muted-foreground" animate="none" />
@@ -75,7 +61,6 @@ export function DiscoverResearch() {
                 Series B · fintech · New York · hiring RevOps
               </span>
             </div>
-
             <div className="mt-2 space-y-3.5 px-4">
               <Result
                 title="Northwind Pay  ·  northwindpay.com"
@@ -92,7 +77,6 @@ export function DiscoverResearch() {
             </div>
           </div>
         </div>
-
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-[linear-gradient(to_top,var(--card),transparent)]" />
       </div>
     </FitScale>

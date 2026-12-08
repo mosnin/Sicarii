@@ -164,18 +164,6 @@ function DockItem({
 
             {/* Active Indicator */}
             <AnimatePresence>
-                {item.isActive && (
-                    <motion.div
-                        initial={{ scale: 0, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={{ scale: 0, opacity: 0 }}
-                        className={cn(
-                            "absolute -bottom-2",
-                            "size-1.5 rounded-full",
-                            "bg-neutral-600 dark:bg-white/80"
-                        )}
-                    />
-                )}
             </AnimatePresence>
 
             {/* Tooltip */}

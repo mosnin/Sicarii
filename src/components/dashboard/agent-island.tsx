@@ -73,10 +73,6 @@ function IslandBody({
     >
       {state.size === "compact" ? (
         <DynamicContainer className="flex size-full items-center justify-center gap-2 px-3">
-          <span className="relative flex size-1.5">
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-40" />
-            <span className="relative inline-flex size-1.5 rounded-full bg-primary" />
-          </span>
           <span className="text-sm font-medium tabular-nums text-foreground">
             <LiveNumber value={credits} locales="en-US" /> credits
           </span>
@@ -93,10 +89,6 @@ function IslandBody({
           </div>
           <div className="flex flex-col items-end gap-0.5">
             <span className="flex items-center gap-1.5 text-xs text-fg-tertiary">
-              <span className="relative flex size-1.5">
-                <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-40" />
-                <span className="relative inline-flex size-1.5 rounded-full bg-primary" />
-              </span>
               {radarActive} radar{radarActive === 1 ? "" : "s"} live
             </span>
             <Link

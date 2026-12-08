@@ -81,22 +81,6 @@ export function DiscoverWorking() {
           </AnimatePresence>
         </div>
 
-        {/* Dot pulse row */}
-        <div className="flex items-center gap-1.5">
-          {[0, 1, 2].map((i) => (
-            <motion.span
-              key={i}
-              className="block size-1 rounded-full bg-primary"
-              animate={{ opacity: [0.3, 1, 0.3] }}
-              transition={{
-                duration: 1.1,
-                repeat: Infinity,
-                ease: "easeInOut",
-                delay: i * 0.22,
-              }}
-            />
-          ))}
-        </div>
       </div>
     </div>
   );

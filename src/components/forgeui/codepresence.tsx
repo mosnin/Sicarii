@@ -142,18 +142,13 @@ const CodePresence = () => {
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 hidden bg-[radial-gradient(120%_90%_at_0%_0%,rgba(255,255,255,0.05),transparent_55%)] dark:block"
           />
-
           <div className="relative flex items-center border-b border-black/6 px-4 py-3 dark:border-white/6">
             <div className="flex items-center gap-2">
-              <span className="size-3 rounded-full bg-[#ff5f57]" />
-              <span className="size-3 rounded-full bg-[#febc2e]" />
-              <span className="size-3 rounded-full bg-[#28c840]" />
             </div>
             <span className="pointer-events-none absolute inset-x-0 text-center font-mono text-[11.5px] font-medium text-neutral-500 dark:text-neutral-500">
               useCartTotal.ts
             </span>
           </div>
-
           <div className="relative px-4 pt-3 pb-8 font-mono text-[12px] leading-[1.92] tracking-tight">
             <Ln n={1}>
               <span className={kw}>import</span>
@@ -234,12 +229,10 @@ const CodePresence = () => {
             </Ln>
           </div>
         </div>
-
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-32 bg-[linear-gradient(to_top,var(--color-white),transparent)] dark:bg-[linear-gradient(to_top,var(--color-black),transparent)]"
         />
-
         {CURSORS.map((c) => (
           <LiveCursor key={c.name} {...c} />
         ))}

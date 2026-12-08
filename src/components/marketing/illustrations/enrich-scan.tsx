@@ -43,7 +43,6 @@ export function EnrichScan() {
           <div className="absolute top-4 -left-10 size-52 rounded-full bg-primary/15 blur-3xl" />
           <div className="absolute -right-10 bottom-6 size-52 rounded-full bg-primary/10 blur-3xl" />
         </div>
-
         <div
           aria-hidden="true"
           className="pointer-events-none absolute top-1/2 left-1/2 grid -translate-x-1/2 -translate-y-1/2"
@@ -66,7 +65,6 @@ export function EnrichScan() {
             ),
           )}
         </div>
-
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
@@ -76,20 +74,15 @@ export function EnrichScan() {
           <div className="absolute inset-y-0 left-0 w-16 bg-[linear-gradient(to_right,var(--card),transparent)]" />
           <div className="absolute inset-y-0 right-0 w-16 bg-[linear-gradient(to_left,var(--card),transparent)]" />
         </div>
-
         <div
           className="absolute flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm"
           style={{ top: 62, right: 80, bottom: 62, left: 80 }}
         >
           <div className="flex items-center gap-1.5 border-b border-border px-4 py-2.5">
-            <span className="size-2 rounded-full bg-muted-foreground/25" />
-            <span className="size-2 rounded-full bg-muted-foreground/25" />
-            <span className="size-2 rounded-full bg-muted-foreground/25" />
             <span className="ml-2 truncate text-[11px] text-muted-foreground">
               northwindpay.com
             </span>
           </div>
-
           <div className="relative flex-1 overflow-hidden px-6 py-4">
             <div className="flex flex-col gap-2">
               <div className="h-3 w-24 rounded-xs bg-muted-foreground/25" />
@@ -101,18 +94,15 @@ export function EnrichScan() {
               <div className="h-2 w-5/6 rounded-xs bg-muted" />
               <div className="h-2 w-2/3 rounded-xs bg-muted" />
             </div>
-
             <div className="ps-scan pointer-events-none absolute inset-x-0 h-8 bg-[linear-gradient(to_bottom,transparent,rgba(90,176,232,0.22),transparent)]" />
           </div>
         </div>
-
         <div className="absolute bottom-11 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 shadow-sm">
           <Spinner />
           <span className="whitespace-nowrap text-xs text-foreground">
             Writing fields with provenance
           </span>
         </div>
-
         <style>{`
 .ps-scan {
   top: 0;

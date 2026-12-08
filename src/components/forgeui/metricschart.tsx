@@ -171,7 +171,6 @@ const MetricsChart = () => {
               <stop offset="100%" stopColor="#8b909a" stopOpacity="0" />
             </linearGradient>
           </defs>
-
           {[...SERIES].reverse().map((s) => (
             <path
               key={`area-${s.key}`}
@@ -200,7 +199,6 @@ const MetricsChart = () => {
             strokeWidth="1"
             strokeDasharray="3 3"
           />
-
           {SERIES.map((s) => {
             const y = s.pts.find((p) => p[0] === AX)![1];
             return (
@@ -216,12 +214,10 @@ const MetricsChart = () => {
             );
           })}
         </svg>
-
         <div className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-[linear-gradient(to_right,var(--color-white),transparent)] dark:bg-[linear-gradient(to_right,var(--color-black),transparent)]" />
         <div className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-[linear-gradient(to_left,var(--color-white),transparent)] dark:bg-[linear-gradient(to_left,var(--color-black),transparent)]" />
         <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-[linear-gradient(to_bottom,var(--color-white),transparent)] dark:bg-[linear-gradient(to_bottom,var(--color-black),transparent)]" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-[linear-gradient(to_top,var(--color-white),transparent)] dark:bg-[linear-gradient(to_top,var(--color-black),transparent)]" />
-
         <div
           className={`absolute top-14 left-10 w-44 rounded-xl px-3.5 py-3 ${CARD}`}
         >
@@ -229,7 +225,7 @@ const MetricsChart = () => {
             {ROWS.map((r) => (
               <div key={r.label} className="flex items-center gap-2">
                 <span
-                  className="size-2 shrink-0 rounded-full"
+                  className="size-2 shrink-0 rounded-[2px]"
                   style={{ backgroundColor: r.color }}
                 />
                 <span className="text-[12px] text-neutral-500 dark:text-neutral-400">
