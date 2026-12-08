@@ -1,18 +1,17 @@
-// Scalar — Prisma schema (Postgres on Supabase)
+// Scalar Prisma schema (Postgres on Supabase)
 // Auth is Clerk; users are mirrored here via the Clerk webhook.
 
 generator client {
-  provider        = "prisma-client-js"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
   previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
   provider   = "postgresql"
-  // Read the Supabase Vercel integration's auto-injected vars directly so no
-  // manual env control is needed. POSTGRES_PRISMA_URL = pooled (pgbouncer),
-  // POSTGRES_URL_NON_POOLING = direct connection (migrations / db push).
-  url        = env("POSTGRES_PRISMA_URL")
-  directUrl  = env("POSTGRES_URL_NON_POOLING")
+  // Connection URLs live outside the schema (Prisma 7): the CLI reads the
+  // direct one from prisma.config.ts, the app passes the pooled one to the
+  // pg adapter in src/lib/prisma.ts.
   // pgvector powers the agent's token-efficient recall (memory_chunks.embedding).
   extensions = [vector]
 }
@@ -103,6 +102,11 @@ model User {
   // that read this account (a workspace row only ever has the latter).
   oauthGrants       OauthGrant[] @relation("OauthGrantSubject")
   oauthTenantGrants OauthGrant[] @relation("OauthGrantAccount")
+  // Sign in with Admetos (docs/admetos.md). Relations only: no column on users.
+  admetosIdentities AdmetosIdentity[]
+  admetosWorkspace  AdmetosWorkspace?
+  admetosSessions   AdmetosSession[] @relation("AdmetosSessionUser")
+  admetosWsSessions AdmetosSession[] @relation("AdmetosSessionWorkspace")
 
   // Plain (non-unique) index for the webhook's findFirst lookup by secret -
   // see the voiceInboundSecret comment above for why this is not @unique.
@@ -240,6 +244,11 @@ model Entity {
   // When this row is a copy shared from another account (personal -> team).
   sharedFromId String?
 
+  // The first time a person corrected a field an Admetos agent enriched here
+  // (Admetos ADR 0056): stamped once, when the correction is published as a
+  // refuted claim, so correcting this record again publishes nothing.
+  enrichmentCorrectedAt DateTime?
+
   contacts   Contact[]
   activities Activity[]
 
@@ -316,6 +325,11 @@ model Contact {
   // When this row is a copy shared from another account (personal -> team),
   // the source contact's id, for provenance and re-share dedup.
   sharedFromId String?
+
+  // The first time a person corrected a field an Admetos agent enriched here
+  // (Admetos ADR 0056): stamped once, when the correction is published as a
+  // refuted claim, so correcting this record again publishes nothing.
+  enrichmentCorrectedAt DateTime?
 
   emails          ContactEmail[]
   calls           ContactCall[]
@@ -526,7 +540,7 @@ model ContactCall {
   @@map("contact_calls")
 }
 
-// Recurring Exa intent monitor — runs on a schedule, delivers results via webhook.
+// Recurring Exa intent monitor - runs on a schedule, delivers results via webhook.
 // Results are attributed to userId and saved as entities tagged "intent".
 model IntentMonitor {
   id           String    @id @default(uuid())
@@ -710,6 +724,10 @@ model PipelineEntry {
   stage              PipelineStage      @default(NEW)
   dealScore          Int? // 1-100 likelihood the deal closes
   conversationStatus ConversationStatus @default(OPEN)
+  // The deal's value: integer minor units (cents) and an ISO 4217 code. Both
+  // or neither. Published on deal.won / deal.lost (docs/admetos.md).
+  amount             Int?
+  currency           String?
   lastActivityAt     DateTime?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
@@ -864,6 +882,9 @@ model FieldProvenance {
   retrievedAt   DateTime  @default(now())
   verifiedAt    DateTime?
   stale         Boolean   @default(false)
+  // The Admetos agent (agt_...) whose tool call wrote this value, when one
+  // did: a person changing it by hand is then a correction (ADR 0056).
+  agentId       String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -1092,4 +1113,195 @@ model OauthToken {
   @@index([familyId])
   @@index([expiresAt])
   @@map("oauth_tokens")
+}
+
+// ── Sign in with Admetos (docs/admetos.md) ───────────────────────────────────
+// New tables only; nothing here alters `users`. An Admetos account is keyed by
+// (issuer, subject), never by email.
+model AdmetosIdentity {
+  id           String   @id @default(uuid())
+  issuer       String
+  subject      String
+  // The human users row this subject signs in as.
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Follows the ID token on every sign-in; never used to resolve the user.
+  email        String
+  lastSignInAt DateTime
+  // Set by person.erased: the Admetos account is gone. Sign-in and bearer
+  // tokens refuse the subject, so the anonymised users row is never filled in
+  // again.
+  erasedAt     DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@unique([issuer, subject])
+  // One Admetos subject per user per issuer: a second one is refused.
+  @@unique([userId, issuer])
+  @@map("admetos_identities")
+}
+
+// An Admetos organization is a team workspace: the workspace users row it maps
+// to, keyed by the org's immutable id (the slug can be renamed).
+model AdmetosWorkspace {
+  id          String   @id @default(uuid())
+  issuer      String
+  orgId       String
+  workspaceId String   @unique
+  workspace   User      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  // Set by installation.removed or organization.deleted: no Admetos bearer
+  // token speaks for the workspace. A later sign-in naming the org clears it.
+  endedAt     DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@unique([issuer, orgId])
+  @@map("admetos_workspaces")
+}
+
+// An Admetos agent that may no longer act in a workspace: Accounts revoked it
+// (agent.revoked), or Govern deleted or stopped it. Agent tokens are not
+// stored, so each request checks this. Only a block Govern's status placed
+// (reason "govern_status") is lifted when Govern reports the agent active.
+/// The newest Accounts membership version applied per (issuer, org, person)
+/// (src/lib/admetos/membership.ts). Keyed by the Admetos names, not a
+/// membership, so it outlives the membership and the workspace and a late,
+/// older change cannot undo a newer one.
+model AdmetosMembershipMark {
+  id        String   @id @default(uuid())
+  issuer    String
+  orgId     String
+  subject   String
+  version   Int
+  updatedAt DateTime @default(now())
+
+  @@unique([issuer, orgId, subject])
+  @@map("admetos_membership_marks")
+}
+
+model AdmetosAgentBlock {
+  id          String   @id @default(uuid())
+  workspaceId String
+  agentId     String
+  reason      String // revoked | govern_deleted | govern_status
+  createdAt   DateTime @default(now())
+
+  @@unique([workspaceId, agentId])
+  @@map("admetos_agent_blocks")
+}
+
+// One row per Scalar session opened through Admetos. The session cookie names
+// it, so back-channel logout (by sid or sub) and sign-out end it server-side.
+model AdmetosSession {
+  id          String    @id @default(uuid())
+  issuer      String
+  sid         String?
+  userId      String
+  user        User      @relation("AdmetosSessionUser", fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String
+  workspace   User      @relation("AdmetosSessionWorkspace", fields: [workspaceId], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([issuer, sid])
+  @@index([userId])
+  @@map("admetos_sessions")
+}
+
+// Back-channel logout token ids already acted on (replay protection). A row
+// may be pruned once expiresAt has passed: the token is too old to accept.
+model AdmetosLogoutToken {
+  id        String   @id @default(uuid())
+  issuer    String
+  jti       String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@unique([issuer, jti])
+  @@index([expiresAt])
+  @@map("admetos_logout_tokens")
+}
+
+// ── Admetos shared model (docs/admetos.md) ──────────────────────────────────
+
+// Events waiting for the Admetos bus (Admetos ADR 0060). A row is written in
+// the same transaction as the change it describes, so a crash can never keep
+// the change and lose its event, and drained by an Inngest cron, so a request
+// never waits on the bus. `id` is the envelope id: deterministic per record
+// and change, so writing the same event twice is one row.
+model AdmetosOutbox {
+  id            String    @id
+  orgId         String
+  envelope      Json
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  publishedAt   DateTime?
+  // When the row became a dead letter (Admetos ADR 0060): refused, or still
+  // failing after the last attempt. Listed and redriven by an operator.
+  droppedAt     DateTime?
+  lastError     String?
+  // The drain holding the row's lease, while one does. Only it settles the row.
+  claimId       String?
+  // When an operator last put the dead letter back.
+  redrivenAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([publishedAt, droppedAt, nextAttemptAt])
+  @@index([droppedAt])
+  @@map("admetos_outbox")
+}
+
+// Webhook subscriptions this deployment holds on the Admetos bus, one per
+// (org, consumed type). The signing secret the bus returns once is sealed
+// (AES-256-GCM under ADMETOS_WEBHOOK_SECRET_KEY, bound to org/subscription).
+model AdmetosSubscription {
+  id             String   @id @default(uuid())
+  orgId          String
+  subscriptionId String   @unique
+  filter         String
+  endpoint       String
+  sealedSecret   String
+  createdAt      DateTime @default(now())
+
+  @@index([orgId])
+  @@map("admetos_subscriptions")
+}
+
+// Bus events already applied, keyed by (org, event id). Written in the same
+// transaction as the effect, so a redelivery changes nothing. `outcome` is the
+// audit record of what a member event changed (ids and counts only).
+// `subject` and `subjectSeq` (the bus's per-subject position) are kept for
+// member events, so a role change older than one already seen is dropped.
+model AdmetosInboundEvent {
+  id         String   @id @default(uuid())
+  orgId      String
+  eventId    String
+  type       String
+  subject    String?
+  subjectSeq Int?
+  outcome    Json?
+  createdAt  DateTime @default(now())
+
+  @@unique([orgId, eventId])
+  @@index([createdAt])
+  @@index([orgId, subject, subjectSeq])
+  @@map("admetos_inbound_events")
+}
+
+// Links from a Scalar record to a record in another Admetos product, by URN.
+// A contact made from a TellMe response carries rel "from" to it; the unique
+// key makes one response produce at most one contact per account.
+model AdmetosLink {
+  id         String   @id @default(uuid())
+  userId     String // tenant: the account the record belongs to
+  recordType String // "contact"
+  recordId   String
+  rel        String // from | about | part_of | blocks | mentions | result_of | same_as
+  urn        String
+  is         String?
+  title      String?
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, recordType, rel, urn])
+  @@index([recordType, recordId])
+  @@map("admetos_links")
 }

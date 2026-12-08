@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
-import { Loader2, ChevronDown, Pause, CheckCircle2 } from "lucide-react";
+import { CheckmarkCircle, ChevronDown, Pause, SpinnerArc } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { playSuccessCheck } from "@/lib/transitions";
 
 type Category = "discovery" | "enrichment" | "outreach" | "other";
 type Status = "draft" | "approved" | "active" | "paused" | "exhausted" | "completed";
@@ -42,10 +44,10 @@ const CATEGORY_LABEL: Record<Category, string> = {
 
 const STATUS_STYLE: Record<Status, string> = {
   draft: "bg-muted text-muted-foreground",
-  approved: "bg-primary/10 text-primary",
-  active: "bg-primary/10 text-primary",
-  paused: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-  exhausted: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+  approved: "bg-tag-blue-bg text-tag-blue",
+  active: "bg-tag-blue-bg text-tag-blue",
+  paused: "bg-tag-orange-bg text-tag-orange",
+  exhausted: "bg-tag-orange-bg text-tag-orange",
   completed: "bg-muted text-muted-foreground",
 };
 
@@ -60,6 +62,20 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // The success check plays once the server has confirmed an approval.
+  const [approvedNow, setApprovedNow] = useState(false);
+  const checkRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!approvedNow || !checkRef.current) return;
+    let live = true;
+    playSuccessCheck(checkRef.current).then(() => {
+      window.setTimeout(() => live && setApprovedNow(false), 1600);
+    });
+    return () => {
+      live = false;
+    };
+  }, [approvedNow]);
 
   const canApprove = plan.status === "draft" || plan.status === "paused" || plan.status === "exhausted";
   const canPause = plan.status === "active" || plan.status === "approved";
@@ -72,7 +88,13 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
       const res = await fetch(`/api/autopilot-plans/${plan.id}/${action}`, { method: "POST" });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) setNote(d.error ?? `Couldn't ${action} the plan.`);
-      else router.refresh();
+      else {
+        if (action === "approve") {
+          playIconSound(CheckmarkCircle);
+          setApprovedNow(true);
+        }
+        router.refresh();
+      }
     } finally {
       setBusy(false);
     }
@@ -80,29 +102,36 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
+      initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, delay }}
+      transition={{ duration: 0.2, delay }}
     >
-      <div className="rounded-2xl border border-border bg-card shadow-sm">
-        <div className="flex items-start justify-between gap-4 p-5">
+      <div className="rounded-[8px] border border-border bg-card">
+        <div className="flex items-start justify-between gap-4 p-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="font-brand truncate text-base">{plan.name}</p>
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+              <p className="truncate text-sm font-medium text-foreground">{plan.name}</p>
+              <span className="inline-flex h-5 items-center rounded-[4px] bg-muted px-1.5 text-xs font-medium capitalize text-muted-foreground">
                 {plan.cadence}
               </span>
-              <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium capitalize", STATUS_STYLE[plan.status])}>
+              <span className={cn("inline-flex h-5 items-center rounded-[4px] px-1.5 text-xs font-medium capitalize", STATUS_STYLE[plan.status])}>
                 {plan.status}
               </span>
+              {approvedNow && (
+                <span ref={checkRef} className="t-success-check text-success" role="img" aria-label="Approved">
+                  <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
+                    <path d="M3.5 8.5l3 3 6-7" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              )}
             </div>
             {plan.discoveryQuery && (
               <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{plan.discoveryQuery}</p>
             )}
             {plan.pausedReason && (plan.status === "paused" || plan.status === "exhausted") && (
-              <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{plan.pausedReason}</p>
+              <p className="mt-1 text-xs text-warning">{plan.pausedReason}</p>
             )}
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-xs tabular-nums text-muted-foreground">
               {totalSpent.toLocaleString()} / {plan.totalCredits.toLocaleString()} credits this window
               {plan.lastRunAt ? ` · last ran ${new Date(plan.lastRunAt).toLocaleDateString()}` : ""}
             </p>
@@ -110,13 +139,13 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
           <div className="flex shrink-0 items-center gap-2">
             {canApprove && (
               <Button size="sm" onClick={() => act("approve")} disabled={busy}>
-                {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />}
+                {busy ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : <CheckmarkCircle className="size-4" />}
                 Approve
               </Button>
             )}
             {canPause && (
               <Button size="sm" variant="outline" onClick={() => act("pause")} disabled={busy}>
-                {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Pause className="mr-1.5 h-3.5 w-3.5" />}
+                {busy ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : <Pause className="size-4" />}
                 Pause
               </Button>
             )}
@@ -124,14 +153,14 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
               type="button"
               onClick={() => setExpanded((e) => !e)}
               aria-label="Budget and run history"
-              className="text-muted-foreground hover:text-foreground"
+              className="inline-flex size-7 items-center justify-center rounded-[4px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
-              <ChevronDown className={cn("h-4 w-4 transition-transform", expanded && "rotate-180")} />
+              <ChevronDown className={cn("size-4 transition-transform", expanded && "rotate-180")} />
             </button>
           </div>
         </div>
 
-        {note && <p className="px-5 pb-2 text-xs text-destructive">{note}</p>}
+        {note && <p className="px-3 pb-2 text-xs text-destructive">{note}</p>}
 
         <AnimatePresence>
           {expanded && (
@@ -139,9 +168,10 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.18 }}
               className="overflow-hidden border-t border-border"
             >
-              <div className="space-y-4 p-5">
+              <div className="space-y-4 p-3">
                 <div className="space-y-3">
                   {plan.allocations.map((a) => (
                     <BudgetBar key={a.category} allocation={a} />
@@ -149,22 +179,22 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
                 </div>
 
                 <div>
-                  <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  <p className="twenty-label mb-1.5">
                     What your autopilot did
                   </p>
                   {plan.runs.length === 0 ? (
                     <p className="text-sm text-muted-foreground">No runs yet.</p>
                   ) : (
-                    <ul className="space-y-1.5">
+                    <ul className="divide-y divide-border rounded-[8px] border border-border">
                       {plan.runs.map((r) => (
-                        <li key={r.id} className="rounded-xl border border-border bg-muted/30 px-3 py-2 text-xs">
+                        <li key={r.id} className="px-3 py-2 text-sm">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-foreground">{r.summary ?? r.action}</span>
-                            <span className="shrink-0 text-muted-foreground">
+                            <span className="shrink-0 tabular-nums text-muted-foreground">
                               {r.creditsSpent > 0 ? `${r.creditsSpent} credits` : "free"}
                             </span>
                           </div>
-                          <p className="mt-0.5 text-muted-foreground">
+                          <p className="mt-0.5 text-xs text-muted-foreground">
                             {CATEGORY_LABEL[r.category]} · {new Date(r.createdAt).toLocaleString()}
                           </p>
                         </li>
@@ -185,15 +215,15 @@ function BudgetBar({ allocation }: { allocation: { category: Category; allocated
   const pct = allocation.allocated > 0 ? Math.min(100, Math.round((allocation.spent / allocation.allocated) * 100)) : 0;
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between text-xs">
+      <div className="mb-1 flex items-center justify-between text-sm">
         <span className="font-medium text-foreground">{CATEGORY_LABEL[allocation.category]}</span>
-        <span className="text-muted-foreground">
+        <span className="tabular-nums text-muted-foreground">
           {allocation.spent.toLocaleString()} / {allocation.allocated.toLocaleString()}
         </span>
       </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
         <div
-          className={cn("h-full rounded-full transition-all", pct >= 100 ? "bg-amber-500" : "bg-primary")}
+          className={cn("h-full rounded-full transition-all", pct >= 100 ? "bg-warning" : "bg-primary")}
           style={{ width: `${pct}%` }}
         />
       </div>

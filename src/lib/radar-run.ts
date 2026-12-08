@@ -2,7 +2,7 @@
 // always record a MonitorRun for history. Shared by Inngest (scheduled) and the
 // "Run now" endpoint.
 
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { exaIntentSearch } from "@/lib/exa";
 import { extractAndAddToCrm, type CreatedItem } from "@/lib/radar-extract";

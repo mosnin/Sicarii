@@ -1,0 +1,441 @@
+{
+  "manifestVersion": 1,
+  "id": "scalar",
+  "name": "Scalar",
+  "description": "The CRM your agents run: leads, enrichment, deals and email relationships, operated over MCP.",
+  "homepage": "https://tryscalar.xyz",
+  "publisher": {
+    "name": "Admetos",
+    "url": "https://tryscalar.xyz",
+    "firstParty": true
+  },
+  "auth": {
+    "redirectUris": [
+      "https://tryscalar.xyz/api/auth/admetos/callback"
+    ],
+    "postLogoutRedirectUris": [
+      "https://tryscalar.xyz/"
+    ],
+    "backchannelLogoutUri": "https://tryscalar.xyz/api/auth/admetos/backchannel-logout",
+    "scopes": [
+      "openid",
+      "profile",
+      "email",
+      "org:read",
+      "events:publish",
+      "events:subscribe",
+      "context:read",
+      "context:write",
+      "research:read",
+      "research:run",
+      "catalog:call"
+    ],
+    "agents": {
+      "scopes": [
+        "context:read",
+        "context:write"
+      ]
+    }
+  },
+  "mcp": {
+    "url": "https://tryscalar.xyz/api/mcp/mcp",
+    "tools": [
+      {
+        "name": "list_entities",
+        "effect": "read"
+      },
+      {
+        "name": "get_entity",
+        "effect": "read"
+      },
+      {
+        "name": "list_contacts",
+        "effect": "read"
+      },
+      {
+        "name": "get_contact",
+        "effect": "read"
+      },
+      {
+        "name": "list_emails",
+        "effect": "read"
+      },
+      {
+        "name": "list_social_messages",
+        "effect": "read"
+      },
+      {
+        "name": "search_crm",
+        "effect": "read"
+      },
+      {
+        "name": "list_swarm_runs",
+        "effect": "read"
+      },
+      {
+        "name": "get_swarm_run",
+        "effect": "read"
+      },
+      {
+        "name": "list_segments",
+        "effect": "read"
+      },
+      {
+        "name": "get_segment",
+        "effect": "read"
+      },
+      {
+        "name": "list_pipelines",
+        "effect": "read"
+      },
+      {
+        "name": "get_pipeline",
+        "effect": "read"
+      },
+      {
+        "name": "pipeline_metrics",
+        "effect": "read"
+      },
+      {
+        "name": "get_autopilot_status",
+        "effect": "read"
+      },
+      {
+        "name": "recall",
+        "effect": "read"
+      },
+      {
+        "name": "get_balance",
+        "effect": "read"
+      },
+      {
+        "name": "get_usage",
+        "effect": "read"
+      },
+      {
+        "name": "list_contact_calls",
+        "effect": "read"
+      },
+      {
+        "name": "list_due_followups",
+        "effect": "read"
+      },
+      {
+        "name": "list_activities",
+        "effect": "read"
+      },
+      {
+        "name": "list_pending_drafts",
+        "effect": "read"
+      },
+      {
+        "name": "get_provenance",
+        "effect": "read"
+      },
+      {
+        "name": "list_variant_stats",
+        "effect": "read"
+      },
+      {
+        "name": "create_entity",
+        "effect": "write"
+      },
+      {
+        "name": "update_entity",
+        "effect": "write"
+      },
+      {
+        "name": "create_contact",
+        "effect": "write"
+      },
+      {
+        "name": "update_contact",
+        "effect": "write"
+      },
+      {
+        "name": "save_email_context",
+        "effect": "write"
+      },
+      {
+        "name": "log_social_message",
+        "effect": "write"
+      },
+      {
+        "name": "create_segment",
+        "effect": "write"
+      },
+      {
+        "name": "update_segment",
+        "effect": "write"
+      },
+      {
+        "name": "create_pipeline",
+        "effect": "write"
+      },
+      {
+        "name": "add_to_pipeline",
+        "effect": "write"
+      },
+      {
+        "name": "update_pipeline_entry",
+        "effect": "write"
+      },
+      {
+        "name": "propose_autopilot_plan",
+        "effect": "write"
+      },
+      {
+        "name": "pause_autopilot",
+        "effect": "write"
+      },
+      {
+        "name": "remember",
+        "effect": "write"
+      },
+      {
+        "name": "log_call",
+        "effect": "write"
+      },
+      {
+        "name": "log_outreach",
+        "effect": "write"
+      },
+      {
+        "name": "add_activity",
+        "effect": "write"
+      },
+      {
+        "name": "create_variant",
+        "effect": "write"
+      },
+      {
+        "name": "select_variant",
+        "effect": "write"
+      },
+      {
+        "name": "delete_entity",
+        "effect": "destructive"
+      },
+      {
+        "name": "delete_contact",
+        "effect": "destructive"
+      },
+      {
+        "name": "delete_segment",
+        "effect": "destructive"
+      },
+      {
+        "name": "remove_segment_member",
+        "effect": "destructive"
+      },
+      {
+        "name": "delete_pipeline",
+        "effect": "destructive"
+      },
+      {
+        "name": "remove_pipeline_entry",
+        "effect": "destructive"
+      },
+      {
+        "name": "enrich_entity",
+        "effect": "external"
+      },
+      {
+        "name": "enrich_contact",
+        "effect": "external"
+      },
+      {
+        "name": "find_socials",
+        "effect": "external"
+      },
+      {
+        "name": "search_web",
+        "effect": "external"
+      },
+      {
+        "name": "find_companies",
+        "effect": "external"
+      },
+      {
+        "name": "maps_leads",
+        "effect": "external"
+      },
+      {
+        "name": "swarm_discover",
+        "effect": "external"
+      },
+      {
+        "name": "extract_contact_details",
+        "effect": "external"
+      },
+      {
+        "name": "google_search",
+        "effect": "external"
+      },
+      {
+        "name": "build_smart_segment",
+        "effect": "external"
+      },
+      {
+        "name": "verify_entity",
+        "effect": "external"
+      },
+      {
+        "name": "detect_tech",
+        "effect": "external"
+      },
+      {
+        "name": "place_call",
+        "effect": "external"
+      },
+      {
+        "name": "sync_call",
+        "effect": "external"
+      },
+      {
+        "name": "draft_breakups",
+        "effect": "external"
+      },
+      {
+        "name": "research_web",
+        "effect": "external"
+      },
+      {
+        "name": "research_start",
+        "effect": "external"
+      },
+      {
+        "name": "research_get",
+        "effect": "external"
+      },
+      {
+        "name": "catalog_search",
+        "effect": "external"
+      },
+      {
+        "name": "catalog_describe",
+        "effect": "external"
+      },
+      {
+        "name": "catalog_call",
+        "effect": "external"
+      },
+      {
+        "name": "buy_credits",
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
+      },
+      {
+        "name": "buy_plan",
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
+      }
+    ]
+  },
+  "events": {
+    "publishes": [
+      {
+        "type": "com.admetos.scalar.contact.created",
+        "description": "A contact was added."
+      },
+      {
+        "type": "com.admetos.scalar.contact.updated",
+        "description": "A contact's name, email or company changed."
+      },
+      {
+        "type": "com.admetos.scalar.deal.won",
+        "description": "A deal was won. Carries its amount in minor units and currency when recorded."
+      },
+      {
+        "type": "com.admetos.scalar.deal.lost",
+        "description": "A deal was lost. Carries its amount in minor units and currency when recorded."
+      },
+      {
+        "type": "com.admetos.scalar.claim.graded",
+        "description": "A person corrected a field an agent enriched."
+      }
+    ],
+    "subscribes": [
+      {
+        "filter": "com.admetos.tellme.response.submitted",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.member.removed",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.member.role_changed",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.person.erased",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.installation.removed",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.organization.deleted",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.agent.revoked",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.govern.agent.status_changed",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.govern.agent.deleted",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.signing_key.retired",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      }
+    ]
+  },
+  "objects": [
+    {
+      "kind": "contact",
+      "is": "person",
+      "url": "https://tryscalar.xyz/crm/{id}",
+      "description": "A person you work with outside the workspace."
+    },
+    {
+      "kind": "company",
+      "is": "organization",
+      "url": "https://tryscalar.xyz/crm/entity/{id}",
+      "description": "A company or customer account."
+    },
+    {
+      "kind": "deal",
+      "is": "work",
+      "url": "https://tryscalar.xyz/o/deal/{id}",
+      "description": "A contact in a pipeline, from first touch to won or lost."
+    },
+    {
+      "kind": "conversation",
+      "is": "thread",
+      "url": "https://tryscalar.xyz/crm/{id}#conversations",
+      "description": "Every email and social message with one contact, as one thread."
+    },
+    {
+      "kind": "claim",
+      "is": "claim",
+      "url": "https://tryscalar.xyz/o/claim/{id}",
+      "description": "That an agent's enrichment of a contact or company stands; refuted when a person corrects it."
+    }
+  ],
+  "categories": [
+    "crm",
+    "agents"
+  ]
+}

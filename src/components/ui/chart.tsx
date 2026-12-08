@@ -242,7 +242,7 @@ export const ChartTooltipContent = (props: CustomTooltipProps) => {
               className={cn(
                 "w-full",
                 "flex flex-wrap items-stretch gap-2",
-                "[&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:text-muted-foreground",
+                "[&>svg]:size-2.5 [&>svg]:text-muted-foreground",
                 indicator === "dot" && "items-center"
               )}
               key={key}
@@ -257,7 +257,7 @@ export const ChartTooltipContent = (props: CustomTooltipProps) => {
                     !hideIndicator && (
                       <div
                         className={cn(
-                          "shrink-0 rounded-[2px] border-border bg-(--color-bg)",
+                          "shrink-0 rounded-xs border-border bg-(--color-bg)",
                           {
                             "h-2.5 w-2.5": indicator === "dot",
                             "my-0.5": nestLabel && indicator === "dashed",
@@ -336,7 +336,7 @@ export const ChartLegendContent = (props: ChartLegendContentProps) => {
           <div
             className={cn(
               "flex items-center gap-1.5",
-              "[&>svg]:h-3 [&>svg]:w-3 [&>svg]:text-muted-foreground"
+              "[&>svg]:size-3 [&>svg]:text-muted-foreground"
             )}
             key={item.value}
           >
@@ -344,7 +344,7 @@ export const ChartLegendContent = (props: ChartLegendContentProps) => {
               <itemConfig.icon />
             ) : (
               <div
-                className="size-2 shrink-0 rounded-[2px]"
+                className="size-2 shrink-0 rounded-xs"
                 style={{
                   backgroundColor: item.color,
                 }}

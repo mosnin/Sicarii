@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { LuMousePointer2 } from "react-icons/lu";
+import { Cursor } from "@/components/jiggicons";
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -110,7 +110,7 @@ const CURSORS: Cursor[] = [
 function LiveCursor({ x, y, rot, arrow, bg, fg, name }: Cursor) {
   return (
     <div className="absolute z-20" style={{ left: x, top: y }}>
-      <LuMousePointer2
+      <Cursor animate="none"
         className="absolute -top-0.5 -left-0.5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)]"
         style={{
           color: arrow,
@@ -119,7 +119,6 @@ function LiveCursor({ x, y, rot, arrow, bg, fg, name }: Cursor) {
           transformOrigin: "top left",
         }}
         size={24}
-        strokeWidth={1}
       />
       <div
         className="absolute top-4 left-4 rounded-lg px-2.5 py-1 text-[12.5px] font-semibold whitespace-nowrap shadow-[0_2px_8px_-2px_rgba(0,0,0,0.35)]"
@@ -134,7 +133,7 @@ function LiveCursor({ x, y, rot, arrow, bg, fg, name }: Cursor) {
 const CodePresence = () => {
   return (
     <FitScale width={580} height={384}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div
           className="absolute overflow-hidden rounded-2xl bg-neutral-50 shadow-[0_0_0_1px_rgba(0,0,0,0.1),0_28px_56px_-24px_rgba(0,0,0,0.14)] dark:bg-[#131313] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_30px_64px_-24px_rgba(0,0,0,0.9)]"
           style={{ left: 46, top: 70, width: 488 }}
@@ -143,18 +142,13 @@ const CodePresence = () => {
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 hidden bg-[radial-gradient(120%_90%_at_0%_0%,rgba(255,255,255,0.05),transparent_55%)] dark:block"
           />
-
           <div className="relative flex items-center border-b border-black/6 px-4 py-3 dark:border-white/6">
             <div className="flex items-center gap-2">
-              <span className="size-3 rounded-full bg-[#ff5f57]" />
-              <span className="size-3 rounded-full bg-[#febc2e]" />
-              <span className="size-3 rounded-full bg-[#28c840]" />
             </div>
             <span className="pointer-events-none absolute inset-x-0 text-center font-mono text-[11.5px] font-medium text-neutral-500 dark:text-neutral-500">
               useCartTotal.ts
             </span>
           </div>
-
           <div className="relative px-4 pt-3 pb-8 font-mono text-[12px] leading-[1.92] tracking-tight">
             <Ln n={1}>
               <span className={kw}>import</span>
@@ -235,12 +229,10 @@ const CodePresence = () => {
             </Ln>
           </div>
         </div>
-
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-32 bg-[linear-gradient(to_top,var(--color-white),transparent)] dark:bg-[linear-gradient(to_top,var(--color-black),transparent)]"
         />
-
         {CURSORS.map((c) => (
           <LiveCursor key={c.name} {...c} />
         ))}

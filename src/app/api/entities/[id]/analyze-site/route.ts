@@ -1,9 +1,10 @@
 export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
+import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { analyzeSite, isFirecrawlConfigured } from "@/lib/firecrawl";
 import { isMeaningful } from "@/lib/exa";
 import { OpError } from "@/lib/crm-operations";
@@ -39,7 +40,7 @@ export async function POST(
     const { id } = await params;
 
     const rate = await checkRateLimit(`analyze-site:${user.id}`, 8, 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many requests" });
 
     const entity = await prisma.entity.findUnique({ where: { id } });
     if (!entity || entity.userId !== user.id) {
@@ -100,22 +101,29 @@ export async function POST(
       if ((email && existingEmails.has(email)) || namesOnEntity.has(nameKey) || seen.has(nameKey)) { skipped++; continue; }
       seen.add(nameKey);
 
-      await prisma.contact.create({
-        data: {
-          userId: user.id,
-          entityId: id,
-          name,
-          email: email ?? null,
-          title: isMeaningful(p.title) ? p.title : null,
-          linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
-          imageUrl: isHttpUrl(p.photo) ? p.photo : null,
-          company: entity.name,
-          website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
-          status: "NEW",
-          source: "firecrawl",
-          tags: ["website"],
-        },
-      });
+      await withEvents(
+        // The contact and its event commit together (Admetos ADR 0060).
+        (tx) =>
+          tx.contact.create({
+            select: { id: true },
+            data: {
+              userId: user.id,
+              entityId: id,
+              name,
+              email: email ?? null,
+              title: isMeaningful(p.title) ? p.title : null,
+              linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
+              imageUrl: isHttpUrl(p.photo) ? p.photo : null,
+              company: entity.name,
+              website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
+              status: "NEW",
+              source: "firecrawl",
+              tags: ["website"],
+            },
+          }),
+        (tx, made, cfg) => queueContactEvent(tx, cfg, made.id, "contact.created"),
+        prisma,
+      );
       created++;
     }
 

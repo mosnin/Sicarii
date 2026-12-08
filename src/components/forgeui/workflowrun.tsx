@@ -1,17 +1,9 @@
 "use client";
 
+import {  } from "@/components/brand-logo";
 import { cn } from "@/lib/utils";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  GoBeaker,
-  GoCheck,
-  GoCodescan,
-  GoContainer,
-  GoGitCommit,
-  GoGraph,
-  GoPackage,
-  GoRocket,
-} from "react-icons/go";
+import { Beaker, Box, Checkmark, Commit, Container, Diagram, DocumentSearch, Rocket } from "@/components/jiggicons";
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -108,7 +100,7 @@ const WorkflowRun = () => {
         .wf-spin { animation: wf-spin 1s linear infinite; }
       `}</style>
 
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div
           className="absolute"
           style={{ left: 34, top: 20, width: 330, height: 264 }}
@@ -140,7 +132,7 @@ const WorkflowRun = () => {
             className={cn(PILL, "absolute gap-2")}
             style={{ left: 8, top: 0 }}
           >
-            <GoGitCommit className={GLYPH} />
+            <Commit animate="none" className={GLYPH} />
             <span className={NAME}>Commit</span>
             <span className={MONO}>a3f9c21</span>
           </div>
@@ -149,7 +141,7 @@ const WorkflowRun = () => {
             className={cn(PILL, "absolute gap-2")}
             style={{ left: 40, top: 56 }}
           >
-            <GoPackage className={GLYPH} />
+            <Box animate="none" className={GLYPH} />
             <span className={NAME}>Install</span>
             <span className={META}>deps</span>
           </div>
@@ -159,7 +151,7 @@ const WorkflowRun = () => {
             style={{ left: 80, top: 114, width: JOB_W }}
           >
             <span className="flex items-center gap-2">
-              <GoBeaker className={GLYPH} />
+              <Beaker animate="none" className={GLYPH} />
               <span className={NAME}>Test</span>
             </span>
             <Spinner />
@@ -168,7 +160,7 @@ const WorkflowRun = () => {
             className={cn(PILL, "absolute gap-2")}
             style={{ left: 214, top: 114, width: FOLLOW_W }}
           >
-            <GoGraph className={GLYPH} />
+            <Diagram animate="none" className={GLYPH} />
             <span className={NAME}>Report</span>
           </div>
 
@@ -177,10 +169,10 @@ const WorkflowRun = () => {
             style={{ left: 80, top: 172, width: JOB_W }}
           >
             <span className="flex items-center gap-2">
-              <GoCodescan className={GLYPH} />
+              <DocumentSearch animate="none" className={GLYPH} />
               <span className={NAME}>Lint</span>
             </span>
-            <GoCheck className={RIGHT_GLYPH} />
+            <Checkmark animate="none" className={RIGHT_GLYPH} />
           </div>
 
           <div
@@ -188,7 +180,7 @@ const WorkflowRun = () => {
             style={{ left: 80, top: 230, width: JOB_W }}
           >
             <span className="flex items-center gap-2">
-              <GoContainer className={GLYPH} />
+              <Container animate="none" className={GLYPH} />
               <span className={NAME}>Build</span>
             </span>
             <Spinner />
@@ -197,7 +189,7 @@ const WorkflowRun = () => {
             className={cn(PILL, "absolute gap-2")}
             style={{ left: 214, top: 230, width: FOLLOW_W }}
           >
-            <GoRocket className={GLYPH} />
+            <Rocket animate="none" className={GLYPH} />
             <span className={NAME}>Deploy</span>
           </div>
         </div>

@@ -65,7 +65,7 @@ const ROWS: [string, string][] = [
 export function ScatteredToTyped() {
   return (
     <FitScale width={480} height={368}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div
           className="absolute top-44 flex size-24 -translate-y-1/2 items-center justify-center"
           style={{ left: 40 }}

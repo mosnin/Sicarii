@@ -1,13 +1,9 @@
 "use client";
 
+import {  } from "@/components/brand-logo";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { IconType } from "react-icons";
-import {
-  LuMousePointer2,
-  LuBug,
-  LuFlaskConical,
-  LuHammer,
-} from "react-icons/lu";
+import { Beaker, Bug, Cursor, Hammer } from "@/components/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -115,18 +111,18 @@ type Tag = {
   y: number;
   rot: number;
   color: string;
-  icon: IconType;
+  icon: JiggiconComponent;
   label: string;
 };
 
 const TAGS: Tag[] = [
-  { x: 60, y: 74, rot: -6, color: "#ef4444", icon: LuBug, label: "Debugger" },
+  { x: 60, y: 74, rot: -6, color: "#ef4444", icon: Bug, label: "Debugger" },
   {
     x: 342,
     y: 150,
     rot: 6,
     color: "#f59e0b",
-    icon: LuHammer,
+    icon: Hammer,
     label: "Builder",
   },
   {
@@ -134,7 +130,7 @@ const TAGS: Tag[] = [
     y: 252,
     rot: -3,
     color: "#22c55e",
-    icon: LuFlaskConical,
+    icon: Beaker,
     label: "Tester",
   },
 ];
@@ -142,7 +138,7 @@ const TAGS: Tag[] = [
 function AgentTag({ x, y, rot, color, icon: Icon, label }: Tag) {
   return (
     <div className="absolute" style={{ left: x, top: y }}>
-      <LuMousePointer2
+      <Cursor animate="none"
         className="absolute -top-0.5 -left-0.5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.25)]"
         style={{
           color,
@@ -151,13 +147,12 @@ function AgentTag({ x, y, rot, color, icon: Icon, label }: Tag) {
           transformOrigin: "top left",
         }}
         size={24}
-        strokeWidth={1}
       />
       <div
         className={`absolute top-4.5 left-4.5 flex items-center gap-2 rounded-full py-1.5 pr-3.5 pl-1.5 whitespace-nowrap ${PILL}`}
       >
         <span className="grid size-6 shrink-0 place-items-center rounded-full bg-neutral-100 dark:bg-white/10">
-          <Icon className="size-3.5 text-neutral-600 dark:text-neutral-300" />
+          <Icon animate="none" className="size-3.5 text-neutral-600 dark:text-neutral-300" />
         </span>
         <span className="text-[13px] font-medium text-neutral-700 dark:text-neutral-200">
           {label}
@@ -170,7 +165,7 @@ function AgentTag({ x, y, rot, color, icon: Icon, label }: Tag) {
 const AgentCursors = () => {
   return (
     <FitScale width={W} height={H}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <CodeRain />
 
         <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-[linear-gradient(to_bottom,var(--color-white),transparent)] dark:bg-[linear-gradient(to_bottom,var(--color-black),transparent)]" />

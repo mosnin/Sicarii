@@ -84,11 +84,16 @@ function norm(s: string): string {
 // Every name token (first AND last at minimum) appears in the haystack. Single
 // token names still require that token, but a one-word name plus no company can
 // never verify, so it stays a candidate.
+// Tokens are matched as whole words: "Anne Lee" is not "Joanne Leeds".
+function wordSet(s: string): Set<string> {
+  return new Set(norm(s).split(" ").filter(Boolean));
+}
+
 function nameMatches(name: string, haystack: string): boolean {
   const tokens = norm(name).split(" ").filter((t) => t.length > 1);
   if (tokens.length === 0) return false;
-  const hay = norm(haystack);
-  return tokens.every((t) => hay.includes(t));
+  const words = wordSet(haystack);
+  return tokens.every((t) => words.has(t));
 }
 
 // Company evidence: a significant token of the company name (or the company
@@ -96,17 +101,18 @@ function nameMatches(name: string, haystack: string): boolean {
 const COMPANY_STOPWORDS = new Set([
   "inc", "llc", "ltd", "corp", "co", "company", "the", "group", "and", "of",
 ]);
+// Whole words again: "Apple" is not "Pineapple".
 function companyMatches(company: string | undefined, domain: string | undefined, haystack: string): boolean {
-  const hay = norm(haystack);
+  const words = wordSet(haystack);
   if (company) {
     const tokens = norm(company)
       .split(" ")
       .filter((t) => t.length > 2 && !COMPANY_STOPWORDS.has(t));
-    if (tokens.length > 0 && tokens.every((t) => hay.includes(t))) return true;
+    if (tokens.length > 0 && tokens.every((t) => words.has(t))) return true;
   }
   if (domain) {
     const base = domain.toLowerCase().replace(/^www\./, "").split(".")[0];
-    if (base && base.length > 2 && hay.includes(base)) return true;
+    if (base && base.length > 2 && words.has(base)) return true;
   }
   return false;
 }

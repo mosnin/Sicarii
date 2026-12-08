@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { pauseAutopilotPlan } from "@/lib/autopilot-operations";
 import { OpError } from "@/lib/crm-operations";
 
@@ -14,7 +14,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
 
     const rate = await checkRateLimit(`autopilot-pause:${user.id}`, 20, 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many requests" });
 
     const label = [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || user.email;
     const plan = await pauseAutopilotPlan(user.id, id, { actor: { id: user.id, label } });

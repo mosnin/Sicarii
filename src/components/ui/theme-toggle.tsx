@@ -1,8 +1,9 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { Sun, Moon } from "lucide-react";
+import { WeatherMoon, WeatherSunny } from "@/components/jiggicons";
 import { useEffect, useState } from "react";
+import { IconSwap } from "@/components/ui/icon-swap";
 
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
@@ -11,19 +12,19 @@ export function ThemeToggle() {
   // Canonical next-themes hydration guard - render nothing until mounted.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setMounted(true), []);
-  if (!mounted) return <div className="h-9 w-9" />;
+  if (!mounted) return <div className="size-7" />;
 
   return (
     <button
       onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-      className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
+      className="flex size-7 items-center justify-center rounded-[4px] text-fg-secondary hover:bg-hover hover:text-foreground transition-colors cursor-pointer"
       aria-label="Toggle theme"
     >
-      {theme === "dark" ? (
-        <Sun className="h-4 w-4" />
-      ) : (
-        <Moon className="h-4 w-4" />
-      )}
+      <IconSwap
+        show={theme === "dark" ? "b" : "a"}
+        a={<WeatherMoon className="size-4" />}
+        b={<WeatherSunny className="size-4" />}
+      />
     </button>
   );
 }

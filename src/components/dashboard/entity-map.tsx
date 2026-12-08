@@ -50,7 +50,7 @@ export default function EntityMap({
       minZoom={2}
       worldCopyJump
       scrollWheelZoom
-      className="h-full w-full"
+      className="size-full"
       style={{ background: "transparent" }}
     >
       <TileLayer url={tiles} attribution='&copy; OpenStreetMap, &copy; CARTO' />

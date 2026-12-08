@@ -336,7 +336,7 @@ const ROWS: [string, string][] = [
 const RecordImport = () => {
   return (
     <FitScale width={480} height={280}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div
           className="absolute top-44 flex size-24 -translate-y-1/2 items-center justify-center"
           style={{ left: 40 }}

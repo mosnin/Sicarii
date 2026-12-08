@@ -18,7 +18,7 @@
 // terminal state (replied flips once), and never entangles the bandit with
 // the human-facing activity trail.
 
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
 import { selectByThompsonSampling, type VariantArm, type Rng } from "@/lib/variant-bandit";

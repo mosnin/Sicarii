@@ -1,31 +1,7 @@
 "use client";
 
+import { brandMark } from "@/components/brand-logo";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  SiAirtable,
-  SiAsana,
-  SiCloudflare,
-  SiDatadog,
-  SiDiscord,
-  SiDropbox,
-  SiFramer,
-  SiGithub,
-  SiGitlab,
-  SiLinear,
-  SiLoom,
-  SiNotion,
-  SiObsidian,
-  SiPostman,
-  SiSpotify,
-  SiStripe,
-  SiTrello,
-  SiTwitch,
-  SiVercel,
-  SiVimeo,
-  SiWebflow,
-  SiZapier,
-  SiZoom,
-} from "react-icons/si";
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -118,36 +94,36 @@ type App = {
 };
 
 const APPS: App[] = [
-  { Icon: SiLinear, color: "#5e6ad2" },
-  { Icon: SiStripe, color: "#635bff" },
-  { Icon: SiNotion },
+  { Icon: brandMark("linear"), color: "#5e6ad2" },
+  { Icon: brandMark("stripe"), color: "#635bff" },
+  { Icon: brandMark("notion") },
   { custom: <FigmaIcon /> },
-  { Icon: SiGitlab, color: "#fc6d26" },
-  { Icon: SiDiscord, color: "#5865f2" },
-  { Icon: SiSpotify, color: "#1db954" },
-  { Icon: SiVercel },
-  { Icon: SiFramer, color: "#0099ff" },
-  { Icon: SiTwitch, color: "#9146ff" },
-  { Icon: SiDropbox, color: "#0061ff" },
-  { Icon: SiAirtable, color: "#18bfff" },
-  { Icon: SiVimeo, color: "#1ab7ea" },
-  { Icon: SiZapier, color: "#ff4f00" },
-  { Icon: SiAsana, color: "#f06a6a" },
-  { Icon: SiTrello, color: "#0052cc" },
-  { Icon: SiLoom, color: "#625df5" },
-  { Icon: SiGithub },
-  { Icon: SiZoom, color: "#0b5cff" },
-  { Icon: SiCloudflare, color: "#f38020" },
-  { Icon: SiObsidian, color: "#7c3aed" },
-  { Icon: SiDatadog, color: "#632ca6" },
-  { Icon: SiWebflow, color: "#146ef5" },
-  { Icon: SiPostman, color: "#ff6c37" },
+  { Icon: brandMark("gitlab"), color: "#fc6d26" },
+  { Icon: brandMark("discord"), color: "#5865f2" },
+  { Icon: brandMark("spotify"), color: "#1db954" },
+  { Icon: brandMark("vercel") },
+  { Icon: brandMark("framer"), color: "#0099ff" },
+  { Icon: brandMark("twitch"), color: "#9146ff" },
+  { Icon: brandMark("dropbox"), color: "#0061ff" },
+  { Icon: brandMark("airtable"), color: "#18bfff" },
+  { Icon: brandMark("vimeo"), color: "#1ab7ea" },
+  { Icon: brandMark("zapier"), color: "#ff4f00" },
+  { Icon: brandMark("asana"), color: "#f06a6a" },
+  { Icon: brandMark("trello"), color: "#0052cc" },
+  { Icon: brandMark("loom"), color: "#625df5" },
+  { Icon: brandMark("github") },
+  { Icon: brandMark("zoom"), color: "#0b5cff" },
+  { Icon: brandMark("cloudflare"), color: "#f38020" },
+  { Icon: brandMark("obsidian"), color: "#7c3aed" },
+  { Icon: brandMark("datadog"), color: "#632ca6" },
+  { Icon: brandMark("webflow"), color: "#146ef5" },
+  { Icon: brandMark("postman"), color: "#ff6c37" },
 ];
 
 const IntegrationWall = () => {
   return (
     <FitScale width={460} height={300}>
-      <div className="relative h-full w-full overflow-hidden">
+      <div className="relative size-full overflow-hidden">
         <div
           className="absolute inset-0 flex items-center justify-center"
           style={{ perspective: "1400px" }}

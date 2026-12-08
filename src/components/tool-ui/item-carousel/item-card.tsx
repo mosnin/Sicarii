@@ -26,7 +26,7 @@ export function ItemCard({ item, onItemClick, onItemAction }: ItemCardProps) {
     <Card
       className={cn(
         "group @container/card relative flex w-52 min-w-48 flex-col gap-0 self-stretch overflow-clip rounded-md p-0 @lg:w-56",
-        isCardInteractive && "cursor-pointer hover:shadow",
+        isCardInteractive && "cursor-pointer hover:border-border-strong",
         "touch-manipulation",
       )}
     >
@@ -52,14 +52,14 @@ export function ItemCard({ item, onItemClick, onItemAction }: ItemCardProps) {
             decoding="async"
             draggable={false}
             className={cn(
-              "h-full w-full object-cover transition-transform duration-200",
+              "size-full object-cover transition-transform duration-200",
               isCardInteractive && "group-hover:scale-105",
             )}
           />
         ) : (
           <div
             className={cn(
-              "h-full w-full transition-transform duration-200",
+              "size-full transition-transform duration-200",
               isCardInteractive && "group-hover:scale-105",
             )}
             style={color ? { backgroundColor: color } : undefined}

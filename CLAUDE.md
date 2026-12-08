@@ -40,7 +40,7 @@ resold). Full identity: `docs/foundation/product.md` + `valueprop.md`.
 - Value proposition / positioning - `docs/foundation/valueprop.md`
 - Value proposition (legacy) - `@docs/foundation/value-proposition.md`
 - PRD / build brief - `docs/foundation/prd.md`
-- Brand kit - not yet provided (colors set: white/charcoal + `#1E4D2B`; logo at `public/logo.svg`)
+- Brand kit - not yet provided (colors set: baby blue `#5AB0E8` + white/charcoal on Twenty-style structure, see `DESIGN.md`; logo via `LogoMark`)
 - User experience - not yet provided
 
 Deep context and all decisions are indexed in `@docs/README.md`.
@@ -70,22 +70,41 @@ Deep context and all decisions are indexed in `@docs/README.md`.
 ## Project specifics
 
 - **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v4.
-  Auth: **Clerk**. UI: Radix + shadcn-style kit in `src/components/ui`,
-  `lucide-react`, `motion`, `next-themes`. Payments: **Stripe** (cards; migrated
+  Auth: **Clerk**, or **Sign in with Admetos** as the only sign-in when the
+  `ADMETOS_*` env is set (`docs/admetos.md`; one resolver, `getAuthContext`).
+  UI: Radix + shadcn-style kit in `src/components/ui`,
+  Jiggicons, `motion`, `next-themes`. Payments: **Stripe** (cards; migrated
   off Creem.io 2026-06-12) + x402 USDC for agents. Uploads: Uploadthing.
-- **ORM / DB:** target is **Prisma** ORM on **Supabase** Postgres.
-  ⚠️ _The tree still ships the original **Drizzle + Neon** layer (`src/db/`,
-  `drizzle.config.ts`). Migration to Prisma is an open cycle - see the Heading._
+- **ORM / DB:** **Prisma 7** ORM on **Supabase** Postgres; `prisma/schema.prisma`
+  is the one source of truth. The client is generated into `src/generated/prisma`
+  (import from `@/generated/prisma/client`, never `@prisma/client`) and connects
+  through the pg adapter in `src/lib/prisma.ts`; the CLI reads its URL from
+  `prisma.config.ts`. The Drizzle + Neon layer is gone.
+  `prisma/supabase-setup.sql` is generated from the schema
+  (`node scripts/supabase-sql.mjs`; a test fails when it drifts). Apply schema
+  changes with `pnpm db:deploy`.
 - **Package manager:** pnpm (`pnpm-lock.yaml`).
 - **Setup:** copy `.env.local.example` → `.env.local` and fill keys; `pnpm install`.
 - **Run (dev):** `pnpm dev` · **Build:** `pnpm build` · **Start:** `pnpm start`
-  · **Lint:** `pnpm lint`.
+  · **Lint:** `pnpm lint` (ESLint, then `pnpm lint:arch`: the mechanical rules in
+  this file and `AGENTS.md`, checked; see `lint/architecture.mjs`).
 - **Conventions:** import alias `@/*` → `src/*`. Route groups: `(auth)`,
   `(dashboard)`, `(admin)`. Theme tokens live in `src/app/globals.css`
-  (**baby-blue + white, light by default**; legacy `orange`/`brand` Tailwind
-  utilities are aliased to baby blue - rename is a tracked debt). Logo: the `λ`
+  (**baby-blue `#5AB0E8` + white, light by default, in an inset-card
+  shell: a sidebar on the window, one card with a 52px view header, lists
+  grouped with sticky folding headers; hairlines over shadows, 4/8px radii,
+  13px app body; ASCII signature kept** - see `DESIGN.md` and Card 0019; legacy `orange`/`brand`
+  utilities alias to baby blue - rename is a tracked debt). Logo: the `λ`
   mark via `LogoMark` (theme-swapped PNGs: blue light / white dark). The agent is
   named **Scalar** and uses the logo as its avatar/nav icon.
+- **Icons are Jiggicons (`@/components/jiggicons`, built from jiggicons.icons.json by scripts/sync-jiggicons.mjs); no other icon set.**
+  The folder is gitignored (the drawings are licensed to the key holder and
+  this repo is public): add an id to `jiggicons.icons.json`, then `pnpm icons`.
+  Without `JIGGICONS_LICENSE_KEY` paid icons build as neutral placeholders.
+  Other companies' marks go through `BrandLogo` (`src/components/brand-logo.tsx`).
+  **No sparkle, magic or lightning icons, in any icon set or as emoji. AI and agent concepts use `agents` or `bot`.**
+  Motion, sound and the Sounds setting: `DESIGN.md` section 7. `pnpm lint:arch` checks all of it.
+- **No dots hard rule:** the only acceptable dot shows whether a human is online (plus when they were last online). No status, unread, live, typing or decorative dots, no ping or pulse animations: use a word, a count, the agent mark, or nothing. `pnpm lint:arch` (`no-dots`) enforces it. See `DESIGN.md` section 4.
 - **Copy hard rule:** NEVER use em dashes or en dashes anywhere (UI, code,
   comments, docs, commits). Use commas, periods, colons, or a plain hyphen `-`.
 - **Enrichment accuracy hard rule:** enrichment must NEVER attach data for the
@@ -99,7 +118,7 @@ Deep context and all decisions are indexed in `@docs/README.md`.
   `export const viewport`; file-convention `app/manifest.ts` / `app/apple-icon.tsx`).
   Verify APIs against the installed Next, not memory.
 - **Origin:** rebranded from the `mosnin/fortitudov4` agency scaffolding (forked
-  the orange/charcoal studio site, then diverged to baby-blue/white - do not
+  the orange/charcoal studio site, then diverged to baby-blue/white, then adopted Twenty's structure (keeping baby blue) - do not
   reintroduce orange/charcoal as the brand).
 
 <!-- ritual:installed -->

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { Checkmark } from "@/components/jiggicons";
 import { SignUp } from "@clerk/nextjs";
 import { clerkAppearance } from "@/lib/clerk-appearance";
 import { cn } from "@/lib/utils";
@@ -17,11 +17,11 @@ export function SignUpForm() {
   const [agreed, setAgreed] = useState(false);
 
   return (
-    <div className="w-full min-w-0 overflow-hidden rounded-3xl border border-border bg-card/80 p-4 shadow-xl shadow-black/5 backdrop-blur-xl sm:p-8 dark:shadow-black/40">
+    <div className="w-full min-w-0 overflow-hidden rounded-[8px] border border-border bg-card p-4 sm:p-6">
       <div
         className={cn(
-          "transition-all duration-300",
-          !agreed && "select-none opacity-40 blur-[1.5px]"
+          "transition-opacity duration-200",
+          !agreed && "select-none opacity-40"
         )}
         inert={!agreed}
       >
@@ -32,35 +32,35 @@ export function SignUpForm() {
         />
       </div>
 
-      <div className="mt-6">
+      <div className="mt-5">
         {!agreed && (
-          <p className="mb-4 text-center text-xs text-muted-foreground">
+          <p className="mb-3 text-center text-xs text-muted-foreground">
             Agree to the terms below to create your account.
           </p>
         )}
 
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-background/50 p-4 text-left transition-colors hover:border-orange/40">
-          <span
-            className={cn(
-              "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors",
-              agreed ? "border-orange bg-orange text-white" : "border-border bg-background"
-            )}
-          >
-            {agreed && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
-          </span>
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-[8px] border border-border bg-card p-3 text-left transition-colors hover:border-primary/30">
           <input
             type="checkbox"
-            className="sr-only"
+            className="peer sr-only"
             checked={agreed}
             onChange={(e) => setAgreed(e.target.checked)}
           />
+          <span
+            className={cn(
+              "mt-0.5 flex peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card size-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors",
+              agreed ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"
+            )}
+          >
+            {agreed && <Checkmark className="size-3" />}
+          </span>
           <span className="text-sm leading-relaxed text-muted-foreground">
             I agree to Scalar&apos;s{" "}
-            <Link href="/terms" className="text-orange hover:text-orange-dark">
+            <Link href="/terms" className="text-primary hover:underline">
               Terms of Service
             </Link>{" "}
             and{" "}
-            <Link href="/privacy" className="text-orange hover:text-orange-dark">
+            <Link href="/privacy" className="text-primary hover:underline">
               Privacy Policy
             </Link>
             .

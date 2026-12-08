@@ -1,13 +1,8 @@
 import Link from "next/link";
-import {
-  Users,
-  Building2,
-  Plus,
-} from "lucide-react";
+import { Add, Building, People } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Card } from "@/components/ui/card";
 import { FloatIn } from "@/components/ui/float-in";
 import { ContactRows } from "@/components/dashboard/crm-rows";
 import { EntityRows } from "@/components/dashboard/crm-rows";
@@ -34,8 +29,8 @@ export default async function CrmPage({
   if (!user) {
     return (
       <div className="space-y-2">
-        <h1 className="font-brand text-2xl sm:text-3xl text-foreground">CRM</h1>
-        <p className="text-muted-foreground">
+        <h1 className="text-2xl font-semibold text-foreground">CRM</h1>
+        <p className="text-sm text-muted-foreground">
           Your account is being set up. Refresh in a moment.
         </p>
       </div>
@@ -48,47 +43,39 @@ export default async function CrmPage({
   ]);
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <FloatIn delay={0} className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-brand text-2xl sm:text-3xl text-foreground">CRM</h1>
-          <p className="text-muted-foreground mt-1">
-            Your context engine - businesses and the people inside them, owned and
-            enriched.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" asChild>
-            <Link href="/discover">
-              Discover
-            </Link>
-          </Button>
-          <Button variant="glow" asChild>
-            <Link href={tab === "entities" ? "/crm/entity/new" : "/crm/new"}>
-              <Plus className="mr-1 h-4 w-4" />
-              {tab === "entities" ? "Add entity" : "Add contact"}
-            </Link>
-          </Button>
-          {tab === "entities" && <CrmHeaderMenu />}
+    <div className="space-y-4">
+      {/* The view header carries the title; this one is for assistive tech. */}
+      <h1 className="sr-only">CRM</h1>
+
+      {/* Tabs, with the view's actions on the right */}
+      <FloatIn delay={0}>
+        <div className="flex flex-wrap items-end justify-between gap-2 border-b border-border">
+          <div className="flex gap-1">
+            <TabLink href="/crm?tab=contacts" active={tab === "contacts"}>
+              Contacts
+              <span className="text-muted-foreground/60 tabular-nums">{contactCount}</span>
+            </TabLink>
+            <TabLink href="/crm?tab=entities" active={tab === "entities"}>
+              Entities
+              <span className="text-muted-foreground/60 tabular-nums">{entityCount}</span>
+            </TabLink>
+          </div>
+          <div className="flex items-center gap-2 pb-1.5">
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/discover">Discover</Link>
+            </Button>
+            <Button size="sm" asChild>
+              <Link href={tab === "entities" ? "/crm/entity/new" : "/crm/new"}>
+                <Add className="size-4" />
+                {tab === "entities" ? "Add entity" : "Add contact"}
+              </Link>
+            </Button>
+            {tab === "entities" && <CrmHeaderMenu />}
+          </div>
         </div>
       </FloatIn>
 
-      {/* Tabs */}
-      <FloatIn delay={0.06}>
-        <div className="flex gap-1 border-b border-border">
-          <TabLink href="/crm?tab=contacts" active={tab === "contacts"}>
-            Contacts
-            <span className="text-muted-foreground">{contactCount}</span>
-          </TabLink>
-          <TabLink href="/crm?tab=entities" active={tab === "entities"}>
-            Entities
-            <span className="text-muted-foreground">{entityCount}</span>
-          </TabLink>
-        </div>
-      </FloatIn>
-
-      <FloatIn delay={0.1}>
+      <FloatIn delay={0.04}>
         {tab === "contacts" ? (
           <ContactsList userId={user.id} page={page} />
         ) : (
@@ -152,7 +139,7 @@ function TabLink({
     <Link
       href={href}
       className={cn(
-        "-mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm transition-colors",
+        "-mb-px flex h-9 items-center gap-1.5 border-b-2 px-2 text-sm transition-colors",
         active
           ? "border-primary text-foreground font-medium"
           : "border-transparent text-muted-foreground hover:text-foreground"
@@ -176,26 +163,26 @@ async function ContactsList({ userId, page }: { userId: string; page: number }) 
 
   if (contacts.length === 0) {
     return (
-      <Card>
+      <div className="py-16">
         <EmptyState
-          icon={Users}
+          icon={People}
           title="Let's find your people"
           description="Tell Scalar who you sell to and it discovers real people into your CRM, verified and deduped. Or add one by hand."
           action={
             <div className="flex flex-col items-center gap-2 sm:flex-row">
-              <Button variant="glow" asChild>
+              <Button asChild>
                 <Link href="/discover">Discover people</Link>
               </Button>
               <Button variant="outline" asChild>
                 <Link href="/crm/new">
-                  <Plus className="mr-1 h-4 w-4" />
+                  <Add className="size-4" />
                   Add manually
                 </Link>
               </Button>
             </div>
           }
         />
-      </Card>
+      </div>
     );
   }
 
@@ -227,26 +214,26 @@ async function EntitiesList({ userId, page }: { userId: string; page: number }) 
 
   if (entities.length === 0) {
     return (
-      <Card>
+      <div className="py-16">
         <EmptyState
-          icon={Building2}
+          icon={Building}
           title="Let's find your companies"
           description="Describe your ideal customer and Scalar discovers matching businesses with full profiles, straight into your pipeline. Or add one by hand."
           action={
             <div className="flex flex-col items-center gap-2 sm:flex-row">
-              <Button variant="glow" asChild>
+              <Button asChild>
                 <Link href="/discover">Discover companies</Link>
               </Button>
               <Button variant="outline" asChild>
                 <Link href="/crm/entity/new">
-                  <Plus className="mr-1 h-4 w-4" />
+                  <Add className="size-4" />
                   Add manually
                 </Link>
               </Button>
             </div>
           }
         />
-      </Card>
+      </div>
     );
   }
 

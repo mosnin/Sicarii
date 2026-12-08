@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Checkmark, Copy } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 
 export function WebhookUrl({ url }: { url: string }) {
@@ -11,6 +12,7 @@ export function WebhookUrl({ url }: { url: string }) {
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      playIconSound(Copy);
       setTimeout(() => setCopied(false), 1500);
     } catch {
       /* clipboard unavailable */
@@ -18,10 +20,10 @@ export function WebhookUrl({ url }: { url: string }) {
   }
 
   return (
-    <div className="flex items-center gap-2 rounded-xl bg-muted/50 px-3 py-2">
+    <div className="flex h-8 items-center gap-2 rounded-[4px] border border-border bg-muted/40 pl-2.5 pr-0.5">
       <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{url}</code>
-      <Button variant="ghost" size="sm" onClick={copy} aria-label="Copy webhook URL">
-        {copied ? <Check className="h-3.5 w-3.5 text-primary" /> : <Copy className="h-3.5 w-3.5" />}
+      <Button variant="ghost" size="icon-xs" onClick={copy} aria-label="Copy webhook URL">
+        {copied ? <Checkmark animate="mount" className="size-4 text-success" /> : <Copy className="size-4" />}
       </Button>
     </div>
   );

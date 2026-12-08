@@ -1,9 +1,9 @@
 export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import {
   enrichDomain,
   getCompanyTechStack,
@@ -52,7 +52,7 @@ export async function POST(
     // Each call hits a paid provider (Explorium/Pipe0); cap per user.
     const rate = await checkRateLimit(`entity-enrich:${user.id}`, 20, 60_000);
     if (!rate.success) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+      return refusal(rate, { message: "Too many requests" });
     }
 
     const body = (await req.json().catch(() => null)) as { type?: Aspect } | null;

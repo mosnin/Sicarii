@@ -1,4 +1,4 @@
-import { checkRateLimit } from "@/lib/rate-limit";
+import { bodyTooLarge, cappedRequest, checkRateLimit, clientAddress, OAUTH_BODY_CAP, refusal } from "@/lib/rate-limit";
 import { signClientId } from "@/lib/oauth";
 
 const cors = {
@@ -7,19 +7,17 @@ const cors = {
   "Access-Control-Allow-Headers": "Content-Type",
 };
 
-function clientIp(req: Request): string {
-  return (req.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown").trim();
-}
 
 // OAuth 2.0 Dynamic Client Registration (RFC 7591). We register PKCE public
 // clients statelessly: the client_id is opaque and PKCE secures the exchange,
 // so no client table is needed. Echoes back the client's metadata.
-export async function POST(req: Request) {
-  // Public, unauthenticated DCR endpoint - cap registrations per IP so it can't
-  // be used to spam client registrations.
-  if (!(await checkRateLimit(`oauth-register:${clientIp(req)}`, 20, 60 * 60_000)).success) {
-    return Response.json({ error: "rate_limited" }, { status: 429, headers: cors });
-  }
+export async function POST(original: Request) {
+  // Public, unauthenticated DCR endpoint - cap registrations per address so it
+  // can't be used to spam client registrations. Same budget as /oauth/register.
+  const limited = await checkRateLimit(`oauth-register:${clientAddress(original)}`, 20, 60 * 60_000);
+  if (!limited.success) return refusal(limited, { headers: cors, description: "Too many client registrations from this address" });
+  const req = await cappedRequest(original, OAUTH_BODY_CAP);
+  if (!req) return bodyTooLarge(cors);
 
   const body = (await req.json().catch(() => ({}))) as {
     redirect_uris?: string[];

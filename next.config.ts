@@ -25,6 +25,13 @@ const cspHeader = [
   "connect-src 'self' https://*.tryscalar.xyz https://*.clerk.dev https://*.clerk.accounts.dev https://challenges.cloudflare.com https://uploadthing.com https://utfs.io https://api.stripe.com",
   // demo.arcade.software hosts the homepage hero product demo embed.
   "frame-src 'self' https://*.tryscalar.xyz https://*.clerk.dev https://*.clerk.accounts.dev https://challenges.cloudflare.com https://demo.arcade.software https://js.stripe.com",
+  // No one frames Scalar, no plugins, and no <base> can repoint relative URLs.
+  // form-action is deliberately absent: the OAuth consent form and Admetos
+  // sign-out are POSTs that redirect to another origin (the client's
+  // redirect_uri, the issuer's end_session_endpoint), which it would block.
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
 ].join("; ");
 
 const nextConfig: NextConfig = {
@@ -41,6 +48,9 @@ const nextConfig: NextConfig = {
     return [
       { source: "/.well-known/oauth-authorization-server", destination: "/oauth/metadata/authorization-server" },
       { source: "/.well-known/oauth-authorization-server/:path*", destination: "/oauth/metadata/authorization-server" },
+      // MCP clients read the authorization server's metadata from either discovery path (ADR 0058); both answer the same document.
+      { source: "/.well-known/openid-configuration", destination: "/oauth/metadata/authorization-server" },
+      { source: "/.well-known/openid-configuration/:path*", destination: "/oauth/metadata/authorization-server" },
       { source: "/.well-known/oauth-protected-resource", destination: "/oauth/metadata/protected-resource" },
       { source: "/.well-known/oauth-protected-resource/:path*", destination: "/oauth/metadata/protected-resource" },
     ];
@@ -54,7 +64,7 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           {
             key: "Strict-Transport-Security",
-            value: "max-age=31536000; includeSubDomains",
+            value: "max-age=63072000; includeSubDomains",
           },
           // Modern guidance is to disable the legacy XSS auditor (it could
           // introduce vulnerabilities); rely on CSP instead.
@@ -71,6 +81,10 @@ const nextConfig: NextConfig = {
             key: "Content-Security-Policy",
             value: cspHeader,
           },
+          // A cross-origin window cannot script this one; popups Scalar opens
+          // (Clerk social sign-in, Stripe) keep working.
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+          { key: "X-DNS-Prefetch-Control", value: "on" },
         ],
       },
     ];

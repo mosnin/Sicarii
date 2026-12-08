@@ -1,16 +1,8 @@
 "use client";
 
 import * as React from "react";
-import type { LucideIcon } from "lucide-react";
-import {
-  FileText,
-  Globe,
-  Code2,
-  Newspaper,
-  Database,
-  File,
-  ExternalLink,
-} from "lucide-react";
+import { Code, Database, Document, DocumentText, Globe, News, Open } from "@/components/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 import { cn, Popover, PopoverContent, PopoverTrigger } from "./_adapter";
 
 import { openSafeNavigationHref, sanitizeHref } from "../shared/media";
@@ -22,13 +14,13 @@ import type {
 
 const FALLBACK_LOCALE = "en-US";
 
-const TYPE_ICONS: Record<CitationType, LucideIcon> = {
+const TYPE_ICONS: Record<CitationType, JiggiconComponent> = {
   webpage: Globe,
-  document: FileText,
-  article: Newspaper,
+  document: DocumentText,
+  article: News,
   api: Database,
-  code: Code2,
-  other: File,
+  code: Code,
+  other: Document,
 };
 
 function extractDomain(url: string): string | undefined {
@@ -136,7 +128,7 @@ export function Citation(props: CitationProps) {
       className="bg-muted size-3.5 shrink-0 rounded object-cover"
     />
   ) : (
-    <TypeIcon className="size-3.5 shrink-0 opacity-60" aria-hidden="true" />
+    <TypeIcon animate="none" className="size-3.5 shrink-0 opacity-60" aria-hidden="true" />
   );
 
   const { open, handleMouseEnter, handleMouseLeave } = useHoverPopover();
@@ -204,8 +196,8 @@ export function Citation(props: CitationProps) {
     >
       <div
         className={cn(
-          "group @container relative isolate flex w-full min-w-0 flex-col overflow-hidden rounded-xl",
-          "border-border bg-card border text-sm shadow-xs",
+          "group @container relative isolate flex w-full min-w-0 flex-col overflow-hidden rounded-[8px]",
+          "border-border bg-card border text-sm",
           "transition-colors duration-150",
           sanitizedHref && [
             "cursor-pointer",
@@ -225,7 +217,7 @@ export function Citation(props: CitationProps) {
               <span className="truncate font-medium">{domain}</span>
               {(author || publishedAt) && (
                 <span className="opacity-70">
-                  <span className="opacity-60"> — </span>
+                  <span className="opacity-60"> - </span>
                   {author}
                   {author && publishedAt && ", "}
                   {publishedAt && (
@@ -237,7 +229,7 @@ export function Citation(props: CitationProps) {
               )}
             </div>
             {sanitizedHref && (
-              <ExternalLink className="size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
+              <Open animate="none" className="size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
             )}
           </div>
 

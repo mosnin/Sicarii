@@ -60,8 +60,8 @@ function FitScale({
 const EmptySchedule = () => {
   return (
     <FitScale width={460} height={300}>
-      <div className="relative h-full w-full overflow-hidden">
-        <div className="flex h-full w-full flex-col items-center justify-center gap-4 px-6">
+      <div className="relative size-full overflow-hidden">
+        <div className="flex size-full flex-col items-center justify-center gap-4 px-6">
           <div className="relative h-48 w-92">
             <ScheduleRow className="absolute top-0 left-28" />
             <ScheduleRow className="absolute top-16 left-2" />

@@ -1,11 +1,19 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap');
+@layer theme, base, clerk, components, utilities;
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./squircle.css";
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Scalar tokens. Colors are Scalar's own baby-blue + white system (light by
+ * default); the geometry, density and elevation follow Twenty's design
+ * language (twentyhq/twenty): hairline borders over shadows, 4px/8px radii,
+ * a 13px app body, gray app chrome around a white work surface.
+ */
 :root {
-  --radius: 0.625rem;
+  --radius: 0.28rem;
 
   /* Rainbow button colors */
   --color-1: 0 100% 63%;
@@ -14,21 +22,25 @@
   --color-4: 195 100% 63%;
   --color-5: 90 100% 63%;
 
-  /* Scalar - Charcoal & Green Palette */
+  /* Scalar palette */
   --background: #ffffff;
   --foreground: #1C1C1C;
   --card: #ffffff;
   --card-foreground: #1C1C1C;
   --popover: #ffffff;
   --popover-foreground: #1C1C1C;
+  /* Baby blue is a fill. Text on it is charcoal (white measures 2.4:1), and
+     blue text on light surfaces is the darker primary ink (text-primary,
+     links), never the fill colour. See DESIGN.md "Colour". */
   --primary: #5AB0E8;
-  --primary-foreground: #ffffff;
+  --primary-foreground: #1C1C1C;
+  --primary-ink: #1F6FA6;
   --secondary: #F5F5F5;
   --secondary-foreground: #1C1C1C;
   --muted: #F5F5F5;
   --muted-foreground: #737373;
   --accent: #E6F3FC;
-  --accent-foreground: #5AB0E8;
+  --accent-foreground: var(--primary-ink);
   --destructive: #DC2626;
   --destructive-foreground: #ffffff;
   --border: #E5E5E5;
@@ -36,6 +48,33 @@
   --ring: #5AB0E8;
   --success: #16A34A;
   --warning: #EAB308;
+
+  /* Twenty-style structure tokens, filled from the Scalar neutrals */
+  --surface: #FAFAFA;          /* app chrome / drawer */
+  --surface-2: #F5F5F5;
+  --surface-3: #EBEBEB;
+  --hover: rgba(28, 28, 28, 0.04);
+  --pressed: rgba(28, 28, 28, 0.07);
+  --fg-secondary: #525252;
+  --fg-tertiary: #737373;
+  --fg-light: #A3A3A3;
+  --border-strong: #D4D4D4;
+  --border-light: #F0F0F0;
+  --primary-soft: #E6F3FC;
+  --primary-soft-strong: #CDE8F9;
+
+  /* Status tags (text / background) */
+  --tag-blue: #1F6FA6;   --tag-blue-bg: #E6F3FC;
+  --tag-green: #15803D;  --tag-green-bg: #E8F7EE;
+  --tag-red: #B91C1C;    --tag-red-bg: #FDECEC;
+  --tag-orange: #B45309; --tag-orange-bg: #FEF5E1;
+  --tag-purple: #6D28D9; --tag-purple-bg: #F3EEFE;
+  --tag-gray: #525252;   --tag-gray-bg: #F0F0F0;
+
+  --shadow-light: 0px 2px 4px 0px rgba(0, 0, 0, 0.04), 0px 0px 4px 0px rgba(0, 0, 0, 0.08);
+  --shadow-strong: 2px 4px 16px 0px rgba(0, 0, 0, 0.12), 0px 2px 4px 0px rgba(0, 0, 0, 0.06);
+  --shadow-heavy: 0px 0px 8px 0px rgba(0, 0, 0, 0.12), 0px 8px 64px -16px rgba(0, 0, 0, 0.36), 0px 24px 56px -16px rgba(0, 0, 0, 0.06);
+
   --chart-1: #2E7DB3;
   --chart-2: #5AB0E8;
   --chart-3: #94A3B8;
@@ -76,7 +115,8 @@
   --popover: #141414;
   --popover-foreground: #F5F5F5;
   --primary: #5AB0E8;
-  --primary-foreground: #ffffff;
+  --primary-foreground: #1C1C1C;
+  --primary-ink: #5AB0E8;
   --secondary: #1C1C1C;
   --secondary-foreground: #F5F5F5;
   --muted: #1C1C1C;
@@ -90,6 +130,31 @@
   --ring: #8FCCF2;
   --success: #16A34A;
   --warning: #EAB308;
+
+  --surface: #111111;
+  --surface-2: #1C1C1C;
+  --surface-3: #2A2A2A;
+  --hover: rgba(255, 255, 255, 0.05);
+  --pressed: rgba(255, 255, 255, 0.09);
+  --fg-secondary: #D4D4D4;
+  --fg-tertiary: #A3A3A3;
+  --fg-light: #737373;
+  --border-strong: #3A3A3A;
+  --border-light: #1C1C1C;
+  --primary-soft: #0F2A3D;
+  --primary-soft-strong: #163A54;
+
+  --tag-blue: #8FCCF2;   --tag-blue-bg: #0F2A3D;
+  --tag-green: #4ADE80;  --tag-green-bg: #0F2A1A;
+  --tag-red: #F87171;    --tag-red-bg: #3A1212;
+  --tag-orange: #FBBF24; --tag-orange-bg: #33260A;
+  --tag-purple: #C4B5FD; --tag-purple-bg: #251B3D;
+  --tag-gray: #D4D4D4;   --tag-gray-bg: #262626;
+
+  --shadow-light: 0px 2px 4px 0px rgba(0, 0, 0, 0.24), 0px 0px 4px 0px rgba(0, 0, 0, 0.48);
+  --shadow-strong: 2px 4px 16px 0px rgba(0, 0, 0, 0.48), 0px 2px 4px 0px rgba(0, 0, 0, 0.32);
+  --shadow-heavy: 0px 0px 8px 0px rgba(0, 0, 0, 0.48), 0px 8px 64px -16px rgba(0, 0, 0, 0.8), 0px 24px 56px -16px rgba(0, 0, 0, 0.32);
+
   --chart-1: #3E96D6;
   --chart-2: #5AB0E8;
   --chart-3: #64748B;
@@ -117,6 +182,66 @@
   --warning-foreground: var(--color-amber-400);
 }
 
+/*
+ * Transitions (Admetos motion kit, from Transitions.dev). The kit's token
+ * layer first, then Scalar's alias block: the one place Scalar's timing and
+ * colour meet the kit. Durations are cut to Scalar's 0.1 to 0.25s scale and
+ * every overshoot easing becomes Scalar's ease-out (DESIGN.md section 6).
+ * Colours use the whole-colour tokens above, never hex.
+ */
+:root {
+  --t-dur-stagger: 40ms;
+  --t-dur-micro: 80ms;
+  --t-dur-quick: 150ms;
+  --t-dur-fast: 250ms;
+  --t-dur-medium: 350ms;
+  --t-dur-slow: 400ms;
+  --t-dur-emphasis: 500ms;
+  --t-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-ease-in-out: ease-in-out;
+  --t-ease-linear: linear;
+  --t-ease-bob: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --t-ease-snap: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --t-ease-pop: cubic-bezier(0.34, 1.96, 0.64, 1);
+  --t-ease-spring: cubic-bezier(0.34, 3.85, 0.64, 1);
+  --t-blur-hair: 1px;
+  --t-blur-small: 2px;
+  --t-ink: var(--foreground, CanvasText);
+  --t-ink-muted: var(--muted-foreground, color-mix(in srgb, CanvasText 55%, Canvas));
+  --t-track: var(--muted, color-mix(in srgb, CanvasText 8%, Canvas));
+  --t-raised: var(--card, Canvas);
+  --t-accent: var(--primary, CanvasText);
+  --t-knob: var(--t-raised);
+  --t-shadow: color-mix(in srgb, var(--t-ink) 12%, transparent);
+}
+
+/* Scalar alias block (ROLLOUT.md). */
+:root {
+  --t-dur-micro: 75ms;
+  --t-dur-quick: 150ms;
+  --t-dur-fast: 200ms;
+  --t-dur-medium: 250ms;
+  --t-dur-slow: 250ms;
+  --t-dur-emphasis: 300ms;
+  --t-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --t-ease-in-out: var(--t-ease-out);
+  --t-ease-bob: var(--t-ease-out);
+  --t-ease-snap: var(--t-ease-out);
+  --t-ease-pop: var(--t-ease-out);
+  --t-ease-spring: var(--t-ease-out);
+  --t-ink: var(--foreground);
+  --t-ink-muted: var(--muted-foreground);
+  --t-track: var(--muted);
+  --t-raised: var(--card);
+  --t-accent: var(--primary);
+  --t-shadow: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+/* Scalar prefers hairlines over shadows in dark. */
+.dark {
+  --t-shadow: transparent;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -126,6 +251,10 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  /* text-primary reads the ink, so every blue word and link passes AA while
+     bg-primary, border-primary and ring-primary keep the baby-blue fill. */
+  --text-color-primary: var(--primary-ink);
+  --color-primary-ink: var(--primary-ink);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -139,6 +268,41 @@
   --color-ring: var(--ring);
   --color-success: var(--success);
   --color-warning: var(--warning);
+
+  /* Twenty-aligned extras */
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-hover: var(--hover);
+  --color-pressed: var(--pressed);
+  --color-fg-secondary: var(--fg-secondary);
+  --color-fg-tertiary: var(--fg-tertiary);
+  --color-fg-light: var(--fg-light);
+  --color-border-strong: var(--border-strong);
+  --color-border-light: var(--border-light);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-strong: var(--primary-soft-strong);
+  --color-tag-blue: var(--tag-blue);
+  --color-tag-blue-bg: var(--tag-blue-bg);
+  --color-tag-green: var(--tag-green);
+  --color-tag-green-bg: var(--tag-green-bg);
+  --color-tag-red: var(--tag-red);
+  --color-tag-red-bg: var(--tag-red-bg);
+  --color-tag-orange: var(--tag-orange);
+  --color-tag-orange-bg: var(--tag-orange-bg);
+  --color-tag-purple: var(--tag-purple);
+  --color-tag-purple-bg: var(--tag-purple-bg);
+  --color-tag-gray: var(--tag-gray);
+  --color-tag-gray-bg: var(--tag-gray-bg);
+
+  /* Twenty elevation: hairlines first, shadows only for floating layers. */
+  --shadow-xs: 0px 1px 2px 0px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0px 1px 2px 0px rgba(0, 0, 0, 0.04);
+  --shadow: var(--shadow-light);
+  --shadow-md: var(--shadow-light);
+  --shadow-lg: var(--shadow-strong);
+  --shadow-xl: var(--shadow-strong);
+  --shadow-2xl: var(--shadow-heavy);
 
   --color-charcoal: #1C1C1C;
   --color-charcoal-light: #2A2A2A;
@@ -157,7 +321,7 @@
   --color-orange-glow: rgba(90, 176, 232, 0.4);
 
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --font-mono: "DM Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   --font-brand: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
   /* Manifesto page (/manifesto) typefaces */
   --font-manrope: "Manrope", sans-serif;
@@ -309,16 +473,15 @@ body {
   }
 }
 
-/* Scalar brand type - Space Grotesk, a clean geometric grotesk. Used for
-   headings and the wordmark in the app shell. Pairs with Inter body copy and
-   the ASCII signature in the dock. */
+/* Scalar brand type - Space Grotesk for headings and the wordmark, Inter for
+   body copy. */
 h1,
 .font-brand {
   font-family: var(--font-brand);
   letter-spacing: -0.01em;
 }
 
-/* Utility classes */
+/* Accent word: the baby-blue gradient. */
 .text-gradient-orange {
   background: linear-gradient(135deg, #5AB0E8, #8FCCF2, #BFE2F8);
   -webkit-background-clip: text;
@@ -326,16 +489,334 @@ h1,
   background-clip: text;
 }
 
+/* The brand CTA. Twenty geometry (set by the Button), Scalar gradient fill,
+   a softer glow than before. */
 .glow-button {
   position: relative;
   background: linear-gradient(135deg, #5AB0E8, #3A8FCC);
-  box-shadow: 0 0 20px rgba(90, 176, 232, 0.4);
-  transition: all 0.3s ease;
+  box-shadow: 0 0 12px rgba(90, 176, 232, 0.3);
+  transition: box-shadow 0.15s ease, filter 0.15s ease;
 }
 
 .glow-button:hover {
-  box-shadow: 0 0 30px rgba(90, 176, 232, 0.6);
-  transform: translateY(-1px);
+  box-shadow: 0 0 18px rgba(90, 176, 232, 0.45);
+  filter: brightness(1.04);
+}
+
+/* ── App scale (signed-in product + auth) ─────────────────────────────────
+   Twenty runs at a 13px body. Any page that mounts `.app-shell` re-tunes the
+   Tailwind type ramp so existing utilities land on Twenty's sizes; `:has`
+   reaches portalled menus and dialogs too. Spacing is untouched. */
+:root:has(.app-shell) {
+  --text-xs: 0.6875rem;   /* 11px */
+  --text-sm: 0.8125rem;   /* 13px */
+  --text-base: 0.875rem;  /* 14px */
+  --text-lg: 1rem;        /* 16px */
+  --text-xl: 1.125rem;    /* 18px */
+  --text-2xl: 1.25rem;    /* 20px */
+  --text-3xl: 1.5rem;     /* 24px */
+  --text-4xl: 1.75rem;    /* 28px */
+  --text-5xl: 2rem;       /* 32px */
+  --text-6xl: 2.25rem;    /* 36px */
+  --tracking-widest: 0.04em;
+}
+:root:has(.app-shell) body {
+  background: var(--surface);
+  font-size: 0.8125rem;
+}
+.app-shell ::selection {
+  background: var(--primary-soft-strong);
+}
+
+/* Twenty-style section label: small, medium weight, tertiary gray. */
+.twenty-label {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--fg-tertiary);
+  letter-spacing: 0.01em;
+}
+
+/* Hairline grid table, the Twenty record table. */
+.twenty-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8125rem;
+}
+.twenty-table th {
+  height: 32px;
+  padding: 0 8px;
+  text-align: left;
+  font-weight: 500;
+  color: var(--fg-tertiary);
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  white-space: nowrap;
+}
+.twenty-table td {
+  height: 32px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+}
+.twenty-table th:last-child,
+.twenty-table td:last-child {
+  border-right: 0;
+}
+.twenty-table tbody tr:hover td {
+  background: var(--surface);
+}
+
+/* ── The shell: a window, a sidebar on it, and one inset card ─────────────
+   Adapted from yoji (Apache-2.0). Measured grammar, said in Scalar's tokens:
+   the sidebar sits on the window colour with nothing behind it (236px, 200px
+   under 1240px, an 84px icon rail under 980px); the page is one inset card
+   8px from the window's edges with a lit top edge, and nothing crosses it; a
+   52px view header names the view. Radii stay on Scalar's 4/8px scale and
+   motion stays on Scalar's ease (--t-ease-out) and 0.25s ceiling. Under
+   768px the product's own phone shell applies: no sidebar, a full-bleed card
+   and the bottom tab bar (DESIGN.md section 8). */
+:root {
+  --shell-highlight: color-mix(in oklab, var(--background) 70%, transparent);
+  --skeleton-shine: color-mix(in oklab, var(--foreground) 5%, var(--surface-2));
+}
+.dark {
+  --shell-highlight: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --skeleton-shine: color-mix(in oklab, var(--foreground) 8%, var(--surface-2));
+}
+.shell-win {
+  --shell-inset: 8px;
+  --side-w: 236px;
+  --view-head-h: 52px;
+  /* Sticky group headers sit under the view header on the phone (the window
+     scrolls there) and at the card's top from 768px (the card scrolls). */
+  --sticky-top: var(--view-head-h);
+  min-height: 100dvh;
+  background: var(--surface);
+  color: var(--foreground);
+}
+@media (max-width: 1239.98px) { .shell-win { --side-w: 200px; } }
+@media (max-width: 979.98px) { .shell-win { --side-w: 84px; } }
+
+.shell-side { display: none; }
+.shell-frame { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.shell-card { display: flex; min-height: 0; flex: 1; flex-direction: column; background: var(--background); }
+
+@media (min-width: 768px) {
+  .shell-win { --sticky-top: 0px; display: flex; height: 100dvh; overflow: hidden; }
+  .shell-side {
+    position: relative;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: var(--side-w);
+    padding: var(--shell-inset) 10px 10px;
+    transition: margin-left var(--t-dur-slow) var(--t-ease-out), visibility 0s;
+  }
+  .shell-win[data-side="hidden"] .shell-side {
+    margin-left: calc(-1 * var(--side-w));
+    visibility: hidden;
+    transition: margin-left var(--t-dur-slow) var(--t-ease-out), visibility 0s var(--t-dur-slow);
+  }
+  .shell-card {
+    overflow: hidden;
+    margin: var(--shell-inset) var(--shell-inset) var(--shell-inset) 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: inset 0 1px 0 var(--shell-highlight);
+    transition: margin-left var(--t-dur-slow) var(--t-ease-out);
+  }
+  .shell-win[data-side="hidden"] .shell-card { margin-left: var(--shell-inset); }
+  .shell-scroll { min-height: 0; flex: 1; overflow-y: auto; }
+}
+
+/* Sidebar parts. Rows are 30px with 4px corners (Scalar's control radius). */
+.side-head { display: flex; height: var(--view-head-h); align-items: center; gap: 4px; padding: 0 2px 0 8px; }
+.side-brand { display: flex; min-width: 0; align-items: center; gap: 9px; font-size: 0.875rem; font-weight: 600; letter-spacing: -0.02em; }
+.side-ws { margin-bottom: 4px; }
+.side-sec { padding: 20px 8px 6px; font-size: 0.75rem; font-weight: 500; color: var(--fg-tertiary); }
+.nav-row {
+  display: flex;
+  width: 100%;
+  height: 30px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--fg-secondary);
+  transition: background-color var(--t-dur-micro) var(--t-ease-out), color var(--t-dur-micro) var(--t-ease-out);
+}
+.nav-row:hover { background: var(--hover); color: var(--foreground); }
+.nav-row[aria-current="page"], .nav-row[aria-expanded="true"] { background: var(--pressed); color: var(--foreground); }
+.nav-row svg { width: 16px; height: 16px; flex: none; }
+.nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-foot { margin-top: auto; padding-top: 8px; }
+.side-me {
+  display: flex;
+  height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 0 4px 0 6px;
+  border-radius: 8px;
+}
+.side-me:hover { background: var(--hover); }
+
+/* The icon rail, 768 to 980px: glyphs only, centred, labels kept for
+   assistive tech through each row's aria-label. */
+@media (min-width: 768px) and (max-width: 979.98px) {
+  .side-head { justify-content: center; padding: 0; }
+  .side-brand-name, .side-collapse, .side-ws, .side-sec-label { display: none; }
+  .side-sec { padding: 12px 0 0; }
+  .nav-row { justify-content: center; padding: 0; }
+  .nav-label { display: none; }
+  .side-me { height: auto; flex-direction: column-reverse; gap: 4px; padding: 6px 0; }
+}
+
+/* The view header: 52px, the view's title and one line under it. */
+.view-head {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  height: var(--view-head-h);
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+}
+@media (min-width: 980px) { .view-head { padding: 0 14px 0 24px; } }
+@media (min-width: 768px) { .view-head { position: static; } }
+.view-title { font-size: 0.875rem; font-weight: 600; letter-spacing: -0.02em; color: var(--foreground); }
+.view-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; color: var(--fg-tertiary); }
+
+/* ── Grouped list: sticky 36px group headers that fold ── */
+.glist { padding-bottom: 48px; }
+.glist-group + .glist-group { margin-top: 6px; }
+.glist-group:first-child { margin-top: 4px; }
+.glist-head {
+  position: sticky;
+  top: var(--sticky-top);
+  z-index: 2;
+  display: flex;
+  height: 36px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 0 12px;
+  background: var(--background);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+@media (min-width: 640px) { .glist-head { padding: 0 14px 0 24px; } }
+.glist-toggle { display: flex; min-width: 0; flex: 1; align-items: center; justify-content: flex-start; gap: 10px; height: 100%; padding: 0; border: 0; text-align: left; font-size: inherit; font-weight: inherit; color: var(--foreground); }
+.glist-toggle:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--primary); border-radius: 4px; }
+.glist-chev { width: 12px; height: 12px; flex: none; margin-left: -4px; color: var(--fg-tertiary); transition: transform var(--t-dur-quick) var(--t-ease-out); }
+.glist-group[data-open="false"] .glist-chev { transform: rotate(-90deg); }
+.glist-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glist-count { flex: none; font-size: 0.75rem; font-weight: 400; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }
+.glist-act {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--fg-tertiary);
+  opacity: 0;
+  transition: opacity var(--t-dur-micro) var(--t-ease-out), background-color var(--t-dur-micro) var(--t-ease-out);
+}
+.glist-act svg { width: 14px; height: 14px; }
+.glist-head:hover .glist-act, .glist-head:focus-within .glist-act { opacity: 1; }
+.glist-act:hover { background: var(--pressed); color: var(--foreground); }
+.glist-act:focus-visible { outline: none; opacity: 1; box-shadow: inset 0 0 0 2px var(--primary); }
+@media (hover: none) { .glist-act { opacity: 1; } }
+.glist-rows { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--t-dur-fast) var(--t-ease-out); }
+.glist-rows > div { min-height: 0; overflow: hidden; }
+.glist-group[data-open="false"] .glist-rows { grid-template-rows: 0fr; }
+.glist-more { display: flex; width: 100%; height: 32px; align-items: center; justify-content: flex-start; padding: 0 12px; border: 0; font-weight: 400; font-size: 0.8125rem; color: var(--fg-tertiary); }
+.glist-more:hover { color: var(--foreground); }
+@media (min-width: 640px) { .glist-more { padding: 0 24px 0 54px; } }
+.glist-tray { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 14px 12px 24px; font-size: 0.75rem; color: var(--fg-tertiary); }
+@media (min-width: 640px) { .glist-tray { padding: 14px 24px 24px; } }
+.glist-chip { display: inline-flex; height: 24px; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 0.75rem; font-weight: 400; color: var(--fg-secondary); }
+.glist-chip:hover { background: var(--hover); color: var(--foreground); }
+.glist-empty { padding: 28px 12px; font-size: 0.8125rem; color: var(--fg-tertiary); }
+@media (min-width: 640px) { .glist-empty { padding: 28px 24px; } }
+
+/* A row: one title, one meta line, a value on the right. 32px from 640px
+   (Scalar's compact row); on a phone the meta drops under the title and the
+   row grows to a 44px touch target. */
+.glist-row {
+  position: relative;
+  display: grid;
+  min-height: 44px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 6px 12px;
+  color: var(--foreground);
+  transition: background-color var(--t-dur-micro) var(--t-ease-out);
+}
+.glist-row:hover { background: var(--hover); }
+.glist-item { display: flex; align-items: stretch; }
+.glist-item[data-picked="true"] { background: color-mix(in oklab, var(--primary) 10%, transparent); }
+.glist-pickbox { display: flex; flex: none; align-items: center; padding-left: 12px; }
+.glist-item > .glist-row { min-width: 0; flex: 1; }
+.glist-pickbox + .glist-row { padding-left: 10px; }
+@media (min-width: 640px) { .glist-pickbox { padding-left: 24px; } }
+.glist-row:focus-visible { outline: none; box-shadow: inset 2px 0 0 var(--primary); background: var(--hover); }
+.glist-main { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.glist-line { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.glist-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.glist-meta { display: flex; min-width: 0; align-items: center; gap: 6px; overflow: hidden; font-size: 0.75rem; color: var(--fg-secondary); }
+.glist-pill {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 16rem;
+  height: 20px;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.glist-pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.glist-pill.is-wide { display: none; }
+.glist-value { font-size: 0.75rem; color: var(--fg-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (min-width: 640px) {
+  .glist-row { min-height: 32px; height: 32px; padding: 0 24px; column-gap: 12px; }
+  .glist-main { flex-direction: row; align-items: center; gap: 12px; }
+  .glist-line { flex: 0 1 auto; max-width: 50%; }
+  .glist-meta { flex: 1 1 auto; }
+  .glist-pill.is-wide { display: inline-flex; }
+  .glist-value { font-size: 0.8125rem; }
+}
+.glist-skel i {
+  display: block;
+  height: 10px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--surface-2) 0%, var(--skeleton-shine) 50%, var(--surface-2) 100%);
+  background-size: 200% 100%;
+  animation: glist-shimmer 1.4s linear infinite;
+}
+.glist-skel .glist-head, .glist-skel .glist-row { pointer-events: none; }
+.glist-skel .sk-head { width: 96px; }
+.glist-skel .sk-avatar { width: 20px; height: 20px; border-radius: 9999px; }
+.glist-skel .sk-line { width: 42%; }
+.glist-skel .glist-row:nth-child(3n) .sk-line { width: 58%; }
+.glist-skel .glist-row:nth-child(3n + 1) .sk-line { width: 34%; }
+.glist-skel .sk-value { width: 56px; }
+@keyframes glist-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .glist-skel i { animation: none; }
+  .glist-rows, .glist-chev, .shell-side, .shell-card { transition: none; }
 }
 
 /* Phase tracker connector line */
@@ -568,7 +1049,7 @@ h1,
   }
   .prose a:not(.not-prose a) {
     font-weight: 500;
-    color: var(--color-primary);
+    color: var(--primary-ink);
     text-decoration: underline;
     text-underline-offset: var(--spacing);
   }

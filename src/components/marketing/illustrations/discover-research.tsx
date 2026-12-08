@@ -14,55 +14,15 @@
 import React from "react";
 
 import { FitScale } from "./fit-scale";
-
-const Search = ({ className = "" }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <circle cx="11" cy="11" r="7" />
-    <path d="M16.5 16.5 21 21" />
-  </svg>
-);
+import { ArrowEnterLeft, Search } from "@/components/jiggicons";
 
 const PulseDots = () => (
-  <span className="grid shrink-0 grid-cols-3 gap-0.5">
-    {[0, 1, 2].map((r) =>
-      [0, 1, 2].map((c) => (
-        <span
-          key={`${r}-${c}`}
-          className="ar-dot size-0.75 rounded-full bg-primary/70"
-          style={{ animationDelay: `${(r + c) * 0.13}s` }}
-        />
-      )),
-    )}
-    <style>{`@keyframes ar-pulse{0%,100%{opacity:.2}50%{opacity:.95}}.ar-dot{animation:ar-pulse 1.5s ease-in-out infinite}@media(prefers-reduced-motion:reduce){.ar-dot{animation:none;opacity:.6}}`}</style>
-  </span>
-);
-
-const Branch = ({ className = "" }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M5 5v6a3 3 0 0 0 3 3h11" />
-    <path d="m15 10 5 4-5 4" />
-  </svg>
+  <span className="shrink-0 text-xs text-neutral-400 dark:text-neutral-500">Working</span>
 );
 
 const Result = ({ title, subtitle }: { title: string; subtitle: string }) => (
   <div className="flex items-start gap-2.5">
-    <Branch className="mt-0.5 size-4 shrink-0 text-primary" />
+    <ArrowEnterLeft className="mt-0.5 size-4 shrink-0 text-primary" animate="none" />
     <div className="min-w-0 flex-1">
       <p className="truncate text-[13px] text-foreground">
         {title}
@@ -77,7 +37,7 @@ const Result = ({ title, subtitle }: { title: string; subtitle: string }) => (
 export function DiscoverResearch() {
   return (
     <FitScale width={580} height={440}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div className="mx-auto w-130 pt-7">
           <div className="flex flex-col items-end">
             <div className="w-fit max-w-90 rounded-2xl rounded-br-sm bg-muted px-4 py-3 border border-border">
@@ -86,25 +46,21 @@ export function DiscoverResearch() {
               </p>
             </div>
           </div>
-
           <div className="mt-6 flex items-center gap-2 text-[12.5px] text-muted-foreground">
             <PulseDots />
             <span>Planned in 4s</span>
           </div>
-
           <p className="mt-3 text-[13.5px] leading-[1.55] text-muted-foreground">
             On it - real companies only, each checked against your CRM by
             domain before anything is written.
           </p>
-
           <div className="mt-4 flex flex-col items-start gap-2.5 rounded-xl border border-border bg-card">
             <div className="flex w-full gap-2.5 border-b border-border px-4 py-3">
-              <Search className="size-4.5 shrink-0 text-muted-foreground" />
+              <Search className="size-4.5 shrink-0 text-muted-foreground" animate="none" />
               <span className="truncate text-[13.5px] text-foreground">
                 Series B · fintech · New York · hiring RevOps
               </span>
             </div>
-
             <div className="mt-2 space-y-3.5 px-4">
               <Result
                 title="Northwind Pay  ·  northwindpay.com"
@@ -121,7 +77,6 @@ export function DiscoverResearch() {
             </div>
           </div>
         </div>
-
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-[linear-gradient(to_top,var(--card),transparent)]" />
       </div>
     </FitScale>

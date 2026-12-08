@@ -115,7 +115,7 @@ const TICKS = Array.from({ length: N + 1 }, (_, i) => {
 const SpeedGauge = () => {
   return (
     <FitScale width={360} height={250}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute rounded-full blur-2xl dark:hidden"
@@ -143,7 +143,7 @@ const SpeedGauge = () => {
 
         <svg
           viewBox="0 0 360 250"
-          className="absolute inset-0 h-full w-full text-neutral-800 dark:text-white"
+          className="absolute inset-0 size-full text-neutral-800 dark:text-white"
           aria-hidden="true"
         >
           <defs>

@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          # 22.18+ runs the TypeScript oxlint config without a build step.
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - name: Design-system lint
+        run: pnpm lint:ds
+      - run: pnpm typecheck
+      - name: Test
+        run: pnpm test
+        env:
+          # MCPJam (tests/mcp-check.test.ts) sends anonymous usage events unless told not to.
+          DO_NOT_TRACK: "1"
+          MCPJAM_TELEMETRY_DISABLED: "1"

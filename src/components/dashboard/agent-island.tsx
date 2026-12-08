@@ -2,8 +2,8 @@
 
 /**
  * AgentIsland - the ambient status HUD, built on the DynamicIsland motion
- * surface (see DESIGN.md, Motion Surfaces). Floats top-center over the
- * dashboard like a hardware status island: collapsed it whispers the credit
+ * surface (see DESIGN.md, Motion Surfaces). Sits at the right of the view
+ * header like a hardware status island: collapsed it whispers the credit
  * meter; tapped, it springs open to the plan, meter, and live radar count.
  * Quiet leverage: the product state is always one glance away, never a page.
  */
@@ -16,10 +16,7 @@ import {
   DynamicContainer,
   useDynamicIslandSize,
 } from "@/components/ui/dynamic-island";
-
-function formatCredits(n: number): string {
-  return n.toLocaleString("en-US");
-}
+import { LiveNumber } from "@/components/number-flow/LiveNumber";
 
 function IslandBody({
   credits,
@@ -72,34 +69,26 @@ function IslandBody({
       }}
       aria-label={open ? "Collapse status" : "Expand status"}
       aria-expanded={open}
-      className="block h-full w-full cursor-pointer select-none focus-visible:outline-none"
+      className="block size-full cursor-pointer select-none focus-visible:outline-none"
     >
       {state.size === "compact" ? (
-        <DynamicContainer className="flex h-full w-full items-center justify-center gap-2 px-4">
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
-          </span>
+        <DynamicContainer className="flex size-full items-center justify-center gap-2 px-3">
           <span className="text-sm font-medium tabular-nums text-foreground">
-            {formatCredits(credits)} credits
+            <LiveNumber value={credits} locales="en-US" /> credits
           </span>
         </DynamicContainer>
       ) : (
-        <DynamicContainer className="flex h-full w-full items-center justify-between gap-4 px-6">
+        <DynamicContainer className="flex size-full items-center justify-between gap-4 px-3">
           <div className="flex flex-col items-start">
-            <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+            <span className="twenty-label">
               {plan} plan
             </span>
-            <span className="font-brand text-lg tabular-nums text-foreground">
-              {formatCredits(credits)} credits
+            <span className="text-sm font-semibold tabular-nums text-foreground">
+              <LiveNumber value={credits} locales="en-US" /> credits
             </span>
           </div>
           <div className="flex flex-col items-end gap-0.5">
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary" />
-              </span>
+            <span className="flex items-center gap-1.5 text-xs text-fg-tertiary">
               {radarActive} radar{radarActive === 1 ? "" : "s"} live
             </span>
             <Link
@@ -126,15 +115,15 @@ export function AgentIsland({
   radarActive: number;
 }) {
   return (
-    // Tucked into the bottom-right corner, out of the way of the header and the
-    // bottom-center nav dock. Light glassy card shell (not the black default) so
-    // it reads as ambient chrome, never an obstruction.
-    <div className="pointer-events-none fixed bottom-6 right-4 z-40 hidden md:block">
-      <div className="pointer-events-auto">
+    // Sits at the right of the 52px view header (from 768px), so it never
+    // floats over the card's content. The compact chip holds a fixed 200x32
+    // slot; opened, it grows down and to the left from that corner.
+    <div className="relative hidden h-8 w-50 shrink-0 md:block">
+      <div className="absolute right-0 top-0 z-40">
         <DynamicIslandProvider initialSize="compact">
           <DynamicIsland
             id="agent-island"
-            className="border-border bg-card/95 text-foreground shadow-lg shadow-black/5 backdrop-blur-xl dark:bg-card/90"
+            className="rounded-[8px] border-border bg-background text-foreground shadow-lg"
           >
             <IslandBody credits={credits} plan={plan} radarActive={radarActive} />
           </DynamicIsland>

@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { X } from "lucide-react"
+import { Dismiss } from "@/components/jiggicons";
 import { AnimatePresence, motion } from "motion/react"
 
 // Context
@@ -191,7 +191,7 @@ export function ExpandableScreenContent({
                 }`}
                 aria-label="Close"
               >
-                <X className="h-5 w-5" />
+                <Dismiss className="size-5" />
               </motion.button>
             )}
           </motion.div>

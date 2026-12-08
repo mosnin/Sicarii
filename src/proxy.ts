@@ -1,6 +1,8 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import type { NextFetchEvent } from "next/server";
+import { admetosConfig } from "@/lib/admetos/config";
+import { deriveKey, readSessionToken, SESSION_COOKIE } from "@/lib/admetos/session";
 
 const isPublicRoute = createRouteMatcher([
   "/",
@@ -23,6 +25,8 @@ const isPublicRoute = createRouteMatcher([
   "/refund-policy(.*)",
   "/api/webhooks(.*)",
   "/api/inngest(.*)",
+  // Operator endpoints authenticate themselves with the CRON_SECRET bearer.
+  "/api/cron(.*)",
   // Env-doctor report - safe to expose: booleans + env var names only, never
   // secret values. Meant to be curled after a deploy with no shell access.
   "/api/health(.*)",
@@ -38,16 +42,36 @@ const isPublicRoute = createRouteMatcher([
   // themselves, and the payment proof is the X-PAYMENT header.
   "/api/x402(.*)",
   "/.well-known(.*)",
+  // Sign in with Admetos: login, callback, sign-out, and the back-channel
+  // logout endpoint the issuer POSTs to (it authenticates by signed token).
+  "/api/auth/admetos(.*)",
 ]);
 
 const clerkHandler = clerkMiddleware(async (auth, req) => {
-  if (!isPublicRoute(req)) {
-    // Send signed-out users to /sign-in (instead of a 404). The redirect URL
-    // is hardcoded because the deployment's env vars are integration-managed.
-    await auth.protect({
-      unauthenticatedUrl: new URL("/sign-in", req.url).toString(),
-    });
+  if (isPublicRoute(req)) return;
+
+  // With Sign in with Admetos configured it is the only sign-in: a Clerk
+  // session opens nothing. The cookie's signature is checked here; whether its
+  // session is still live (not signed out, not ended by back-channel logout) is
+  // checked against the database by getAuthContext on every server-side read.
+  const admetos = admetosConfig();
+  if (admetos) {
+    const key = await deriveKey(admetos.clientSecret, "session");
+    const session = await readSessionToken(req.cookies.get(SESSION_COOKIE)?.value, key);
+    if (session) return;
+    if (req.nextUrl.pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const signIn = new URL("/sign-in", req.url);
+    signIn.searchParams.set("redirect_url", `${req.nextUrl.pathname}${req.nextUrl.search}`);
+    return NextResponse.redirect(signIn);
   }
+
+  // Send signed-out users to /sign-in (instead of a 404). The redirect URL
+  // is hardcoded because the deployment's env vars are integration-managed.
+  await auth.protect({
+    unauthenticatedUrl: new URL("/sign-in", req.url).toString(),
+  });
 });
 
 export function proxy(request: NextRequest, event: NextFetchEvent) {

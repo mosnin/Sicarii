@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { queueDealEvent, withEvents } from "@/lib/admetos/outbox";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 
 const STAGES = ["NEW", "ENRICHED", "PROSPECTING", "ENGAGING", "REPLYING", "WON", "LOST"] as const;
@@ -54,9 +55,15 @@ const patchSchema = z.object({
   stage: z.enum(STAGES).optional(),
   dealScore: z.number().int().min(0).max(100).nullable().optional(),
   conversationStatus: z.enum(CONVO).optional(),
+  // The deal's value in integer minor units (cents), with its ISO 4217 code.
+  // Set together or not at all; null clears both.
+  amount: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable().optional(),
+  currency: z.string().regex(/^[A-Z]{3}$/).nullable().optional(),
+}).refine((v) => (v.amount === undefined) === (v.currency === undefined) && (v.amount === null) === (v.currency === null), {
+  message: "amount and currency are set together",
 });
 
-// PATCH - update one entry's stage / deal score / conversation status.
+// PATCH - update one entry's stage / deal score / conversation status / value.
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await getAuthenticatedUser();
@@ -72,10 +79,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return NextResponse.json({ error: "Entry not found" }, { status: 404 });
     }
 
-    const updated = await prisma.pipelineEntry.update({
-      where: { id: entryId },
-      data: { ...rest, lastActivityAt: new Date() },
-    });
+    // The move and its deal event commit together (Admetos ADR 0060).
+    const updated = await withEvents(
+      (tx) => tx.pipelineEntry.update({ where: { id: entryId }, data: { ...rest, lastActivityAt: new Date() } }),
+      async (tx, moved, cfg) => {
+        if (rest.stage) await queueDealEvent(tx, cfg, moved.id, entry.stage);
+      },
+      prisma,
+    );
     return NextResponse.json({ entry: updated });
   } catch (e) {
     if (e instanceof NextResponse) return e;

@@ -66,7 +66,7 @@ const CARD =
 const RevenueChart = () => {
   return (
     <FitScale width={460} height={280}>
-      <div className="relative h-full w-full overflow-hidden">
+      <div className="relative size-full overflow-hidden">
         <div className="absolute inset-x-0 bottom-0 flex items-end justify-center gap-4">
           {BARS.map((h, i) => {
             const active = i === HIGHLIGHT;

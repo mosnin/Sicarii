@@ -1,8 +1,9 @@
 export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
+import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { exaFindCompanies, isExaConfigured, isMeaningful } from "@/lib/exa";
 
 const FREEMAIL = new Set([
@@ -52,7 +53,7 @@ export async function POST(
 
     const rate = await checkRateLimit(`match-entity:${user.id}`, 20, 60_000);
     if (!rate.success) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+      return refusal(rate, { message: "Too many requests" });
     }
 
     const contact = await prisma.contact.findUnique({ where: { id } });
@@ -132,14 +133,23 @@ export async function POST(
       created = true;
     }
 
-    await prisma.contact.update({
-      where: { id },
-      data: {
-        entityId: entity.id,
-        // Backfill the contact's company name if it was empty.
-        ...(!contact.company && entity.name ? { company: entity.name } : {}),
+    const matched = entity;
+    // The link and the contact's event commit together (Admetos ADR 0060).
+    await withEvents(
+      (tx) =>
+        tx.contact.update({
+          where: { id },
+          data: {
+            entityId: matched.id,
+            // Backfill the contact's company name if it was empty.
+            ...(!contact.company && matched.name ? { company: matched.name } : {}),
+          },
+        }),
+      async (tx, _updated, cfg) => {
+        if (contact.entityId !== matched.id) await queueContactEvent(tx, cfg, id, "contact.updated");
       },
-    });
+      prisma,
+    );
 
     return NextResponse.json({ entity, created });
   } catch (e) {

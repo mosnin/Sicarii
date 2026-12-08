@@ -3,6 +3,13 @@ import { AppProviders } from "@/components/providers/app-providers";
 import { PwaRegister } from "@/components/providers/pwa-register";
 import { SquircleFilters } from "@/components/ui/squircle-filter";
 import "./globals.css";
+import "./transitions.css";
+import "@/components/agent-orb/agent-orb.css";
+import "@/components/reveal-03/reveal-03.css";
+import "@/components/reveal-06/reveal-06.css";
+import "@/components/progressive-blur/progressive-blur.css";
+import "@/components/preloader/preloader.css";
+import { SquircleRoot } from "@/components/squircle-root";
 
 export const metadata: Metadata = {
   title: "Scalar | The CRM Your Agents Run",
@@ -41,6 +48,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full antialiased" suppressHydrationWarning>
       <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
+        <SquircleRoot />
         <SquircleFilters />
         <AppProviders>{children}</AppProviders>
         <PwaRegister />

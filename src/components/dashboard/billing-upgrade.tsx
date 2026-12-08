@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Loader2 } from "lucide-react";
+import { SpinnerArc } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 
 const UPGRADES = [
@@ -33,7 +33,7 @@ export function BillingUpgrade() {
         setMessage(data.error ?? "Couldn't start checkout - try again.");
         return;
       }
-      window.location.href = data.url;
+      window.location.assign(data.url);
     } catch {
       setMessage("Couldn't start checkout - try again.");
     } finally {
@@ -42,7 +42,7 @@ export function BillingUpgrade() {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex flex-col gap-2 sm:flex-row">
         {UPGRADES.map(({ plan, label, price }) => (
           <Button
@@ -52,8 +52,8 @@ export function BillingUpgrade() {
             disabled={pending !== null}
             onClick={() => upgrade(plan)}
           >
-            {pending === plan ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-            {label} <span className="text-muted-foreground">{price}</span>
+            {pending === plan ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : null}
+            {label} <span className="font-normal text-muted-foreground">{price}</span>
           </Button>
         ))}
       </div>
@@ -63,6 +63,7 @@ export function BillingUpgrade() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
             className="text-xs font-medium text-muted-foreground"
           >
             {message}

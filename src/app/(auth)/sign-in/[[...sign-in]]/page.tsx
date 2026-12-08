@@ -1,11 +1,36 @@
 import { SignIn } from "@clerk/nextjs";
+import { redirect } from "next/navigation";
+import { AdmetosSignIn } from "@/components/auth/admetos-sign-in";
+import { isAdmetosEnabled, safeRedirectPath, siteOrigin } from "@/lib/admetos/config";
+import { getAuthContextOrNull } from "@/lib/auth-utils";
 import { clerkAppearance } from "@/lib/clerk-appearance";
 
-export default function SignInPage() {
+// Which sign-in is on is decided by runtime env, so never prerender this page.
+export const dynamic = "force-dynamic";
+
+type SearchParams = Record<string, string | string[] | undefined>;
+
+function one(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export default async function SignInPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
+  if (isAdmetosEnabled()) {
+    const params = await searchParams;
+    const redirectUrl = one(params.redirect_url);
+    // Already signed in: go where the person was headed.
+    if (await getAuthContextOrNull()) redirect(safeRedirectPath(redirectUrl, siteOrigin()));
+    return <AdmetosSignIn redirectUrl={redirectUrl} error={one(params.error)} />;
+  }
+
   return (
-    <div className="w-full min-w-0 overflow-hidden rounded-3xl border border-border bg-card/80 p-4 shadow-xl shadow-black/5 backdrop-blur-xl sm:p-8 dark:shadow-black/40">
+    <div className="w-full min-w-0 overflow-hidden rounded-[8px] border border-border bg-card p-4 sm:p-6">
       <SignIn
-        forceRedirectUrl="/dashboard"
+        forceRedirectUrl="/api/auth/signed-in"
         signUpUrl="/sign-up"
         appearance={clerkAppearance}
       />

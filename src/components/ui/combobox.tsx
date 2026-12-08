@@ -6,7 +6,7 @@ import {
   useComboboxContext as useArkComboboxContext,
 } from "@ark-ui/react/combobox";
 import { Portal } from "@ark-ui/react/portal";
-import { CheckIcon, ChevronsUpDownIcon, XIcon } from "lucide-react";
+import { Checkmark, ChevronUpDown, Dismiss } from "@/components/jiggicons";
 import type React from "react";
 import { tv, type VariantProps } from "tailwind-variants";
 import { cn } from "@/lib/utils";
@@ -117,7 +117,7 @@ export const ComboboxInput = (props: ComboboxInputProps) => {
           {showClear && inputValue && (
             <ComboboxClear asChild>
               <InputGroupButton size="icon-xs" variant="ghost">
-                <XIcon />
+                <Dismiss />
               </InputGroupButton>
             </ComboboxClear>
           )}
@@ -141,7 +141,7 @@ export const ComboboxTrigger = (
     >
       {children ?? (
         <Button className="size-4" variant="ghost">
-          <ChevronsUpDownIcon />
+          <ChevronUpDown />
         </Button>
       )}
     </ArkCombobox.Trigger>
@@ -282,7 +282,7 @@ export const ComboboxItem = (props: ComboboxItemProps) => {
       {showIndicator ? (
         <span className="absolute inset-e-2 flex size-3.5 items-center justify-center">
           <ArkCombobox.ItemIndicator data-slot="combobox-item-indicator">
-            <CheckIcon />
+            <Checkmark animate="none" />
           </ArkCombobox.ItemIndicator>
         </span>
       ) : null}

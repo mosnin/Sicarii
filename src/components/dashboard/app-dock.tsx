@@ -13,27 +13,18 @@ import {
 } from "motion/react";
 import { cn } from "@/lib/utils";
 import { AsciiField } from "@/components/dashboard/ascii-field";
-import {
-  Home,
-  Radar,
-  Users,
-  Bot,
-  BookOpen,
-  LayoutGrid,
-  X,
-  ArrowUpRight,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowUpRight, BookOpen, Bot, Dismiss, Grid, Home, People, Radar } from "@/components/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 
 // ── Dock items ──────────────────────────────────────────────────────────────
 // The dock is the primary navigation: an Apple-style magnifying dock. Real
 // routes only, verified under src/app/(dashboard)/.
-type DockItem = { label: string; href: string; icon: LucideIcon; accent?: boolean };
+type DockItem = { label: string; href: string; icon: JiggiconComponent; accent?: boolean };
 
 const dockItems: DockItem[] = [
   { label: "Home", href: "/dashboard", icon: Home },
   { label: "Discover", href: "/discover", icon: Radar },
-  { label: "CRM", href: "/crm", icon: Users },
+  { label: "CRM", href: "/crm", icon: People },
   { label: "Agent", href: "/agent", icon: Bot, accent: true },
   { label: "Context", href: "/product-context", icon: BookOpen },
 ];
@@ -102,10 +93,9 @@ function DockButton({
         <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border/60 bg-background/90 px-2.5 py-1 text-xs font-medium opacity-0 shadow-lg backdrop-blur-md transition-opacity duration-150 group-hover:opacity-100 dark:border-white/10 dark:bg-charcoal/90">
           {item.label}
         </span>
-
         <span
           className={cn(
-            "flex h-full w-full items-center justify-center rounded-full transition-colors",
+            "flex size-full items-center justify-center rounded-full transition-colors",
             item.accent
               ? "bg-orange text-white shadow-lg shadow-orange/30"
               : active
@@ -114,14 +104,10 @@ function DockButton({
           )}
         >
           <motion.span style={{ width: iconSize, height: iconSize }} className="flex">
-            <Icon className="h-full w-full" strokeWidth={item.accent ? 2.4 : 2} />
+            <Icon variant={active ? "solid" : "outline"} className="size-full" />
           </motion.span>
         </span>
-
         {/* Running-app dot */}
-        {active && !item.accent && (
-          <span className="absolute -bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-orange" />
-        )}
       </motion.div>
     </Link>
   );
@@ -185,7 +171,6 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
           ))}
 
           <span className="mx-0.5 mb-3 h-7 w-px self-center bg-border/60 dark:bg-white/10" aria-hidden="true" />
-
           {/* Apps launcher */}
           <button
             type="button"
@@ -204,21 +189,20 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
               </span>
               <span
                 className={cn(
-                  "flex h-full w-full items-center justify-center rounded-full transition-colors",
+                  "flex size-full items-center justify-center rounded-full transition-colors",
                   menuOpen
                     ? "bg-orange/15 text-orange ring-1 ring-inset ring-orange/30"
                     : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
                 )}
               >
                 <motion.span style={{ width: appsIcon, height: appsIcon }} className="flex">
-                  <LayoutGrid className="h-full w-full" />
+                  <Grid className="size-full" />
                 </motion.span>
               </span>
             </motion.div>
           </button>
         </div>
       </motion.nav>
-
       {/* ── Full-page launchpad ── */}
       <AnimatePresence>
         {menuOpen && (
@@ -238,9 +222,8 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
               onClick={() => setMenuOpen(false)}
               className="absolute inset-0 cursor-default bg-charcoal-dark/95 backdrop-blur-xl"
             />
-            <AsciiField className="pointer-events-none absolute inset-0 h-full w-full opacity-40" />
+            <AsciiField className="pointer-events-none absolute inset-0 size-full opacity-40" />
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_25%,rgba(90,176,232,0.16),transparent_60%)]" />
-
             <motion.div
               initial={{ opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
@@ -259,12 +242,11 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
                   type="button"
                   onClick={() => setMenuOpen(false)}
                   aria-label="Close"
-                  className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white transition-colors hover:bg-white/10"
+                  className="flex size-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white transition-colors hover:bg-white/10"
                 >
-                  <X className="h-5 w-5" />
+                  <Dismiss className="size-5" />
                 </button>
               </div>
-
               <div className="pointer-events-auto mx-auto w-full max-w-5xl flex-1 px-5 py-10 sm:px-10">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {launchpadTiles.map((tile, i) => {
@@ -291,9 +273,9 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
                           >
                             {String(i + 1).padStart(2, "0")}
                           </span>
-                          <ArrowUpRight
+                          <ArrowUpRight animate="none"
                             className={cn(
-                              "h-5 w-5 -translate-y-0.5 translate-x-0.5 opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:translate-y-0 group-hover:opacity-100",
+                              "size-5 -translate-y-0.5 translate-x-0.5 opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:translate-y-0 group-hover:opacity-100",
                               tile.highlight ? "text-orange" : "text-white"
                             )}
                           />
@@ -308,7 +290,6 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
                     );
                   })}
                 </div>
-
                 <div className="mt-10">
                   <p className="text-xs uppercase tracking-[0.25em] text-white/40">What we do</p>
                   <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2">

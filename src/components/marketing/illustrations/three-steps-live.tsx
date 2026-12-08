@@ -3,8 +3,7 @@
 import gsap from "gsap";
 import { cn } from "@/lib/utils";
 import { useGSAP } from "@gsap/react";
-import { IoIosCheckmarkCircle } from "react-icons/io";
-import { LuLoader } from "react-icons/lu";
+import { CheckmarkCircle, SpinnerArc } from "@/components/jiggicons";
 import React, { useRef } from "react";
 
 import { FitScale } from "./fit-scale";
@@ -246,13 +245,13 @@ export const StepCard = ({
           ref={checkRef}
           className="absolute inset-x-0 top-[2.5px] text-primary opacity-0"
         >
-          <IoIosCheckmarkCircle size={14} />
+          <CheckmarkCircle animate="none" size={14} />
         </span>
         <span
           ref={loaderRef}
           className="absolute inset-x-0 top-0.75 text-foreground opacity-100"
         >
-          <LuLoader size={13} />
+          <SpinnerArc animate="none" size={13} />
         </span>
       </div>
 

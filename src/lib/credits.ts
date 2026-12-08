@@ -5,7 +5,7 @@
 // returns data. The atomic decrement on User is the source of truth; the
 // CreditLedger row is a best-effort audit trail.
 
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/crm-operations";
 
@@ -152,7 +152,10 @@ export async function ensureCreditsForCount(
 
 // The plan->allotment CASE, built from PLANS so the SQL never drifts from the
 // source of truth. Plan names are trusted literals and credits are integers;
-// both are bound as parameters, not interpolated.
+// both are bound as parameters, not interpolated. The pg driver adapter sends
+// parameters untyped, and a CASE whose every branch is an untyped parameter
+// resolves to text, which GREATEST cannot compare with the integer column, so
+// the CASE is cast to int where it is used.
 const ALLOTMENT_CASE = Prisma.join(
   Object.entries(PLANS).map(([name, p]) => Prisma.sql`WHEN ${name} THEN ${p.credits}`),
   " ",
@@ -172,7 +175,7 @@ async function maybeReset(userId: string): Promise<void> {
     UPDATE users
     SET "creditsRemaining" = GREATEST(
           "creditsRemaining",
-          CASE "plan" ${ALLOTMENT_CASE} ELSE ${PLANS.free.credits} END
+          (CASE "plan" ${ALLOTMENT_CASE} ELSE ${PLANS.free.credits} END)::int
         ),
         "creditsResetAt" = ${next}
     WHERE id = ${userId}

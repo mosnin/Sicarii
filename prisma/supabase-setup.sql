@@ -1,525 +1,1543 @@
--- Scalar — complete Supabase/Postgres schema
--- Mirrors prisma/schema.prisma. Run this once in the Supabase SQL Editor
--- against a fresh database. Safe to re-run (guards with IF NOT EXISTS where possible).
+-- Scalar: complete Supabase/Postgres schema.
+-- GENERATED from prisma/schema.prisma by scripts/supabase-sql.mjs. Do not edit
+-- by hand: change the schema, then run `node scripts/supabase-sql.mjs`.
+-- tests/supabase-sql.test.ts fails when this file and the schema disagree.
 --
--- After running this, `prisma db push` / `prisma generate` will see the schema as
--- already in sync. The app generates row ids (uuid) and updatedAt itself, so no
--- DB-side defaults are used for those — exactly what Prisma expects.
+-- Run it in the Supabase SQL Editor. On a fresh database it builds everything;
+-- re-running it is safe, and on a database built from an older copy it adds the
+-- tables, indexes, foreign keys and backfillable columns that are missing.
+-- Columns that are NOT NULL without a default need `pnpm db:push` instead.
+-- The app generates row ids (uuid) and updatedAt itself, as Prisma expects.
 
--- ─────────────────────────────────────────────────────────────────────────────
--- 0. Extensions
--- ─────────────────────────────────────────────────────────────────────────────
--- pgvector powers the agent's token-efficient recall (memory_chunks.embedding).
-CREATE EXTENSION IF NOT EXISTS vector;
--- gen_random_uuid() lives here (used only if you insert rows by hand).
+-- gen_random_uuid() lives here (only for rows inserted by hand).
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- ─────────────────────────────────────────────────────────────────────────────
--- 1. Enums
--- ─────────────────────────────────────────────────────────────────────────────
+-- CreateSchema
+CREATE SCHEMA IF NOT EXISTS "public";
+
+-- CreateExtension
+CREATE EXTENSION IF NOT EXISTS "vector";
+
+-- CreateEnum
 DO $$ BEGIN
   CREATE TYPE "EntityStatus" AS ENUM ('NEW', 'ENRICHED', 'ARCHIVED');
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- CreateEnum
 DO $$ BEGIN
-  CREATE TYPE "ContactStatus" AS ENUM (
-    'NEW', 'ENRICHED', 'CONTACTED', 'REPLIED', 'QUALIFIED', 'WON', 'LOST', 'ARCHIVED'
-  );
+  CREATE TYPE "ContactStatus" AS ENUM ('NEW', 'ENRICHED', 'CONTACTED', 'REPLIED', 'QUALIFIED', 'WON', 'LOST', 'ARCHIVED');
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- CreateEnum
 DO $$ BEGIN
   CREATE TYPE "Emaildirection" AS ENUM ('INBOUND', 'OUTBOUND');
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- CreateEnum
+DO $$ BEGIN
+  CREATE TYPE "CallDirection" AS ENUM ('INBOUND', 'OUTBOUND');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- CreateEnum
 DO $$ BEGIN
   CREATE TYPE "SocialChannel" AS ENUM ('LINKEDIN', 'X', 'INSTAGRAM', 'FACEBOOK', 'OTHER');
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- CreateEnum
 DO $$ BEGIN
   CREATE TYPE "SocialDirection" AS ENUM ('INBOUND', 'OUTBOUND');
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- CreateEnum
 DO $$ BEGIN
-  CREATE TYPE "AutopilotStatus" AS ENUM (
-    'draft', 'approved', 'active', 'paused', 'exhausted', 'completed'
-  );
+  CREATE TYPE "PipelineStage" AS ENUM ('NEW', 'ENRICHED', 'PROSPECTING', 'ENGAGING', 'REPLYING', 'WON', 'LOST');
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- CreateEnum
 DO $$ BEGIN
-  CREATE TYPE "AutopilotCategory" AS ENUM ('discovery', 'enrichment', 'outreach', 'other');
+  CREATE TYPE "ConversationStatus" AS ENUM ('OPEN', 'AWAITING_REPLY', 'STALLED', 'CLOSED');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- CreateEnum
+DO $$ BEGIN
   CREATE TYPE "BreakupDraftStatus" AS ENUM ('PENDING', 'APPROVED', 'SENT', 'DISMISSED');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- CreateEnum
+DO $$ BEGIN
   CREATE TYPE "VariantKind" AS ENUM ('SUBJECT', 'OPENER');
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
--- ─────────────────────────────────────────────────────────────────────────────
--- 2. Tables
--- ─────────────────────────────────────────────────────────────────────────────
+-- CreateEnum
+DO $$ BEGIN
+  CREATE TYPE "AutopilotStatus" AS ENUM ('draft', 'approved', 'active', 'paused', 'exhausted', 'completed');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
 
--- users — mirrored from Clerk via the Clerk webhook
+-- CreateEnum
+DO $$ BEGIN
+  CREATE TYPE "AutopilotCategory" AS ENUM ('discovery', 'enrichment', 'outreach', 'other');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "users" (
-  "id"        TEXT NOT NULL,
-  "clerkId"   TEXT NOT NULL,
-  "email"     TEXT NOT NULL,
-  "firstName" TEXT,
-  "lastName"  TEXT,
-  "imageUrl"  TEXT,
-  "role"      TEXT NOT NULL DEFAULT 'member',
-  "accountType"      TEXT NOT NULL DEFAULT 'user',
-  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL,
-  CONSTRAINT "users_pkey" PRIMARY KEY ("id")
+    "id" TEXT NOT NULL,
+    "clerkId" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "firstName" TEXT,
+    "lastName" TEXT,
+    "imageUrl" TEXT,
+    "role" TEXT NOT NULL DEFAULT 'member',
+    "accountType" TEXT NOT NULL DEFAULT 'user',
+    "workspaceName" TEXT,
+    "productContext" TEXT,
+    "agentMailApiKey" TEXT,
+    "agentPhoneApiKey" TEXT,
+    "taskWebhookUrl" TEXT,
+    "autoRadar" BOOLEAN NOT NULL DEFAULT true,
+    "plan" TEXT NOT NULL DEFAULT 'beta',
+    "creditsRemaining" INTEGER NOT NULL DEFAULT 10000,
+    "creditsResetAt" TIMESTAMP(3),
+    "stripeCustomerId" TEXT,
+    "lastSeenAt" TIMESTAMP(3),
+    "voiceEnabled" BOOLEAN NOT NULL DEFAULT false,
+    "voiceInboundSecret" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "users_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX IF NOT EXISTS "users_clerkId_key" ON "users" ("clerkId");
 
--- conversations — a chat with the Scalar agent (fresh one per page load)
-CREATE TABLE IF NOT EXISTS "conversations" (
-  "id"        TEXT NOT NULL,
-  "userId"    TEXT NOT NULL,
-  "title"     TEXT,
-  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL,
-  CONSTRAINT "conversations_pkey" PRIMARY KEY ("id")
-);
-CREATE INDEX IF NOT EXISTS "conversations_userId_idx" ON "conversations" ("userId");
-
--- messages — individual turns in a conversation
-CREATE TABLE IF NOT EXISTS "messages" (
-  "id"             TEXT NOT NULL,
-  "conversationId" TEXT NOT NULL,
-  "role"           TEXT NOT NULL,
-  "content"        TEXT NOT NULL,
-  "createdAt"      TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT "messages_pkey" PRIMARY KEY ("id")
-);
-CREATE INDEX IF NOT EXISTS "messages_conversationId_idx" ON "messages" ("conversationId");
-
--- memory_chunks — token-efficient vector memory (pgvector)
-CREATE TABLE IF NOT EXISTS "memory_chunks" (
-  "id"        TEXT NOT NULL,
-  "userId"    TEXT NOT NULL,
-  "kind"      TEXT NOT NULL,
-  "refId"     TEXT,
-  "content"   TEXT NOT NULL,
-  "embedding" vector(1536),
-  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT "memory_chunks_pkey" PRIMARY KEY ("id")
-);
-CREATE INDEX IF NOT EXISTS "memory_chunks_userId_idx" ON "memory_chunks" ("userId");
-
--- api_keys — per-user key for the MCP server / REST API (only the hash is stored)
-CREATE TABLE IF NOT EXISTS "api_keys" (
-  "id"         TEXT NOT NULL,
-  "userId"     TEXT NOT NULL,
-  "name"       TEXT NOT NULL,
-  "hashedKey"  TEXT NOT NULL,
-  "prefix"     TEXT NOT NULL,
-  "last4"      TEXT NOT NULL,
-  "createdById" TEXT,
-  "lastUsedAt" TIMESTAMP(3),
-  "revokedAt"  TIMESTAMP(3),
-  "createdAt"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT "api_keys_pkey" PRIMARY KEY ("id")
-);
-CREATE UNIQUE INDEX IF NOT EXISTS "api_keys_hashedKey_key" ON "api_keys" ("hashedKey");
-CREATE INDEX IF NOT EXISTS "api_keys_userId_idx" ON "api_keys" ("userId");
-
-
--- team_members — mirror of Clerk Organization memberships (Teams v1)
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "team_members" (
-  "id"                TEXT NOT NULL,
-  "workspaceId"       TEXT NOT NULL,
-  "userId"            TEXT NOT NULL,
-  "role"              TEXT NOT NULL DEFAULT 'member',
-  "clerkMembershipId" TEXT,
-  "createdAt"         TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT "team_members_pkey" PRIMARY KEY ("id")
-);
-CREATE UNIQUE INDEX IF NOT EXISTS "team_members_clerkMembershipId_key" ON "team_members" ("clerkMembershipId");
-CREATE UNIQUE INDEX IF NOT EXISTS "team_members_workspaceId_userId_key" ON "team_members" ("workspaceId", "userId");
-CREATE INDEX IF NOT EXISTS "team_members_userId_idx" ON "team_members" ("userId");
+    "id" TEXT NOT NULL,
+    "workspaceId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "role" TEXT NOT NULL DEFAULT 'member',
+    "clerkMembershipId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
--- entities — a business in the CRM (discovered, enriched, operated on by agents)
+    CONSTRAINT "team_members_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "credit_ledger" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "delta" INTEGER NOT NULL,
+    "balanceAfter" INTEGER NOT NULL,
+    "action" TEXT NOT NULL,
+    "ref" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "credit_ledger_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "conversations" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "title" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "conversations_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "messages" (
+    "id" TEXT NOT NULL,
+    "conversationId" TEXT NOT NULL,
+    "role" TEXT NOT NULL,
+    "content" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "messages_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "memory_chunks" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "refId" TEXT,
+    "content" TEXT NOT NULL,
+    "embedding" vector(1536),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "memory_chunks_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "api_keys" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "hashedKey" TEXT NOT NULL,
+    "prefix" TEXT NOT NULL,
+    "last4" TEXT NOT NULL,
+    "createdById" TEXT,
+    "lastUsedAt" TIMESTAMP(3),
+    "revokedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "api_keys_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "entities" (
-  "id"          TEXT NOT NULL,
-  "userId"      TEXT NOT NULL,
-  "name"        TEXT NOT NULL,
-  "domain"      TEXT,
-  "website"     TEXT,
-  "industry"    TEXT,
-  "location"    TEXT,
-  "description" TEXT,
-  "size"        TEXT,
-  "status"      "EntityStatus" NOT NULL DEFAULT 'NEW',
-  "source"      TEXT,
-  "tags"        TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
-  "notes"       TEXT,
-  "sharedFromId" TEXT,
-  "enrichment"  JSONB,
-  "createdAt"   TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt"   TIMESTAMP(3) NOT NULL,
-  CONSTRAINT "entities_pkey" PRIMARY KEY ("id")
-);
-CREATE INDEX IF NOT EXISTS "entities_userId_idx" ON "entities" ("userId");
-CREATE INDEX IF NOT EXISTS "entities_userId_status_idx" ON "entities" ("userId", "status");
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "domain" TEXT,
+    "website" TEXT,
+    "logoUrl" TEXT,
+    "phone" TEXT,
+    "industry" TEXT,
+    "location" TEXT,
+    "lat" DOUBLE PRECISION,
+    "lng" DOUBLE PRECISION,
+    "geocodedAt" TIMESTAMP(3),
+    "description" TEXT,
+    "size" TEXT,
+    "status" "EntityStatus" NOT NULL DEFAULT 'NEW',
+    "source" TEXT,
+    "tags" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "notes" TEXT,
+    "enrichment" JSONB,
+    "sharedFromId" TEXT,
+    "enrichmentCorrectedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
 
--- contacts — a person/company in the CRM, optionally under an entity
+    CONSTRAINT "entities_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "geocode_cache" (
+    "id" TEXT NOT NULL,
+    "query" TEXT NOT NULL,
+    "lat" DOUBLE PRECISION,
+    "lng" DOUBLE PRECISION,
+    "displayName" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "geocode_cache_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "contacts" (
-  "id"         TEXT NOT NULL,
-  "userId"     TEXT NOT NULL,
-  "entityId"   TEXT,
-  "name"       TEXT,
-  "email"      TEXT,
-  "phone"      TEXT,
-  "company"    TEXT,
-  "title"      TEXT,
-  "website"    TEXT,
-  "linkedin"   TEXT,
-  "facebook"   TEXT,
-  "instagram"  TEXT,
-  "twitter"    TEXT,
-  "sharedFromId" TEXT,
-  "location"   TEXT,
-  "status"     "ContactStatus" NOT NULL DEFAULT 'NEW',
-  "source"     TEXT,
-  "tags"       TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
-  "notes"      TEXT,
-  "enrichment" JSONB,
-  "createdAt"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt"  TIMESTAMP(3) NOT NULL,
-  CONSTRAINT "contacts_pkey" PRIMARY KEY ("id")
-);
-CREATE INDEX IF NOT EXISTS "contacts_userId_idx" ON "contacts" ("userId");
-CREATE INDEX IF NOT EXISTS "contacts_userId_status_idx" ON "contacts" ("userId", "status");
-CREATE INDEX IF NOT EXISTS "contacts_entityId_idx" ON "contacts" ("entityId");
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "entityId" TEXT,
+    "name" TEXT,
+    "email" TEXT,
+    "phone" TEXT,
+    "company" TEXT,
+    "title" TEXT,
+    "website" TEXT,
+    "linkedin" TEXT,
+    "facebook" TEXT,
+    "instagram" TEXT,
+    "twitter" TEXT,
+    "location" TEXT,
+    "imageUrl" TEXT,
+    "status" "ContactStatus" NOT NULL DEFAULT 'NEW',
+    "source" TEXT,
+    "tags" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "notes" TEXT,
+    "lastContactedAt" TIMESTAMP(3),
+    "enrichment" JSONB,
+    "sharedFromId" TEXT,
+    "enrichmentCorrectedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
 
--- contact_emails — email exchanged with a contact (rendered from AgentMail)
+    CONSTRAINT "contacts_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "activities" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "contactId" TEXT,
+    "entityId" TEXT,
+    "kind" TEXT NOT NULL,
+    "body" TEXT NOT NULL,
+    "channel" TEXT,
+    "actorId" TEXT,
+    "actorLabel" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "activities_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "processed_events" (
+    "id" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "processed_events_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "idempotency_keys" (
+    "key" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "idempotency_keys_pkey" PRIMARY KEY ("key")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "revoked_tokens" (
+    "jti" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "revoked_tokens_pkey" PRIMARY KEY ("jti")
+);
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "contact_emails" (
-  "id"                 TEXT NOT NULL,
-  "contactId"          TEXT NOT NULL,
-  "agentMailMessageId" TEXT,
-  "agentMailThreadId"  TEXT,
-  "direction"          "Emaildirection" NOT NULL,
-  "fromAddr"           TEXT,
-  "toAddr"             TEXT,
-  "subject"            TEXT,
-  "body"               TEXT,
-  "savedAsContext"     BOOLEAN NOT NULL DEFAULT false,
-  "sentAt"             TIMESTAMP(3),
-  "createdAt"          TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT "contact_emails_pkey" PRIMARY KEY ("id")
-);
-CREATE INDEX IF NOT EXISTS "contact_emails_contactId_idx" ON "contact_emails" ("contactId");
-CREATE INDEX IF NOT EXISTS "contact_emails_agentMailThreadId_idx" ON "contact_emails" ("agentMailThreadId");
+    "id" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "agentMailMessageId" TEXT,
+    "agentMailThreadId" TEXT,
+    "direction" "Emaildirection" NOT NULL,
+    "fromAddr" TEXT,
+    "toAddr" TEXT,
+    "subject" TEXT,
+    "body" TEXT,
+    "savedAsContext" BOOLEAN NOT NULL DEFAULT false,
+    "sentAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
--- contact_social_messages — social media messages (DMs, comments) with a contact
+    CONSTRAINT "contact_emails_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "contact_social_messages" (
-  "id"             TEXT NOT NULL,
-  "contactId"      TEXT NOT NULL,
-  "channel"        "SocialChannel" NOT NULL,
-  "direction"      "SocialDirection" NOT NULL,
-  "body"           TEXT NOT NULL,
-  "threadRef"      TEXT,
-  "savedAsContext" BOOLEAN NOT NULL DEFAULT false,
-  "sentAt"         TIMESTAMP(3),
-  "createdAt"      TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT "contact_social_messages_pkey" PRIMARY KEY ("id")
+    "id" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "channel" "SocialChannel" NOT NULL,
+    "direction" "SocialDirection" NOT NULL,
+    "body" TEXT NOT NULL,
+    "threadRef" TEXT,
+    "savedAsContext" BOOLEAN NOT NULL DEFAULT false,
+    "sentAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "contact_social_messages_pkey" PRIMARY KEY ("id")
 );
-CREATE INDEX IF NOT EXISTS "contact_social_messages_contactId_createdAt_idx"
-  ON "contact_social_messages" ("contactId", "createdAt");
 
--- autopilot_plans - budgeted autopilot: a proposed/approved spend plan that
--- runs unsupervised within its approved credit ceiling (an ADDITIONAL cap on
--- top of the real credit meter, never a source of credits itself).
-CREATE TABLE IF NOT EXISTS "autopilot_plans" (
-  "id"             TEXT NOT NULL,
-  "userId"         TEXT NOT NULL,
-  "name"           TEXT NOT NULL,
-  "cadence"        TEXT NOT NULL DEFAULT 'weekly',
-  "status"         "AutopilotStatus" NOT NULL DEFAULT 'draft',
-  "totalCredits"   INTEGER NOT NULL,
-  "discoveryQuery" TEXT,
-  "windowStart"    TIMESTAMP(3),
-  "windowEnd"      TIMESTAMP(3),
-  "approvedAt"     TIMESTAMP(3),
-  "approvedById"   TEXT,
-  "pausedReason"   TEXT,
-  "lastRunAt"      TIMESTAMP(3),
-  "nextRunAt"      TIMESTAMP(3),
-  "createdAt"      TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt"      TIMESTAMP(3) NOT NULL,
-  CONSTRAINT "autopilot_plans_pkey" PRIMARY KEY ("id")
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "contact_calls" (
+    "id" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "agentPhoneCallId" TEXT,
+    "direction" "CallDirection" NOT NULL,
+    "fromNumber" TEXT,
+    "toNumber" TEXT,
+    "status" TEXT,
+    "durationSec" INTEGER,
+    "summary" TEXT,
+    "transcript" TEXT,
+    "recordingUrl" TEXT,
+    "savedAsContext" BOOLEAN NOT NULL DEFAULT false,
+    "startedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "contact_calls_pkey" PRIMARY KEY ("id")
 );
-CREATE INDEX IF NOT EXISTS "autopilot_plans_userId_idx" ON "autopilot_plans" ("userId");
-CREATE INDEX IF NOT EXISTS "autopilot_plans_status_nextRunAt_idx" ON "autopilot_plans" ("status", "nextRunAt");
 
--- autopilot_allocations - one row per spend category per plan (ceiling +
--- running total). Real integer columns so the budget guard can use a single
--- atomic, conditional UPDATE per charge (see chargeAutopilotCategory), the
--- same proven pattern as the credit meter's atomic decrement.
-CREATE TABLE IF NOT EXISTS "autopilot_allocations" (
-  "id"        TEXT NOT NULL,
-  "planId"    TEXT NOT NULL,
-  "category"  "AutopilotCategory" NOT NULL,
-  "allocated" INTEGER NOT NULL,
-  "spent"     INTEGER NOT NULL DEFAULT 0,
-  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL,
-  CONSTRAINT "autopilot_allocations_pkey" PRIMARY KEY ("id")
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "intent_monitors" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "query" TEXT NOT NULL,
+    "frequency" TEXT NOT NULL DEFAULT 'daily',
+    "exaMonitorId" TEXT,
+    "active" BOOLEAN NOT NULL DEFAULT true,
+    "autoAdd" BOOLEAN NOT NULL DEFAULT true,
+    "autoSeeded" BOOLEAN NOT NULL DEFAULT false,
+    "lastRunAt" TIMESTAMP(3),
+    "nextRunAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "intent_monitors_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX IF NOT EXISTS "autopilot_allocations_planId_category_key"
-  ON "autopilot_allocations" ("planId", "category");
 
--- autopilot_runs - append-only audit ledger: one row per autonomous action the
--- plan took, so the human can see exactly what their autopilot did.
-CREATE TABLE IF NOT EXISTS "autopilot_runs" (
-  "id"           TEXT NOT NULL,
-  "planId"       TEXT NOT NULL,
-  "userId"       TEXT NOT NULL,
-  "category"     "AutopilotCategory" NOT NULL,
-  "action"       TEXT NOT NULL,
-  "creditsSpent" INTEGER NOT NULL DEFAULT 0,
-  "ref"          TEXT,
-  "summary"      TEXT,
-  "createdAt"    TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT "autopilot_runs_pkey" PRIMARY KEY ("id")
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "monitor_runs" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "monitorId" TEXT NOT NULL,
+    "items" JSONB,
+    "found" INTEGER NOT NULL DEFAULT 0,
+    "added" INTEGER NOT NULL DEFAULT 0,
+    "addedToCrm" BOOLEAN NOT NULL DEFAULT false,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "monitor_runs_pkey" PRIMARY KEY ("id")
 );
-CREATE INDEX IF NOT EXISTS "autopilot_runs_planId_createdAt_idx" ON "autopilot_runs" ("planId", "createdAt");
-CREATE INDEX IF NOT EXISTS "autopilot_runs_userId_idx" ON "autopilot_runs" ("userId");
--- breakup_drafts - drafted stalled-deal "breakup" emails, held PENDING for
--- one-click human approval (never auto-sent). See src/lib/breakup-operations.ts
--- and docs/decisions/0012-breakup-drafts.md.
-CREATE TABLE IF NOT EXISTS "breakup_drafts" (
-  "id"            TEXT NOT NULL,
-  "userId"        TEXT NOT NULL,
-  "contactId"     TEXT NOT NULL,
-  "status"        "BreakupDraftStatus" NOT NULL DEFAULT 'PENDING',
-  "subject"       TEXT NOT NULL,
-  "body"          TEXT NOT NULL,
-  "generatedFrom" JSONB,
-  "createdAt"     TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "decidedAt"     TIMESTAMP(3),
-  CONSTRAINT "breakup_drafts_pkey" PRIMARY KEY ("id")
-);
-CREATE INDEX IF NOT EXISTS "breakup_drafts_userId_status_idx" ON "breakup_drafts" ("userId", "status");
-CREATE INDEX IF NOT EXISTS "breakup_drafts_userId_status_createdAt_idx"
-  ON "breakup_drafts" ("userId", "status", "createdAt");
-CREATE INDEX IF NOT EXISTS "breakup_drafts_contactId_idx" ON "breakup_drafts" ("contactId");
--- outreach_variants - self-optimizing outreach: subject/opener text variants
--- the bandit (Thompson sampling, src/lib/variant-bandit.ts) chooses between
-CREATE TABLE IF NOT EXISTS "outreach_variants" (
-  "id"        TEXT NOT NULL,
-  "userId"    TEXT NOT NULL,
-  "segmentId" TEXT,
-  "kind"      "VariantKind" NOT NULL,
-  "text"      TEXT NOT NULL,
-  "sends"     INTEGER NOT NULL DEFAULT 0,
-  "replies"   INTEGER NOT NULL DEFAULT 0,
-  "active"    BOOLEAN NOT NULL DEFAULT true,
-  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL,
-  CONSTRAINT "outreach_variants_pkey" PRIMARY KEY ("id")
-);
-CREATE INDEX IF NOT EXISTS "outreach_variants_userId_kind_segmentId_active_idx"
-  ON "outreach_variants" ("userId", "kind", "segmentId", "active");
 
--- variant_sends - one row per outbound send of a variant to a contact; the
--- join that makes reply attribution exact (see attributeReply)
-CREATE TABLE IF NOT EXISTS "variant_sends" (
-  "id"        TEXT NOT NULL,
-  "variantId" TEXT NOT NULL,
-  "contactId" TEXT NOT NULL,
-  "sentAt"    TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "replied"   BOOLEAN NOT NULL DEFAULT false,
-  "repliedAt" TIMESTAMP(3),
-  CONSTRAINT "variant_sends_pkey" PRIMARY KEY ("id")
-);
-CREATE INDEX IF NOT EXISTS "variant_sends_contactId_replied_sentAt_idx"
-  ON "variant_sends" ("contactId", "replied", "sentAt");
-CREATE INDEX IF NOT EXISTS "variant_sends_variantId_idx" ON "variant_sends" ("variantId");
-
--- ─────────────────────────────────────────────────────────────────────────────
--- 3. Foreign keys
--- ─────────────────────────────────────────────────────────────────────────────
-DO $$ BEGIN
-  ALTER TABLE "conversations" ADD CONSTRAINT "conversations_userId_fkey"
-    FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
-DO $$ BEGIN
-  ALTER TABLE "messages" ADD CONSTRAINT "messages_conversationId_fkey"
-    FOREIGN KEY ("conversationId") REFERENCES "conversations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
-DO $$ BEGIN
-  ALTER TABLE "memory_chunks" ADD CONSTRAINT "memory_chunks_userId_fkey"
-    FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
-DO $$ BEGIN
-  ALTER TABLE "api_keys" ADD CONSTRAINT "api_keys_userId_fkey"
-    FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
-DO $$ BEGIN
-  ALTER TABLE "entities" ADD CONSTRAINT "entities_userId_fkey"
-    FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
-DO $$ BEGIN
-  ALTER TABLE "contacts" ADD CONSTRAINT "contacts_userId_fkey"
-    FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
-DO $$ BEGIN
-  ALTER TABLE "contacts" ADD CONSTRAINT "contacts_entityId_fkey"
-    FOREIGN KEY ("entityId") REFERENCES "entities"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
-DO $$ BEGIN
-  ALTER TABLE "contact_emails" ADD CONSTRAINT "contact_emails_contactId_fkey"
-    FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
-DO $$ BEGIN
-  ALTER TABLE "team_members" ADD CONSTRAINT "team_members_workspaceId_fkey"
-    FOREIGN KEY ("workspaceId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
-DO $$ BEGIN
-  ALTER TABLE "team_members" ADD CONSTRAINT "team_members_userId_fkey"
-    FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
-DO $$ BEGIN
-  ALTER TABLE "contact_social_messages" ADD CONSTRAINT "contact_social_messages_contactId_fkey"
-    FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
-DO $$ BEGIN
-  ALTER TABLE "autopilot_plans" ADD CONSTRAINT "autopilot_plans_userId_fkey"
-  ALTER TABLE "breakup_drafts" ADD CONSTRAINT "breakup_drafts_userId_fkey"
-  ALTER TABLE "outreach_variants" ADD CONSTRAINT "outreach_variants_userId_fkey"
-    FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
-DO $$ BEGIN
-  ALTER TABLE "autopilot_allocations" ADD CONSTRAINT "autopilot_allocations_planId_fkey"
-    FOREIGN KEY ("planId") REFERENCES "autopilot_plans"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
-DO $$ BEGIN
-  ALTER TABLE "autopilot_runs" ADD CONSTRAINT "autopilot_runs_planId_fkey"
-    FOREIGN KEY ("planId") REFERENCES "autopilot_plans"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-  ALTER TABLE "breakup_drafts" ADD CONSTRAINT "breakup_drafts_contactId_fkey"
-  ALTER TABLE "outreach_variants" ADD CONSTRAINT "outreach_variants_segmentId_fkey"
-    FOREIGN KEY ("segmentId") REFERENCES "segments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
-DO $$ BEGIN
-  ALTER TABLE "variant_sends" ADD CONSTRAINT "variant_sends_variantId_fkey"
-    FOREIGN KEY ("variantId") REFERENCES "outreach_variants"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
-DO $$ BEGIN
-  ALTER TABLE "variant_sends" ADD CONSTRAINT "variant_sends_contactId_fkey"
-    FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
-
--- field_provenance - Moment 3 (Visible Trust): one row per enriched field,
--- recording who supplied it, confidence, value snapshot, and freshness.
-CREATE TABLE IF NOT EXISTS "field_provenance" (
-  "id"            TEXT NOT NULL,
-  "recordType"    TEXT NOT NULL,
-  "recordId"      TEXT NOT NULL,
-  "field"         TEXT NOT NULL,
-  "source"        TEXT NOT NULL,
-  "confidence"    INTEGER NOT NULL DEFAULT 80,
-  "valueSnapshot" TEXT,
-  "retrievedAt"   TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "verifiedAt"    TIMESTAMP(3),
-  "stale"         BOOLEAN NOT NULL DEFAULT false,
-  "createdAt"     TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt"     TIMESTAMP(3) NOT NULL,
-  CONSTRAINT "field_provenance_pkey" PRIMARY KEY ("id")
-);
-CREATE UNIQUE INDEX IF NOT EXISTS "field_provenance_recordType_recordId_field_key"
-  ON "field_provenance" ("recordType", "recordId", "field");
-CREATE INDEX IF NOT EXISTS "field_provenance_recordType_recordId_idx"
-  ON "field_provenance" ("recordType", "recordId");
-CREATE INDEX IF NOT EXISTS "field_provenance_retrievedAt_idx"
-  ON "field_provenance" ("retrievedAt");
-CREATE INDEX IF NOT EXISTS "field_provenance_stale_idx"
-  ON "field_provenance" ("stale");
-
--- swarm_runs - a swarm discovery run: N parallel Exa search angles for one
--- broad goal, merged and deduped across angles and against the CRM. Not tied
--- to intent_monitors/monitor_runs (those model a recurring monitor; a swarm is
--- one-off and on-demand). See docs/decisions/0011-swarm-discovery.md.
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "swarm_runs" (
-  "id"           TEXT NOT NULL,
-  "userId"       TEXT NOT NULL,
-  "goal"         TEXT NOT NULL,
-  "angles"       TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
-  "angleSource"  TEXT NOT NULL DEFAULT 'derived',
-  "found"        INTEGER NOT NULL DEFAULT 0,
-  "merged"       INTEGER NOT NULL DEFAULT 0,
-  "added"        INTEGER NOT NULL DEFAULT 0,
-  "skipped"      INTEGER NOT NULL DEFAULT 0,
-  "creditsSpent" INTEGER NOT NULL DEFAULT 0,
-  "items"        JSONB,
-  "createdAt"    TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT "swarm_runs_pkey" PRIMARY KEY ("id")
-);
-CREATE INDEX IF NOT EXISTS "swarm_runs_userId_createdAt_idx" ON "swarm_runs" ("userId", "createdAt");
-DO $$ BEGIN
-  ALTER TABLE "swarm_runs" ADD CONSTRAINT "swarm_runs_userId_fkey"
-    FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN null; END $$;
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "goal" TEXT NOT NULL,
+    "angles" TEXT[],
+    "angleSource" TEXT NOT NULL DEFAULT 'derived',
+    "found" INTEGER NOT NULL DEFAULT 0,
+    "merged" INTEGER NOT NULL DEFAULT 0,
+    "added" INTEGER NOT NULL DEFAULT 0,
+    "skipped" INTEGER NOT NULL DEFAULT 0,
+    "creditsSpent" INTEGER NOT NULL DEFAULT 0,
+    "items" JSONB,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
--- ─────────────────────────────────────────────────────────────────────────────
--- 3b. Voice-native CRM (0014): additive columns on users for inbound voice.
---     voiceEnabled is the opt-in; voiceInboundSecret is the high-entropy
---     per-user token that authenticates an inbound AgentPhone call (baked
---     into the webhook URL the operator pastes into AgentPhone, as ?key=).
---     ADD COLUMN IF NOT EXISTS is safe to re-run and safe against the
---     pre-existing users table (this file's base CREATE TABLE for "users"
---     predates several later columns - plan/credits/agentPhoneApiKey/etc -
---     that already live only as app-level Prisma migrations; this statement
---     follows the same additive pattern for the new voice columns without
---     attempting to reconcile that earlier drift).
---
---     voiceInboundSecret is a PLAIN (non-unique) index, not a unique one: a
---     UNIQUE INDEX on this Supabase project's users table failed
---     `prisma db push` on deploy (confirmed by isolating it - every sibling
---     PR that only adds a new table deploys green; this table-altering one
---     only failed with @unique). Uniqueness is instead guaranteed at
---     generation time in application code (collision-checked before save;
---     see src/app/api/settings/voice/route.ts), so this index exists purely
---     for the webhook's lookup performance, not as a constraint.
--- ─────────────────────────────────────────────────────────────────────────────
+    CONSTRAINT "swarm_runs_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "research_schedules" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "query" TEXT NOT NULL,
+    "provider" TEXT NOT NULL DEFAULT 'linkup',
+    "depth" TEXT NOT NULL DEFAULT 'deep',
+    "frequency" TEXT NOT NULL DEFAULT 'daily',
+    "targetType" TEXT,
+    "targetId" TEXT,
+    "active" BOOLEAN NOT NULL DEFAULT true,
+    "lastRunAt" TIMESTAMP(3),
+    "nextRunAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "research_schedules_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "segments" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "goal" TEXT,
+    "source" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "segments_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "contact_segments" (
+    "id" TEXT NOT NULL,
+    "segmentId" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "score" DOUBLE PRECISION,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "contact_segments_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "pipelines" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "goal" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "pipelines_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "pipeline_entries" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "pipelineId" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "stage" "PipelineStage" NOT NULL DEFAULT 'NEW',
+    "dealScore" INTEGER,
+    "conversationStatus" "ConversationStatus" NOT NULL DEFAULT 'OPEN',
+    "amount" INTEGER,
+    "currency" TEXT,
+    "lastActivityAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "pipeline_entries_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "breakup_drafts" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "status" "BreakupDraftStatus" NOT NULL DEFAULT 'PENDING',
+    "subject" TEXT NOT NULL,
+    "body" TEXT NOT NULL,
+    "generatedFrom" JSONB,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "decidedAt" TIMESTAMP(3),
+
+    CONSTRAINT "breakup_drafts_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "outreach_variants" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "segmentId" TEXT,
+    "kind" "VariantKind" NOT NULL,
+    "text" TEXT NOT NULL,
+    "sends" INTEGER NOT NULL DEFAULT 0,
+    "replies" INTEGER NOT NULL DEFAULT 0,
+    "active" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "outreach_variants_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "variant_sends" (
+    "id" TEXT NOT NULL,
+    "variantId" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "sentAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "replied" BOOLEAN NOT NULL DEFAULT false,
+    "repliedAt" TIMESTAMP(3),
+
+    CONSTRAINT "variant_sends_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "field_provenance" (
+    "id" TEXT NOT NULL,
+    "recordType" TEXT NOT NULL,
+    "recordId" TEXT NOT NULL,
+    "field" TEXT NOT NULL,
+    "source" TEXT NOT NULL,
+    "confidence" INTEGER NOT NULL DEFAULT 80,
+    "valueSnapshot" TEXT,
+    "retrievedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "verifiedAt" TIMESTAMP(3),
+    "stale" BOOLEAN NOT NULL DEFAULT false,
+    "agentId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "field_provenance_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "autopilot_plans" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "cadence" TEXT NOT NULL DEFAULT 'weekly',
+    "status" "AutopilotStatus" NOT NULL DEFAULT 'draft',
+    "totalCredits" INTEGER NOT NULL,
+    "discoveryQuery" TEXT,
+    "windowStart" TIMESTAMP(3),
+    "windowEnd" TIMESTAMP(3),
+    "approvedAt" TIMESTAMP(3),
+    "approvedById" TEXT,
+    "pausedReason" TEXT,
+    "lastRunAt" TIMESTAMP(3),
+    "nextRunAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "autopilot_plans_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "autopilot_allocations" (
+    "id" TEXT NOT NULL,
+    "planId" TEXT NOT NULL,
+    "category" "AutopilotCategory" NOT NULL,
+    "allocated" INTEGER NOT NULL,
+    "spent" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "autopilot_allocations_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "autopilot_runs" (
+    "id" TEXT NOT NULL,
+    "planId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "category" "AutopilotCategory" NOT NULL,
+    "action" TEXT NOT NULL,
+    "creditsSpent" INTEGER NOT NULL DEFAULT 0,
+    "ref" TEXT,
+    "summary" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "autopilot_runs_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "oauth_clients" (
+    "id" TEXT NOT NULL,
+    "clientId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "redirectUris" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "scopes" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "clientType" TEXT NOT NULL DEFAULT 'public',
+    "disabledAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "oauth_clients_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "oauth_grants" (
+    "id" TEXT NOT NULL,
+    "clientRowId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "accountId" TEXT NOT NULL,
+    "scopes" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "redirectUri" TEXT NOT NULL,
+    "resource" TEXT,
+    "revokedAt" TIMESTAMP(3),
+    "revokedReason" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "oauth_grants_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "oauth_auth_codes" (
+    "id" TEXT NOT NULL,
+    "codeHash" TEXT NOT NULL,
+    "grantId" TEXT NOT NULL,
+    "redirectUri" TEXT NOT NULL,
+    "codeChallenge" TEXT NOT NULL,
+    "scopes" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "resource" TEXT,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "consumedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "oauth_auth_codes_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "oauth_tokens" (
+    "id" TEXT NOT NULL,
+    "grantId" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "tokenHash" TEXT NOT NULL,
+    "familyId" TEXT NOT NULL,
+    "scopes" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "resource" TEXT,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "rotatedAt" TIMESTAMP(3),
+    "revokedAt" TIMESTAMP(3),
+    "lastUsedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "oauth_tokens_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "admetos_identities" (
+    "id" TEXT NOT NULL,
+    "issuer" TEXT NOT NULL,
+    "subject" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "lastSignInAt" TIMESTAMP(3) NOT NULL,
+    "erasedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "admetos_identities_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "admetos_workspaces" (
+    "id" TEXT NOT NULL,
+    "issuer" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "workspaceId" TEXT NOT NULL,
+    "endedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "admetos_workspaces_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "admetos_membership_marks" (
+    "id" TEXT NOT NULL,
+    "issuer" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "subject" TEXT NOT NULL,
+    "version" INTEGER NOT NULL,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "admetos_membership_marks_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "admetos_agent_blocks" (
+    "id" TEXT NOT NULL,
+    "workspaceId" TEXT NOT NULL,
+    "agentId" TEXT NOT NULL,
+    "reason" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "admetos_agent_blocks_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "admetos_sessions" (
+    "id" TEXT NOT NULL,
+    "issuer" TEXT NOT NULL,
+    "sid" TEXT,
+    "userId" TEXT NOT NULL,
+    "workspaceId" TEXT NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "revokedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "admetos_sessions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "admetos_logout_tokens" (
+    "id" TEXT NOT NULL,
+    "issuer" TEXT NOT NULL,
+    "jti" TEXT NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "admetos_logout_tokens_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "admetos_outbox" (
+    "id" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "envelope" JSONB NOT NULL,
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "nextAttemptAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "publishedAt" TIMESTAMP(3),
+    "droppedAt" TIMESTAMP(3),
+    "lastError" TEXT,
+    "claimId" TEXT,
+    "redrivenAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "admetos_outbox_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "admetos_subscriptions" (
+    "id" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "subscriptionId" TEXT NOT NULL,
+    "filter" TEXT NOT NULL,
+    "endpoint" TEXT NOT NULL,
+    "sealedSecret" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "admetos_subscriptions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "admetos_inbound_events" (
+    "id" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "eventId" TEXT NOT NULL,
+    "type" TEXT NOT NULL,
+    "subject" TEXT,
+    "subjectSeq" INTEGER,
+    "outcome" JSONB,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "admetos_inbound_events_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "admetos_links" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "recordType" TEXT NOT NULL,
+    "recordId" TEXT NOT NULL,
+    "rel" TEXT NOT NULL,
+    "urn" TEXT NOT NULL,
+    "is" TEXT,
+    "title" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "admetos_links_pkey" PRIMARY KEY ("id")
+);
+
+-- Columns added to tables after they were first created: a no-op on a fresh
+-- database, the catch-up on an older one.
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "firstName" TEXT;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "lastName" TEXT;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "imageUrl" TEXT;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "role" TEXT NOT NULL DEFAULT 'member';
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "accountType" TEXT NOT NULL DEFAULT 'user';
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "workspaceName" TEXT;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "productContext" TEXT;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "agentMailApiKey" TEXT;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "agentPhoneApiKey" TEXT;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "taskWebhookUrl" TEXT;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "autoRadar" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "plan" TEXT NOT NULL DEFAULT 'beta';
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "creditsRemaining" INTEGER NOT NULL DEFAULT 10000;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "creditsResetAt" TIMESTAMP(3);
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "stripeCustomerId" TEXT;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "lastSeenAt" TIMESTAMP(3);
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "voiceEnabled" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "voiceInboundSecret" TEXT;
-CREATE INDEX IF NOT EXISTS "users_voiceInboundSecret_idx" ON "users" ("voiceInboundSecret");
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "team_members" ADD COLUMN IF NOT EXISTS "role" TEXT NOT NULL DEFAULT 'member';
+ALTER TABLE "team_members" ADD COLUMN IF NOT EXISTS "clerkMembershipId" TEXT;
+ALTER TABLE "team_members" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "credit_ledger" ADD COLUMN IF NOT EXISTS "ref" TEXT;
+ALTER TABLE "credit_ledger" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "conversations" ADD COLUMN IF NOT EXISTS "title" TEXT;
+ALTER TABLE "conversations" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "messages" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "memory_chunks" ADD COLUMN IF NOT EXISTS "refId" TEXT;
+ALTER TABLE "memory_chunks" ADD COLUMN IF NOT EXISTS "embedding" vector(1536);
+ALTER TABLE "memory_chunks" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "createdById" TEXT;
+ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "lastUsedAt" TIMESTAMP(3);
+ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "revokedAt" TIMESTAMP(3);
+ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "domain" TEXT;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "website" TEXT;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "logoUrl" TEXT;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "phone" TEXT;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "industry" TEXT;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "location" TEXT;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "lat" DOUBLE PRECISION;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "lng" DOUBLE PRECISION;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "geocodedAt" TIMESTAMP(3);
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "description" TEXT;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "size" TEXT;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "status" "EntityStatus" NOT NULL DEFAULT 'NEW';
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "source" TEXT;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "tags" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "notes" TEXT;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "enrichment" JSONB;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "sharedFromId" TEXT;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "enrichmentCorrectedAt" TIMESTAMP(3);
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "geocode_cache" ADD COLUMN IF NOT EXISTS "lat" DOUBLE PRECISION;
+ALTER TABLE "geocode_cache" ADD COLUMN IF NOT EXISTS "lng" DOUBLE PRECISION;
+ALTER TABLE "geocode_cache" ADD COLUMN IF NOT EXISTS "displayName" TEXT;
+ALTER TABLE "geocode_cache" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "entityId" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "name" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "email" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "phone" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "company" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "title" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "website" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "linkedin" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "facebook" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "instagram" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "twitter" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "location" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "imageUrl" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "status" "ContactStatus" NOT NULL DEFAULT 'NEW';
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "source" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "tags" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "notes" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "lastContactedAt" TIMESTAMP(3);
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "enrichment" JSONB;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "sharedFromId" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "enrichmentCorrectedAt" TIMESTAMP(3);
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "activities" ADD COLUMN IF NOT EXISTS "contactId" TEXT;
+ALTER TABLE "activities" ADD COLUMN IF NOT EXISTS "entityId" TEXT;
+ALTER TABLE "activities" ADD COLUMN IF NOT EXISTS "channel" TEXT;
+ALTER TABLE "activities" ADD COLUMN IF NOT EXISTS "actorId" TEXT;
+ALTER TABLE "activities" ADD COLUMN IF NOT EXISTS "actorLabel" TEXT;
+ALTER TABLE "activities" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "processed_events" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "idempotency_keys" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "revoked_tokens" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "contact_emails" ADD COLUMN IF NOT EXISTS "agentMailMessageId" TEXT;
+ALTER TABLE "contact_emails" ADD COLUMN IF NOT EXISTS "agentMailThreadId" TEXT;
+ALTER TABLE "contact_emails" ADD COLUMN IF NOT EXISTS "fromAddr" TEXT;
+ALTER TABLE "contact_emails" ADD COLUMN IF NOT EXISTS "toAddr" TEXT;
+ALTER TABLE "contact_emails" ADD COLUMN IF NOT EXISTS "subject" TEXT;
+ALTER TABLE "contact_emails" ADD COLUMN IF NOT EXISTS "body" TEXT;
+ALTER TABLE "contact_emails" ADD COLUMN IF NOT EXISTS "savedAsContext" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "contact_emails" ADD COLUMN IF NOT EXISTS "sentAt" TIMESTAMP(3);
+ALTER TABLE "contact_emails" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "contact_social_messages" ADD COLUMN IF NOT EXISTS "threadRef" TEXT;
+ALTER TABLE "contact_social_messages" ADD COLUMN IF NOT EXISTS "savedAsContext" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "contact_social_messages" ADD COLUMN IF NOT EXISTS "sentAt" TIMESTAMP(3);
+ALTER TABLE "contact_social_messages" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "contact_calls" ADD COLUMN IF NOT EXISTS "agentPhoneCallId" TEXT;
+ALTER TABLE "contact_calls" ADD COLUMN IF NOT EXISTS "fromNumber" TEXT;
+ALTER TABLE "contact_calls" ADD COLUMN IF NOT EXISTS "toNumber" TEXT;
+ALTER TABLE "contact_calls" ADD COLUMN IF NOT EXISTS "status" TEXT;
+ALTER TABLE "contact_calls" ADD COLUMN IF NOT EXISTS "durationSec" INTEGER;
+ALTER TABLE "contact_calls" ADD COLUMN IF NOT EXISTS "summary" TEXT;
+ALTER TABLE "contact_calls" ADD COLUMN IF NOT EXISTS "transcript" TEXT;
+ALTER TABLE "contact_calls" ADD COLUMN IF NOT EXISTS "recordingUrl" TEXT;
+ALTER TABLE "contact_calls" ADD COLUMN IF NOT EXISTS "savedAsContext" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "contact_calls" ADD COLUMN IF NOT EXISTS "startedAt" TIMESTAMP(3);
+ALTER TABLE "contact_calls" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "intent_monitors" ADD COLUMN IF NOT EXISTS "frequency" TEXT NOT NULL DEFAULT 'daily';
+ALTER TABLE "intent_monitors" ADD COLUMN IF NOT EXISTS "exaMonitorId" TEXT;
+ALTER TABLE "intent_monitors" ADD COLUMN IF NOT EXISTS "active" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "intent_monitors" ADD COLUMN IF NOT EXISTS "autoAdd" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "intent_monitors" ADD COLUMN IF NOT EXISTS "autoSeeded" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "intent_monitors" ADD COLUMN IF NOT EXISTS "lastRunAt" TIMESTAMP(3);
+ALTER TABLE "intent_monitors" ADD COLUMN IF NOT EXISTS "nextRunAt" TIMESTAMP(3);
+ALTER TABLE "intent_monitors" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "monitor_runs" ADD COLUMN IF NOT EXISTS "items" JSONB;
+ALTER TABLE "monitor_runs" ADD COLUMN IF NOT EXISTS "found" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "monitor_runs" ADD COLUMN IF NOT EXISTS "added" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "monitor_runs" ADD COLUMN IF NOT EXISTS "addedToCrm" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "monitor_runs" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "swarm_runs" ADD COLUMN IF NOT EXISTS "angles" TEXT[];
+ALTER TABLE "swarm_runs" ADD COLUMN IF NOT EXISTS "angleSource" TEXT NOT NULL DEFAULT 'derived';
+ALTER TABLE "swarm_runs" ADD COLUMN IF NOT EXISTS "found" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "swarm_runs" ADD COLUMN IF NOT EXISTS "merged" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "swarm_runs" ADD COLUMN IF NOT EXISTS "added" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "swarm_runs" ADD COLUMN IF NOT EXISTS "skipped" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "swarm_runs" ADD COLUMN IF NOT EXISTS "creditsSpent" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "swarm_runs" ADD COLUMN IF NOT EXISTS "items" JSONB;
+ALTER TABLE "swarm_runs" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "research_schedules" ADD COLUMN IF NOT EXISTS "provider" TEXT NOT NULL DEFAULT 'linkup';
+ALTER TABLE "research_schedules" ADD COLUMN IF NOT EXISTS "depth" TEXT NOT NULL DEFAULT 'deep';
+ALTER TABLE "research_schedules" ADD COLUMN IF NOT EXISTS "frequency" TEXT NOT NULL DEFAULT 'daily';
+ALTER TABLE "research_schedules" ADD COLUMN IF NOT EXISTS "targetType" TEXT;
+ALTER TABLE "research_schedules" ADD COLUMN IF NOT EXISTS "targetId" TEXT;
+ALTER TABLE "research_schedules" ADD COLUMN IF NOT EXISTS "active" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "research_schedules" ADD COLUMN IF NOT EXISTS "lastRunAt" TIMESTAMP(3);
+ALTER TABLE "research_schedules" ADD COLUMN IF NOT EXISTS "nextRunAt" TIMESTAMP(3);
+ALTER TABLE "research_schedules" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "segments" ADD COLUMN IF NOT EXISTS "goal" TEXT;
+ALTER TABLE "segments" ADD COLUMN IF NOT EXISTS "source" TEXT;
+ALTER TABLE "segments" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "contact_segments" ADD COLUMN IF NOT EXISTS "score" DOUBLE PRECISION;
+ALTER TABLE "contact_segments" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "pipelines" ADD COLUMN IF NOT EXISTS "goal" TEXT;
+ALTER TABLE "pipelines" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "stage" "PipelineStage" NOT NULL DEFAULT 'NEW';
+ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "dealScore" INTEGER;
+ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "conversationStatus" "ConversationStatus" NOT NULL DEFAULT 'OPEN';
+ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "amount" INTEGER;
+ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "currency" TEXT;
+ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "lastActivityAt" TIMESTAMP(3);
+ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "breakup_drafts" ADD COLUMN IF NOT EXISTS "status" "BreakupDraftStatus" NOT NULL DEFAULT 'PENDING';
+ALTER TABLE "breakup_drafts" ADD COLUMN IF NOT EXISTS "generatedFrom" JSONB;
+ALTER TABLE "breakup_drafts" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "breakup_drafts" ADD COLUMN IF NOT EXISTS "decidedAt" TIMESTAMP(3);
+ALTER TABLE "outreach_variants" ADD COLUMN IF NOT EXISTS "segmentId" TEXT;
+ALTER TABLE "outreach_variants" ADD COLUMN IF NOT EXISTS "sends" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "outreach_variants" ADD COLUMN IF NOT EXISTS "replies" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "outreach_variants" ADD COLUMN IF NOT EXISTS "active" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "outreach_variants" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "variant_sends" ADD COLUMN IF NOT EXISTS "sentAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "variant_sends" ADD COLUMN IF NOT EXISTS "replied" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "variant_sends" ADD COLUMN IF NOT EXISTS "repliedAt" TIMESTAMP(3);
+ALTER TABLE "field_provenance" ADD COLUMN IF NOT EXISTS "confidence" INTEGER NOT NULL DEFAULT 80;
+ALTER TABLE "field_provenance" ADD COLUMN IF NOT EXISTS "valueSnapshot" TEXT;
+ALTER TABLE "field_provenance" ADD COLUMN IF NOT EXISTS "retrievedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "field_provenance" ADD COLUMN IF NOT EXISTS "verifiedAt" TIMESTAMP(3);
+ALTER TABLE "field_provenance" ADD COLUMN IF NOT EXISTS "stale" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "field_provenance" ADD COLUMN IF NOT EXISTS "agentId" TEXT;
+ALTER TABLE "field_provenance" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "cadence" TEXT NOT NULL DEFAULT 'weekly';
+ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "status" "AutopilotStatus" NOT NULL DEFAULT 'draft';
+ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "discoveryQuery" TEXT;
+ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "windowStart" TIMESTAMP(3);
+ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "windowEnd" TIMESTAMP(3);
+ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "approvedAt" TIMESTAMP(3);
+ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "approvedById" TEXT;
+ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "pausedReason" TEXT;
+ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "lastRunAt" TIMESTAMP(3);
+ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "nextRunAt" TIMESTAMP(3);
+ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "autopilot_allocations" ADD COLUMN IF NOT EXISTS "spent" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "autopilot_allocations" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "autopilot_runs" ADD COLUMN IF NOT EXISTS "creditsSpent" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "autopilot_runs" ADD COLUMN IF NOT EXISTS "ref" TEXT;
+ALTER TABLE "autopilot_runs" ADD COLUMN IF NOT EXISTS "summary" TEXT;
+ALTER TABLE "autopilot_runs" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "oauth_clients" ADD COLUMN IF NOT EXISTS "redirectUris" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "oauth_clients" ADD COLUMN IF NOT EXISTS "scopes" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "oauth_clients" ADD COLUMN IF NOT EXISTS "clientType" TEXT NOT NULL DEFAULT 'public';
+ALTER TABLE "oauth_clients" ADD COLUMN IF NOT EXISTS "disabledAt" TIMESTAMP(3);
+ALTER TABLE "oauth_clients" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "oauth_grants" ADD COLUMN IF NOT EXISTS "scopes" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "oauth_grants" ADD COLUMN IF NOT EXISTS "resource" TEXT;
+ALTER TABLE "oauth_grants" ADD COLUMN IF NOT EXISTS "revokedAt" TIMESTAMP(3);
+ALTER TABLE "oauth_grants" ADD COLUMN IF NOT EXISTS "revokedReason" TEXT;
+ALTER TABLE "oauth_grants" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "oauth_auth_codes" ADD COLUMN IF NOT EXISTS "scopes" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "oauth_auth_codes" ADD COLUMN IF NOT EXISTS "resource" TEXT;
+ALTER TABLE "oauth_auth_codes" ADD COLUMN IF NOT EXISTS "consumedAt" TIMESTAMP(3);
+ALTER TABLE "oauth_auth_codes" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "oauth_tokens" ADD COLUMN IF NOT EXISTS "scopes" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "oauth_tokens" ADD COLUMN IF NOT EXISTS "resource" TEXT;
+ALTER TABLE "oauth_tokens" ADD COLUMN IF NOT EXISTS "rotatedAt" TIMESTAMP(3);
+ALTER TABLE "oauth_tokens" ADD COLUMN IF NOT EXISTS "revokedAt" TIMESTAMP(3);
+ALTER TABLE "oauth_tokens" ADD COLUMN IF NOT EXISTS "lastUsedAt" TIMESTAMP(3);
+ALTER TABLE "oauth_tokens" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_identities" ADD COLUMN IF NOT EXISTS "erasedAt" TIMESTAMP(3);
+ALTER TABLE "admetos_identities" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_workspaces" ADD COLUMN IF NOT EXISTS "endedAt" TIMESTAMP(3);
+ALTER TABLE "admetos_workspaces" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_membership_marks" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_agent_blocks" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_sessions" ADD COLUMN IF NOT EXISTS "sid" TEXT;
+ALTER TABLE "admetos_sessions" ADD COLUMN IF NOT EXISTS "revokedAt" TIMESTAMP(3);
+ALTER TABLE "admetos_sessions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_logout_tokens" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "attempts" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "nextAttemptAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "publishedAt" TIMESTAMP(3);
+ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "droppedAt" TIMESTAMP(3);
+ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "lastError" TEXT;
+ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "claimId" TEXT;
+ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "redrivenAt" TIMESTAMP(3);
+ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_subscriptions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_inbound_events" ADD COLUMN IF NOT EXISTS "subject" TEXT;
+ALTER TABLE "admetos_inbound_events" ADD COLUMN IF NOT EXISTS "subjectSeq" INTEGER;
+ALTER TABLE "admetos_inbound_events" ADD COLUMN IF NOT EXISTS "outcome" JSONB;
+ALTER TABLE "admetos_inbound_events" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_links" ADD COLUMN IF NOT EXISTS "is" TEXT;
+ALTER TABLE "admetos_links" ADD COLUMN IF NOT EXISTS "title" TEXT;
+ALTER TABLE "admetos_links" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
--- 3c. Teams: the Clerk Organization's name on a workspace account row, so the
---     consent picker and OAuth userinfo can name the workspace without
---     overloading firstName. Additive, same pattern as 3b.
-ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "workspaceName" TEXT;
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "users_clerkId_key" ON "users"("clerkId");
 
--- ─────────────────────────────────────────────────────────────────────────────
--- 4. Vector similarity index for memory recall. WITHOUT this, every agent turn
---    does a full sequential scan of the user's memory_chunks and degrades
---    linearly as data grows. `prisma db push` does NOT create this (it is raw
---    pgvector SQL, not in schema.prisma), so RUN IT ON SUPABASE.
---
---    HNSW (preferred over ivfflat): higher recall, needs no training/list
---    tuning, and handles ongoing inserts gracefully (ivfflat lists degrade as
---    the table grows and must be rebuilt). recallMemory() orders by the cosine
---    operator (embedding <=> query), so the index uses vector_cosine_ops.
--- ─────────────────────────────────────────────────────────────────────────────
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "users_voiceInboundSecret_idx" ON "users"("voiceInboundSecret");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "team_members_clerkMembershipId_key" ON "team_members"("clerkMembershipId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "team_members_userId_idx" ON "team_members"("userId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "team_members_workspaceId_userId_key" ON "team_members"("workspaceId", "userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "credit_ledger_userId_createdAt_idx" ON "credit_ledger"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "conversations_userId_idx" ON "conversations"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "messages_conversationId_idx" ON "messages"("conversationId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "memory_chunks_userId_idx" ON "memory_chunks"("userId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "api_keys_hashedKey_key" ON "api_keys"("hashedKey");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "api_keys_userId_idx" ON "api_keys"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "entities_userId_idx" ON "entities"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "entities_userId_status_idx" ON "entities"("userId", "status");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "entities_userId_updatedAt_idx" ON "entities"("userId", "updatedAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "entities_userId_createdAt_idx" ON "entities"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "entities_userId_domain_idx" ON "entities"("userId", "domain");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "geocode_cache_query_key" ON "geocode_cache"("query");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "contacts_userId_idx" ON "contacts"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "contacts_userId_status_idx" ON "contacts"("userId", "status");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "contacts_userId_status_lastContactedAt_idx" ON "contacts"("userId", "status", "lastContactedAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "contacts_entityId_idx" ON "contacts"("entityId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "contacts_userId_updatedAt_idx" ON "contacts"("userId", "updatedAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "contacts_userId_createdAt_idx" ON "contacts"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "activities_userId_createdAt_idx" ON "activities"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "activities_contactId_createdAt_idx" ON "activities"("contactId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "activities_entityId_createdAt_idx" ON "activities"("entityId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "processed_events_createdAt_idx" ON "processed_events"("createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "idempotency_keys_createdAt_idx" ON "idempotency_keys"("createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "revoked_tokens_expiresAt_idx" ON "revoked_tokens"("expiresAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "contact_emails_contactId_idx" ON "contact_emails"("contactId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "contact_emails_agentMailThreadId_idx" ON "contact_emails"("agentMailThreadId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "contact_social_messages_contactId_createdAt_idx" ON "contact_social_messages"("contactId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "contact_calls_contactId_idx" ON "contact_calls"("contactId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "contact_calls_agentPhoneCallId_idx" ON "contact_calls"("agentPhoneCallId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "intent_monitors_userId_idx" ON "intent_monitors"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "intent_monitors_active_nextRunAt_idx" ON "intent_monitors"("active", "nextRunAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "intent_monitors_exaMonitorId_idx" ON "intent_monitors"("exaMonitorId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "monitor_runs_monitorId_idx" ON "monitor_runs"("monitorId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "monitor_runs_userId_idx" ON "monitor_runs"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "swarm_runs_userId_createdAt_idx" ON "swarm_runs"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "research_schedules_userId_idx" ON "research_schedules"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "research_schedules_active_nextRunAt_idx" ON "research_schedules"("active", "nextRunAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "segments_userId_idx" ON "segments"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "contact_segments_contactId_idx" ON "contact_segments"("contactId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "contact_segments_segmentId_contactId_key" ON "contact_segments"("segmentId", "contactId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "pipelines_userId_idx" ON "pipelines"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "pipeline_entries_userId_idx" ON "pipeline_entries"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "pipeline_entries_contactId_idx" ON "pipeline_entries"("contactId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "pipeline_entries_pipelineId_stage_idx" ON "pipeline_entries"("pipelineId", "stage");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "pipeline_entries_pipelineId_contactId_key" ON "pipeline_entries"("pipelineId", "contactId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "breakup_drafts_userId_status_idx" ON "breakup_drafts"("userId", "status");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "breakup_drafts_userId_status_createdAt_idx" ON "breakup_drafts"("userId", "status", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "breakup_drafts_contactId_idx" ON "breakup_drafts"("contactId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "outreach_variants_userId_kind_segmentId_active_idx" ON "outreach_variants"("userId", "kind", "segmentId", "active");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "variant_sends_contactId_replied_sentAt_idx" ON "variant_sends"("contactId", "replied", "sentAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "variant_sends_variantId_idx" ON "variant_sends"("variantId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "field_provenance_recordType_recordId_idx" ON "field_provenance"("recordType", "recordId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "field_provenance_retrievedAt_idx" ON "field_provenance"("retrievedAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "field_provenance_stale_idx" ON "field_provenance"("stale");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "field_provenance_recordType_recordId_field_key" ON "field_provenance"("recordType", "recordId", "field");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "autopilot_plans_userId_idx" ON "autopilot_plans"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "autopilot_plans_status_nextRunAt_idx" ON "autopilot_plans"("status", "nextRunAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "autopilot_allocations_planId_category_key" ON "autopilot_allocations"("planId", "category");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "autopilot_runs_planId_createdAt_idx" ON "autopilot_runs"("planId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "autopilot_runs_userId_idx" ON "autopilot_runs"("userId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "oauth_clients_clientId_key" ON "oauth_clients"("clientId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "oauth_grants_userId_idx" ON "oauth_grants"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "oauth_grants_accountId_idx" ON "oauth_grants"("accountId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "oauth_grants_clientRowId_idx" ON "oauth_grants"("clientRowId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "oauth_auth_codes_codeHash_key" ON "oauth_auth_codes"("codeHash");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "oauth_auth_codes_grantId_idx" ON "oauth_auth_codes"("grantId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "oauth_auth_codes_expiresAt_idx" ON "oauth_auth_codes"("expiresAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "oauth_tokens_tokenHash_key" ON "oauth_tokens"("tokenHash");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "oauth_tokens_grantId_idx" ON "oauth_tokens"("grantId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "oauth_tokens_familyId_idx" ON "oauth_tokens"("familyId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "oauth_tokens_expiresAt_idx" ON "oauth_tokens"("expiresAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "admetos_identities_issuer_subject_key" ON "admetos_identities"("issuer", "subject");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "admetos_identities_userId_issuer_key" ON "admetos_identities"("userId", "issuer");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "admetos_workspaces_workspaceId_key" ON "admetos_workspaces"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "admetos_workspaces_issuer_orgId_key" ON "admetos_workspaces"("issuer", "orgId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "admetos_membership_marks_issuer_orgId_subject_key" ON "admetos_membership_marks"("issuer", "orgId", "subject");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "admetos_agent_blocks_workspaceId_agentId_key" ON "admetos_agent_blocks"("workspaceId", "agentId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "admetos_sessions_issuer_sid_idx" ON "admetos_sessions"("issuer", "sid");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "admetos_sessions_userId_idx" ON "admetos_sessions"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "admetos_logout_tokens_expiresAt_idx" ON "admetos_logout_tokens"("expiresAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "admetos_logout_tokens_issuer_jti_key" ON "admetos_logout_tokens"("issuer", "jti");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "admetos_outbox_publishedAt_droppedAt_nextAttemptAt_idx" ON "admetos_outbox"("publishedAt", "droppedAt", "nextAttemptAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "admetos_outbox_droppedAt_idx" ON "admetos_outbox"("droppedAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "admetos_subscriptions_subscriptionId_key" ON "admetos_subscriptions"("subscriptionId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "admetos_subscriptions_orgId_idx" ON "admetos_subscriptions"("orgId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "admetos_inbound_events_createdAt_idx" ON "admetos_inbound_events"("createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "admetos_inbound_events_orgId_subject_subjectSeq_idx" ON "admetos_inbound_events"("orgId", "subject", "subjectSeq");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "admetos_inbound_events_orgId_eventId_key" ON "admetos_inbound_events"("orgId", "eventId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "admetos_links_recordType_recordId_idx" ON "admetos_links"("recordType", "recordId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "admetos_links_userId_recordType_rel_urn_key" ON "admetos_links"("userId", "recordType", "rel", "urn");
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "team_members" ADD CONSTRAINT "team_members_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "team_members" ADD CONSTRAINT "team_members_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "credit_ledger" ADD CONSTRAINT "credit_ledger_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "conversations" ADD CONSTRAINT "conversations_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "messages" ADD CONSTRAINT "messages_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES "conversations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "memory_chunks" ADD CONSTRAINT "memory_chunks_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "api_keys" ADD CONSTRAINT "api_keys_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "entities" ADD CONSTRAINT "entities_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "contacts" ADD CONSTRAINT "contacts_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "contacts" ADD CONSTRAINT "contacts_entityId_fkey" FOREIGN KEY ("entityId") REFERENCES "entities"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "activities" ADD CONSTRAINT "activities_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "activities" ADD CONSTRAINT "activities_contactId_fkey" FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "activities" ADD CONSTRAINT "activities_entityId_fkey" FOREIGN KEY ("entityId") REFERENCES "entities"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "contact_emails" ADD CONSTRAINT "contact_emails_contactId_fkey" FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "contact_social_messages" ADD CONSTRAINT "contact_social_messages_contactId_fkey" FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "contact_calls" ADD CONSTRAINT "contact_calls_contactId_fkey" FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "intent_monitors" ADD CONSTRAINT "intent_monitors_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "monitor_runs" ADD CONSTRAINT "monitor_runs_monitorId_fkey" FOREIGN KEY ("monitorId") REFERENCES "intent_monitors"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "swarm_runs" ADD CONSTRAINT "swarm_runs_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "research_schedules" ADD CONSTRAINT "research_schedules_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "segments" ADD CONSTRAINT "segments_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "contact_segments" ADD CONSTRAINT "contact_segments_segmentId_fkey" FOREIGN KEY ("segmentId") REFERENCES "segments"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "contact_segments" ADD CONSTRAINT "contact_segments_contactId_fkey" FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "pipelines" ADD CONSTRAINT "pipelines_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "pipeline_entries" ADD CONSTRAINT "pipeline_entries_pipelineId_fkey" FOREIGN KEY ("pipelineId") REFERENCES "pipelines"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "pipeline_entries" ADD CONSTRAINT "pipeline_entries_contactId_fkey" FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "breakup_drafts" ADD CONSTRAINT "breakup_drafts_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "breakup_drafts" ADD CONSTRAINT "breakup_drafts_contactId_fkey" FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "outreach_variants" ADD CONSTRAINT "outreach_variants_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "outreach_variants" ADD CONSTRAINT "outreach_variants_segmentId_fkey" FOREIGN KEY ("segmentId") REFERENCES "segments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "variant_sends" ADD CONSTRAINT "variant_sends_variantId_fkey" FOREIGN KEY ("variantId") REFERENCES "outreach_variants"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "variant_sends" ADD CONSTRAINT "variant_sends_contactId_fkey" FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "autopilot_plans" ADD CONSTRAINT "autopilot_plans_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "autopilot_allocations" ADD CONSTRAINT "autopilot_allocations_planId_fkey" FOREIGN KEY ("planId") REFERENCES "autopilot_plans"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "autopilot_runs" ADD CONSTRAINT "autopilot_runs_planId_fkey" FOREIGN KEY ("planId") REFERENCES "autopilot_plans"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "oauth_grants" ADD CONSTRAINT "oauth_grants_clientRowId_fkey" FOREIGN KEY ("clientRowId") REFERENCES "oauth_clients"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "oauth_grants" ADD CONSTRAINT "oauth_grants_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "oauth_grants" ADD CONSTRAINT "oauth_grants_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "oauth_auth_codes" ADD CONSTRAINT "oauth_auth_codes_grantId_fkey" FOREIGN KEY ("grantId") REFERENCES "oauth_grants"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "oauth_tokens" ADD CONSTRAINT "oauth_tokens_grantId_fkey" FOREIGN KEY ("grantId") REFERENCES "oauth_grants"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "admetos_identities" ADD CONSTRAINT "admetos_identities_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "admetos_workspaces" ADD CONSTRAINT "admetos_workspaces_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "admetos_sessions" ADD CONSTRAINT "admetos_sessions_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "admetos_sessions" ADD CONSTRAINT "admetos_sessions_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- Vector similarity index for memory recall. Without it every agent turn scans
+-- the user's memory_chunks sequentially. Raw pgvector SQL, not in schema.prisma:
+-- a plain `prisma db push` drops it, `pnpm db:deploy` keeps it. HNSW over
+-- ivfflat: better recall, no list tuning, and it holds up under inserts.
+-- recallMemory() orders by the cosine operator, hence vector_cosine_ops.
 CREATE INDEX IF NOT EXISTS "memory_chunks_embedding_hnsw_idx"
   ON "memory_chunks" USING hnsw ("embedding" vector_cosine_ops);
--- Legacy ivfflat index (kept for older DBs; harmless if both exist). Once the
--- HNSW index above is present you can DROP INDEX "memory_chunks_embedding_idx".
-CREATE INDEX IF NOT EXISTS "memory_chunks_embedding_idx"
-  ON "memory_chunks" USING ivfflat ("embedding" vector_cosine_ops) WITH (lists = 100);

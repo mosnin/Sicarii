@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "motion/react";
+import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 
 type EntityHit = { id: string; name: string; domain: string | null; industry: string | null };
 type ContactHit = { id: string; name: string | null; email: string | null; company: string | null };
@@ -11,21 +11,19 @@ export function GlobalSearch() {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [entities, setEntities] = useState<EntityHit[]>([]);
-  const [contacts, setContacts] = useState<ContactHit[]>([]);
+  const reduceMotion = useReducedMotion();
+  // The last answer and the term it answers. Loading is derived from it, so
+  // the effect below only ever sets state from the fetch callback.
+  const [result, setResult] = useState<{ term: string; entities: EntityHit[]; contacts: ContactHit[] } | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const term = q.trim();
+  const entities = term.length >= 2 ? (result?.entities ?? []) : [];
+  const contacts = term.length >= 2 ? (result?.contacts ?? []) : [];
+  const loading = term.length >= 2 && result?.term !== term;
 
   // Debounced search.
   useEffect(() => {
-    const term = q.trim();
-    if (term.length < 2) {
-      setEntities([]);
-      setContacts([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
+    if (term.length < 2) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
@@ -33,19 +31,17 @@ export function GlobalSearch() {
           signal: ctrl.signal,
         });
         const data = await res.json().catch(() => ({}));
-        setEntities(data.entities ?? []);
-        setContacts(data.contacts ?? []);
+        setResult({ term, entities: data.entities ?? [], contacts: data.contacts ?? [] });
       } catch {
-        /* aborted or failed - ignore */
-      } finally {
-        setLoading(false);
+        // Aborted by the next keystroke, or failed: settle on what is shown.
+        if (!ctrl.signal.aborted) setResult((prev) => ({ term, entities: prev?.entities ?? [], contacts: prev?.contacts ?? [] }));
       }
     }, 220);
     return () => {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [q]);
+  }, [term]);
 
   // Close on outside click / Escape.
   useEffect(() => {
@@ -68,10 +64,19 @@ export function GlobalSearch() {
   }
 
   const hasResults = entities.length > 0 || contacts.length > 0;
-  const showPanel = open && q.trim().length >= 2;
+  const showPanel = open && term.length >= 2;
+
+  const status = !showPanel
+    ? ""
+    : loading && !hasResults
+      ? "Searching"
+      : `${entities.length + contacts.length} ${entities.length + contacts.length === 1 ? "match" : "matches"}`;
 
   return (
     <div ref={boxRef} className="relative w-full">
+      <p role="status" className="sr-only">
+        {status}
+      </p>
       <input
         value={q}
         onChange={(e) => {
@@ -79,30 +84,32 @@ export function GlobalSearch() {
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
+        type="search"
+        aria-label="Search contacts and companies"
         placeholder="Search contacts & companies…"
-        className="w-full rounded-full border border-border bg-background/60 px-5 py-3 text-sm text-foreground shadow-sm outline-none ring-2 ring-transparent backdrop-blur-md transition-shadow placeholder:text-muted-foreground focus:ring-primary/25"
+        className="h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground placeholder:text-fg-light focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
       />
 
       <AnimatePresence>
         {showPanel && (
           <motion.div
-            initial={{ opacity: 0, y: 6 }}
+            initial={{ opacity: 0, y: reduceMotion ? 0 : 4 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 4 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-border bg-card/95 shadow-xl backdrop-blur-xl"
+            exit={{ opacity: 0, y: reduceMotion ? 0 : 2 }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
+            className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-[8px] border border-border bg-background shadow-lg"
           >
             {loading && !hasResults ? (
-              <p className="px-4 py-3 text-sm text-muted-foreground">Searching…</p>
+              <p className="px-3 py-2.5 text-sm text-fg-tertiary">Searching…</p>
             ) : !hasResults ? (
-              <p className="px-4 py-3 text-sm text-muted-foreground">
-                No matches for &ldquo;{q.trim()}&rdquo;
+              <p className="px-3 py-2.5 text-sm text-fg-tertiary">
+                No matches for &ldquo;{term}&rdquo;
               </p>
             ) : (
               <div className="max-h-80 overflow-y-auto py-1">
                 {entities.length > 0 && (
-                  <div className="px-2 py-1">
-                    <p className="px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                  <div className="px-1 py-1">
+                    <p className="twenty-label px-2 pb-1 pt-1.5">
                       Companies
                     </p>
                     {entities.map((e) => (
@@ -110,10 +117,10 @@ export function GlobalSearch() {
                         key={e.id}
                         type="button"
                         onClick={() => go(`/crm/entity/${e.id}`)}
-                        className="flex w-full flex-col rounded-xl px-3 py-2 text-left transition-colors hover:bg-muted"
+                        className="flex w-full flex-col rounded-[4px] px-2 py-1.5 text-left transition-colors hover:bg-hover"
                       >
                         <span className="text-sm font-medium text-foreground">{e.name}</span>
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-xs text-fg-tertiary">
                           {[e.industry, e.domain].filter(Boolean).join(" · ") || "Company"}
                         </span>
                       </button>
@@ -121,8 +128,8 @@ export function GlobalSearch() {
                   </div>
                 )}
                 {contacts.length > 0 && (
-                  <div className="px-2 py-1">
-                    <p className="px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                  <div className="px-1 py-1">
+                    <p className="twenty-label px-2 pb-1 pt-1.5">
                       Contacts
                     </p>
                     {contacts.map((c) => (
@@ -130,12 +137,12 @@ export function GlobalSearch() {
                         key={c.id}
                         type="button"
                         onClick={() => go(`/crm/${c.id}`)}
-                        className="flex w-full flex-col rounded-xl px-3 py-2 text-left transition-colors hover:bg-muted"
+                        className="flex w-full flex-col rounded-[4px] px-2 py-1.5 text-left transition-colors hover:bg-hover"
                       >
                         <span className="text-sm font-medium text-foreground">
                           {c.name || c.email || "Contact"}
                         </span>
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-xs text-fg-tertiary">
                           {[c.company, c.email].filter(Boolean).join(" · ") || "Contact"}
                         </span>
                       </button>
