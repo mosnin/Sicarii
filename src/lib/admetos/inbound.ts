@@ -53,10 +53,12 @@ export async function receiveDelivery(
     where: { issuer_orgId: { issuer: cfg.issuer, orgId } },
     select: { workspaceId: true },
   });
-  if (!workspace) return { status: 200, result: "ignored" };
+  // A member event for an org no workspace stands for yet still records the
+  // person's membership version, so a later, older sign-in cannot undo it.
+  if (!workspace && !isMemberEvent(envelope.type)) return { status: 200, result: "ignored" };
 
   const result = isMemberEvent(envelope.type)
-    ? await applyMemberEvent(db, cfg.issuer, envelope, workspace.workspaceId)
-    : await applyInboundEvent(db, cfg, envelope, workspace.workspaceId);
+    ? await applyMemberEvent(db, cfg.issuer, envelope, workspace?.workspaceId ?? null)
+    : await applyInboundEvent(db, cfg, envelope, workspace!.workspaceId);
   return { status: 200, result: result.status };
 }

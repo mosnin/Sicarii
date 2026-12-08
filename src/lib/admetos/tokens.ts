@@ -32,6 +32,8 @@ export const OrgClaim = z.object({
   slug: z.string().min(2).max(40).regex(SLUG),
   name: z.string().min(1).max(200),
   role: z.enum(["owner", "admin", "member"]),
+  /** Accounts' membership version (membership.ts). A malformed one reads as absent. */
+  membershipVersion: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional().catch(undefined),
 });
 export type OrgClaim = z.infer<typeof OrgClaim>;
 

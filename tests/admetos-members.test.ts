@@ -6,6 +6,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { sealSecret, secretAad, signWebhook, type ConsumerConfig } from "@/lib/admetos/bus";
+import { principalFor } from "@/lib/admetos/bearer";
 import { receiveDelivery } from "@/lib/admetos/inbound";
 import { CONSUMED_EVENT_TYPES } from "@/lib/admetos/intake";
 import {
@@ -20,6 +21,7 @@ import {
   GOVERN_AGENT_STATUS_CHANGED,
   readMemberAction,
 } from "@/lib/admetos/members";
+import { MEMBERSHIP_STALE, prismaAdmetosStore } from "@/lib/admetos/store";
 
 /**
  * Accounts' member events ending or changing a person's access to the
@@ -50,6 +52,7 @@ const UNIQUE: Record<string, string[][]> = {
   admetosInboundEvent: [["orgId", "eventId"]],
   teamMember: [["workspaceId", "userId"]],
   admetosAgentBlock: [["workspaceId", "agentId"]],
+  admetosMembershipMark: [["issuer", "orgId", "subject"]],
 };
 
 function matches(row: Row, where: Row = {}): boolean {
@@ -61,6 +64,10 @@ function matches(row: Row, where: Row = {}): boolean {
       }
       if ("gte" in cond) {
         if (row[k] == null || !(row[k] >= cond.gte)) return false;
+        continue;
+      }
+      if ("lt" in cond) {
+        if (row[k] == null || !(row[k] < cond.lt)) return false;
         continue;
       }
       // compound unique key, e.g. orgId_eventId: { orgId, eventId }
@@ -95,6 +102,7 @@ class FakeDb {
     message: [],
     memoryChunk: [],
     admetosAgentBlock: [],
+    admetosMembershipMark: [],
   };
 
   private model(name: string) {
@@ -121,6 +129,13 @@ class FakeDb {
         if (!r) throw Object.assign(new Error("not found"), { code: "P2025" });
         Object.assign(r, data);
         return { ...r };
+      },
+      upsert: async ({ where, update, create }: Row) => {
+        const r = rows().find((x) => matches(x, where));
+        if (r) return Object.assign(r, update);
+        const row = { id: randomUUID(), createdAt: new Date(), ...create };
+        rows().push(row);
+        return { ...row };
       },
       updateMany: async ({ where, data }: Row) => {
         const hit = rows().filter((x) => matches(x, where));
@@ -151,6 +166,7 @@ class FakeDb {
   get message() { return this.model("message"); }
   get memoryChunk() { return this.model("memoryChunk"); }
   get admetosAgentBlock() { return this.model("admetosAgentBlock"); }
+  get admetosMembershipMark() { return this.model("admetosMembershipMark"); }
 
   async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> {
     const snapshot = structuredClone(this.t);
@@ -367,6 +383,78 @@ describe("member.role_changed", () => {
   it("an unknown role is not applied", () => {
     const e = JSON.parse(changed("adm_ada", "superuser", "admin"));
     expect(readMemberAction({ id: e.id, type: e.type, orgid: e.orgid, data: e.data })).toBeNull();
+  });
+});
+
+describe("membership versions", () => {
+  const ORG_C = "org_globex777";
+  const stamp = (version?: number) => (version === undefined ? {} : { membershipVersion: version });
+  const changed = (role: string, version?: number) =>
+    envelope(ACCOUNTS_MEMBER_ROLE_CHANGED, ORG_A, { org: ORG_A, memberId: "mem_1", userId: "adm_ada", role, previousRole: "admin", by: "adm_owner", ...stamp(version) });
+  const removedAt = (orgid: string, userId: string, version?: number) =>
+    envelope(ACCOUNTS_MEMBER_REMOVED, orgid, { org: orgid, memberId: "mem_1", userId, role: "member", reason: "removed", by: "adm_owner", ...stamp(version) });
+  const signIn = (orgId: string, subject: string, email: string, version?: number) =>
+    prismaAdmetosStore(db.client).signIn({
+      issuer: CFG.issuer, subject, email, emailVerified: true, name: null, sid: null, expiresAt: new Date(Date.now() + 3_600_000),
+      org: { id: orgId, slug: "acme", name: "Acme", role: "member", ...stamp(version) },
+    });
+  const refusal = (p: Promise<unknown>) => p.then(() => "signed in", (e: { reason?: string }) => e.reason);
+  const mark = (orgId: string, subject: string) => db.t.admetosMembershipMark!.find((m) => m.orgId === orgId && m.subject === subject)?.version;
+
+  beforeEach(() => {
+    db.t.user!.push({ id: WS_A, accountType: "workspace", email: "", workspaceName: "Acme" });
+  });
+
+  it("role changes delivered out of order leave the newer role, and an unstamped one after a stamped one is ignored", async () => {
+    expect(await deliver(changed("member", 3), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(await deliver(changed("owner", 2), SECRET_A)).toEqual({ status: 200, result: "ignored" });
+    expect(await deliver(changed("member", 3), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(await deliver(changed("owner", 2), SECRET_A)).toEqual({ status: 200, result: "ignored" });
+    expect(await deliver(changed("owner"), SECRET_A)).toEqual({ status: 200, result: "ignored" });
+    expect(member(WS_A, ADA)!.role).toBe("member");
+    expect(mark(ORG_A, "adm_ada")).toBe(3);
+  });
+
+  it("a sign-in with a token minted before a removal does not put the person back", async () => {
+    expect(await deliver(removedAt(ORG_A, "adm_ada", 5), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(await refusal(signIn(ORG_A, "adm_ada", "ada@acme.example", 4))).toBe(MEMBERSHIP_STALE);
+    expect(await refusal(signIn(ORG_A, "adm_ada", "ada@acme.example"))).toBe(MEMBERSHIP_STALE);
+    expect(member(WS_A, ADA)).toBeUndefined();
+    // Added back in Accounts: the newer token re-adds her.
+    expect(await refusal(signIn(ORG_A, "adm_ada", "ada@acme.example", 6))).toBe("signed in");
+    expect(member(WS_A, ADA)!.role).toBe("member");
+    expect(mark(ORG_A, "adm_ada")).toBe(6);
+  });
+
+  it("a removal that arrives before the workspace exists still outranks an older token", async () => {
+    subscribe(ORG_C, "whsec_placeholder_c");
+    expect(await deliver(removedAt(ORG_C, "adm_carol", 5), "whsec_placeholder_c")).toEqual({ status: 200, result: "ignored" });
+    expect(mark(ORG_C, "adm_carol")).toBe(5);
+    expect(await refusal(signIn(ORG_C, "adm_carol", "carol@globex.example", 4))).toBe(MEMBERSHIP_STALE);
+    expect(db.t.admetosWorkspace!.some((w) => w.orgId === ORG_C)).toBe(false);
+    expect(await refusal(signIn(ORG_C, "adm_carol", "carol@globex.example", 5))).toBe("signed in");
+    expect(db.t.admetosWorkspace!.some((w) => w.orgId === ORG_C)).toBe(true);
+  });
+
+  it("an erasure applies whatever its version", async () => {
+    expect(await deliver(removedAt(ORG_A, "adm_ada", 5), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    const erased = envelope(ACCOUNTS_PERSON_ERASED, ORG_A, { org: ORG_A, userId: "adm_ada", membershipVersion: 3 });
+    expect(await deliver(erased, SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(db.t.admetosIdentity!.find((i) => i.subject === "adm_ada")!.erasedAt).toBeInstanceOf(Date);
+    expect(mark(ORG_A, "adm_ada")).toBe(5);
+  });
+
+  it("a person token older than the applied membership is refused, and a token never moves the mark", async () => {
+    expect(await deliver(changed("member", 5), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    const as = async (version?: number) => {
+      const out = await principalFor(db.client, CFG.issuer, { kind: "person", subject: "adm_ada", org: { id: ORG_A, slug: "acme", name: "Acme", role: "member", ...stamp(version) }, scopes: ["context:read"] });
+      return out.ok ? "ok" : out.reason;
+    };
+    expect(await as(4)).toBe("stale_membership");
+    expect(await as()).toBe("stale_membership");
+    expect(await as(5)).toBe("ok");
+    expect(await as(6)).toBe("ok");
+    expect(mark(ORG_A, "adm_ada")).toBe(5);
   });
 });
 

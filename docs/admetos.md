@@ -240,6 +240,16 @@ email:
   for the same person is recorded as stale and changes nothing, so changes
   delivered out of order end where they would in order. Removal and erasure
   always apply.
+- Membership versions: Accounts stamps `membershipVersion` on
+  `member.removed`, `member.role_changed` and `person.erased`, and on the
+  `org` claim of every person token. Scalar keeps the newest version it
+  applied per (issuer, org, person) in `admetos_membership_marks`, which
+  outlives the membership and the workspace, and applies nothing older: a
+  removal or role change older than one already applied (or unstamped after
+  a stamped one) is recorded as stale, also when no workspace stands for the
+  org yet; a sign-in with a token minted before it is refused with
+  `membership_stale` and changes nothing; a bearer token like it is refused
+  with `403 stale_membership`. An erasure applies whatever its version.
 - `com.admetos.accounts.person.erased` (the person deleted their Admetos
   account; sent in every workspace they were in): everything `member.removed`
   does, so an erasure that arrives first still ends access; the workspace's

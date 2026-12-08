@@ -1148,6 +1148,22 @@ model AdmetosWorkspace {
 // (agent.revoked), or Govern deleted or stopped it. Agent tokens are not
 // stored, so each request checks this. Only a block Govern's status placed
 // (reason "govern_status") is lifted when Govern reports the agent active.
+/// The newest Accounts membership version applied per (issuer, org, person)
+/// (src/lib/admetos/membership.ts). Keyed by the Admetos names, not a
+/// membership, so it outlives the membership and the workspace and a late,
+/// older change cannot undo a newer one.
+model AdmetosMembershipMark {
+  id        String   @id @default(uuid())
+  issuer    String
+  orgId     String
+  subject   String
+  version   Int
+  updatedAt DateTime @default(now())
+
+  @@unique([issuer, orgId, subject])
+  @@map("admetos_membership_marks")
+}
+
 model AdmetosAgentBlock {
   id          String   @id @default(uuid())
   workspaceId String

@@ -205,6 +205,7 @@ interface Tables {
   links: Row[];
   outbox: Row[];
   agentBlocks: Row[];
+  membershipMarks: Row[];
   conversations: Row[];
   messages: Row[];
   memoryChunks: Row[];
@@ -284,6 +285,7 @@ export class FakeDb {
     links: [],
     outbox: [],
     agentBlocks: [],
+    membershipMarks: [],
     conversations: [],
     messages: [],
     memoryChunks: [],
@@ -407,6 +409,7 @@ export class FakeDb {
       admetosInboundEvent: this.table("inboundEvents", [["orgId", "eventId"]], { subject: null, subjectSeq: null, outcome: null }),
       admetosLink: this.table("links", [["userId", "recordType", "rel", "urn"]]),
       admetosAgentBlock: this.table("agentBlocks", [["workspaceId", "agentId"]]),
+      admetosMembershipMark: this.table("membershipMarks", [["issuer", "orgId", "subject"]]),
       conversation: this.table("conversations", [["id"]]),
       message: this.table("messages", [["id"]]),
       memoryChunk: this.table("memoryChunks", [["id"]]),
