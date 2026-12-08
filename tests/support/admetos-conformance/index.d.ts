@@ -50,6 +50,7 @@ export interface AppUnderTest {
   webhookSecret?: string | ((event: Envelope) => string | undefined | Promise<string | undefined>);
   objectEvents?: () => Promise<unknown[]>;
   claimEvents?: () => Promise<unknown[]>;
+  linkedPersonClaimEvents?: (subject: string) => Promise<unknown[]>;
   snapshot?: () => Promise<unknown>;
   bookkeeping?: string[];
   inboundEvent?: () => Promise<unknown>;
@@ -155,6 +156,8 @@ export declare const DELIVERY_TRACEPARENT: string;
 export declare const ENVELOPE_TRACEPARENT: string;
 export declare const FAKE_TOKEN_TTL_SECONDS: number;
 export declare const RULE_IDS: readonly string[];
+export declare const CLIENT_PROFILE_RULES: readonly string[];
+export declare const LINKED_SUBJECT: string;
 export declare const RETIRING_KID: string;
 /** The workspaces the org-end checks end, one each. */
 export declare const ENDING_ORGS: { readonly deleted: "org_conformance_deleted"; readonly uninstalled: "org_conformance_uninstalled"; readonly otherapp: "org_conformance_otherapp" };

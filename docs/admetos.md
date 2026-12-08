@@ -186,7 +186,10 @@ when a field it changed still held the agent's value and the agent wrote it
 within 30 days. The claim id is
 `urn:admetos:scalar:claim:correction.override.<contact|company>.<id>`, the
 statement is fixed ("The agent's enrichment stands"), and the grader is the
-person's Admetos subject, else `urn:admetos:scalar:member:<id>`. The first
+person's Admetos subject (`usr_...`, read from their live `admetos_identities`
+row for the configured issuer, never from the request), else
+`urn:admetos:scalar:member:<id>`, so a person signed in with Clerk is named as
+Scalar's own member (ADR 0061). The first
 correction stamps `enrichment_corrected_at` and queues the event in one
 transaction, so a record is corrected once. Neither the field nor any value
 leaves Scalar. `/o/claim/<id>` opens the record for its owner.

@@ -149,6 +149,23 @@ export function correctedField(
   return found;
 }
 
+/** An Admetos person subject (contract `UserId`). */
+const ADMETOS_SUBJECT = /^usr_[A-Za-z0-9]{8,64}$/;
+const LOCAL_ID = /^[A-Za-z0-9._~-]{1,128}$/;
+
+/**
+ * Who a person is when they grade an agent's work (Admetos ADR 0061, contract
+ * `personGrader`): one human is one grader in every product. A person linked
+ * to Admetos (`admetos_identities`, written by Sign in with Admetos and its
+ * account linking) is their Admetos subject; anyone else is Scalar's own URN
+ * for them, `urn:admetos:scalar:member:<user id>`, which only Scalar can
+ * resolve. Null when neither can be formed. Never a name or an address.
+ */
+export function personGrader(userId: string, subject: string | null | undefined): string | null {
+  if (subject && ADMETOS_SUBJECT.test(subject)) return subject;
+  return LOCAL_ID.test(userId) ? `urn:admetos:scalar:member:${userId}` : null;
+}
+
 /**
  * After a person's write to a contact or company (never an agent's: callers
  * call this only on a signed-in person's edit). Stamps the record and queues
@@ -176,8 +193,9 @@ export async function publishEnrichmentCorrection(
       where: { issuer: cfg.issuer, userId: input.personUserId, erasedAt: null },
       select: { subject: true },
     });
-    // The person's Admetos subject when they sign in with Admetos, else Scalar's own URN for them; never a name.
-    const grader = identity?.subject ?? `urn:admetos:scalar:member:${input.personUserId}`;
+    // Who the person is at Admetos comes from Scalar's own identity link, never from the request (ADR 0061).
+    const grader = personGrader(input.personUserId, identity?.subject);
+    if (!grader) return false;
     const envelope = correctionEnvelope({ record: input, agentId: hit.agentId, workAt: hit.workAt, at, grader, orgId });
     return await db.$transaction(async (tx) => {
       const where = { id: input.recordId, userId: input.tenantId, enrichmentCorrectedAt: null };
