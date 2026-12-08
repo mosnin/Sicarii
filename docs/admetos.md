@@ -350,10 +350,10 @@ go through `src/lib/research-operations.ts`; the HTTP client is
   company or domain (the enrichment accuracy rule).
 - Inert unless `RESEARCH_URL`, `ADMETOS_ISSUER`, `ADMETOS_CLIENT_ID` and
   `ADMETOS_CLIENT_SECRET` are set, and only for workspaces linked to an org.
-- Not live yet: Scalar's manifest does not request the three research scopes,
-  because the vendored conformance kit predates them. Upgrading the kit and
-  adding the scopes is the next step; until then a call answers that Scalar is
-  not installed with research.
+- The manifest requests `research:read`, `research:run` and `catalog:call`,
+  so an org that installs Scalar grants them at install. An org that installed
+  Scalar before they were requested has not granted them; until it does, a
+  call answers that Scalar is not installed with research.
 
 ## Tests
 
@@ -384,7 +384,13 @@ issuer and recording bus, which also answers Scalar's machine token requests
 and subscriptions calls. Scalar's own calls (subscribing a new org, draining
 a person's contact event) are checked for trace context as well as its
 reactions. Every rule must run and pass; the test fails on any
-rule that is skipped or fails, and checks that the manifest's `mcp.tools`
+rule that is skipped or fails. Three rules the kit itself rules out from the
+manifest (claim events, a quiet watch, declarations that read an argument)
+are pinned by id, so any other rule that stops applying fails the test. The
+lifecycle rules also check that a session ends when the person's access
+does, for the organizations the kit ends (deleted, uninstalled, removed by
+another app), and the key-retirement rule runs on a fresh key cache each run.
+The test also checks that the manifest's `mcp.tools`
 equals `SCALAR_MCP_TOOLS` and that the endpoint lists exactly those tools.
 Set `CONFORMANCE_VERBOSE=1` (with `--reporter=verbose`) to print each rule.
 

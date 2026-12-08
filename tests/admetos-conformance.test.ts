@@ -39,7 +39,7 @@ import { contactEnvelope, drainOutbox } from "@/lib/admetos/outbox";
 import { traceIdOf } from "@/lib/admetos/trace";
 import { prismaAdmetosStore } from "@/lib/admetos/store";
 import { ensureSubscriptions } from "@/lib/admetos/subscriptions";
-import { discover, remoteJwks, verifyAccessToken } from "@/lib/admetos/tokens";
+import { discover, remoteJwks, resetKeyCaches, verifyAccessToken } from "@/lib/admetos/tokens";
 
 import { FakeDb } from "./admetos-fakes";
 import * as kit from "./support/admetos-conformance/index.js";
@@ -149,6 +149,8 @@ const accountsUrn = (userId: string) => `urn:admetos:accounts:person:${userId}`;
  * as its oldest due row, so it mints its token on a trace no delivery started.
  */
 async function conformance(opts: { personRowOldest?: boolean } = {}) {
+  // Each run starts from the issuer's key set as published: an earlier run retired one of its keys.
+  resetKeyCaches();
   const db = new FakeDb();
   const client = db.client();
   live.db = client;
@@ -178,6 +180,7 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
     deps: { fetch: subscribing.fetch, now: Date.now, cache: new TokenCache() },
   });
   expect(ensured.ok).toBe(true);
+  const subscribed = new Set<string>([TEST_ORG.id]);
   expect(subscribing.subscriptions.length).toBeGreaterThan(0);
 
   const orgWorkspace = (orgId: string) => db.t.workspaces.find((w) => w.issuer === iss.issuer && w.orgId === orgId)?.workspaceId as string | undefined;
@@ -316,7 +319,13 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
       members: {
         // Signed in with Admetos, then worked through the MCP gateway: added a contact and logged a note on it.
         async seed(m: SeededMember) {
-          await signIn(m.userId, m.name, m.email, m.role);
+          await signIn(m.userId, m.name, m.email, m.role, m.org);
+          // A workspace new to Scalar subscribes the way the daily job does, so its deliveries verify.
+          if (m.org !== TEST_ORG.id && !subscribed.has(m.org)) {
+            subscribed.add(m.org);
+            const out = await ensureSubscriptions(client, cfg, m.org, { deps: { fetch: subscribing.fetch, now: Date.now, cache: new TokenCache() } });
+            if (!out.ok) throw new Error(`could not subscribe ${m.org}`);
+          }
           const token = await iss.accessToken({ audience: AUDIENCE, sub: m.userId, org: { ...TEST_ORG, id: m.org, role: m.role }, scope: "context:write" });
           await mcp(token, async (c) => {
             const contact = await callTool(c, "create_contact", { name: "Grace Prospect", email: `prospect.${randomUUID()}@conformance.invalid`, company: "Prospect Co" });
@@ -328,6 +337,16 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
           const ws = orgWorkspace(orgId);
           return db.t.contacts.filter((c) => c.userId === ws).length + db.t.activities.filter((a) => a.userId === ws).length;
         },
+      },
+      // Whether the person's Admetos sign-in to that org's workspace would still be let in: an
+      // unrevoked, unexpired session row, which is what every server-side read of the user requires.
+      sessionLive: async (orgId: string, subject: string) => {
+        const ws = orgWorkspace(orgId);
+        const userId = userOf(subject);
+        if (!ws || !userId) return false;
+        return db.t.sessions.some(
+          (r) => r.workspaceId === ws && r.userId === userId && r.revokedAt === null && new Date(r.expiresAt as Date).getTime() > Date.now(),
+        );
       },
       // An Admetos token on the MCP endpoint: tools/list through the route's auth.
       acceptsToken: (token) => accepted(mcp(token, (c) => c.listTools())),
@@ -389,7 +408,11 @@ describe("Admetos conformance", { timeout: 120_000 }, () => {
     const failed = results.filter((r: CheckResult) => !r.ok);
     if (!ok || process.env.CONFORMANCE_VERBOSE) console.log(formatResults(results));
     expect(failed).toEqual([]);
-    expect(results.filter((r: CheckResult) => r.notApplicable !== undefined)).toEqual([]);
+    // The kit itself rules these out from the manifest: Scalar publishes no claim events, declares no
+    // quiet watch, and no tool declaration reads an argument. Anything else not applicable is a gap.
+    expect(results.filter((r: CheckResult) => r.notApplicable !== undefined).map((r: CheckResult) => r.id).sort()).toEqual(
+      ["claims.events-valid", "policy.declarations-match-tools", "webhook.quiet-notice-idempotent"],
+    );
     expect(results.map((r: CheckResult) => r.id)).toEqual(RULE_IDS);
     expect(ok).toBe(true);
   });
@@ -444,28 +467,39 @@ describe("the vendored conformance kit", () => {
       [
         "AGENT_TOKEN_RULES",
         "DELIVERY_TRACEPARENT",
+        "ENDING_ORGS",
         "ENVELOPE_TRACEPARENT",
         "FAKE_TOKEN_TTL_SECONDS",
+        "GOVERN_AGENT_STATUS_CHANGED",
         "LIFECYCLE_RULES",
         "OTHER_ORG_ID",
         "POLICY_RULES",
+        "QUIET_SUBSCRIPTION",
         "REACTION_RULES",
+        "RETIRING_KID",
+        "REVOKED_AGENT",
         "RULE_GROUPS",
         "RULE_IDS",
+        "RUNTIME_WORDS",
         "SIGNATURE_RULES",
         "SIGNATURE_WINDOW_SECONDS",
         "TEST_AGENT",
         "TEST_ORG",
         "TOKEN_RULES",
         "byCausation",
-        "expandNotApplicable",
         "bySubject",
+        "expandNotApplicable",
         "formatResults",
         "grantedScopes",
+        "holdsAgents",
+        "holdsSessions",
         "mockIssuer",
         "objectEventProblems",
+        "orgClaim",
+        "quietNotice",
         "recordingBus",
         "runConformance",
+        "touchesRuntime",
         "untracedRequests",
       ].sort(),
     );

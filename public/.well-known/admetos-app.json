@@ -25,7 +25,10 @@
       "events:publish",
       "events:subscribe",
       "context:read",
-      "context:write"
+      "context:write",
+      "research:read",
+      "research:run",
+      "catalog:call"
     ],
     "agents": {
       "scopes": [
