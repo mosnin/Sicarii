@@ -415,3 +415,9 @@
   gap: 4px;
   padding: 0 8px;
 }
+
+/* Input clear: the field's focus ring sits outside its box, so the wrapper
+   must not clip; the mirror and glow already clip themselves. */
+.t-clear {
+  overflow: visible;
+}

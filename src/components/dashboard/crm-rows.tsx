@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FloatIn } from "@/components/ui/float-in";
 import { cn } from "@/lib/utils";
+import { inputClear } from "@/lib/transitions";
 import { BulkEnrichModal } from "@/components/dashboard/bulk-enrich-modal";
 import { CrmAvatar } from "@/components/dashboard/crm-avatar";
 
@@ -159,6 +160,22 @@ function CrmBrowser<T extends { id: string }>({
   const [smart, setSmart] = useState<string[] | null>(null);
   const [smartLoading, setSmartLoading] = useState(false);
   const [smartErr, setSmartErr] = useState<string | null>(null);
+  // Clearing the search dissolves the query (Transitions.dev input clear).
+  // The controller empties the field; onCleared resets what the query drove.
+  const searchRef = useRef<HTMLDivElement>(null);
+  const searchClear = useRef<ReturnType<typeof inputClear> | null>(null);
+  useEffect(() => {
+    if (!searchRef.current) return;
+    const ctl = inputClear(searchRef.current, {
+      onCleared: () => {
+        setQuery("");
+        setPage(0);
+        setSmart(null);
+      },
+    });
+    searchClear.current = ctl;
+    return () => ctl.destroy();
+  }, []);
 
   // Fit scoring vs. saved product context
   const [scores, setScores] = useState<Record<string, number> | null>(null);
@@ -287,7 +304,7 @@ function CrmBrowser<T extends { id: string }>({
     <div className="space-y-2">
       {/* Toolbar */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative flex-1 sm:max-w-md">
+        <div ref={searchRef} className="t-clear relative flex-1 text-foreground sm:max-w-md">
           <Search animate="none" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
@@ -302,12 +319,16 @@ function CrmBrowser<T extends { id: string }>({
             <button
               type="button"
               aria-label="Clear search"
-              onClick={() => { setQuery(""); setPage(0); setSmart(null); }}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => searchClear.current?.clear()}
               className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <Dismiss className="size-3.5" />
             </button>
           ) : null}
+          <div className="t-clear-mirror" aria-hidden="true" />
+          <div className="t-clear-placeholder" aria-hidden="true">{searchPlaceholder}</div>
+          <div className="t-clear-glow" aria-hidden="true" />
         </div>
 
         <div className="flex items-center gap-1 sm:ml-auto">
