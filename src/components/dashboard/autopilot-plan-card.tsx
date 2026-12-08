@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import { CheckmarkCircle, ChevronDown, Pause, SpinnerArc } from "@/components/jiggicons";
 import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { playSuccessCheck } from "@/lib/transitions";
 
 type Category = "discovery" | "enrichment" | "outreach" | "other";
 type Status = "draft" | "approved" | "active" | "paused" | "exhausted" | "completed";
@@ -61,6 +62,20 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // The success check plays once the server has confirmed an approval.
+  const [approvedNow, setApprovedNow] = useState(false);
+  const checkRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!approvedNow || !checkRef.current) return;
+    let live = true;
+    playSuccessCheck(checkRef.current).then(() => {
+      window.setTimeout(() => live && setApprovedNow(false), 1600);
+    });
+    return () => {
+      live = false;
+    };
+  }, [approvedNow]);
 
   const canApprove = plan.status === "draft" || plan.status === "paused" || plan.status === "exhausted";
   const canPause = plan.status === "active" || plan.status === "approved";
@@ -74,7 +89,10 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
       const d = await res.json().catch(() => ({}));
       if (!res.ok) setNote(d.error ?? `Couldn't ${action} the plan.`);
       else {
-        if (action === "approve") playIconSound(CheckmarkCircle);
+        if (action === "approve") {
+          playIconSound(CheckmarkCircle);
+          setApprovedNow(true);
+        }
         router.refresh();
       }
     } finally {
@@ -99,6 +117,13 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
               <span className={cn("inline-flex h-5 items-center rounded-[4px] px-1.5 text-xs font-medium capitalize", STATUS_STYLE[plan.status])}>
                 {plan.status}
               </span>
+              {approvedNow && (
+                <span ref={checkRef} className="t-success-check text-success" role="img" aria-label="Approved">
+                  <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
+                    <path d="M3.5 8.5l3 3 6-7" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              )}
             </div>
             {plan.discoveryQuery && (
               <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{plan.discoveryQuery}</p>
