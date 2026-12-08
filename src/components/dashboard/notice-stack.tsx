@@ -35,7 +35,6 @@ export function NoticeStack({ notices }: { notices: Notice[] }) {
   const stackRef = useRef<HTMLDivElement>(null);
   const [dismissed, setDismissed] = useState<string[] | null>(null);
   const [leaving, setLeaving] = useState<string[]>([]);
-  const [entered, setEntered] = useState(false);
 
   // Session dismissals live in the browser; nothing shows until they are read.
   useEffect(() => {
@@ -44,15 +43,20 @@ export function NoticeStack({ notices }: { notices: Notice[] }) {
   }, []);
 
   const shown = dismissed ? notices.filter((n) => !dismissed.includes(n.id)) : [];
-  // Newest in front: the last notice is depth 0.
-  const ordered = [...shown].reverse();
 
-  // Arrive with the kit's rise: render in the pre-open state, then release it.
-  useEffect(() => {
-    if (!dismissed || entered) return;
-    const frame = requestAnimationFrame(() => setEntered(true));
-    return () => cancelAnimationFrame(frame);
-  }, [dismissed, entered]);
+  // Arrive with the kit's rise, once: flush the pre-open state, then release
+  // it in the same task (as the kit's add() does).
+  const arrived = useRef(false);
+  useLayoutEffect(() => {
+    if (arrived.current || !stackRef.current || shown.length === 0) return;
+    arrived.current = true;
+    if (reducedMotion()) return;
+    for (const el of stackRef.current.querySelectorAll<HTMLElement>(".t-stack-banner")) {
+      el.classList.add("is-enter");
+      void el.offsetWidth;
+      el.classList.remove("is-enter");
+    }
+  });
 
   // The banners are absolute; the stack takes the front banner's height.
   useLayoutEffect(() => {
@@ -85,7 +89,10 @@ export function NoticeStack({ notices }: { notices: Notice[] }) {
   return (
     <div className="pointer-events-none fixed inset-x-3 bottom-20 z-40 md:right-auto md:bottom-18 md:left-4 md:w-96 lg:bottom-4 lg:left-1/2 lg:-translate-x-1/2">
       <div ref={stackRef} className="t-stack pointer-events-auto" role="region" aria-label="Notices">
-        {ordered.map((n, depth) => {
+        {/* Oldest first in the DOM, newest in front (depth 0), the order the
+            kit controller also reads. */}
+        {shown.map((n, i) => {
+          const depth = shown.length - 1 - i;
           const isLeaving = leaving.includes(n.id);
           return (
             <div
@@ -94,7 +101,6 @@ export function NoticeStack({ notices }: { notices: Notice[] }) {
               inert={isLeaving || depth > 2}
               className={cn(
                 "t-stack-banner flex items-center gap-3 rounded-2xl border border-border bg-card py-1.5 pr-1.5 pl-3 text-sm text-foreground",
-                !entered && "is-enter",
                 isLeaving && "is-leaving",
               )}
             >
