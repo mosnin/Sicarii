@@ -97,6 +97,14 @@ Rules:
 `rounded-[8px]` for panels, cards, popovers, modals. `rounded-full` only for
 avatars (people), spinners, progress, switches. (The global radius scale is
 also shrunk, so legacy `rounded-2xl` lands near 8px.)
+Every rounded corner is a squircle (the Admetos product standard, section 6):
+`lib/squircles.ts` sets each element's radius to the smaller of 22% of its
+shorter side and its class's radius, up to 12px, and every browser draws the
+Figma squircle at smoothing 0.6 (Chromium natively with `corner-shape`,
+Safari and Firefox through the engine's `border-image` paint). `rounded-full`
+stays a circle. The goo filter in `squircle.md` still runs where it is applied
+(`Card` and opt-ins); on a corner the engine has already drawn it changes
+little.
 
 **Page header**
 ```tsx
