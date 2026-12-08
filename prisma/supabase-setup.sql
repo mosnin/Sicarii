@@ -738,6 +738,8 @@ CREATE TABLE IF NOT EXISTS "admetos_outbox" (
     "publishedAt" TIMESTAMP(3),
     "droppedAt" TIMESTAMP(3),
     "lastError" TEXT,
+    "claimId" TEXT,
+    "redrivenAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "admetos_outbox_pkey" PRIMARY KEY ("id")
@@ -1015,6 +1017,8 @@ ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "nextAttemptAt" TIMESTAMP(
 ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "publishedAt" TIMESTAMP(3);
 ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "droppedAt" TIMESTAMP(3);
 ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "lastError" TEXT;
+ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "claimId" TEXT;
+ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "redrivenAt" TIMESTAMP(3);
 ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "admetos_subscriptions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "admetos_inbound_events" ADD COLUMN IF NOT EXISTS "subject" TEXT;
@@ -1285,6 +1289,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "admetos_logout_tokens_issuer_jti_key" ON "adm
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "admetos_outbox_publishedAt_droppedAt_nextAttemptAt_idx" ON "admetos_outbox"("publishedAt", "droppedAt", "nextAttemptAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "admetos_outbox_droppedAt_idx" ON "admetos_outbox"("droppedAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "admetos_subscriptions_subscriptionId_key" ON "admetos_subscriptions"("subscriptionId");

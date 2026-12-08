@@ -13,7 +13,7 @@ import {
   sameIdentity,
   TELLME_RESPONSE_SUBMITTED,
 } from "@/lib/admetos/intake";
-import { cardChanged, drainOutbox, writeOutbox } from "@/lib/admetos/outbox";
+import { cardChanged, drainOutbox, redriveDeadLetter, writeOutbox } from "@/lib/admetos/outbox";
 import { buildEnvelope, idempotencyKey, type Envelope } from "@/lib/admetos/objects";
 import { ensureSubscriptions } from "@/lib/admetos/subscriptions";
 
@@ -63,6 +63,14 @@ function matches(row: Row, where: Row = {}): boolean {
       }
       if ("lte" in cond) {
         if (!(row[k] <= cond.lte)) return false;
+        continue;
+      }
+      if ("lt" in cond) {
+        if (row[k] == null || !(row[k] < cond.lt)) return false;
+        continue;
+      }
+      if ("not" in cond) {
+        if ((row[k] ?? null) === cond.not) return false;
         continue;
       }
     }
@@ -138,6 +146,11 @@ class FakeDb {
         if (!r) throw Object.assign(new Error("not found"), { code: "P2025" });
         Object.assign(r, data, "updatedAt" in r ? { updatedAt: data.updatedAt ?? this.tick() } : {});
         return { ...r };
+      },
+      updateMany: async ({ where, data }: Row) => {
+        const hit = rows().filter((x) => matches(x, where));
+        for (const r of hit) Object.assign(r, data);
+        return { count: hit.length };
       },
       deleteMany: async ({ where }: Row) => {
         const before = rows().length;
@@ -409,14 +422,20 @@ describe("the outbox", () => {
     expect(await drainOutbox(db.client, { cfg: CFG, deps: bus([202]).deps, now: later })).toEqual({ published: 1, retried: 0, dropped: 0 });
   });
 
-  it("gives up after the last retry", async () => {
+  it("gives up after the last attempt and keeps a dead letter an operator can redrive", async () => {
     await queue("c1");
     let now = new Date("2026-12-02T00:00:00Z");
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 7; i++) {
       expect((await drainOutbox(db.client, { cfg: CFG, deps: bus([503]).deps, now })).retried).toBe(1);
       now = new Date(now.getTime() + 60 * 60_000);
     }
     expect((await drainOutbox(db.client, { cfg: CFG, deps: bus([503]).deps, now })).dropped).toBe(1);
+    const [row] = db.t.admetosOutbox!;
+    expect(row).toMatchObject({ attempts: 8, lastError: "bus HTTP 503", claimId: null });
+    expect(await redriveDeadLetter(db.client, row!.id, now)).toBe(true);
+    expect(row).toMatchObject({ droppedAt: null, attempts: 0, redrivenAt: now });
+    expect(await drainOutbox(db.client, { cfg: CFG, deps: bus([202]).deps, now })).toMatchObject({ published: 1 });
+    expect(await redriveDeadLetter(db.client, row!.id, now)).toBe(false);
   });
 
   const sentEvents = (sent: string[]) => sent.map((b) => (JSON.parse(b) as { events: Envelope[] }).events[0]!);

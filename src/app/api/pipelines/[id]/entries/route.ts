@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { enqueueDealEvent } from "@/lib/admetos/outbox";
+import { queueDealEvent, withEvents } from "@/lib/admetos/outbox";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 
 const STAGES = ["NEW", "ENRICHED", "PROSPECTING", "ENGAGING", "REPLYING", "WON", "LOST"] as const;
@@ -79,11 +79,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return NextResponse.json({ error: "Entry not found" }, { status: 404 });
     }
 
-    const updated = await prisma.pipelineEntry.update({
-      where: { id: entryId },
-      data: { ...rest, lastActivityAt: new Date() },
-    });
-    if (rest.stage) await enqueueDealEvent(updated.id, entry.stage);
+    // The move and its deal event commit together (Admetos ADR 0060).
+    const updated = await withEvents(
+      (tx) => tx.pipelineEntry.update({ where: { id: entryId }, data: { ...rest, lastActivityAt: new Date() } }),
+      async (tx, moved, cfg) => {
+        if (rest.stage) await queueDealEvent(tx, cfg, moved.id, entry.stage);
+      },
+      prisma,
+    );
     return NextResponse.json({ entry: updated });
   } catch (e) {
     if (e instanceof NextResponse) return e;

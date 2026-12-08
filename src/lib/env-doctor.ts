@@ -303,7 +303,7 @@ export function runEnvDoctor(env: Env = process.env): DoctorReport {
           env,
           "Required so the public /api/inngest route rejects forged invocations."
         ),
-        optionalKey("Cron secret", "CRON_SECRET", env, "Bearer token protecting the provenance re-verify cron route."),
+        optionalKey("Cron secret", "CRON_SECRET", env, "Bearer token protecting the provenance re-verify cron route and the Admetos dead letters route."),
       ],
     },
   ];
