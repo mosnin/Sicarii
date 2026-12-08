@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogoMark } from "@/components/brand/logo-mark";
+import { PageEdgeBlur } from "@/components/progressive-blur/page-edge-blur";
 import { UserButton, useAuth } from "@clerk/nextjs";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
@@ -190,6 +191,9 @@ export function Header() {
 
   return (
     <>
+      {/* One top edge blur per marketing page, outside the header's transform
+          so position: fixed stays fixed to the viewport. */}
+      <PageEdgeBlur edges="top" />
       <header
         className="fixed top-4 left-1/2 z-50 w-[calc(100%-2rem)] max-w-5xl -translate-x-1/2"
         onMouseLeave={scheduleClose}
