@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit",
     "pretest": "node scripts/sync-jiggicons.mjs",
     "test": "vitest run",
+    "mcp:check": "MCP_CHECK_VERBOSE=1 vitest run tests/mcp-check.test.ts",
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
     "db:deploy": "prisma db push",
@@ -94,6 +95,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@mcpjam/sdk": "12.2.0",
     "@tailwindcss/postcss": "^4",
     "@types/d3-array": "^3.2.2",
     "@types/leaflet": "^1.9.21",
