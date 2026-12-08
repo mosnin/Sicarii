@@ -16,6 +16,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { lockdownSql, tablesFromSchema } from "./lockdown-sql.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const target = path.join(root, "prisma/supabase-setup.sql");
@@ -79,6 +80,8 @@ const header = `-- Scalar: complete Supabase/Postgres schema.
 -- re-running it is safe, and on a database built from an older copy it adds the
 -- tables, indexes, foreign keys and backfillable columns that are missing.
 -- Columns that are NOT NULL without a default need \`pnpm db:push\` instead.
+-- It ends by locking every table away from Supabase's Data API roles
+-- (scripts/lockdown-sql.mjs).
 -- The app generates row ids (uuid) and updatedAt itself, as Prisma expects.
 
 -- gen_random_uuid() lives here (only for rows inserted by hand).
@@ -100,7 +103,8 @@ CREATE INDEX IF NOT EXISTS "memory_chunks_embedding_hnsw_idx"
 `;
 
 const tidy = (lines) => lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-const next = `${header}\n${tidy(out)}\n\n${middle}\n${tidy(later)}\n\n${tail}`;
+const tables = tablesFromSchema(readFileSync(path.join(root, "prisma/schema.prisma"), "utf8"));
+const next = `${header}\n${tidy(out)}\n\n${middle}\n${tidy(later)}\n\n${tail}\n${lockdownSql(tables)}`;
 
 if (process.argv.includes("--check")) {
   const current = readFileSync(target, "utf8");

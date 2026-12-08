@@ -7,6 +7,8 @@
 -- re-running it is safe, and on a database built from an older copy it adds the
 -- tables, indexes, foreign keys and backfillable columns that are missing.
 -- Columns that are NOT NULL without a default need `pnpm db:push` instead.
+-- It ends by locking every table away from Supabase's Data API roles
+-- (scripts/lockdown-sql.mjs).
 -- The app generates row ids (uuid) and updatedAt itself, as Prisma expects.
 
 -- gen_random_uuid() lives here (only for rows inserted by hand).
@@ -1541,3 +1543,79 @@ EXCEPTION WHEN duplicate_object THEN null; END $$;
 -- recallMemory() orders by the cosine operator, hence vector_cosine_ops.
 CREATE INDEX IF NOT EXISTS "memory_chunks_embedding_hnsw_idx"
   ON "memory_chunks" USING hnsw ("embedding" vector_cosine_ops);
+
+-- Row level security on every table, with no policies: the Data API roles
+-- (anon, authenticated) read and write nothing. Prisma connects as the tables' owner,
+-- which RLS does not apply to (never FORCE it, or Prisma is locked out too).
+ALTER TABLE "users" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "team_members" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "credit_ledger" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "conversations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "messages" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "memory_chunks" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "api_keys" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "entities" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "geocode_cache" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "contacts" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "activities" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "processed_events" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "idempotency_keys" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "revoked_tokens" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "contact_emails" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "contact_social_messages" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "contact_calls" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "intent_monitors" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "monitor_runs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "swarm_runs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "research_schedules" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "segments" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "contact_segments" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "pipelines" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "pipeline_entries" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "breakup_drafts" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "outreach_variants" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "variant_sends" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "field_provenance" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "autopilot_plans" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "autopilot_allocations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "autopilot_runs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "oauth_clients" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "oauth_grants" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "oauth_auth_codes" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "oauth_tokens" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "admetos_identities" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "admetos_workspaces" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "admetos_membership_marks" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "admetos_agent_blocks" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "admetos_sessions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "admetos_logout_tokens" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "admetos_outbox" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "admetos_subscriptions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "admetos_inbound_events" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "admetos_links" ENABLE ROW LEVEL SECURITY;
+
+-- And no grants for those roles to fall back on, now or for new objects.
+-- Skipped for a role this database does not have (plain Postgres, not Supabase).
+-- Functions: only this role's own (Prisma creates none; an extension's
+-- functions belong to the extension's owner, and revoking them only warns),
+-- and from PUBLIC too, which every role holds EXECUTE through by default.
+DO $$
+DECLARE r text;
+DECLARE f regprocedure;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA public FROM %I', r);
+    EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM %I', r);
+    FOR f IN SELECT p.oid FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proowner = current_user::regrole LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    END LOOP;
+    EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM %I', r);
+    EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM %I', r);
+    EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM %I', r);
+  END LOOP;
+  FOR f IN SELECT p.oid FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proowner = current_user::regrole LOOP
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
+  END LOOP;
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+END $$;
