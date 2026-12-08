@@ -142,6 +142,22 @@ export declare const DELIVERY_TRACEPARENT: string;
 export declare const ENVELOPE_TRACEPARENT: string;
 export declare const FAKE_TOKEN_TTL_SECONDS: number;
 export declare const RULE_IDS: readonly string[];
+export declare const TOKEN_RULES: readonly ["token.valid-accepted", "token.expired-refused", "token.wrong-audience-refused", "token.wrong-issuer-refused", "token.missing-org-refused", "token.id-token-refused", "token.unsigned-refused", "token.missing-scope-refused", "token.agent-refused-for-people", "mcp.gateway-token-refused"];
+export declare const AGENT_TOKEN_RULES: readonly ["token.agent-valid-accepted", "token.agent-missing-scope-refused", "token.agent-person-token-refused"];
+export declare const SIGNATURE_RULES: readonly ["webhook.signed-accepted", "webhook.unsigned-refused", "webhook.tampered-refused", "webhook.stale-refused", "webhook.bad-signature-refused", "webhook.replay-outside-window-refused"];
+export declare const LIFECYCLE_RULES: readonly ["lifecycle.member-removed-ends-access", "lifecycle.role-change-never-widens", "lifecycle.person-erased-replaces-names", "lifecycle.cross-org-ignored"];
+export declare const REACTION_RULES: readonly ["events.idempotency-key-stable", "events.cause-carried", "events.hop-not-lowered", "trace.outbound-traceparent", "trace.inbound-continued"];
+export declare const POLICY_RULES: readonly ["policy.tools-declared", "policy.irreversible-declared", "policy.spend-declared"];
+/** The named rule groups: `notApplicable` takes a group's name in place of its rules, with one reason for all of them. */
+export declare const RULE_GROUPS: {
+  readonly TOKEN_RULES: typeof TOKEN_RULES;
+  readonly AGENT_TOKEN_RULES: typeof AGENT_TOKEN_RULES;
+  readonly SIGNATURE_RULES: typeof SIGNATURE_RULES;
+  readonly LIFECYCLE_RULES: typeof LIFECYCLE_RULES;
+  readonly REACTION_RULES: typeof REACTION_RULES;
+  readonly POLICY_RULES: typeof POLICY_RULES;
+};
+export type RuleGroup = keyof typeof RULE_GROUPS;
 
 export declare const byCausation: Attribution;
 export declare function bySubject(subjects: readonly string[] | ((trigger: Envelope | undefined) => readonly string[])): Attribution;

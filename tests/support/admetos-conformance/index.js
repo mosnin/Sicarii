@@ -1,9 +1,9 @@
 // Vendored from the Admetos repository (https://github.com/mosnin/Admetos), Apache-2.0:
 // platform/packages/conformance/src, with the parts of platform/packages/contracts/src and
 // platform/packages/sdk/src it uses bundled in.
-// commit: 22d2f452be9e8d09207a35f5519f869027617532
+// commit: c67955fcb3ab93d3bb6568ca138fd20caa4aa929
 // built with esbuild 0.28.2 by scripts/vendor-admetos-conformance.mjs. Do not edit by hand.
-// content-sha256: 95901cc7b51d7abefe4c85423805bce1cdceab3e3a9fd6d8c37617a10f5ae297
+// content-sha256: 025f2b5924d00145f9a7d059602f2c7ce7b13fe97ed8bced2549bf99245cea9c
 // platform/packages/contracts/src/ids.ts
 import { z } from "zod";
 var Slug = z.string().min(2).max(40).regex(/^[a-z][a-z0-9-]*[a-z0-9]$/, "lowercase letters, digits and hyphens");
@@ -1002,6 +1002,17 @@ var PUBLISHER_SPAN_ID = "00f067aa0ba902b7";
 var DELIVERY_SPAN_ID = "53995c3f42cd8ad8";
 var ENVELOPE_TRACEPARENT = `00-${DELIVERY_TRACE_ID}-${PUBLISHER_SPAN_ID}-01`;
 var DELIVERY_TRACEPARENT = `00-${DELIVERY_TRACE_ID}-${DELIVERY_SPAN_ID}-01`;
+var deliveredTraces = /* @__PURE__ */ new Set([DELIVERY_TRACE_ID]);
+var isDeliveredTrace = (traceId) => traceId !== void 0 && deliveredTraces.has(traceId);
+function deliveryTraceId(event) {
+  const e = event !== null && typeof event === "object" ? event : {};
+  const carried = parseTraceparent(typeof e.traceparent === "string" ? e.traceparent : void 0);
+  if (carried) return carried.traceId;
+  return freshTraceId(typeof e.id === "string" ? e.id : JSON.stringify(event));
+}
+function freshTraceId(key) {
+  return `${stableHash(`conformance-trace:${key}`)}${stableHash(`conformance-span:${key}`)}`;
+}
 var SIGNATURE_WINDOW_SECONDS = 300;
 async function secretFor(app, event) {
   const s = app.webhookSecret;
@@ -1026,12 +1037,14 @@ function concreteType(filter) {
 }
 async function delivery(secret, event, opts = {}) {
   const body = JSON.stringify(event);
+  const traceId = deliveryTraceId(event);
+  deliveredTraces.add(traceId);
   return {
     body,
     headers: {
       "admetos-signature": await signWebhook(secret, body, opts.at ?? Math.floor(Date.now() / 1e3)),
       "content-type": "application/json",
-      traceparent: DELIVERY_TRACEPARENT
+      traceparent: `00-${traceId}-${DELIVERY_SPAN_ID}-01`
     }
   };
 }
@@ -1496,20 +1509,25 @@ var byCausation = (event, trigger) => trigger === void 0 || event.causationid ==
 function bySubject(subjects) {
   return (event, trigger) => event.subject !== void 0 && (typeof subjects === "function" ? subjects(trigger) : subjects).includes(event.subject);
 }
+var traceOf = (traceparent) => parseTraceparent(traceparent)?.traceId;
 function windowOf(bus, attribute, trigger) {
-  if (!attribute) return { sent: bus.sent, stored: bus.stored, requests: bus.requests, ignored: 0 };
+  const own = traceOf(trigger?.traceparent);
+  const earlier = (traceparent) => {
+    const t = traceOf(traceparent);
+    return t !== own && isDeliveredTrace(t);
+  };
+  const keep = (e) => attribute ? attribute(e, trigger) : !(earlier(e.traceparent) && e.causationid !== void 0 && e.causationid !== trigger?.id);
   const mine = (event) => {
     const e = EventEnvelope.safeParse(event);
-    return !e.success || attribute(e.data, trigger);
+    return !e.success || keep(e.data);
   };
   const sent = bus.sent.filter((s) => mine(s.event));
   const kept = new Set(sent.map((s) => s.request));
   const publishes = new Set(bus.sent.map((s) => s.request));
   return {
     sent,
-    stored: bus.stored.filter((e) => attribute(e, trigger)),
-    // A publish request is this work's when it carried an event that is; every other request counts.
-    requests: bus.requests.filter((_q, i) => !publishes.has(i) || kept.has(i)),
+    stored: bus.stored.filter(keep),
+    requests: bus.requests.filter((q, i) => publishes.has(i) ? kept.has(i) : !(trigger && earlier(q.headers.traceparent))),
     ignored: bus.sent.length - sent.length
   };
 }
@@ -1522,7 +1540,8 @@ function reaction(app, ctx) {
       { actortype: "user", actorid: "usr_conformance_origin", fingerprint: stableHash("conformance-origin") },
       { actortype: "agent", actorid: "agt_conformance_relay", fingerprint: stableHash("conformance-relay") }
     ];
-    const parsed = EventEnvelope.safeParse({ ...e, hopcount: TRIGGER_HOP, correlationid: ORIGIN_ID, originchain: formatOriginChain(chain), causationid: "evt_conformance_relay", traceparent: ENVELOPE_TRACEPARENT });
+    const traceparent = `00-${freshTraceId(`trigger:${e.id}`)}-${PUBLISHER_SPAN_ID}-01`;
+    const parsed = EventEnvelope.safeParse({ ...e, hopcount: TRIGGER_HOP, correlationid: ORIGIN_ID, originchain: formatOriginChain(chain), causationid: "evt_conformance_relay", traceparent });
     if (!parsed.success) return `inboundEvent cannot carry a causal chain: ${parsed.error.message}`;
     const trigger = parsed.data;
     const bus = platformBus(ctx);
@@ -1536,7 +1555,7 @@ function reaction(app, ctx) {
     await app.react(again.body, again.headers, platform).catch(() => void 0);
     if (!bus.sent.length) return "the reaction published nothing through the fake bus: react must publish through platform.fetch to platform.eventsUrl";
     const window = windowOf(bus, app.attribute, trigger);
-    if (!window.sent.length) return `the app sent ${window.ignored} events while reacting, and attribute named none of them as the reaction`;
+    if (!window.sent.length) return app.attribute ? `the app sent ${window.ignored} events while reacting, and attribute named none of them as the reaction` : `the app sent ${window.ignored} events while reacting, all on earlier deliveries' traces with other causes: none of them is the reaction`;
     return { trigger, bus, window, redeliveredAt: firstSent };
   });
 }
@@ -1608,14 +1627,16 @@ var OUTBOUND_CHECKS = [
     async run(app, _iss, _appId, _m, ctx) {
       const r = await reaction(app, ctx);
       if (typeof r === "string") return r;
+      const own = traceOf(r.trigger.traceparent);
       const problems = [];
       const continues = (tp) => {
         const t = parseTraceparent(tp);
-        return t !== null && t.traceId === DELIVERY_TRACE_ID && t.spanId !== DELIVERY_SPAN_ID && t.spanId !== PUBLISHER_SPAN_ID;
+        return t !== null && t.traceId === own && t.spanId !== DELIVERY_SPAN_ID && t.spanId !== PUBLISHER_SPAN_ID;
       };
-      for (const q of r.window.requests) if (parseTraceparent(q.headers.traceparent) && !continues(q.headers.traceparent)) problems.push(`${q.method} ${q.url} carries ${q.headers.traceparent}`);
-      for (const e of r.window.stored) if (!continues(e.traceparent)) problems.push(`event ${e.type} carries ${e.traceparent ?? "no traceparent"}`);
-      return problems.length ? `not a new span of trace ${DELIVERY_TRACE_ID}: ${problems.join("; ")}` : null;
+      const which = (tp) => traceOf(tp) !== own && isDeliveredTrace(traceOf(tp)) ? `${tp} (an earlier delivery's trace)` : tp ?? "no traceparent";
+      for (const q of r.window.requests) if (parseTraceparent(q.headers.traceparent) && !continues(q.headers.traceparent)) problems.push(`${q.method} ${q.url} carries ${which(q.headers.traceparent)}`);
+      for (const e of r.window.stored) if (!continues(e.traceparent)) problems.push(`event ${e.type} carries ${which(e.traceparent)}`);
+      return problems.length ? `not a new span of trace ${own}, the delivery's: ${problems.join("; ")}` : null;
     }
   },
   {
@@ -1627,7 +1648,7 @@ var OUTBOUND_CHECKS = [
       if (!bus.requests.length) return "publish made no calls through platform.fetch: run the app's own publish (and subscription and token calls) through it";
       const bad = untracedRequests(bus.requests);
       if (bad.length) return `no valid traceparent on ${bad.join(", ")}`;
-      const reused = bus.requests.filter((q) => parseTraceparent(q.headers.traceparent)?.traceId === DELIVERY_TRACE_ID);
+      const reused = bus.requests.filter((q) => isDeliveredTrace(traceOf(q.headers.traceparent)));
       return reused.length ? `${reused.map((q) => `${q.method} ${q.url}`).join(", ")} continue a delivery's trace, but no delivery started this work` : null;
     }
   }
@@ -1869,6 +1890,42 @@ function objectEventProblems(m, input) {
 }
 var ALL_CHECKS = [...CHECKS, ...INBOUND_CHECKS, ...OUTBOUND_CHECKS, ...POLICY_CHECKS];
 var RULE_IDS = ["manifest.valid", ...ALL_CHECKS.map((c) => c.id)];
+var TOKEN_RULES = [
+  "token.valid-accepted",
+  "token.expired-refused",
+  "token.wrong-audience-refused",
+  "token.wrong-issuer-refused",
+  "token.missing-org-refused",
+  "token.id-token-refused",
+  "token.unsigned-refused",
+  "token.missing-scope-refused",
+  "token.agent-refused-for-people",
+  "mcp.gateway-token-refused"
+];
+var AGENT_TOKEN_RULES = ["token.agent-valid-accepted", "token.agent-missing-scope-refused", "token.agent-person-token-refused"];
+var SIGNATURE_RULES = [
+  "webhook.signed-accepted",
+  "webhook.unsigned-refused",
+  "webhook.tampered-refused",
+  "webhook.stale-refused",
+  "webhook.bad-signature-refused",
+  "webhook.replay-outside-window-refused"
+];
+var LIFECYCLE_RULES = ["lifecycle.member-removed-ends-access", "lifecycle.role-change-never-widens", "lifecycle.person-erased-replaces-names", "lifecycle.cross-org-ignored"];
+var REACTION_RULES = ["events.idempotency-key-stable", "events.cause-carried", "events.hop-not-lowered", "trace.outbound-traceparent", "trace.inbound-continued"];
+var POLICY_RULES = ["policy.tools-declared", "policy.irreversible-declared", "policy.spend-declared"];
+var RULE_GROUPS = { TOKEN_RULES, AGENT_TOKEN_RULES, SIGNATURE_RULES, LIFECYCLE_RULES, REACTION_RULES, POLICY_RULES };
+function expandNotApplicable(listed) {
+  const out = /* @__PURE__ */ new Map();
+  for (const [key, reason] of Object.entries(listed)) {
+    if (!Object.hasOwn(RULE_GROUPS, key)) out.set(key, { reason });
+  }
+  for (const [key, reason] of Object.entries(listed)) {
+    if (!Object.hasOwn(RULE_GROUPS, key)) continue;
+    for (const id of RULE_GROUPS[key]) if (!out.has(id)) out.set(id, { reason, via: key });
+  }
+  return out;
+}
 async function runConformance(app, opts = {}) {
   const results = [];
   const manifest = checkManifest(app.manifest);
@@ -1888,16 +1945,18 @@ async function runConformance(app, opts = {}) {
     }
   };
   const accounting = app.notApplicable !== void 0;
-  const listed = app.notApplicable ?? {};
+  const listed = expandNotApplicable(app.notApplicable ?? {});
   for (const check of ALL_CHECKS) {
     const missing = check.needs.filter((k) => subject[k] === void 0);
     const promised = check.required?.(manifest.manifest) ?? null;
     const inapplicable = check.notFor?.(manifest.manifest) ?? null;
-    if (Object.hasOwn(listed, check.id)) {
-      const reason = listed[check.id];
-      if (typeof reason !== "string" || !reason.trim()) results.push({ id: check.id, ok: false, detail: "named not applicable with no reason; say why it does not apply" });
-      else if (promised) results.push({ id: check.id, ok: false, detail: `named not applicable (${reason}), but the manifest ${promised}, so it applies` });
-      else if (!missing.length && !inapplicable) results.push({ id: check.id, ok: false, detail: `named not applicable (${reason}), but every adapter it needs is supplied, so it would run: take it out of notApplicable` });
+    const entry = listed.get(check.id);
+    if (entry) {
+      const { reason } = entry;
+      const named = entry.via ? `named not applicable through ${entry.via}` : "named not applicable";
+      if (typeof reason !== "string" || !reason.trim()) results.push({ id: check.id, ok: false, detail: `${named} with no reason; say why it does not apply` });
+      else if (promised) results.push({ id: check.id, ok: false, detail: `${named} (${reason}), but the manifest ${promised}, so it applies` });
+      else if (!missing.length && !inapplicable) results.push({ id: check.id, ok: false, detail: `${named} (${reason}), but every adapter it needs is supplied, so it would run: take it out of notApplicable` });
       else results.push({ id: check.id, ok: true, notApplicable: reason });
       continue;
     }
@@ -1917,9 +1976,10 @@ async function runConformance(app, opts = {}) {
       results.push({ id: check.id, ok: false, detail: err instanceof Error ? err.message : String(err) });
     }
   }
-  for (const id of Object.keys(listed)) {
+  for (const [id, entry] of listed) {
+    if (entry.via) continue;
     if (id === "manifest.valid") results.push({ id, ok: false, detail: "named not applicable, but manifest.valid always runs" });
-    else if (!ALL_CHECKS.some((c) => c.id === id)) results.push({ id, ok: false, detail: "named not applicable, but the suite has no rule with this id" });
+    else if (!ALL_CHECKS.some((c) => c.id === id)) results.push({ id, ok: false, detail: "named not applicable, but the suite has no rule or rule group with this name" });
   }
   return { ok: results.every((r) => r.ok), results };
 }
@@ -1927,14 +1987,21 @@ function formatResults(results) {
   return results.map((r) => !r.ok ? `FAIL ${r.id}: ${r.detail ?? ""}` : r.notApplicable !== void 0 ? `n/a  ${r.id}: ${r.notApplicable}` : `ok   ${r.id}`).join("\n");
 }
 export {
+  AGENT_TOKEN_RULES,
   DELIVERY_TRACEPARENT,
   ENVELOPE_TRACEPARENT,
   FAKE_TOKEN_TTL_SECONDS,
+  LIFECYCLE_RULES,
   OTHER_ORG_ID,
+  POLICY_RULES,
+  REACTION_RULES,
+  RULE_GROUPS,
   RULE_IDS,
+  SIGNATURE_RULES,
   SIGNATURE_WINDOW_SECONDS,
   TEST_AGENT,
   TEST_ORG,
+  TOKEN_RULES,
   byCausation,
   bySubject,
   formatResults,

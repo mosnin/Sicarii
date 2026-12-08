@@ -228,8 +228,7 @@ async function conformance() {
   // The outbox drain is the Inngest cron's: each run is ten minutes after the last, past any retry delay.
   let clock = Date.now();
   const tokens = new TokenCache();
-  let flushed = false;
-  /** Publish whatever earlier rules left queued, so the next drain sends only what the step at hand queues and mints its token on that work's trace. */
+  /** Publish whatever earlier rules left queued, so publish's drain sends only what Scalar does on its own. */
   const flushOutbox = () =>
     drainOutbox(client, { cfg: busConfig(), deps: { fetch: platformBus().fetch, now: () => clock, cache: new TokenCache() }, limit: 500 });
 
@@ -254,19 +253,15 @@ async function conformance() {
       },
       // A delivery runs the webhook route; the reaction leaves through the outbox, which the drain publishes.
       react: async (body, headers, platform) => {
-        if (!flushed) {
-          // What earlier rules queued was published by earlier runs of the drain; only the reaction is left.
-          flushed = true;
-          await flushOutbox();
-        }
         const res = await webhook(body, headers);
         if (res.status !== 200) throw new Error(`delivery got ${res.status}`);
         clock += 10 * 60_000;
         const deps: BusDeps = { fetch: platform.fetch, now: () => clock, cache: tokens };
         return drainOutbox(client, { cfg: { ...busConfig()!, eventsUrl: platform.eventsUrl }, deps, now: new Date(clock) });
       },
-      // The reaction is the rows that name the delivery as their cause. The drain still sends every due row,
-      // and mints its token on the first one's trace, which is why react flushes earlier work once first.
+      // The reaction is the rows that name the delivery as their cause. The drain also sends what earlier
+      // rules queued, each row on its own trace: an earlier delivery's, which the kit leaves out by itself,
+      // or a person's, such as a contact made over MCP, which only this attribution leaves out.
       attribute: byCausation,
       // What Scalar calls on its own: a new org's subscriptions (the daily job), and a person's new contact
       // leaving through the outbox drain (the minute cron). Neither was started by a delivery.
@@ -410,14 +405,21 @@ describe("the vendored conformance kit", () => {
     expect(createHash("sha256").update(body).digest("hex")).toBe(declared);
     expect(Object.keys(kit).sort()).toEqual(
       [
+        "AGENT_TOKEN_RULES",
         "DELIVERY_TRACEPARENT",
         "ENVELOPE_TRACEPARENT",
         "FAKE_TOKEN_TTL_SECONDS",
+        "LIFECYCLE_RULES",
         "OTHER_ORG_ID",
+        "POLICY_RULES",
+        "REACTION_RULES",
+        "RULE_GROUPS",
         "RULE_IDS",
+        "SIGNATURE_RULES",
         "SIGNATURE_WINDOW_SECONDS",
         "TEST_AGENT",
         "TEST_ORG",
+        "TOKEN_RULES",
         "byCausation",
         "bySubject",
         "formatResults",
