@@ -53,6 +53,10 @@ exponential growth into a plateau.
 - **One relationship, one thread.** Conversation history is channel-labeled and
   merged (email + social + calls on one record), never siloed per channel; new
   channels mirror the ContactEmail model shape. _(Card 0008)_
+- **Structure can move without the brand moving.** Port another product's
+  layout grammar into Scalar's own tokens, radii, motion and icons; never its
+  colours, names or marks. Geometry in one CSS block, lists through
+  `GroupList`. _(Cards 0016, 0019)_
 - **Discovery saves only what it can verify.** find_socials auto-saves a profile
   only on name AND company match; everything else is a candidate for review.
   Null over wrong, on every enrichment path. _(Cards 0003, 0008)_
@@ -78,6 +82,7 @@ exponential growth into a plateau.
 | Social schema on prod | 0008 · Deliverable | `pnpm prisma db push` (new enums/table/columns) | founder |
 | Provider keys encrypted at rest | audit 07-11 | agentMail/agentPhone keys hashed or KMS | eng |
 | Twenty-structure UI felt live | 0016 · Desirable | founder observes app, light + dark, desktop + phone | founder |
+| Inset-card shell + grouped CRM lists felt live | 0019 · Desirable | founder observes the new shell, light + dark, desktop + phone | founder |
 | Teams v1 live round-trip | 0009 · Feasible | Clerk Orgs enabled + org webhook events + one live team flow observed | founder + eng |
 
 ## Kills & falsifieds (do not re-open)
@@ -90,6 +95,8 @@ exponential growth into a plateau.
 | Orange brand palette | REPLACED | rebrand to charcoal/white + `#1E4D2B` green | 0001 |
 | Floating magnifying dock + floating sidebar nav | REPLACED | Twenty's persistent drawer + bordered page panel | 0016 |
 | Twenty's gray/indigo palette | KILLED | founder: keep Scalar's baby blue, fonts, ASCII | 0016 |
+| Twenty's 220px drawer + bordered page panel + 40px breadcrumb bar | REPLACED | owner: yoji's structure (sidebar on the window, one inset card, 52px view header) in Scalar's brand | 0019 |
+| CRM lists as hairline record tables | REPLACED | one list grouped by pipeline stage, sticky folding group headers | 0019 |
 | "Fortitudo" agency identity | REPLACED | rebranded to Scalar (agent-operated CRM) | 0001 |
 | Agency app (projects/phases/onboarding/invoices/admin) | REMOVED | founder call "remove & replace"; wrong shape for an agent CRM | 0002 |
 

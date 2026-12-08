@@ -25,6 +25,13 @@ const buttonVariants = cva(
         ghost: "text-fg-secondary hover:bg-hover hover:text-foreground",
         link: "text-primary underline-offset-4 hover:underline",
         glow: "glow-button text-primary-foreground",
+        // A grouped list's header toggle, its hover-only actions, the "show
+        // more" line and the chips that bring a hidden group back
+        // (`.glist-*` in globals.css).
+        group: "glist-toggle",
+        "group-action": "glist-act",
+        "group-more": "glist-more",
+        "group-chip": "glist-chip",
       },
       size: {
         default: "h-8 px-3",
@@ -36,6 +43,7 @@ const buttonVariants = cva(
         "icon-xs": "size-6",
         "icon-sm": "size-7",
         "icon-md": "size-8",
+        bare: "",
       },
       // Press feedback used by composed registry components (sidebar,
       // editable). Off by default so existing buttons are unchanged.

@@ -81,7 +81,8 @@ export default async function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8 pb-12">
       {/* Header */}
-      <FloatIn delay={0}>
+      {/* The view header shows the title; kept here for assistive tech. */}
+      <FloatIn delay={0} className="sr-only">
         <h1 className="text-2xl font-semibold text-foreground">Settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Your account, agent access, and connections.

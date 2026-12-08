@@ -5,10 +5,12 @@ stays consistent across sessions and contributors. If you change a token or
 pattern here, change it everywhere it's used, and update this file.
 
 > Companion to `AGENTS.md`. The icon rule there is part of this system.
-> **Aesthetic reference: Twenty** (github.com/twentyhq/twenty, `packages/twenty-ui/src/theme`).
-> Scalar takes Twenty's *structure and finish* (navigation drawer + bordered page
-> panel, hairline borders over shadows, 4/8px radii, 13px app body, record
-> tables, tags) but keeps **its own colors (baby blue `#5AB0E8` + white /
+> **Aesthetic reference: Twenty** (github.com/twentyhq/twenty, `packages/twenty-ui/src/theme`)
+> for finish, and **yoji** (github.com/firecrawl/yoji, Apache-2.0) for the
+> signed-in app's structure (Card 0019: a sidebar on the window, one inset
+> card, a 52px view header, grouped lists). Scalar takes that structure and
+> Twenty's finish (hairline borders over shadows, 4/8px radii, 13px app body,
+> tags) but keeps **its own colors (baby blue `#5AB0E8` + white /
 > charcoal), Space Grotesk headings, and the ASCII signature** (founder call,
 > 2026-10-09). The Home dashboard keeps its bento layout. Do not reintroduce
 > orange/charcoal as the brand, and do not swap in Twenty's gray/blue palette.
@@ -113,6 +115,19 @@ also shrunk, so legacy `rounded-2xl` lands near 8px.)
   <div className="p-3">...</div>
 </section>
 ```
+
+**Grouped list (the CRM lists):** `GroupList` / `Group` / `HiddenGroups` /
+`GroupListSkeleton` (`components/dashboard/group-list.tsx`, `.glist-*` in
+globals.css). One list in named groups, edge to edge in the card: a sticky
+36px group header that is a `<button aria-expanded>` (chevron, title, count;
+the chevron turns -90deg when folded), with add and hide controls that show on
+hover or focus (always on touch). Folding animates the rows' grid track
+1fr to 0fr over 0.2s. Rows: 32px from 640px, 44px with the meta line under
+the title on a phone; avatar, title, one meta line of outlined pills (20px,
+1px hairline, 4px radius), the value right-aligned in tertiary gray. Hover is
+`bg-hover`; picked rows are primary at 10%. Groups past 50 rows end with
+"Show N more". Empty is one inline line; loading is the skeleton in the same
+geometry. No row stagger. Use it for any long list before reaching for a table.
 
 **Record table:** `.twenty-table` (globals.css) inside `rounded-[8px] border
 border-border overflow-x-auto`: 32px rows, hairline grid, tertiary-gray headers,
@@ -251,26 +266,40 @@ MCP-client logos) is the only social-proof band until then.
 - **Horizontal lock:** `html`/`body { overflow-x: clip }`.
 
 ### Dashboard shell - `src/components/dashboard/dashboard-shell.tsx`
-Twenty's frame in Scalar's colors. Root `div.app-shell` on `bg-surface`.
+A sidebar on the window and one inset card (Card 0019, superseding 0016's
+drawer and page panel). Geometry is the `.shell-*` block in globals.css. Root
+`div.app-shell.shell-win` on `bg-surface`.
 
-- **Navigation drawer (desktop, `lg`+):** 220px, no border, on the gray chrome, with a
-  faint `AsciiField` behind it.
-  Header: logo tile + "Scalar" + a collapse button revealed on hover; the Clerk
-  `OrganizationSwitcher` below it. Sections with `twenty-label` headings
-  ("Workspace", "Agent"); rows are `h-7 rounded-[4px] px-1.5 text-sm`, 16px icons
-  at stroke 1.6, `text-fg-secondary`, hover `bg-hover`, active `bg-pressed
-  font-medium text-foreground`. Footer: Apps (launchpad), Settings, then the
-  account row (`UserButton showName` + `ThemeToggle`). Collapsing slides the
-  drawer to 0 width; the choice persists in `localStorage` (`scalar-sidebar`:
-  `open` | `closed`) and the top bar shows an expand button.
-- **Page panel:** `bg-background`, `rounded-[8px] border border-border`, inset
-  8px from the window edges, scrolling on its own (`lg:h-dvh` frame). A 40px top
-  bar shows the breadcrumb (nav icon + section, then `/ Record`, `/ New`, etc.).
-  Content column: `mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 pt-5`.
-- **Mobile (< lg):** no drawer, the panel is full-bleed with window scroll. The
-  top bar carries the logo, workspace switcher, theme toggle and account menu; a
-  flat bottom tab bar (`bg-surface/95 border-t`) carries every nav item + Apps.
-  `MobileNavContext` is still exported for the agent composer.
+- **Sidebar (from 768px):** sits on the window colour with no card behind it
+  and a faint `AsciiField` behind it. 236px wide, 200px under 1240px, and an
+  84px icon rail from 768 to 980px (glyphs only, centred; each row keeps its
+  name as `aria-label` and `title`). Padding `8px 10px 10px`. Head: a 52px row
+  aligned with the view header (logo tile + "Scalar" 14px/600, a hide button
+  revealed on hover), then the workspace switcher. Section labels (`.side-sec`)
+  12px/500 tertiary, padded `20px 8px 6px`. Nav rows (`.nav-row`) 30px, 4px
+  radius, 10px gap, `0 8px` padding, 13px/500 `fg-secondary`, 16px icons;
+  hover `bg-hover`, current `bg-pressed` + `text-foreground` + the solid icon.
+  Footer: Apps (launchpad), Settings, then the 44px account row (`.side-me`,
+  8px radius: account control + `ThemeToggle`).
+- **Hiding the sidebar** slides it out (`margin-left: -width`) over 0.25s on
+  Scalar's curve and the card takes its width; the choice persists in
+  `localStorage` (`scalar-sidebar`: `open` | `closed`), and the view header
+  shows a show-sidebar button.
+- **The card:** `bg-background`, 1px `border-border`, 8px radius, 8px from the
+  window on every side it does not share with the sidebar, and a lit top edge
+  (`box-shadow: inset 0 1px 0 var(--shell-highlight)`). Nothing crosses it; it
+  scrolls on its own (`.shell-scroll`). Content column: `mx-auto max-w-7xl
+  px-3 sm:px-6 lg:px-8 pt-5`; grouped lists bleed back to the card's edges.
+- **View header (`.view-head`):** 52px, padded `0 14px 0 24px` (`0 10px 0 16px`
+  under 980px), hairline under it. Title 14px/600 at -0.02em; one subtitle
+  line in 13px tertiary (`VIEW_SUBTITLES`, hidden under 640px); sub-routes
+  read `CRM / Record`. Pages do not repeat the title visually.
+- **Phone (< 768px):** no sidebar. The card is full-bleed with window scroll;
+  the view header is sticky and carries the logo, workspace switcher, theme
+  toggle and account menu; a flat bottom tab bar (`bg-surface/95 border-t`)
+  carries every nav item + Apps. Sticky group headers sit under the view
+  header (`--sticky-top`). `MobileNavContext` is still exported for the agent
+  composer.
 - **Launchpad ("Apps"):** a command-menu style modal (max-w-2xl, 8px radius,
   `shadow-2xl`, `bg-black/30` overlay): a numbered list of every area with its
   one-line description. Escape / overlay click closes it.

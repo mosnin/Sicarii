@@ -3,7 +3,6 @@ import { Add, Building, People } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Card } from "@/components/ui/card";
 import { FloatIn } from "@/components/ui/float-in";
 import { ContactRows } from "@/components/dashboard/crm-rows";
 import { EntityRows } from "@/components/dashboard/crm-rows";
@@ -45,46 +44,38 @@ export default async function CrmPage({
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <FloatIn delay={0} className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-foreground">CRM</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Your context engine - businesses and the people inside them, owned and
-            enriched.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" asChild>
-            <Link href="/discover">
-              Discover
-            </Link>
-          </Button>
-          <Button asChild>
-            <Link href={tab === "entities" ? "/crm/entity/new" : "/crm/new"}>
-              <Add className="size-4" />
-              {tab === "entities" ? "Add entity" : "Add contact"}
-            </Link>
-          </Button>
-          {tab === "entities" && <CrmHeaderMenu />}
+      {/* The view header carries the title; this one is for assistive tech. */}
+      <h1 className="sr-only">CRM</h1>
+
+      {/* Tabs, with the view's actions on the right */}
+      <FloatIn delay={0}>
+        <div className="flex flex-wrap items-end justify-between gap-2 border-b border-border">
+          <div className="flex gap-1">
+            <TabLink href="/crm?tab=contacts" active={tab === "contacts"}>
+              Contacts
+              <span className="text-muted-foreground/60 tabular-nums">{contactCount}</span>
+            </TabLink>
+            <TabLink href="/crm?tab=entities" active={tab === "entities"}>
+              Entities
+              <span className="text-muted-foreground/60 tabular-nums">{entityCount}</span>
+            </TabLink>
+          </div>
+          <div className="flex items-center gap-2 pb-1.5">
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/discover">Discover</Link>
+            </Button>
+            <Button size="sm" asChild>
+              <Link href={tab === "entities" ? "/crm/entity/new" : "/crm/new"}>
+                <Add className="size-4" />
+                {tab === "entities" ? "Add entity" : "Add contact"}
+              </Link>
+            </Button>
+            {tab === "entities" && <CrmHeaderMenu />}
+          </div>
         </div>
       </FloatIn>
 
-      {/* Tabs */}
       <FloatIn delay={0.04}>
-        <div className="flex gap-1 border-b border-border">
-          <TabLink href="/crm?tab=contacts" active={tab === "contacts"}>
-            Contacts
-            <span className="text-muted-foreground/60 tabular-nums">{contactCount}</span>
-          </TabLink>
-          <TabLink href="/crm?tab=entities" active={tab === "entities"}>
-            Entities
-            <span className="text-muted-foreground/60 tabular-nums">{entityCount}</span>
-          </TabLink>
-        </div>
-      </FloatIn>
-
-      <FloatIn delay={0.06}>
         {tab === "contacts" ? (
           <ContactsList userId={user.id} page={page} />
         ) : (
@@ -172,7 +163,7 @@ async function ContactsList({ userId, page }: { userId: string; page: number }) 
 
   if (contacts.length === 0) {
     return (
-      <Card>
+      <div className="py-16">
         <EmptyState
           icon={People}
           title="Let's find your people"
@@ -191,7 +182,7 @@ async function ContactsList({ userId, page }: { userId: string; page: number }) 
             </div>
           }
         />
-      </Card>
+      </div>
     );
   }
 
@@ -223,7 +214,7 @@ async function EntitiesList({ userId, page }: { userId: string; page: number }) 
 
   if (entities.length === 0) {
     return (
-      <Card>
+      <div className="py-16">
         <EmptyState
           icon={Building}
           title="Let's find your companies"
@@ -242,7 +233,7 @@ async function EntitiesList({ userId, page }: { userId: string; page: number }) 
             </div>
           }
         />
-      </Card>
+      </div>
     );
   }
 

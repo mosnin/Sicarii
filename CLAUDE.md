@@ -90,9 +90,10 @@ Deep context and all decisions are indexed in `@docs/README.md`.
   this file and `AGENTS.md`, checked; see `lint/architecture.mjs`).
 - **Conventions:** import alias `@/*` → `src/*`. Route groups: `(auth)`,
   `(dashboard)`, `(admin)`. Theme tokens live in `src/app/globals.css`
-  (**baby-blue `#5AB0E8` + white, light by default, on Twenty's structure:
-  drawer + bordered page panel, hairlines over shadows, 4/8px radii, 13px app
-  body; ASCII signature kept** - see `DESIGN.md`; legacy `orange`/`brand`
+  (**baby-blue `#5AB0E8` + white, light by default, in an inset-card
+  shell: a sidebar on the window, one card with a 52px view header, lists
+  grouped with sticky folding headers; hairlines over shadows, 4/8px radii,
+  13px app body; ASCII signature kept** - see `DESIGN.md` and Card 0019; legacy `orange`/`brand`
   utilities alias to baby blue - rename is a tracked debt). Logo: the `λ`
   mark via `LogoMark` (theme-swapped PNGs: blue light / white dark). The agent is
   named **Scalar** and uses the logo as its avatar/nav icon.

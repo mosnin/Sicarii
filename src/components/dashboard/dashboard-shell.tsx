@@ -1,15 +1,19 @@
 "use client";
 
 /**
- * DashboardShell - the signed-in app frame, laid out the way Twenty lays out
- * its CRM, in Scalar's colors and with its ASCII signature: a persistent gray navigation drawer on the left and the page in a
- * white, hairline-bordered panel with a slim top bar.
+ * DashboardShell - the signed-in app frame. Adapted from yoji (Apache-2.0):
+ * the window holds a sidebar that sits on the window colour with nothing
+ * behind it, and the page is ONE inset card with a lit top edge and a 52px
+ * view header (title, then one line under it). Scalar keeps its own tokens,
+ * the baby-blue accent, the 4/8px radii, its motion curve and the ASCII
+ * whisper behind the sidebar. Geometry lives in globals.css (`.shell-*`).
  *
- * - Desktop (>= lg): the drawer is open by default and can be collapsed; the
- *   choice persists in localStorage. Collapsed, the top bar shows an expand
- *   button. The page panel scrolls on its own, like Twenty's record views.
- * - Mobile (< lg): no drawer. A flat bottom tab bar carries the nav, and the
- *   top bar keeps the workspace switcher, theme toggle and account menu.
+ * - From 1240px the sidebar is 236px, 200px under it, and an 84px icon rail
+ *   from 768 to 980px. It can be hidden: it slides out to the left over
+ *   0.25s and the card takes its width; the choice persists in localStorage.
+ * - Under 768px (the phone): no sidebar. The card is full-bleed, the view
+ *   header carries the logo and account controls, and a flat bottom tab bar
+ *   carries the nav (DESIGN.md section 8).
  * - "Apps" opens the launchpad: a command-menu style overlay of every area.
  * - Respects `prefers-reduced-motion` (instant, no slides).
  *
@@ -28,7 +32,7 @@ import {
 import Link from "next/link";
 import { LogoMark } from "@/components/brand/logo-mark";
 import { usePathname } from "next/navigation";
-import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import { motion, AnimatePresence } from "motion/react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { AccountControl, AccountControlsProvider, WorkspaceControl } from "@/components/dashboard/account-controls";
@@ -156,6 +160,20 @@ const LAUNCHPAD_TILES: Tile[] = [
 
 const CAPABILITIES = ["Discover", "Enrich", "Converse", "Close"];
 
+// The one line under each view's title in the view header.
+const VIEW_SUBTITLES: Record<string, string> = {
+  "/dashboard": "Your pipeline at a glance",
+  "/discover": "Pull real companies and people into your CRM",
+  "/radar": "Standing scans for in-market signals",
+  "/crm": "Businesses and the people inside them, owned and enriched",
+  "/field": "Segments from a prompt, worked as pipelines",
+  "/autopilot": "A budget you approve once, run on a schedule",
+  "/agent": "Talk to Scalar",
+  "/product-context": "What you sell, read before every action",
+  "/skills": "Playbooks for operating Scalar",
+  "/settings": "Your account, agent access and connections",
+};
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 function isActivePath(pathname: string, href: string) {
@@ -193,7 +211,6 @@ function useBreadcrumb(pathname: string) {
   return { root, leaf };
 }
 
-const SIDEBAR_WIDTH = 220; // px - Twenty's navigation drawer width
 const STORAGE_KEY = "scalar-sidebar";
 const DRAWER_EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -211,26 +228,17 @@ function NavRow({
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
-      className={cn(
-        "group flex h-7 items-center gap-2 rounded-[4px] px-1.5 text-sm transition-colors duration-100",
-        active
-          ? "bg-pressed font-medium text-foreground"
-          : "text-fg-secondary hover:bg-hover hover:text-foreground"
-      )}
+      aria-label={item.label}
+      title={item.label}
+      className="nav-row"
     >
-      <Icon
-        variant={active ? "solid" : "outline"}
-        className={cn(
-          "size-4 shrink-0",
-          active ? "text-foreground" : "text-fg-secondary group-hover:text-foreground"
-        )}
-      />
-      <span className="truncate">{item.label}</span>
+      <Icon variant={active ? "solid" : "outline"} className="size-4 shrink-0" />
+      <span className="nav-label">{item.label}</span>
     </Link>
   );
 }
 
-// ── Sidebar (desktop navigation drawer) ──────────────────────────────────────
+// ── Sidebar (on the window, from 768px) ──────────────────────────────────────
 
 function Sidebar({
   onCollapse,
@@ -245,29 +253,23 @@ function Sidebar({
   const settings = NAV_ITEMS.find((i) => i.section === "system");
 
   return (
-    <nav
-      className="relative flex h-full flex-col gap-3 px-2 pb-2 pt-3"
-      style={{ width: SIDEBAR_WIDTH }}
-      aria-label="Primary sidebar"
-    >
-      {/* The ASCII signature, a whisper behind the drawer. */}
+    <>
+      {/* The ASCII signature, a whisper behind the sidebar. */}
       <AsciiField className="pointer-events-none absolute inset-0 -z-0 size-full opacity-[0.14] dark:opacity-30" />
-      {/* ── Workspace header ── */}
-      <div className="group/ws relative flex h-7 items-center justify-between gap-1 pl-1">
-        <Link
-          href="/dashboard"
-          className="flex min-w-0 items-center gap-2 rounded-[4px] px-0.5 py-0.5 transition-colors hover:bg-hover"
-        >
+
+      {/* ── Head: aligned with the card's view header ── */}
+      <div className="side-head group/ws relative">
+        <Link href="/dashboard" className="side-brand" aria-label="Scalar home">
           <span className="flex size-5 shrink-0 items-center justify-center rounded-[4px] border border-border bg-background">
             <LogoMark className="size-3.5" />
           </span>
-          <span className="truncate text-sm font-semibold text-foreground">Scalar</span>
+          <span className="side-brand-name truncate text-foreground">Scalar</span>
         </Link>
         <button
           type="button"
           onClick={onCollapse}
-          aria-label="Collapse sidebar"
-          className="flex size-6 items-center justify-center rounded-[4px] text-fg-tertiary opacity-0 transition-[opacity,background-color] duration-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100 group-hover/ws:opacity-100"
+          aria-label="Hide sidebar"
+          className="side-collapse ml-auto flex size-6 items-center justify-center rounded-[4px] text-fg-tertiary opacity-0 transition-opacity hover:bg-hover hover:text-foreground focus-visible:opacity-100 group-hover/ws:opacity-100"
         >
           <PanelLeftContract className="size-4" />
         </button>
@@ -275,51 +277,49 @@ function Sidebar({
 
       {/* Personal vs team context: switching orgs re-scopes every page to the
           shared workspace CRM. */}
-      <div className="relative px-0.5">
+      <div className="side-ws relative">
         <WorkspaceControl />
       </div>
 
       {/* ── Nav sections ── */}
-      <div className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+      <nav aria-label="Primary sidebar" className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
         {NAV_SECTIONS.map((section) => (
           <div key={section.key} className="flex flex-col gap-px">
             {section.label && (
-              <p className="twenty-label flex h-6 items-center px-1.5">{section.label}</p>
+              <p className="side-sec">
+                <span className="side-sec-label">{section.label}</span>
+              </p>
             )}
             {NAV_ITEMS.filter((i) => i.section === section.key).map((item) => (
               <NavRow key={item.href} item={item} active={isActivePath(pathname, item.href)} />
             ))}
           </div>
         ))}
-      </div>
 
-      {/* ── Footer ── */}
-      <div className="relative flex flex-col gap-px">
-        <button
-          type="button"
-          onClick={onOpenLaunchpad}
-          aria-label="Open apps menu"
-          aria-haspopup="dialog"
-          aria-expanded={launchpadOpen}
-          className={cn(
-            "group flex h-7 w-full items-center gap-2 rounded-[4px] px-1.5 text-sm transition-colors duration-100",
-            launchpadOpen
-              ? "bg-pressed font-medium text-foreground"
-              : "text-fg-secondary hover:bg-hover hover:text-foreground"
+        {/* ── Footer ── */}
+        <div className="side-foot relative flex flex-col gap-px">
+          <button
+            type="button"
+            onClick={onOpenLaunchpad}
+            aria-label="Open apps menu"
+            title="Apps"
+            aria-haspopup="dialog"
+            aria-expanded={launchpadOpen}
+            className="nav-row"
+          >
+            <Grid className="size-4 shrink-0" />
+            <span className="nav-label">Apps</span>
+          </button>
+          {settings && (
+            <NavRow item={settings} active={isActivePath(pathname, settings.href)} />
           )}
-        >
-          <Grid className="size-4 shrink-0" />
-          <span>Apps</span>
-        </button>
-        {settings && (
-          <NavRow item={settings} active={isActivePath(pathname, settings.href)} />
-        )}
-        <div className="mt-2 flex h-8 items-center justify-between border-t border-border pl-1 pt-2">
-          <AccountControl />
-          <ThemeToggle />
+          <div className="side-me">
+            <AccountControl />
+            <ThemeToggle />
+          </div>
         </div>
-      </div>
-    </nav>
+      </nav>
+    </>
   );
 }
 
@@ -336,7 +336,7 @@ function MobileBottomNav({
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       aria-label="Primary"
     >
       <div className="mx-auto flex max-w-xl items-center justify-around px-1 py-1">
@@ -510,9 +510,9 @@ function Launchpad({
   );
 }
 
-// ── PageTopBar ───────────────────────────────────────────────────────────────
+// ── ViewHeader ───────────────────────────────────────────────────────────────
 
-function PageTopBar({
+function ViewHeader({
   sidebarOpen,
   onExpand,
 }: {
@@ -521,51 +521,47 @@ function PageTopBar({
 }) {
   const pathname = usePathname();
   const { root, leaf } = useBreadcrumb(pathname);
-  const Icon = root?.icon ?? null;
+  const subtitle = root ? VIEW_SUBTITLES[root.href] : undefined;
 
   return (
-    <header className="sticky top-0 z-30 flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/95 px-2 backdrop-blur-md sm:px-3">
-      <div className="flex min-w-0 items-center gap-1">
-        {!sidebarOpen && (
-          <button
-            type="button"
-            onClick={onExpand}
-            aria-label="Expand sidebar"
-            className="mr-1 hidden size-7 items-center justify-center rounded-[4px] text-fg-tertiary transition-colors hover:bg-hover hover:text-foreground lg:flex"
-          >
-            <PanelLeft className="size-4" />
-          </button>
-        )}
-        {/* Mobile: the wordmark stands in for the drawer header. */}
-        <Link href="/dashboard" className="mr-1 flex items-center lg:hidden" aria-label="Scalar home">
-          <span className="flex size-6 items-center justify-center rounded-[4px] border border-border">
-            <LogoMark className="size-3.5" />
-          </span>
-        </Link>
-        {root && (
-          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1 text-sm">
-            <Link
-              href={root.href}
-              className={cn(
-                "flex min-w-0 items-center gap-1.5 rounded-[4px] px-1 py-0.5 transition-colors hover:bg-hover",
-                leaf ? "text-fg-tertiary" : "font-medium text-foreground"
-              )}
-            >
-              {Icon && <Icon animate="none" className="size-4 shrink-0" />}
-              <span className="truncate">{root.label}</span>
-            </Link>
-            {leaf && (
+    <header className="view-head">
+      {!sidebarOpen && (
+        <button
+          type="button"
+          onClick={onExpand}
+          aria-label="Show sidebar"
+          className="hidden size-7 shrink-0 items-center justify-center rounded-[4px] text-fg-tertiary transition-colors hover:bg-hover hover:text-foreground md:flex"
+        >
+          <PanelLeft className="size-4" />
+        </button>
+      )}
+      {/* Phone: the mark stands in for the sidebar head. */}
+      <Link href="/dashboard" className="flex shrink-0 items-center md:hidden" aria-label="Scalar home">
+        <span className="flex size-6 items-center justify-center rounded-[4px] border border-border">
+          <LogoMark className="size-3.5" />
+        </span>
+      </Link>
+      {root && (
+        <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span className="flex min-w-0 shrink-0 items-baseline gap-1.5">
+            {leaf ? (
               <>
+                <Link href={root.href} className="view-title text-fg-tertiary transition-colors hover:text-foreground">
+                  {root.label}
+                </Link>
                 <span className="text-fg-light">/</span>
-                <span className="truncate px-1 font-medium text-foreground">{leaf}</span>
+                <span className="view-title truncate">{leaf}</span>
               </>
+            ) : (
+              <span className="view-title">{root.label}</span>
             )}
-          </nav>
-        )}
-      </div>
+          </span>
+          {subtitle && !leaf && <span className="view-sub hidden sm:block">{subtitle}</span>}
+        </nav>
+      )}
 
-      {/* Mobile keeps account controls in the top bar (no drawer below lg). */}
-      <div className="flex items-center gap-1 lg:hidden">
+      {/* Phone keeps the account controls in the view header (no sidebar). */}
+      <div className="ml-auto flex items-center gap-1 md:hidden">
         <WorkspaceControl compact />
         <ThemeToggle />
         <AccountControl compact />
@@ -587,9 +583,8 @@ export function DashboardShell({
   children: React.ReactNode;
 }) {
   void isStaff;
-  const prefersReduced = useReducedMotion();
 
-  // ── Drawer state - open by default on desktop, persisted ────────────────
+  // ── Sidebar state - shown by default from 768px, persisted ──────────────
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [launchpadOpen, setLaunchpadOpen] = useState(false);
 
@@ -610,50 +605,30 @@ export function DashboardShell({
   const openLaunchpad = useCallback(() => setLaunchpadOpen(true), []);
   const closeLaunchpad = useCallback(() => setLaunchpadOpen(false), []);
 
-  const drawerTransition = prefersReduced
-    ? { duration: 0 }
-    : { duration: 0.22, ease: DRAWER_EASE };
-
   return (
     <AccountControlsProvider admetos={admetos}>
       <MobileNavContext.Provider value={{ navOpen: false }}>
-        <div className="app-shell flex min-h-dvh bg-surface text-foreground lg:h-dvh lg:overflow-hidden">
-          {/* ── Navigation drawer (desktop) ── */}
-          <AnimatePresence initial={false}>
-            {sidebarOpen && (
-              <motion.aside
-                key="drawer"
-                initial={{ width: 0, opacity: 0 }}
-                animate={{ width: SIDEBAR_WIDTH, opacity: 1 }}
-                exit={{ width: 0, opacity: 0 }}
-                transition={drawerTransition}
-                className="hidden shrink-0 overflow-hidden lg:block"
-              >
-                <Sidebar
-                  onCollapse={collapse}
-                  onOpenLaunchpad={openLaunchpad}
-                  launchpadOpen={launchpadOpen}
-                />
-              </motion.aside>
-            )}
-          </AnimatePresence>
+        <div className="app-shell shell-win" data-side={sidebarOpen ? "shown" : "hidden"}>
+          {/* ── Sidebar, on the window (from 768px) ── */}
+          <aside className="shell-side" aria-hidden={!sidebarOpen} inert={!sidebarOpen}>
+            <Sidebar
+              onCollapse={collapse}
+              onOpenLaunchpad={openLaunchpad}
+              launchpadOpen={launchpadOpen}
+            />
+          </aside>
 
-          {/* ── Page panel ── */}
-          <div
-            className={cn(
-              "flex min-w-0 flex-1 flex-col lg:py-2 lg:pr-2",
-              !sidebarOpen && "lg:pl-2"
-            )}
-          >
-            <div className="flex min-h-0 flex-1 flex-col bg-background lg:overflow-hidden lg:rounded-[8px] lg:border lg:border-border">
-              <PageTopBar sidebarOpen={sidebarOpen} onExpand={expand} />
-              <main className="flex-1 pb-24 lg:overflow-y-auto lg:pb-10">
+          {/* ── The one inset card ── */}
+          <div className="shell-frame">
+            <div className="shell-card">
+              <ViewHeader sidebarOpen={sidebarOpen} onExpand={expand} />
+              <main className="shell-scroll pb-24 md:pb-10">
                 <div className="mx-auto max-w-7xl px-3 pt-5 sm:px-6 lg:px-8">{children}</div>
               </main>
             </div>
           </div>
 
-          {/* ── Mobile bottom nav - mobile only ── */}
+          {/* ── Bottom tab bar - phone only ── */}
           <MobileBottomNav onOpenLaunchpad={openLaunchpad} launchpadOpen={launchpadOpen} />
 
           {/* ── Launchpad overlay ── */}
