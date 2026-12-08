@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, gateCredential, rateLimitedResponse, refusal } from "@/lib/rate-limit";
 import { voiceIntent } from "@/lib/voice-intent";
 
 // POST /api/webhooks/agentphone - AgentPhone's inbound-call webhook.
@@ -47,40 +47,37 @@ import { voiceIntent } from "@/lib/voice-intent";
 // refuse rather than guess, full stop.
 export async function POST(req: NextRequest) {
   try {
-    const ip =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-      req.headers.get("x-real-ip") ??
-      "unknown";
-    // 30/min/IP: real inbound-call volume from one number is low; this only
-    // needs to blunt brute-forcing of the key or abuse, not throttle real use.
-    const rl = await checkRateLimit(`agentphone-webhook:${ip}`, 30, 60_000);
-    if (!rl.success) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
-    }
-
+    // The key is looked up first and a valid one is always served (Admetos ADR
+    // 0062, decision 5): AgentPhone calls from a few shared addresses for
+    // every customer, so an address limit would refuse real calls. Keys that
+    // match nobody are counted per address, and past 60 a minute the next one
+    // gets 429 with Retry-After in place of 401. A valid key is limited to 30
+    // calls a minute of its own, far above real inbound volume.
     const token = req.nextUrl.searchParams.get("key");
-    // 256-bit secrets hex-encode to 64 chars; anything drastically shorter is
-    // not even a plausible token and is rejected before a DB round trip.
-    if (!token || token.length < 32) {
-      console.warn("[agentphone-webhook] rejected: missing or malformed key");
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    // voiceInboundSecret is not a DB-level unique constraint (see the schema
-    // comment - a UNIQUE INDEX on this Supabase project's `users` table fails
-    // `prisma db push`), so this is findFirst against a plain index, not
-    // findUnique. Uniqueness is instead guaranteed at generation time
-    // (src/app/api/settings/voice/route.ts collision-checks before saving),
-    // so in practice at most one row ever matches.
-    const user = await prisma.user.findFirst({
-      where: { voiceInboundSecret: token },
-      select: { id: true, voiceEnabled: true, agentPhoneApiKey: true },
+    const gate = await gateCredential(req, "agentphone-webhook", async () => {
+      // 256-bit secrets hex-encode to 64 chars; anything drastically shorter is
+      // not even a plausible token and is rejected before a DB round trip.
+      if (!token || token.length < 32) return null;
+      // voiceInboundSecret is not a DB-level unique constraint (see the schema
+      // comment - a UNIQUE INDEX on this Supabase project's `users` table fails
+      // `prisma db push`), so this is findFirst against a plain index, not
+      // findUnique. Uniqueness is instead guaranteed at generation time
+      // (src/app/api/settings/voice/route.ts collision-checks before saving),
+      // so in practice at most one row ever matches.
+      return prisma.user.findFirst({
+        where: { voiceInboundSecret: token },
+        select: { id: true, voiceEnabled: true, agentPhoneApiKey: true },
+      });
     });
-
-    if (!user) {
+    if (!gate.ok) {
       console.warn("[agentphone-webhook] rejected: no user matches the provided key");
+      if (gate.retryAfter !== undefined) return rateLimitedResponse(gate.retryAfter);
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const user = gate.value;
+    const rl = await checkRateLimit(`agentphone-webhook:user:${user.id}`, 30, 60_000);
+    if (!rl.success) return refusal(rl);
+
     if (!user.voiceEnabled || !user.agentPhoneApiKey) {
       // A valid key that belongs to a user who has since disabled voice or
       // disconnected AgentPhone must still refuse - a stale key must not keep

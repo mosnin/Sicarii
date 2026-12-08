@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { tavilySearch, tavilyExtract, tavilyCrawl, isTavilyConfigured } from "@/lib/tavily";
 import { googleSerp, scrapeUrl, isBrightDataConfigured } from "@/lib/brightdata";
 import {
@@ -191,7 +191,7 @@ export async function POST(req: NextRequest) {
 
     const rate = await checkRateLimit(`discover:${user.id}`, 30, 60_000);
     if (!rate.success) {
-      return NextResponse.json({ error: "Too many requests - slow down a moment." }, { status: 429 });
+      return refusal(rate, { message: "Too many requests - slow down a moment." });
     }
 
     // Bound every field before it can reach a paid provider or the DB. The

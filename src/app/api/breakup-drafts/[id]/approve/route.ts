@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { OpError } from "@/lib/crm-operations";
 import { approveBreakupDraft } from "@/lib/breakup-operations";
 
@@ -15,7 +15,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     const { id } = await params;
 
     const rate = await checkRateLimit(`breakup-approve:${user.id}`, 30, 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many requests" });
 
     const draft = await approveBreakupDraft(user.id, id);
     return NextResponse.json({ draft });

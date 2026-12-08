@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { createCheckoutSession, priceIdFor, stripeConfigured } from "@/lib/stripe";
 import type { PaidPlanName } from "@/lib/credits";
 
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
 
     const rate = await checkRateLimit(`billing-checkout:${user.id}`, 10, 60_000);
     if (!rate.success) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+      return refusal(rate, { message: "Too many requests" });
     }
 
     const body = (await req.json().catch(() => null)) as { plan?: string } | null;

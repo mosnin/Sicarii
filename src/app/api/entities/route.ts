@@ -3,7 +3,7 @@ import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { geocodeCached } from "@/lib/geocode";
 
 const ENTITY_STATUSES = ["NEW", "ENRICHED", "ARCHIVED"] as const;
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
 
     const rate = await checkRateLimit(`entities:create:${user.id}`, 60, 60_000);
     if (!rate.success) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+      return refusal(rate, { message: "Too many requests" });
     }
 
     const json = await req.json().catch(() => null);

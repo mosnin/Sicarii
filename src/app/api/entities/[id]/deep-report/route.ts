@@ -6,7 +6,7 @@ import { generateObject } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { analyzeSite, firecrawlSearch, isFirecrawlConfigured } from "@/lib/firecrawl";
 import { isMeaningful } from "@/lib/exa";
 import { OpError } from "@/lib/crm-operations";
@@ -71,7 +71,7 @@ export async function POST(
     const { id } = await params;
 
     const rate = await checkRateLimit(`deep-report:${user.id}`, 4, 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many requests" });
 
     if (!process.env.OPENAI_API_KEY) {
       return NextResponse.json({ error: "Deep report needs OPENAI_API_KEY." }, { status: 501 });

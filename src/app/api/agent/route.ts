@@ -10,7 +10,7 @@ import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { normalizeSocialChannel, normalizeDirection, normalizeVariantKind, requireNormalized } from "@/lib/agent-enums";
 import {
   OpError,
@@ -158,7 +158,7 @@ export async function POST(req: Request) {
   // bound cost-amplification abuse.
   const rate = await checkRateLimit(`agent:${userId}`, 30, 60_000);
   if (!rate.success) {
-    return NextResponse.json({ error: "You're sending messages too fast. Please wait a moment." }, { status: 429 });
+    return refusal(rate, { message: "You're sending messages too fast. Please wait a moment." });
   }
 
   const body = (await req.json().catch(() => null)) as {

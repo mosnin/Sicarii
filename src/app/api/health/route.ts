@@ -8,7 +8,7 @@
 // integration boolean status, the env var NAMES involved, and a short
 // secret-free explanation. See src/lib/env-doctor.ts for the check logic.
 import { NextResponse } from "next/server";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { runEnvDoctor } from "@/lib/env-doctor";
 
 // Always compute fresh from live process.env - never statically cached.
@@ -21,7 +21,7 @@ export async function GET(req: Request) {
     "unknown";
   const rateLimit = await checkRateLimit(`health:${ip}`, 30, 60_000);
   if (!rateLimit.success) {
-    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    return refusal(rateLimit, { message: "Too many requests" });
   }
 
   const report = runEnvDoctor(process.env);

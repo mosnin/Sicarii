@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { exaFindCompanies, isExaConfigured, isMeaningful } from "@/lib/exa";
 
 const FREEMAIL = new Set([
@@ -53,7 +53,7 @@ export async function POST(
 
     const rate = await checkRateLimit(`match-entity:${user.id}`, 20, 60_000);
     if (!rate.success) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+      return refusal(rate, { message: "Too many requests" });
     }
 
     const contact = await prisma.contact.findUnique({ where: { id } });

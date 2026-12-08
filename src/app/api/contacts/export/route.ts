@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { toCsv } from "@/lib/csv";
 
 const COLUMNS = [
@@ -31,7 +31,7 @@ export async function GET() {
 
     const rate = await checkRateLimit(`export:${user.id}`, 5, 60_000);
     if (!rate.success) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+      return refusal(rate, { message: "Too many requests" });
     }
 
     const contacts = await prisma.contact.findMany({

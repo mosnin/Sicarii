@@ -4,7 +4,7 @@ import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { exaFindLinkedIn, isExaConfigured } from "@/lib/exa";
 import { findWorkEmail, findMobile, isPipe0Configured } from "@/lib/pipe0";
 import { sameCompany } from "@/lib/contact-enrich";
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getAuthenticatedUser();
     const rate = await checkRateLimit(`contacts:bulk-enrich:${user.id}`, 5, 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many requests" });
 
     const parsed = schema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "Provide ids: string[]" }, { status: 400 });

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 
 // GET /api/research-schedules - list all schedules for the current user.
@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
     }
 
     const rate = await checkRateLimit(`research-schedule:create:${user.id}`, 20, 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many requests" });
 
     // A target must belong to the caller - never let a schedule reference another
     // user's entity/contact by id.

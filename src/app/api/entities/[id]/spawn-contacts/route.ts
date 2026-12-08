@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { exaResearchContacts, isExaConfigured, isMeaningful } from "@/lib/exa";
 
 // POST /api/entities/[id]/spawn-contacts - deep-research the decision makers at
@@ -19,7 +19,7 @@ export async function POST(
 
     const rate = await checkRateLimit(`spawn-contacts:${user.id}`, 10, 60_000);
     if (!rate.success) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+      return refusal(rate, { message: "Too many requests" });
     }
 
     const entity = await prisma.entity.findUnique({ where: { id } });

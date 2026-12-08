@@ -1,7 +1,7 @@
 export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { OpError } from "@/lib/crm-operations";
 import { enrichContactField, type Field } from "@/lib/contact-enrich";
 
@@ -18,7 +18,7 @@ export async function POST(
 
     const rate = await checkRateLimit(`contact-enrich:${user.id}`, 30, 60_000);
     if (!rate.success) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+      return refusal(rate, { message: "Too many requests" });
     }
 
     const body = (await req.json().catch(() => null)) as { field?: Field } | null;

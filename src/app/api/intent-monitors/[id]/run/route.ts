@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { isExaConfigured } from "@/lib/exa";
 import { runIntentMonitorOnce } from "@/lib/radar-run";
 import { OpError } from "@/lib/crm-operations";
@@ -14,7 +14,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     const user = await getAuthenticatedUser();
     const { id } = await params;
     const rate = await checkRateLimit(`monitor-run:${user.id}`, 10, 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many requests" });
     if (!isExaConfigured()) return NextResponse.json({ error: "EXA_API_KEY is not configured." }, { status: 501 });
 
     const monitor = await prisma.intentMonitor.findUnique({ where: { id } });

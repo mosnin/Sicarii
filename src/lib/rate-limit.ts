@@ -174,17 +174,20 @@ export function clientAddress(req: Request): string {
 
 /**
  * The refusal: 429, `Retry-After` in whole seconds and the same wait in the
- * body. A JSON-RPC request gets a JSON-RPC error with code -32029.
+ * body. A JSON-RPC request gets a JSON-RPC error with code -32029. A route
+ * whose screen shows `error` passes `message`, and the code moves to `code`.
  */
 export function rateLimitedResponse(
   retryAfter: number,
-  opts: { rpcId?: string | number | null; headers?: Record<string, string>; description?: string } = {},
+  opts: { rpcId?: string | number | null; headers?: Record<string, string>; description?: string; message?: string } = {},
 ): Response {
   const wait = Math.max(1, Math.ceil(retryAfter));
   const body =
     opts.rpcId !== undefined
       ? { jsonrpc: "2.0", id: opts.rpcId, error: { code: RATE_LIMITED_RPC_CODE, message: `Too many requests. Retry after ${wait} seconds.`, data: { error: RATE_LIMITED, retryAfter: wait } } }
-      : { error: RATE_LIMITED, error_description: opts.description ?? `Too many requests. Retry after ${wait} seconds.`, retryAfter: wait };
+      : opts.message !== undefined
+        ? { error: opts.message, code: RATE_LIMITED, retryAfter: wait }
+        : { error: RATE_LIMITED, error_description: opts.description ?? `Too many requests. Retry after ${wait} seconds.`, retryAfter: wait };
   return Response.json(body, { status: 429, headers: { ...opts.headers, "Cache-Control": "no-store", "Retry-After": String(wait) } });
 }
 

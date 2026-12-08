@@ -4,7 +4,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 
 const CONTACT_STATUSES = [
   "NEW",
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
 
     const rate = await checkRateLimit(`contacts:create:${user.id}`, 60, 60_000);
     if (!rate.success) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+      return refusal(rate, { message: "Too many requests" });
     }
 
     const json = await req.json().catch(() => null);

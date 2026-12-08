@@ -4,7 +4,7 @@ import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { analyzeSite, isFirecrawlConfigured } from "@/lib/firecrawl";
 import { isMeaningful } from "@/lib/exa";
 import { OpError } from "@/lib/crm-operations";
@@ -40,7 +40,7 @@ export async function POST(
     const { id } = await params;
 
     const rate = await checkRateLimit(`analyze-site:${user.id}`, 8, 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many requests" });
 
     const entity = await prisma.entity.findUnique({ where: { id } });
     if (!entity || entity.userId !== user.id) {

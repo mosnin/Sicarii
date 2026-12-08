@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { OpError, swarmDiscover, listSwarmRuns } from "@/lib/crm-operations";
 
 export const maxDuration = 60;
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     // action a human can trigger from the dashboard.
     const rate = await checkRateLimit(`discover:swarm:${user.id}`, 5, 60_000);
     if (!rate.success) {
-      return NextResponse.json({ error: "Too many swarm runs - slow down a moment." }, { status: 429 });
+      return refusal(rate, { message: "Too many swarm runs - slow down a moment." });
     }
 
     const parsed = bodySchema.safeParse(await req.json().catch(() => null));
