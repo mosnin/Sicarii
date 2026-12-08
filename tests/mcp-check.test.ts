@@ -158,7 +158,7 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
       },
       snapshot: { path: SNAPSHOT },
       auth: {
-        forbidden: { token: await iss.accessToken({ audience: AUDIENCE, sub: "usr_test0001", scope: "profile" }), why: "an Admetos token with neither context scope", status: 401 },
+        forbidden: { token: await iss.accessToken({ audience: AUDIENCE, sub: "usr_test0001", scope: "profile" }), why: "an Admetos token with neither context scope" },
       },
     });
     expect(report.failures, formatMcpCheck(report)).toEqual([]);
@@ -170,6 +170,18 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
     await expect(make(token, "create_entity", { name: "Nope Co" })).rejects.toThrow(/create_entity: .*(scope|write|not allowed|insufficient)/i);
     // Reads stay open to the same token.
     await expect(make(token, "list_entities", {})).resolves.toBeTruthy();
+  });
+
+  it("answers a valid token with no context scope 403 insufficient_scope, and a bad token 401", async () => {
+    await seed();
+    const init = (token: string) => ({ method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
+    const noScope = await handler(MCP_URL, init(await iss.accessToken({ audience: AUDIENCE, sub: "usr_test0001", scope: "profile" })));
+    expect(noScope.status).toBe(403);
+    expect(noScope.headers.get("www-authenticate")).toContain("insufficient_scope");
+    expect(((await noScope.json()) as { error: string }).error).toBe("insufficient_scope");
+    const bad = await handler(MCP_URL, init("not-a-token"));
+    expect(bad.status).toBe(401);
+    expect(bad.headers.get("www-authenticate")).toContain("resource_metadata");
   });
 
   it("model evals pick the tool a person means (only with MCP_EVALS=1)", async () => {

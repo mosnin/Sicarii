@@ -1312,6 +1312,12 @@ Be economical: every external call spends real money. Orient before you discover
   { basePath: "/api/mcp" },
 );
 
+// A valid Admetos token that the resolver refuses with 403 (no context scope,
+// not a member, ...) must not read as a missing credential. withMcpAuth turns
+// any refusal into a 401, so the verifier notes the 403 per request and the
+// wrapper below answers it.
+const forbidden = new WeakMap<Request, string>();
+
 // Per-user API key auth: resolve the bearer token to a Scalar user and inject
 // the userId into authInfo.extra for the tools to scope on.
 const authHandler = withMcpAuth(
@@ -1341,7 +1347,10 @@ const authHandler = withMcpAuth(
     // agent Govern verified. Tokens from another issuer fall through.
     const admetos = await resolveAdmetosBearer(prisma, admetosConfig(), token);
     if (admetos) {
-      if (!admetos.ok) return undefined;
+      if (!admetos.ok) {
+        if (admetos.status === 403) forbidden.set(req, admetos.reason);
+        return undefined;
+      }
       const p = admetos.principal;
       return {
         token,
@@ -1394,7 +1403,17 @@ export function HEAD() {
 // Every request runs inside the caller's trace (W3C traceparent), so calls to
 // Admetos and events this request queues join it.
 function traced(req: Request): Promise<Response> {
-  return withTraceparent(req.headers.get(TRACEPARENT_HEADER), () => authHandler(req));
+  return withTraceparent(req.headers.get(TRACEPARENT_HEADER), async () => {
+    const res = await authHandler(req);
+    const reason = forbidden.get(req);
+    if (!reason || res.status !== 401) return res;
+    const insufficient = reason === "insufficient_scope";
+    const error = insufficient ? "insufficient_scope" : "forbidden";
+    return Response.json(
+      { error, error_description: insufficient ? "The token grants neither context:read nor context:write for Scalar." : "This token may not use Scalar." },
+      { status: 403, headers: { "WWW-Authenticate": `Bearer error="${error}"` } },
+    );
+  });
 }
 
 export { traced as GET, traced as POST, traced as DELETE };
