@@ -1399,7 +1399,8 @@ const authHandler = withMcpAuth(
     const token = bearerToken ?? bearerFromRequest(req);
     if (!token) return undefined;
     // A bearer that resolves to nobody counts against the caller's address;
-    // an address that has spent its failures is refused before the lookups.
+    // past the limit a failing bearer is refused with the wait. A bearer
+    // that resolves is always served, whatever its address has spent.
     const gate = await gateCredential(req, "mcp", () => resolveBearer(req, token));
     if (gate.ok) return gate.value === "forbidden" ? undefined : gate.value;
     if (gate.retryAfter) limited.set(req, gate.retryAfter);

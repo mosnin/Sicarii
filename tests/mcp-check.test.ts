@@ -184,6 +184,19 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
     expect(bad.headers.get("www-authenticate")).toContain("resource_metadata");
   });
 
+  it("serves a valid token from an address that has spent its failure budget (ADR 0062)", async () => {
+    await seed();
+    // One address shared by many callers (an office, a carrier NAT): one of them loops on a bad token.
+    const from = { "x-forwarded-for": "203.0.113.77" };
+    const init = (token: string) => ({ method: "POST", headers: { ...from, "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
+    for (let i = 0; i < 60; i++) expect((await handler(MCP_URL, init(`not-a-token-${i}`))).status).toBe(401);
+    const refused = await handler(MCP_URL, init("not-a-token-again"));
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+    // The others behind the same address keep working.
+    expect((await handler(MCP_URL, init(await write()))).status).toBe(200);
+  });
+
   it("model evals pick the tool a person means (only with MCP_EVALS=1)", async () => {
     await seed();
     const out = await runMcpEvals({

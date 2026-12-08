@@ -232,23 +232,30 @@ export function bodyTooLarge(headers: Record<string, string> = {}): Response {
 
 /**
  * The credential gate (ADR 0062): `verify` resolves a credential or answers
- * null. An address that has spent its failures is refused before the
- * lookup, a failure is counted, and the first failure that spends the
- * window writes one `ratelimit.tripped` line (never the address).
+ * null. Every credential is looked up, and one that resolves is always
+ * passed through: an address is often shared (an office, a carrier NAT, a
+ * proxy), so one client looping on a revoked token must not lock out the
+ * valid callers behind it. A failure is counted per address; past the limit
+ * a failure is refused with the wait instead of a plain 401, and the first
+ * refusal in a window writes one `ratelimit.tripped` line (never the address).
  */
 export async function gateCredential<T>(
   req: Request,
   surface: string,
   verify: () => Promise<T | null>,
 ): Promise<{ ok: true; value: T } | { ok: false; retryAfter?: number }> {
-  const key = `credential-failure:${clientAddress(req)}`;
-  const wait = await peekRateLimit(key, CREDENTIAL_FAILURES.limit, CREDENTIAL_FAILURES.windowMs);
-  if (wait !== null) return { ok: false, retryAfter: wait };
   const value = await verify();
   if (value !== null) return { ok: true, value };
+  const key = `credential-failure:${clientAddress(req)}`;
   const counted = await checkRateLimit(key, CREDENTIAL_FAILURES.limit, CREDENTIAL_FAILURES.windowMs);
-  if (counted.success && counted.remaining === 0) {
+  if (counted.success) return { ok: false };
+  if (!tripped.has(`${surface}:${key}:${counted.resetAt}`)) {
+    if (tripped.size > 10_000) tripped.clear();
+    tripped.add(`${surface}:${key}:${counted.resetAt}`);
     console.warn(JSON.stringify({ event: "ratelimit.tripped", class: "credential_failure", surface }));
   }
-  return { ok: false };
+  return { ok: false, retryAfter: retryAfterSeconds(counted.resetAt) };
 }
+
+/** Windows that have already written their `ratelimit.tripped` line. */
+const tripped = new Set<string>();

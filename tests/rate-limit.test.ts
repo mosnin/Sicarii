@@ -113,7 +113,7 @@ describe("the refusal (ADR 0062)", () => {
 });
 
 describe("gateCredential", () => {
-  it("counts failures per address and refuses the address once they are spent, before the lookup", async () => {
+  it("counts failures per address and, once they are spent, answers a failure with the wait", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.UTC(2026, 11, 8, 12, 0, 5));
     const req = new Request("https://x/api/mcp", { headers: { "x-forwarded-for": `198.51.100.${Date.now() % 250}` } });
@@ -124,9 +124,12 @@ describe("gateCredential", () => {
     const refused = await fail();
     expect(refused.ok).toBe(false);
     expect((refused as { retryAfter?: number }).retryAfter).toBeGreaterThanOrEqual(1);
-    expect(lookups).toBe(CREDENTIAL_FAILURES.limit);
+    expect(lookups).toBe(CREDENTIAL_FAILURES.limit + 1);
+    await fail();
     expect(warn.mock.calls.filter((c) => String(c[0]).includes("ratelimit.tripped"))).toHaveLength(1);
     warn.mockRestore();
+    // The address is shared (an office, a carrier NAT): a valid credential from it is still looked up and served.
+    expect(await gateCredential(req, "mcp", async () => "principal")).toEqual({ ok: true, value: "principal" });
     // Another address is unaffected, and a credential that resolves is passed through.
     const other = new Request("https://x/api/mcp", { headers: { "x-forwarded-for": "192.0.2.200" } });
     expect(await gateCredential(other, "mcp", async () => "principal")).toEqual({ ok: true, value: "principal" });
