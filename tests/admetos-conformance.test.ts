@@ -12,8 +12,9 @@
  * fake in tests/admetos-fakes.ts, put behind @/lib/prisma so the route
  * handlers run unchanged.
  *
- * Every rule of the kit applies to Scalar, so notApplicable is empty: that
- * turns on the kit's full accounting, and a rule Scalar's adapters stopped
+ * Every rule of the kit applies to Scalar except the AI client profiles (ADR
+ * 0058), which notApplicable names with the reason: that turns on the kit's
+ * full accounting, and a rule Scalar's adapters stopped
  * reaching would fail rather than drop out of the results.
  */
 import { createHash, randomUUID } from "node:crypto";
@@ -50,6 +51,7 @@ import {
   formatResults,
   mockIssuer,
   recordingBus,
+  CLIENT_PROFILE_RULES,
   RULE_IDS,
   runConformance,
   TEST_ORG,
@@ -408,12 +410,31 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
         if (!queued) throw new Error("claimEvents: the correction was not queued");
         return db.t.outbox.map((r) => r.envelope as Record<string, unknown>).filter((e) => String(e.type).endsWith(".claim.graded"));
       },
+      // A person whose account is linked to Admetos corrects an agent's enrichment: the verdict names their subject (ADR 0061).
+      linkedPersonClaimEvents: async (subject: string) => {
+        const person = randomUUID();
+        const before = new Set(db.t.outbox.map((r) => r.id));
+        db.t.identities.push({ id: randomUUID(), issuer: busConfig()!.issuer, subject, userId: person, erasedAt: null });
+        const contact = { id: randomUUID(), userId: workspaceId, name: "Cy Enriched", email: null, company: "Enriched Co", title: "CTO", entityId: null, updatedAt: new Date() };
+        db.t.contacts.push(contact);
+        await withActingAgent("admetos:agt_enricher01", () =>
+          recordProvenance({ recordType: "contact", recordId: contact.id, field: "title", source: "explorium", value: "CTO" }),
+        );
+        const queued = await publishEnrichmentCorrection(client, {
+          recordType: "contact", recordId: contact.id, tenantId: workspaceId, personUserId: person,
+          before: contact, after: { title: "CEO" },
+        }, busConfig());
+        if (!queued) throw new Error("linkedPersonClaimEvents: the correction was not queued");
+        return db.t.outbox.filter((r) => !before.has(r.id)).map((r) => r.envelope as Record<string, unknown>).filter((e) => String(e.type).endsWith(".claim.graded"));
+      },
       // tools/list, as the org's gateway sees it with the owner's person token.
       mcpTools: async () => mcp(await iss.accessToken({ audience: AUDIENCE, scope: "context:read" }), (c) => c.listTools()),
       // Money leaves the org only when an agent buys credits or a plan (USDC over x402).
       spendingTools: ["buy_credits", "buy_plan"],
-      // Every rule applies to Scalar. Supplying the option turns on full accounting.
-      notApplicable: {},
+      // Every other rule applies to Scalar. Supplying the option turns on full accounting.
+      notApplicable: {
+        CLIENT_PROFILE_RULES: "Scalar's MCP route is not yet driven in process as each AI client reaches it (ADR 0058 adoption is its own change)",
+      },
     },
     { issuer: iss },
   );
@@ -428,17 +449,20 @@ describe("Admetos conformance", { timeout: 120_000 }, () => {
     expect(failed).toEqual([]);
     // The kit itself rules these out from the manifest: Scalar publishes no proposals, declares no quiet
     // watch, subscribes to neither teams nor the registry's holds, no tool declaration reads an argument,
-    // and no tool declares trusted output. Anything else not applicable is a gap.
+    // no tool declares trusted output or an inverse call. The client profiles are the one listed gap
+    // (notApplicable above). Anything else not applicable is a gap.
     expect(results.filter((r: CheckResult) => r.notApplicable !== undefined).map((r: CheckResult) => r.id).sort()).toEqual(
       [
+        ...CLIENT_PROFILE_RULES,
         "lifecycle.team-footing-out-of-order",
+        "policy.compensation-round-trip",
         "policy.declarations-match-tools",
         "policy.untrusted-output-declared",
         "proposals.events-valid",
         "registry.holds-declared",
         "registry.holds-honoured",
         "webhook.quiet-notice-idempotent",
-      ],
+      ].sort(),
     );
     expect(results.map((r: CheckResult) => r.id)).toEqual(RULE_IDS);
     expect(ok).toBe(true);
@@ -540,6 +564,14 @@ describe("the vendored conformance kit", () => {
         "HELD_AGENT",
         "FAKE_MESSAGING_SECRET",
         "FAKE_LINES",
+        "LINKED_SUBJECT",
+        "authorizationResponseProblems",
+        "checkMcpClient",
+        "CLIENT_PROFILES",
+        "CLIENT_PROFILE_RULES",
+        "CLIENT_TOOL_RULES",
+        "MODERN_PROTOCOL_VERSION",
+        "MODERN_UNSUPPORTED_VERSION_CODE",
       ].sort(),
     );
   });

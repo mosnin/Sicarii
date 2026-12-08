@@ -852,6 +852,7 @@ const handler = createMcpHandler(
       "update_segment",
       "Update a segment's name and/or goal.",
       { id: z.string(), name: z.string().max(200).optional(), goal: z.string().max(2000).optional() },
+      { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       async ({ id, ...patch }, extra) => run(() => updateSegment(userIdFrom(extra), id, patch)),
     );
 
