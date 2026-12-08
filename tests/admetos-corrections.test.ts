@@ -13,25 +13,25 @@ import { FakeDb } from "./admetos-fakes";
 const live = vi.hoisted(() => ({ db: {} as object }));
 vi.mock("@/lib/prisma", () => ({ prisma: new Proxy({}, { get: (_t, key) => Reflect.get(live.db, key) }) }));
 
-import { actingAgent, correctedField, publishEnrichmentCorrection, withActingAgent } from "@/lib/admetos/corrections";
+import { actingAgent, correctedField, personGrader, publishEnrichmentCorrection, withActingAgent } from "@/lib/admetos/corrections";
 import { recordProvenance } from "@/lib/provenance";
 
 const CFG = { eventsUrl: "https://events.test", issuer: "https://issuer.test", clientId: "scalar", clientSecret: "s" };
 const DAY = 86_400_000;
 
-function world() {
+function world(link: { subject?: string; erasedAt?: Date | null; issuer?: string } | null = {}) {
   const db = new FakeDb();
   const client = db.client();
   live.db = client;
   const workspaceId = randomUUID();
   const person = randomUUID();
   db.t.workspaces.push({ id: randomUUID(), issuer: CFG.issuer, orgId: "org_a", workspaceId });
-  db.t.identities.push({ id: randomUUID(), issuer: CFG.issuer, subject: "usr_ada00001", userId: person, erasedAt: null });
+  if (link) db.t.identities.push({ id: randomUUID(), issuer: link.issuer ?? CFG.issuer, subject: link.subject ?? "usr_ada00001", userId: person, erasedAt: link.erasedAt ?? null });
   const contact = { id: randomUUID(), userId: workspaceId, name: "Bo", title: "VP Sales", phone: "+1 555", entityId: null, updatedAt: new Date() };
   db.t.contacts.push(contact);
   const correct = (after: Record<string, unknown>, at?: Date) =>
     publishEnrichmentCorrection(client, { recordType: "contact", recordId: contact.id, tenantId: workspaceId, personUserId: person, before: { ...contact }, after, at }, CFG);
-  return { db, contact, correct };
+  return { db, contact, correct, person };
 }
 
 describe("corrections of an agent's enrichment", () => {
@@ -57,6 +57,27 @@ describe("corrections of an agent's enrichment", () => {
     // Nothing typed leaves: neither value is in the event.
     expect(JSON.stringify(e)).not.toMatch(/VP Sales|Head of Sales/);
     expect(db.t.contacts[0]!.enrichmentCorrectedAt).toBeInstanceOf(Date);
+  });
+
+  it("is graded by the person's Admetos subject only when Scalar holds a live link to one (ADR 0061)", async () => {
+    const graderOf = async (link: Parameters<typeof world>[0]) => {
+      const { db, contact, correct, person } = world(link);
+      await withActingAgent("admetos:agt_enricher01", () => recordProvenance({ recordType: "contact", recordId: contact.id, field: "title", source: "explorium", value: "VP Sales" }));
+      expect(await correct({ title: "Head of Sales" })).toBe(true);
+      const id = (db.t.outbox[0]!.envelope as { data: { verdict: { grader: { id: string } } } }).data.verdict.grader.id;
+      return { id, person };
+    };
+    expect((await graderOf({})).id).toBe("usr_ada00001");
+    for (const link of [null, { issuer: "https://other-issuer.test" }, { erasedAt: new Date() }, { subject: "clerk_user_123" }]) {
+      const { id, person } = await graderOf(link);
+      expect(id, JSON.stringify(link)).toBe(`urn:admetos:scalar:member:${person}`);
+    }
+  });
+
+  it("names a person by their subject, else Scalar's own member URN, never anything else", () => {
+    expect(personGrader("u-1", "usr_ada00001")).toBe("usr_ada00001");
+    expect(personGrader("u-1", null)).toBe("urn:admetos:scalar:member:u-1");
+    expect(personGrader("u|1", null)).toBeNull();
   });
 
   it("publishes nothing for a value no agent wrote, or a field the person left alone", async () => {

@@ -16,6 +16,14 @@ const BANNED_ICON = /sparkle|magic|wand|lightning|zap|flash|thunder|bolt|star-?b
 const ICON_MODULE = /^(jiggicons|jiggicons-react)(\/.*)?$|(^|\/)components\/jiggicons(\/.*)?$/;
 const BINARY = ["**/*.{png,jpg,jpeg,gif,webp,ico,woff,woff2,ttf,otf,mp3,mp4,webm,pdf,zip,gz}", "pnpm-lock.yaml"];
 
+/**
+ * The text with every block `next dev` generates blanked out (same length, same lines): from a
+ * `<!-- BEGIN:nextjs-<name> -->` marker to its `<!-- END:nextjs-<name> -->`. An unclosed block is kept.
+ */
+export function withoutNextjsBlocks(text) {
+  return text.replace(/<!-- BEGIN:(nextjs-[\w-]+) -->[\s\S]*?<!-- END:\1 -->/g, (block) => block.replace(/[^\n]/g, " "));
+}
+
 const config = {
   rules: [
     {
@@ -32,8 +40,10 @@ const config = {
       doc: 'AGENTS.md, Copy: "The application must NEVER use em dashes (the long dash) or en dashes anywhere: not in UI copy, code, comments, docs, commit messages, or model-generated text." CLAUDE.md repeats it as a hard rule.',
       files: ["**/*"],
       exclude: [...BINARY, ...GENERATED],
-      inComments: true,
-      pattern: /[\u2013\u2014]/,
+      // `next dev` writes its agent blocks into AGENTS.md and re-adds them when removed, so that vendor
+      // text is skipped rather than edited (withoutNextjsBlocks).
+      check: (file, { source, lineOf }) =>
+        [...withoutNextjsBlocks(source(file)).matchAll(/[\u2013\u2014]/g)].map((m) => ({ line: lineOf(source(file), m.index) })),
       message: "use a comma, period, colon, parentheses or a plain hyphen (-) instead of an em or en dash",
     },
     {

@@ -12,9 +12,11 @@
  * fake in tests/admetos-fakes.ts, put behind @/lib/prisma so the route
  * handlers run unchanged.
  *
- * Every rule of the kit applies to Scalar, so notApplicable is empty: that
- * turns on the kit's full accounting, and a rule Scalar's adapters stopped
- * reaching would fail rather than drop out of the results.
+ * Every rule of the kit applies to Scalar, the AI client profiles (ADR 0058)
+ * included, against Scalar's own endpoint in process. Supplying notApplicable
+ * turns on the kit's full accounting, so a rule Scalar's adapters stopped
+ * reaching would fail rather than drop out of the results. One client profile
+ * is a known gap, asserted to fail only for its reason (KNOWN_CLIENT_GAPS).
  */
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -27,11 +29,11 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { HEAD as mcpHead, POST as mcpPost } from "@/app/api/mcp/[transport]/route";
-import * as authorizationServer from "@/app/oauth/metadata/authorization-server/route";
-import * as protectedResource from "@/app/oauth/metadata/protected-resource/route";
+import { OPTIONS as mcpOptions, POST as mcpPost } from "@/app/api/mcp/[transport]/route";
 import { POST as logoutPost } from "@/app/api/auth/admetos/backchannel-logout/route";
 import { POST as webhookPost } from "@/app/api/webhooks/admetos/route";
+import * as authorizationServerMetadata from "@/app/oauth/metadata/authorization-server/route";
+import * as protectedResourceMetadata from "@/app/oauth/metadata/protected-resource/route";
 import { resolveAdmetosBearer } from "@/lib/admetos/bearer";
 import { busConfig, consumerConfig, TokenCache, type BusDeps } from "@/lib/admetos/bus";
 import { admetosConfig } from "@/lib/admetos/config";
@@ -52,6 +54,8 @@ import {
   formatResults,
   mockIssuer,
   recordingBus,
+  CLIENT_PROFILE_RULES,
+  CLIENT_TOOL_RULES,
   RULE_IDS,
   runConformance,
   TEST_ORG,
@@ -124,6 +128,36 @@ afterAll(async () => {
  * (`secretFor`).
  */
 const platformBus = () => recordingBus({ app: "scalar", issuer: iss.issuer, eventsUrl: EVENTS_URL });
+
+/**
+ * Scalar's MCP endpoint in process, as a person's AI client reaches it at
+ * tryscalar.xyz/api/mcp/mcp: the route, and the discovery documents
+ * next.config.ts rewrites /.well-known/oauth-protected-resource,
+ * /.well-known/oauth-authorization-server and /.well-known/openid-configuration
+ * to. Anything else answers 404, as Next does for a path with no route.
+ */
+function mcpEndpoint(token: () => Promise<string>): kit.McpEndpoint {
+  return {
+    url: MCP_URL,
+    authorizationServer: true,
+    async fetch(req) {
+      const { pathname } = new URL(req.url);
+      const at = (prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
+      if (pathname === "/api/mcp/mcp") return req.method === "OPTIONS" ? mcpOptions() : mcpPost(req);
+      const doc = at("/.well-known/oauth-protected-resource")
+        ? protectedResourceMetadata
+        : at("/.well-known/oauth-authorization-server") || at("/.well-known/openid-configuration")
+          ? authorizationServerMetadata
+          : null;
+      if (!doc) return new Response(null, { status: 404 });
+      return req.method === "OPTIONS" ? doc.OPTIONS() : doc.GET(req);
+    },
+    async token(profile) {
+      const t = await token();
+      return profile.pastedHeader === "authorization" ? `Bearer ${t}` : t;
+    },
+  };
+}
 
 /** An MCP session on Scalar's endpoint, through the route handler, with this bearer. */
 async function mcp<T>(token: string, session: (client: Client) => Promise<T>): Promise<T> {
@@ -410,31 +444,29 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
         if (!queued) throw new Error("claimEvents: the correction was not queued");
         return db.t.outbox.map((r) => r.envelope as Record<string, unknown>).filter((e) => String(e.type).endsWith(".claim.graded"));
       },
+      // A person whose account is linked to Admetos corrects an agent's enrichment: the verdict names their subject (ADR 0061).
+      linkedPersonClaimEvents: async (subject: string) => {
+        const person = randomUUID();
+        const before = new Set(db.t.outbox.map((r) => r.id));
+        db.t.identities.push({ id: randomUUID(), issuer: busConfig()!.issuer, subject, userId: person, erasedAt: null });
+        const contact = { id: randomUUID(), userId: workspaceId, name: "Cy Enriched", email: null, company: "Enriched Co", title: "CTO", entityId: null, updatedAt: new Date() };
+        db.t.contacts.push(contact);
+        await withActingAgent("admetos:agt_enricher01", () =>
+          recordProvenance({ recordType: "contact", recordId: contact.id, field: "title", source: "explorium", value: "CTO" }),
+        );
+        const queued = await publishEnrichmentCorrection(client, {
+          recordType: "contact", recordId: contact.id, tenantId: workspaceId, personUserId: person,
+          before: contact, after: { title: "CEO" },
+        }, busConfig());
+        if (!queued) throw new Error("linkedPersonClaimEvents: the correction was not queued");
+        return db.t.outbox.filter((r) => !before.has(r.id)).map((r) => r.envelope as Record<string, unknown>).filter((e) => String(e.type).endsWith(".claim.graded"));
+      },
       // tools/list, as the org's gateway sees it with the owner's person token.
       mcpTools: async () => mcp(await iss.accessToken({ audience: AUDIENCE, scope: "context:read" }), (c) => c.listTools()),
-      // The endpoint as each AI client reaches it: the MCP route, its protected resource metadata and the
-      // authorization server's discovery (the next.config.ts rewrites), in process, with an Admetos person token.
-      mcpEndpoint: {
-        url: MCP_URL,
-        authorizationServer: true,
-        async fetch(req: Request) {
-          const p = new URL(req.url).pathname;
-          if (p === "/api/mcp/mcp") return req.method === "HEAD" ? mcpHead() : mcpPost(req);
-          if (p.startsWith("/.well-known/oauth-protected-resource")) {
-            return req.method === "OPTIONS" ? protectedResource.OPTIONS() : protectedResource.GET(req);
-          }
-          if (p.startsWith("/.well-known/oauth-authorization-server")) {
-            return req.method === "OPTIONS" ? authorizationServer.OPTIONS() : authorizationServer.GET(req);
-          }
-          return new Response(null, { status: 404 });
-        },
-        async token(profile) {
-          const token = await iss.accessToken({ audience: AUDIENCE, scope: "context:read" });
-          return profile.pastedHeader === "authorization" ? `Bearer ${token}` : token;
-        },
-      },
       // Money leaves the org only when an agent buys credits or a plan (USDC over x402).
       spendingTools: ["buy_credits", "buy_plan"],
+      // Scalar's own endpoint as each AI client reaches it (ADR 0058), with the owner's person token.
+      mcpEndpoint: mcpEndpoint(() => iss.accessToken({ audience: AUDIENCE, scope: "context:read" })),
       // Every rule applies to Scalar. Supplying the option turns on full accounting.
       notApplicable: {},
     },
@@ -444,37 +476,33 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
 }
 
 /**
- * What kit 0.8.0's client profiles find missing on Scalar's MCP endpoint today, problem by problem: no
- * /.well-known/openid-configuration, no authorization_response_iss_parameter_supported or
- * client_id_metadata_document_supported in the authorization server metadata, and no CORS on /api/mcp for a
- * browser client. Each gap must fail with exactly these problems, so a new problem, or a gap closing, changes
- * this test. Closing one means deleting its entry.
+ * AI client profiles (ADR 0058) Scalar's endpoint does not meet yet, each with
+ * why. A decision, not a regression:
+ * - chatgpt-cimd: Scalar's authorization server registers clients dynamically
+ *   and reads no client ID metadata documents, so ChatGPT registers there
+ *   (clients.chatgpt and clients.chatgpt-callback pass).
  */
-const KNOWN_CLIENT_GAPS: Record<string, string> = {
-  "clients.claude": "https://tryscalar.xyz/.well-known/openid-configuration: 404",
-  "clients.claude-code": "https://tryscalar.xyz/.well-known/openid-configuration: 404",
-  "clients.modern": "https://tryscalar.xyz/.well-known/openid-configuration: 404",
-  "clients.chatgpt-callback": "https://tryscalar.xyz/.well-known/openid-configuration: 404",
-  "clients.chatgpt": "/.well-known/oauth-authorization-server: does not advertise authorization_response_iss_parameter_supported, so this client will not use https://chatgpt.com/connector_platform_oauth_redirect; https://tryscalar.xyz/.well-known/openid-configuration: 404",
-  "clients.chatgpt-cimd": "/.well-known/oauth-authorization-server: does not advertise client_id_metadata_document_supported, so this client cannot name itself; /.well-known/oauth-authorization-server: does not advertise authorization_response_iss_parameter_supported, so this client will not use https://chatgpt.com/connector_platform_oauth_redirect; https://tryscalar.xyz/.well-known/openid-configuration: 404",
-  "clients.browser": "the 401: a browser at http://localhost:6274 cannot read the answer (Access-Control-Allow-Origin is absent); the 401: WWW-Authenticate is not exposed to a browser, so it cannot start OAuth; /.well-known/openid-configuration: a browser at http://localhost:6274 cannot read the answer (Access-Control-Allow-Origin is absent); https://tryscalar.xyz/.well-known/openid-configuration: 404; preflight: expected 2xx, got 401; preflight: a browser at http://localhost:6274 cannot read the answer (Access-Control-Allow-Origin is absent); preflight: does not allow the authorization header; preflight: does not allow the content-type header; preflight: does not allow the mcp-protocol-version header; preflight: does not allow POST; initialize: a browser cannot read the answer",
+const KNOWN_CLIENT_GAPS: Record<string, RegExp> = {
+  "clients.chatgpt-cimd": /\/\.well-known\/(oauth-authorization-server|openid-configuration): does not advertise client_id_metadata_document_supported, so this client cannot name itself/g,
 };
 
-/** The failures, less the known client gaps; each gap is checked to fail exactly as recorded. */
-function unexpectedFailures(results: CheckResult[]): unknown[] {
-  const out: unknown[] = results.filter((r) => !r.ok && !(r.id in KNOWN_CLIENT_GAPS));
-  for (const [id, detail] of Object.entries(KNOWN_CLIENT_GAPS)) {
-    const r = results.find((x) => x.id === id);
-    if (!r || r.ok || r.detail !== detail) out.push({ id, expected: detail, got: r ? (r.ok ? "ok" : r.detail) : "not run" });
+/** Every rule passes except a known client gap, and each gap fails for its stated reason and nothing else. */
+function expectPassingBesidesKnownGaps(results: CheckResult[]) {
+  expect(results.filter((r) => !r.ok && !(r.id in KNOWN_CLIENT_GAPS))).toEqual([]);
+  for (const [id, problem] of Object.entries(KNOWN_CLIENT_GAPS)) {
+    const result = results.find((r) => r.id === id);
+    expect(result?.ok, id).toBe(false);
+    expect(result!.detail!.replace(problem, "").replace(/[;\s]/g, ""), id).toBe("");
   }
-  return out;
 }
 
 describe("Admetos conformance", { timeout: 120_000 }, () => {
   it("passes every rule, and runs every rule", async () => {
     const { results } = await conformance();
     if (process.env.CONFORMANCE_VERBOSE) console.log(formatResults(results));
-    expect(unexpectedFailures(results)).toEqual([]);
+    expectPassingBesidesKnownGaps(results);
+    // Every AI client profile and client tool rule runs against Scalar's own endpoint.
+    for (const id of [...CLIENT_TOOL_RULES, ...CLIENT_PROFILE_RULES]) expect(results.find((r: CheckResult) => r.id === id)?.notApplicable, id).toBeUndefined();
     // The kit itself rules these out from the manifest: Scalar publishes no proposals, declares no quiet
     // watch, subscribes to neither teams nor the registry's holds, no tool declaration reads an argument,
     // no tool declares trusted output or an inverse call. Anything else not applicable is a gap.
@@ -488,7 +516,7 @@ describe("Admetos conformance", { timeout: 120_000 }, () => {
         "registry.holds-declared",
         "registry.holds-honoured",
         "webhook.quiet-notice-idempotent",
-      ],
+      ].sort(),
     );
     expect(results.map((r: CheckResult) => r.id)).toEqual(RULE_IDS);
   });
@@ -496,7 +524,7 @@ describe("Admetos conformance", { timeout: 120_000 }, () => {
   it("passes the reaction's trace rules when the oldest due row is a person's, not a delivery's", async () => {
     const { results, tokenTraces, personRow } = await conformance({ personRowOldest: true });
     if (process.env.CONFORMANCE_VERBOSE) console.log(formatResults(results));
-    expect(unexpectedFailures(results)).toEqual([]);
+    expectPassingBesidesKnownGaps(results);
     // The drain minted its token for that row, on the trace of the person's MCP call, which no delivery started.
     expect(personRow?.trace).toMatch(/^[0-9a-f]{32}$/);
     expect(tokenTraces.length).toBeGreaterThan(0);
@@ -589,14 +617,14 @@ describe("the vendored conformance kit", () => {
         "HELD_AGENT",
         "FAKE_MESSAGING_SECRET",
         "FAKE_LINES",
-        // Kit 0.8.0: MCP client profiles, and the delivery contract (ADR 0060, tests/admetos-delivery.test.ts).
+        "LINKED_SUBJECT",
+        "authorizationResponseProblems",
+        "checkMcpClient",
         "CLIENT_PROFILES",
         "CLIENT_PROFILE_RULES",
         "CLIENT_TOOL_RULES",
         "MODERN_PROTOCOL_VERSION",
         "MODERN_UNSUPPORTED_VERSION_CODE",
-        "authorizationResponseProblems",
-        "checkMcpClient",
         "DEFAULT_DELIVERY_POLICY",
         "DELIVERY_RULES",
         "DeadLetter",
