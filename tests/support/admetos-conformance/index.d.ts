@@ -1,11 +1,17 @@
 // Types for index.js, the vendored Admetos conformance kit (see the header of
 // index.js for its source and commit). Written by hand from the kit's
-// src/index.ts, src/bus.ts, src/check.ts and src/issuer.ts at that commit;
+// src/index.ts, src/bus.ts, src/check.ts, src/issuer.ts and src/outbound.ts at that commit;
 // manifests and envelopes are `unknown` or loose records here because the
 // kit's zod contracts are bundled into index.js rather than exported.
 // tests/admetos-conformance.test.ts checks the runtime exports against this list.
 
 export type MemberRole = "owner" | "admin" | "member";
+
+/** Who a token authenticated the caller as: a person, an agent, or nobody (refused). */
+export type Principal = "person" | "agent" | null;
+
+/** Which events sent during `react` and `publish` are the work under test. `trigger` is undefined for `publish`. */
+export type Attribution = (event: Envelope, trigger: Envelope | undefined) => boolean;
 
 export interface OrgClaim {
   id: string;
@@ -35,16 +41,17 @@ export interface AppUnderTest {
   manifest: unknown;
   acceptsToken?: (token: string) => Promise<boolean>;
   acceptsPersonToken?: (token: string) => Promise<boolean>;
-  acceptsAgentToken?: (token: string) => Promise<boolean>;
+  acceptsAgentToken?: (token: string) => Promise<boolean | Principal>;
   requiredScopes?: string[];
   requiredAgentScopes?: string[];
   receiveWebhook?: (body: string, headers: Record<string, string>) => Promise<number>;
   receiveLogout?: (logoutToken: string) => Promise<number>;
-  webhookSecret?: string;
+  webhookSecret?: string | ((event: Envelope) => string | undefined | Promise<string | undefined>);
   objectEvents?: () => Promise<unknown[]>;
   snapshot?: () => Promise<unknown>;
   bookkeeping?: string[];
   inboundEvent?: () => Promise<unknown>;
+  undoInbound?: (event: Envelope) => Promise<void>;
   ordering?: { events(key: string): Promise<unknown[]>; state(subject: string): Promise<unknown> };
   members?: {
     seed(member: SeededMember): Promise<void>;
@@ -53,14 +60,18 @@ export interface AppUnderTest {
   };
   react?: (body: string, headers: Record<string, string>, platform: FakePlatform) => Promise<unknown>;
   publish?: (platform: FakePlatform) => Promise<unknown>;
+  attribute?: Attribution;
   mcpTools?: () => Promise<unknown>;
   spendingTools?: string[];
+  notApplicable?: Record<string, string>;
 }
 
 export interface CheckResult {
   id: string;
   ok: boolean;
   detail?: string;
+  /** Set when the rule did not run because it does not apply: the reason. `ok` is true. */
+  notApplicable?: string;
 }
 
 export interface MockIssuer {
@@ -105,19 +116,22 @@ export interface FakeSubscription {
   filter: string;
   endpoint: string;
   createdAt: number;
+  org: string | null;
 }
 
 export interface RecordingBus {
   fetch: typeof fetch;
   eventsUrl: string;
   requests: RecordedRequest[];
-  sent: { attempt: number; status: number; event: unknown }[];
+  sent: { attempt: number; status: number; event: unknown; request: number }[];
   stored: Envelope[];
   refusals: string[];
   tokens: IssuedToken[];
   subscriptions: FakeSubscription[];
+  secrets: Record<string, string>;
+  secretFor(event: { type: string; orgid: string }): string | undefined;
   failNext(n: number): void;
-  reactionProblems(trigger: Envelope, since?: number): string[];
+  reactionProblems(trigger: Envelope, since?: number, only?: readonly RecordingBus["sent"][number][]): string[];
 }
 
 export declare const TEST_ORG: OrgClaim;
@@ -127,6 +141,10 @@ export declare const SIGNATURE_WINDOW_SECONDS: number;
 export declare const DELIVERY_TRACEPARENT: string;
 export declare const ENVELOPE_TRACEPARENT: string;
 export declare const FAKE_TOKEN_TTL_SECONDS: number;
+export declare const RULE_IDS: readonly string[];
+
+export declare const byCausation: Attribution;
+export declare function bySubject(subjects: readonly string[] | ((trigger: Envelope | undefined) => readonly string[])): Attribution;
 
 export declare function mockIssuer(issuer?: string): Promise<MockIssuer>;
 export declare function recordingBus(opts: { app: string; eventsUrl?: string; issuer?: string; scopes?: string[] }): RecordingBus;

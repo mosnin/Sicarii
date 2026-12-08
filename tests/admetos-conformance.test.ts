@@ -1,9 +1,9 @@
 /**
  * The Admetos conformance kit (Admetos platform/packages/conformance, vendored
  * in tests/support/admetos-conformance) run against Scalar's real handlers: the
- * manifest Scalar serves, POST /api/webhooks/admetos with subscription secrets
- * Scalar sealed itself, the TellMe intake and the outbox drain that publishes
- * its reaction, the Accounts lifecycle events on people seeded the way sign-in
+ * manifest Scalar serves, POST /api/webhooks/admetos with each delivery signed
+ * by the secret of the subscription Scalar made and sealed for it, the TellMe
+ * intake and the outbox drain that publishes its reaction (named by causation), the Accounts lifecycle events on people seeded the way sign-in
  * and the MCP tools leave them, Admetos tokens on the MCP endpoint, back-channel
  * logout, the envelopes Scalar publishes, and tools/list against mcp.tools.
  *
@@ -11,6 +11,10 @@
  * it and fetches its keys as it does in production. Postgres is the in-memory
  * fake in tests/admetos-fakes.ts, put behind @/lib/prisma so the route
  * handlers run unchanged.
+ *
+ * Every rule of the kit applies to Scalar, so notApplicable is empty: that
+ * turns on the kit's full accounting, and a rule Scalar's adapters stopped
+ * reaching would fail rather than drop out of the results.
  */
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -39,13 +43,14 @@ import { discover, remoteJwks, verifyAccessToken } from "@/lib/admetos/tokens";
 import { FakeDb } from "./admetos-fakes";
 import * as kit from "./support/admetos-conformance/index.js";
 import {
+  byCausation,
   formatResults,
   mockIssuer,
   recordingBus,
+  RULE_IDS,
   runConformance,
   TEST_ORG,
   type CheckResult,
-  type FakePlatform,
   type MemberRole,
   type MockIssuer,
   type SeededMember,
@@ -54,52 +59,6 @@ import {
 // The route handlers import the shared client; hand them the fake.
 const live = vi.hoisted(() => ({ db: {} as object }));
 vi.mock("@/lib/prisma", () => ({ prisma: new Proxy({}, { get: (_t, key) => Reflect.get(live.db, key) }) }));
-
-/** The receiving, reacting, tracing and policy rules this suite was written for. Every one applies to Scalar. */
-const RULES = [
-  "webhook.bad-signature-refused",
-  "webhook.replay-outside-window-refused",
-  "webhook.redelivery-idempotent",
-  "webhook.out-of-order-converges",
-  "lifecycle.member-removed-ends-access",
-  "lifecycle.role-change-never-widens",
-  "lifecycle.person-erased-replaces-names",
-  "lifecycle.cross-org-ignored",
-  "events.idempotency-key-stable",
-  "events.cause-carried",
-  "events.hop-not-lowered",
-  "trace.outbound-traceparent",
-  "trace.inbound-continued",
-  "trace.self-initiated-traceparent",
-  "policy.tools-declared",
-  "policy.irreversible-declared",
-  "policy.spend-declared",
-];
-
-/** And the rest of the kit's rules, which Scalar's adapters reach too. */
-const OTHER_RULES = [
-  "manifest.valid",
-  "token.valid-accepted",
-  "token.expired-refused",
-  "token.wrong-audience-refused",
-  "token.wrong-issuer-refused",
-  "token.missing-org-refused",
-  "token.id-token-refused",
-  "token.unsigned-refused",
-  "token.agent-refused-for-people",
-  "token.agent-valid-accepted",
-  "token.agent-person-token-refused",
-  "token.missing-scope-refused",
-  "token.agent-missing-scope-refused",
-  "mcp.gateway-token-refused",
-  "webhook.signed-accepted",
-  "webhook.unsigned-refused",
-  "webhook.tampered-refused",
-  "webhook.stale-refused",
-  "objects.urls-on-app-hosts",
-  "objects.events-name-their-record",
-  "logout.backchannel-accepted",
-];
 
 const SITE = "https://tryscalar.xyz";
 const MCP_URL = `${SITE}/api/mcp/mcp`;
@@ -155,21 +114,11 @@ afterAll(async () => {
 
 /**
  * The kit's fake bus and Accounts, for Scalar's own calls outside a run: the
- * token endpoint and the subscriptions API. `secrets` collects each signing
- * secret the bus hands out once, as Scalar's subscription code receives it.
+ * token endpoint and the subscriptions API, which hands out a signing secret
+ * per subscription and answers which one a delivery goes out under
+ * (`secretFor`).
  */
-function platformBus() {
-  const bus = recordingBus({ app: "scalar", issuer: iss.issuer, eventsUrl: EVENTS_URL });
-  const secrets: string[] = [];
-  const fetch: typeof globalThis.fetch = async (input, init) => {
-    const res = await bus.fetch(input, init);
-    if (res.status === 201 && new URL(new Request(input, init).url).pathname === "/v1/subscriptions") {
-      secrets.push(((await res.clone().json()) as { secret: string }).secret);
-    }
-    return res;
-  };
-  return { bus, fetch, secrets };
-}
+const platformBus = () => recordingBus({ app: "scalar", issuer: iss.issuer, eventsUrl: EVENTS_URL });
 
 /** An MCP session on Scalar's endpoint, through the route handler, with this bearer. */
 async function mcp<T>(token: string, session: (client: Client) => Promise<T>): Promise<T> {
@@ -217,14 +166,14 @@ async function conformance() {
   // The kit's person tokens are for usr_test0001, an admin of TEST_ORG.
   const owner = await signIn("usr_test0001", "Test Owner", "owner@conformance.invalid", TEST_ORG.role as MemberRole);
   const workspaceId = owner.workspaceId;
-  // Scalar subscribes the way its daily job does; the kit signs deliveries with a secret it was handed.
+  // Scalar subscribes the way its daily job does; the kit signs each delivery with the secret of the
+  // subscription it goes out under, one Scalar was handed and sealed.
   const subscribing = platformBus();
   const ensured = await ensureSubscriptions(client, cfg, TEST_ORG.id, {
     deps: { fetch: subscribing.fetch, now: Date.now, cache: new TokenCache() },
   });
   expect(ensured.ok).toBe(true);
-  const webhookSecret = subscribing.secrets[0]!;
-  expect(webhookSecret).toBeTruthy();
+  expect(subscribing.subscriptions.length).toBeGreaterThan(0);
 
   const orgWorkspace = (orgId: string) => db.t.workspaces.find((w) => w.issuer === iss.issuer && w.orgId === orgId)?.workspaceId as string | undefined;
   const userOf = (subject: string) => db.t.identities.find((i) => i.issuer === iss.issuer && i.subject === subject)?.userId as string | undefined;
@@ -280,19 +229,29 @@ async function conformance() {
   let clock = Date.now();
   const tokens = new TokenCache();
   let flushed = false;
-  /** Publish whatever earlier rules left queued, so the next drain sends only what the step at hand queues. */
+  /** Publish whatever earlier rules left queued, so the next drain sends only what the step at hand queues and mints its token on that work's trace. */
   const flushOutbox = () =>
     drainOutbox(client, { cfg: busConfig(), deps: { fetch: platformBus().fetch, now: () => clock, cache: new TokenCache() }, limit: 500 });
 
   const { ok, results } = await runConformance(
     {
       manifest: JSON.parse(readFileSync(path.join(__dirname, "../public/.well-known/admetos-app.json"), "utf8")),
-      webhookSecret,
+      webhookSecret: subscribing.secretFor,
       receiveWebhook: async (body, headers) => (await webhook(body, headers)).status,
       // Everything Scalar holds, as JSON. The (org, event id) ledger is delivery bookkeeping.
       snapshot: async () => JSON.parse(JSON.stringify(db.t)),
       bookkeeping: ["inboundEvents"],
       inboundEvent: async () => tellmeResponse(),
+      // Between the delivery and its redelivery, the owner deletes the contact the response made, through the
+      // MCP tool. A redelivery applied again would make it anew; Scalar's (org, event id) ledger and the
+      // response's from link each keep it deleted.
+      undoInbound: async (e) => {
+        const email = (e.data as { respondent: { email: string } }).respondent.email;
+        const contact = db.t.contacts.find((c) => c.userId === workspaceId && c.email === email);
+        if (!contact) throw new Error(`undoInbound: no contact for ${email}`);
+        const token = await iss.accessToken({ audience: AUDIENCE, sub: "usr_test0001", scope: "context:write" });
+        await mcp(token, (c) => callTool(c, "delete_contact", { id: contact.id }));
+      },
       // A delivery runs the webhook route; the reaction leaves through the outbox, which the drain publishes.
       react: async (body, headers, platform) => {
         if (!flushed) {
@@ -306,6 +265,9 @@ async function conformance() {
         const deps: BusDeps = { fetch: platform.fetch, now: () => clock, cache: tokens };
         return drainOutbox(client, { cfg: { ...busConfig()!, eventsUrl: platform.eventsUrl }, deps, now: new Date(clock) });
       },
+      // The reaction is the rows that name the delivery as their cause. The drain still sends every due row,
+      // and mints its token on the first one's trace, which is why react flushes earlier work once first.
+      attribute: byCausation,
       // What Scalar calls on its own: a new org's subscriptions (the daily job), and a person's new contact
       // leaving through the outbox drain (the minute cron). Neither was started by a delivery.
       publish: async (platform) => {
@@ -353,10 +315,11 @@ async function conformance() {
       // Sign-in's access-token check (completeSignIn): only a person's org role passes.
       acceptsPersonToken: async (token) =>
         accepted(verifyAccessToken(token, { jwks: await issuerKeys(), issuer: iss.issuer, audience: AUDIENCE })),
-      // The MCP endpoint's bearer resolution, taken as an agent: only Govern's agent tokens act as an agent.
+      // The MCP endpoint serves people and agents: who its bearer resolution authenticated the caller as.
       acceptsAgentToken: async (token) => {
         const out = await resolveAdmetosBearer(client, admetosConfig(), token);
-        return out?.ok === true && out.principal.role === "agent";
+        if (out?.ok !== true) return null;
+        return out.principal.role === "agent" ? "agent" : "person";
       },
       requiredAgentScopes: ["context:read", "context:write"],
       receiveLogout: async (token) =>
@@ -391,6 +354,8 @@ async function conformance() {
       mcpTools: async () => mcp(await iss.accessToken({ audience: AUDIENCE, scope: "context:read" }), (c) => c.listTools()),
       // Money leaves the org only when an agent buys credits or a plan (USDC over x402).
       spendingTools: ["buy_credits", "buy_plan"],
+      // Every rule applies to Scalar. Supplying the option turns on full accounting.
+      notApplicable: {},
     },
     { issuer: iss },
   );
@@ -400,11 +365,11 @@ async function conformance() {
 describe("Admetos conformance", { timeout: 120_000 }, () => {
   it("passes every rule, and runs every rule", async () => {
     const { ok, results } = await conformance();
-    const ran = new Set(results.map((r: CheckResult) => r.id));
     const failed = results.filter((r: CheckResult) => !r.ok);
     if (!ok || process.env.CONFORMANCE_VERBOSE) console.log(formatResults(results));
     expect(failed).toEqual([]);
-    expect([...RULES, ...OTHER_RULES].filter((id) => !ran.has(id))).toEqual([]);
+    expect(results.filter((r: CheckResult) => r.notApplicable !== undefined)).toEqual([]);
+    expect(results.map((r: CheckResult) => r.id)).toEqual(RULE_IDS);
     expect(ok).toBe(true);
   });
 });
@@ -449,9 +414,12 @@ describe("the vendored conformance kit", () => {
         "ENVELOPE_TRACEPARENT",
         "FAKE_TOKEN_TTL_SECONDS",
         "OTHER_ORG_ID",
+        "RULE_IDS",
         "SIGNATURE_WINDOW_SECONDS",
         "TEST_AGENT",
         "TEST_ORG",
+        "byCausation",
+        "bySubject",
         "formatResults",
         "grantedScopes",
         "mockIssuer",

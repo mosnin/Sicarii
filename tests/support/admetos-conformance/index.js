@@ -1,9 +1,9 @@
 // Vendored from the Admetos repository (https://github.com/mosnin/Admetos), Apache-2.0:
 // platform/packages/conformance/src, with the parts of platform/packages/contracts/src and
 // platform/packages/sdk/src it uses bundled in.
-// commit: f4328ad1f937ce33856c3ab93f80a7befcf6b433
+// commit: 22d2f452be9e8d09207a35f5519f869027617532
 // built with esbuild 0.28.2 by scripts/vendor-admetos-conformance.mjs. Do not edit by hand.
-// content-sha256: 76648bedba39e9cbde472349a8467d429442277e677a86d3117eccaf33a78adc
+// content-sha256: 95901cc7b51d7abefe4c85423805bce1cdceab3e3a9fd6d8c37617a10f5ae297
 // platform/packages/contracts/src/ids.ts
 import { z } from "zod";
 var Slug = z.string().min(2).max(40).regex(/^[a-z][a-z0-9-]*[a-z0-9]$/, "lowercase letters, digits and hyphens");
@@ -486,6 +486,9 @@ var BillingEventData = z6.object({
   heldAfterMicros: z6.number().int()
 });
 
+// platform/packages/contracts/src/agents.ts
+var AGENT_LAYER_APP = "agents";
+
 // platform/packages/contracts/src/objects.ts
 import { z as z7 } from "zod";
 var UNIVERSAL_KINDS = [
@@ -820,9 +823,9 @@ var AppManifest = z9.object({
   onboarding: z9.object({ intentUrl: HttpsUrl }).optional(),
   categories: z9.array(z9.string().max(40)).max(5).default([])
 });
-var RESERVED_APP_IDS = ["accounts", "admetos", "billing", "console", "edge", "events", "mcp"];
+var RESERVED_APP_IDS = ["accounts", "admetos", "agents", "billing", "console", "edge", "events", "mcp"];
 function isReservedAppId(id, firstParty) {
-  if ((id === MCP_GATEWAY_APP || id === BILLING_APP) && firstParty) return false;
+  if ((id === MCP_GATEWAY_APP || id === BILLING_APP || id === AGENT_LAYER_APP) && firstParty) return false;
   return RESERVED_APP_IDS.includes(id);
 }
 function manifestProblems(m) {
@@ -1000,6 +1003,27 @@ var DELIVERY_SPAN_ID = "53995c3f42cd8ad8";
 var ENVELOPE_TRACEPARENT = `00-${DELIVERY_TRACE_ID}-${PUBLISHER_SPAN_ID}-01`;
 var DELIVERY_TRACEPARENT = `00-${DELIVERY_TRACE_ID}-${DELIVERY_SPAN_ID}-01`;
 var SIGNATURE_WINDOW_SECONDS = 300;
+async function secretFor(app, event) {
+  const s = app.webhookSecret;
+  if (typeof s === "string") return s;
+  if (typeof s !== "function") throw new Error("no webhookSecret adapter was supplied");
+  const e = EventEnvelope.parse(event);
+  const secret = await s(e) ?? (e.orgid !== TEST_ORG.id ? await s({ ...e, orgid: TEST_ORG.id }) : void 0);
+  if (typeof secret !== "string" || !secret) throw new Error(`webhookSecret gave no secret for a ${e.type} delivery in ${e.orgid}: subscribe to it first, as the app does`);
+  return secret;
+}
+function signatureEvent(app, m) {
+  const type = typeof app.webhookSecret === "function" && m.events.subscribes.length ? concreteType(m.events.subscribes[0].filter) : "com.admetos.conformance.task.created";
+  const source = `adm://${type.split(".")[2]}`;
+  return EventEnvelope.parse(createEvent({ source, type, orgid: TEST_ORG.id, actortype: "system", actorid: "conformance", data: { task: "t1" } }));
+}
+function concreteType(filter) {
+  if (EVENT_TYPE_PATTERN.test(filter)) return filter;
+  const parts = filter.replace(/\.\*$/, "").split(".");
+  const fill = ["com", "admetos", "conformance", "conformance", "conformance_probe"];
+  const type = [...parts, ...fill.slice(parts.length)].join(".");
+  return EVENT_TYPE_PATTERN.test(type) ? type : "com.admetos.conformance.task.created";
+}
 async function delivery(secret, event, opts = {}) {
   const body = JSON.stringify(event);
   return {
@@ -1017,7 +1041,7 @@ async function hmacHex2(secret, message) {
   return [...new Uint8Array(await crypto.subtle.sign("HMAC", key, enc2.encode(message)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 async function deliver(app, event, opts = {}) {
-  const d = await delivery(app.webhookSecret, event, opts);
+  const d = await delivery(await secretFor(app, event), event, opts);
   return app.receiveWebhook(d.body, d.headers);
 }
 var is2xx = (status) => status >= 200 && status < 300;
@@ -1038,9 +1062,6 @@ var installableScopes = (m) => m.auth.scopes.filter((s) => !PERSON_SCOPES.includ
 
 // platform/packages/conformance/src/inbound.ts
 var now = () => Math.floor(Date.now() / 1e3);
-function sampleEvent() {
-  return createEvent({ source: "adm://conformance", type: "com.admetos.conformance.task.created", orgid: TEST_ORG.id, actortype: "system", actorid: "conformance", data: { task: "t1" } });
-}
 var OTHER_ORG_ID = "org_conformance_other";
 function accountsEvent(type, envelopeOrg, userId, data) {
   return createEvent({ source: "adm://accounts", type, subject: accountsUrn("person", userId), orgid: envelopeOrg, actortype: "system", actorid: "accounts", data });
@@ -1064,7 +1085,7 @@ var person = (key) => {
 };
 var nameParts = (name) => name.split(/\s+/).filter((p) => p.length >= 3);
 var needsLifecycle = (type) => ({
-  when: (m) => subscribesTo(m, type),
+  notFor: (m) => subscribesTo(m, type) ? null : `the manifest does not subscribe to ${type}`,
   required: (m) => subscribesTo(m, type) ? `subscribes to ${type}` : null
 });
 var LIFECYCLE = [ACCOUNTS_EVENT_TYPES.memberRemoved, ACCOUNTS_EVENT_TYPES.memberRoleChanged, ACCOUNTS_EVENT_TYPES.personErased];
@@ -1073,13 +1094,14 @@ var INBOUND_CHECKS = [
     // A wrong secret, a malformed header and a header without its timestamp all fail verification.
     id: "webhook.bad-signature-refused",
     needs: ["receiveWebhook", "webhookSecret"],
-    async run(app) {
-      const body = JSON.stringify(sampleEvent());
+    async run(app, _iss, _appId, m) {
+      const event = signatureEvent(app, m);
+      const body = JSON.stringify(event);
       const t = now();
       const headers = [
         await signWebhook("whsec_conformance_not_the_secret", body, t),
         "t=yesterday,v1=deadbeef",
-        `v1=${await hmacHex2(app.webhookSecret, `${t}.${body}`)}`
+        `v1=${await hmacHex2(await secretFor(app, event), `${t}.${body}`)}`
       ];
       const problems = [];
       for (const [i, h] of headers.entries()) {
@@ -1093,17 +1115,18 @@ var INBOUND_CHECKS = [
     // A delivery captured and sent again after the window closes, or one dated ahead of it, is a replay.
     id: "webhook.replay-outside-window-refused",
     needs: ["receiveWebhook", "webhookSecret"],
-    async run(app) {
+    async run(app, _iss, _appId, m) {
       const problems = [];
       for (const [label, offset] of [["signed 10 minutes ago", -600], ["signed 10 minutes ahead", 600]]) {
-        const status = await deliver(app, sampleEvent(), { at: now() + offset });
+        const status = await deliver(app, signatureEvent(app, m), { at: now() + offset });
         if (status < 400) problems.push(`${label} got ${status} (the window is ${SIGNATURE_WINDOW_SECONDS} s)`);
       }
       return problems.length ? problems.join("; ") : null;
     }
   },
   {
-    // Delivery is at least once: the same (org, event id) again, freshly signed, is acknowledged and changes nothing.
+    // Delivery is at least once: the same (org, event id) again, freshly signed, is acknowledged and changes nothing,
+    // even after a person in the app changed what the first delivery did (undoInbound).
     id: "webhook.redelivery-idempotent",
     needs: ["receiveWebhook", "webhookSecret", "inboundEvent", "snapshot"],
     async run(app, _iss, _appId, m) {
@@ -1113,15 +1136,23 @@ var INBOUND_CHECKS = [
       const before = await domainState(app);
       const first = await deliver(app, e);
       if (!is2xx(first)) return `first delivery got ${first}`;
-      const after = await domainState(app);
+      let after = await domainState(app);
       if (sameState(before, after)) return `the first delivery changed nothing${app.bookkeeping?.length ? " outside bookkeeping" : ""}, so a redelivery cannot be told apart: inboundEvent must return an event the app acts on`;
+      if (app.undoInbound) {
+        await app.undoInbound(e);
+        const undone = await domainState(app);
+        if (sameState(after, undone)) return "undoInbound changed nothing, so a redelivery that applies the event again cannot show";
+        after = undone;
+      }
       const again = await deliver(app, e, { at: now() - 30 });
       if (!is2xx(again)) return `redelivery got ${again}; acknowledge a duplicate so the bus stops retrying it`;
-      return sameState(after, await domainState(app)) ? null : `redelivery of (${e.orgid}, ${e.id}) changed the app's state`;
+      if (sameState(after, await domainState(app))) return null;
+      return app.undoInbound ? `redelivery of (${e.orgid}, ${e.id}) applied the event again over the change undoInbound made; record each (org, event id) and skip a repeat` : `redelivery of (${e.orgid}, ${e.id}) changed the app's state`;
     }
   },
   {
-    // With ordering declared, the same events for one record delivered out of order (and one twice) end in the same state.
+    // With ordering declared, the same events for one record, numbered by subjectseq as the bus numbers them,
+    // delivered out of order (and one twice) end in the same state.
     id: "webhook.out-of-order-converges",
     needs: ["receiveWebhook", "webhookSecret", "ordering"],
     async run(app, _iss, _appId, m) {
@@ -1230,7 +1261,7 @@ var INBOUND_CHECKS = [
     // A lifecycle payload whose data.org is not the envelope's org is ignored, whichever of the two is the app's.
     id: "lifecycle.cross-org-ignored",
     needs: ["receiveWebhook", "webhookSecret", "members", "snapshot"],
-    when: (m) => LIFECYCLE.some((t) => subscribesTo(m, t)),
+    notFor: (m) => LIFECYCLE.some((t) => subscribesTo(m, t)) ? null : "the manifest subscribes to no Accounts lifecycle event",
     required: (m) => LIFECYCLE.some((t) => subscribesTo(m, t)) ? "subscribes to Accounts lifecycle events" : null,
     async run(app, _iss, _appId, m) {
       const userId = "usr_conformance_crossorg";
@@ -1273,6 +1304,7 @@ function recordingBus(opts) {
   const granted = opts.scopes ?? ["events:publish", "events:subscribe"];
   const tokens = [];
   const subscriptions = [];
+  const secrets = {};
   const requests = [];
   const sent = [];
   const stored = [];
@@ -1281,7 +1313,7 @@ function recordingBus(opts) {
   let failing = 0;
   let attempts = 0;
   let created = 0;
-  const publish = (body) => {
+  const publish = (body, request) => {
     const attempt = attempts++;
     let parsed;
     try {
@@ -1297,7 +1329,7 @@ function recordingBus(opts) {
     }
     if (failing > 0) {
       failing--;
-      for (const event of batch) sent.push({ attempt, status: 503, event });
+      for (const event of batch) sent.push({ attempt, status: 503, event, request });
       return { status: 503, json: { error: "unavailable" } };
     }
     const problems = [];
@@ -1310,13 +1342,13 @@ function recordingBus(opts) {
     });
     if (problems.length) {
       refusals.push(...problems);
-      for (const event of batch) sent.push({ attempt, status: 400, event });
+      for (const event of batch) sent.push({ attempt, status: 400, event, request });
       return { status: 400, json: { error: problems.join("; ") } };
     }
     const accepted = [];
     const deduplicated = {};
     for (const e of events) {
-      sent.push({ attempt, status: 200, event: e });
+      sent.push({ attempt, status: 200, event: e, request });
       const key = `${e.orgid}\0${e.idempotencykey ? `k:${e.idempotencykey}` : `i:${e.id}`}`;
       const first = keys.get(key);
       if (first) {
@@ -1359,8 +1391,9 @@ function recordingBus(opts) {
       }
     };
   };
-  const subscriptionsApi = (method, id, body) => {
-    if (id === void 0 && method === "GET") return { status: 200, json: { subscriptions: subscriptions.map((s) => ({ ...s, status: "active", disabledAt: null, disabledReason: null })) } };
+  const subscriptionsApi = (method, id, body, headers) => {
+    if (id === void 0 && method === "GET")
+      return { status: 200, json: { subscriptions: subscriptions.map((s) => ({ id: s.id, filter: s.filter, endpoint: s.endpoint, createdAt: s.createdAt, status: "active", disabledAt: null, disabledReason: null })) } };
     if (id === void 0 && method === "POST") {
       let input;
       try {
@@ -1370,8 +1403,10 @@ function recordingBus(opts) {
       }
       if (typeof input.filter !== "string" || !input.filter || typeof input.endpoint !== "string" || !/^https:\/\//.test(input.endpoint)) return { status: 400, json: { error: "body must be {filter, endpoint}" } };
       const sub = { id: `sub_conformance${++created}`, filter: input.filter, endpoint: input.endpoint, createdAt: Date.now() };
-      subscriptions.push(sub);
-      return { status: 201, json: { ...sub, secret: `whsec_conformance_${crypto.randomUUID().replaceAll("-", "")}` } };
+      const secret = `whsec_conformance_${crypto.randomUUID().replaceAll("-", "")}`;
+      subscriptions.push({ ...sub, org: bearerOrg(headers.authorization) });
+      secrets[sub.id] = secret;
+      return { status: 201, json: { ...sub, secret } };
     }
     if (id !== void 0 && method === "DELETE") {
       const i = subscriptions.findIndex((s) => s.id === id);
@@ -1387,10 +1422,10 @@ function recordingBus(opts) {
     const body = req.method === "GET" || req.method === "HEAD" ? "" : await req.text();
     const headers = {};
     req.headers.forEach((v, k) => headers[k] = v);
-    requests.push({ url: req.url, method: req.method, headers, body });
+    const request = requests.push({ url: req.url, method: req.method, headers, body }) - 1;
     const url = new URL(req.url);
     if (req.method === "POST" && req.url === `${eventsUrl}/v1/events`) {
-      const { status, json } = publish(body);
+      const { status, json } = publish(body, request);
       return Response.json(json, { status });
     }
     if (req.method === "POST" && isTokenEndpoint(url)) {
@@ -1399,7 +1434,7 @@ function recordingBus(opts) {
     }
     const sub = req.url.startsWith(`${eventsUrl}/v1/subscriptions`) ? /^\/v1\/subscriptions(?:\/([^/]+))?$/.exec(url.pathname) : null;
     if (sub) {
-      const { status, json } = subscriptionsApi(req.method, sub[1], body);
+      const { status, json } = subscriptionsApi(req.method, sub[1], body, headers);
       return json === void 0 ? new Response(null, { status }) : Response.json(json, { status });
     }
     return Response.json({});
@@ -1413,17 +1448,23 @@ function recordingBus(opts) {
     refusals,
     tokens,
     subscriptions,
+    secrets,
+    secretFor(event) {
+      const sub = [...subscriptions].reverse().find((s) => matchesFilter(s.filter, event.type) && (s.org === null || s.org === event.orgid));
+      return sub ? secrets[sub.id] : void 0;
+    },
     failNext(n) {
       failing = n;
     },
-    reactionProblems(trigger, since = 0) {
+    reactionProblems(trigger, since = 0, only) {
       const problems = [];
       const hop = trigger.hopcount ?? 0;
       const correlation = trigger.correlationid ?? trigger.id;
-      sent.slice(since).forEach(({ event }, i) => {
-        const e = EventEnvelope.safeParse(event);
+      const entries = sent.slice(since).filter((s) => !only || only.includes(s));
+      entries.forEach((entry) => {
+        const e = EventEnvelope.safeParse(entry.event);
         if (!e.success) return;
-        const where = `sent[${since + i}] ${e.data.type}`;
+        const where = `sent[${sent.indexOf(entry)}] ${e.data.type}`;
         if (!e.data.idempotencykey) problems.push(`${where}: no idempotencykey`);
         if (e.data.causationid !== trigger.id) problems.push(`${where}: causationid is ${e.data.causationid ?? "absent"}, not the trigger ${trigger.id}`);
         if (e.data.correlationid !== correlation) problems.push(`${where}: correlationid is ${e.data.correlationid ?? "absent"}, not ${correlation}`);
@@ -1433,6 +1474,17 @@ function recordingBus(opts) {
     }
   };
 }
+function bearerOrg(authorization) {
+  const token = /^bearer\s+(\S+)$/i.exec(authorization ?? "")?.[1];
+  const payload = token?.split(".")[1];
+  if (!payload) return null;
+  try {
+    const claims = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
+    return typeof claims.org?.id === "string" ? claims.org.id : null;
+  } catch {
+    return null;
+  }
+}
 function untracedRequests(requests) {
   return requests.filter((r) => !parseTraceparent(r.headers.traceparent)).map((r) => `${r.method} ${r.url}`);
 }
@@ -1440,6 +1492,27 @@ function untracedRequests(requests) {
 // platform/packages/conformance/src/outbound.ts
 var TRIGGER_HOP = 2;
 var ORIGIN_ID = "evt_conformance_origin";
+var byCausation = (event, trigger) => trigger === void 0 || event.causationid === trigger.id;
+function bySubject(subjects) {
+  return (event, trigger) => event.subject !== void 0 && (typeof subjects === "function" ? subjects(trigger) : subjects).includes(event.subject);
+}
+function windowOf(bus, attribute, trigger) {
+  if (!attribute) return { sent: bus.sent, stored: bus.stored, requests: bus.requests, ignored: 0 };
+  const mine = (event) => {
+    const e = EventEnvelope.safeParse(event);
+    return !e.success || attribute(e.data, trigger);
+  };
+  const sent = bus.sent.filter((s) => mine(s.event));
+  const kept = new Set(sent.map((s) => s.request));
+  const publishes = new Set(bus.sent.map((s) => s.request));
+  return {
+    sent,
+    stored: bus.stored.filter((e) => attribute(e, trigger)),
+    // A publish request is this work's when it carried an event that is; every other request counts.
+    requests: bus.requests.filter((_q, i) => !publishes.has(i) || kept.has(i)),
+    ignored: bus.sent.length - sent.length
+  };
+}
 function reaction(app, ctx) {
   return ctx.memo("reaction", async () => {
     const e = envelopeOf(await app.inboundEvent(), "inboundEvent");
@@ -1455,13 +1528,16 @@ function reaction(app, ctx) {
     const bus = platformBus(ctx);
     const platform = { fetch: bus.fetch, eventsUrl: bus.eventsUrl, issuer: ctx.iss.issuer };
     bus.failNext(1);
-    const first = await delivery(app.webhookSecret, trigger);
+    const secret = await secretFor(app, trigger);
+    const first = await delivery(secret, trigger);
     await app.react(first.body, first.headers, platform).catch(() => void 0);
-    const redeliveredAt = bus.sent.length;
-    const again = await delivery(app.webhookSecret, trigger, { at: Math.floor(Date.now() / 1e3) - 5 });
+    const firstSent = windowOf(bus, app.attribute, trigger).sent.length;
+    const again = await delivery(secret, trigger, { at: Math.floor(Date.now() / 1e3) - 5 });
     await app.react(again.body, again.headers, platform).catch(() => void 0);
     if (!bus.sent.length) return "the reaction published nothing through the fake bus: react must publish through platform.fetch to platform.eventsUrl";
-    return { trigger, bus, redeliveredAt };
+    const window = windowOf(bus, app.attribute, trigger);
+    if (!window.sent.length) return `the app sent ${window.ignored} events while reacting, and attribute named none of them as the reaction`;
+    return { trigger, bus, window, redeliveredAt: firstSent };
   });
 }
 function platformBus(ctx) {
@@ -1472,11 +1548,11 @@ function selfInitiated(app, ctx) {
   return ctx.memo("publish", async () => {
     const bus = platformBus(ctx);
     await app.publish({ fetch: bus.fetch, eventsUrl: bus.eventsUrl, issuer: ctx.iss.issuer });
-    return bus;
+    return windowOf(bus, app.attribute, void 0);
   });
 }
 var OUTBOUND = ["react", "inboundEvent", "webhookSecret"];
-var field = (r, pattern) => r.bus.reactionProblems(r.trigger).filter((p) => pattern.test(p));
+var field = (r, pattern) => r.bus.reactionProblems(r.trigger, 0, r.window.sent).filter((p) => pattern.test(p));
 var OUTBOUND_CHECKS = [
   {
     // Every reaction carries a key, and a retry or a redelivery sends the same keys, so the bus stores it once.
@@ -1487,11 +1563,11 @@ var OUTBOUND_CHECKS = [
       if (typeof r === "string") return r;
       const missing = field(r, /: no idempotencykey$/);
       if (missing.length) return missing.join("; ");
-      const keysOf = (from, to) => new Set(r.bus.sent.slice(from, to).map((s) => s.event.idempotencykey));
+      const keysOf = (from, to) => new Set(r.window.sent.slice(from, to).map((s) => s.event.idempotencykey));
       const first = keysOf(0, r.redeliveredAt);
-      const fresh = [...keysOf(r.redeliveredAt, r.bus.sent.length)].filter((k) => !first.has(k));
+      const fresh = [...keysOf(r.redeliveredAt, r.window.sent.length)].filter((k) => !first.has(k));
       if (first.size && fresh.length) return `the redelivered trigger produced new keys (${fresh.join(", ")}); derive the key from the trigger, not the attempt`;
-      if (!r.bus.stored.length) return `no reaction was stored: the publish the bus failed was never sent again${r.bus.refusals.length ? ` (refused: ${r.bus.refusals.join("; ")})` : ""}`;
+      if (!r.window.stored.length) return `no reaction was stored: the publish the bus failed was never sent again${r.bus.refusals.length ? ` (refused: ${r.bus.refusals.join("; ")})` : ""}`;
       return null;
     }
   },
@@ -1521,7 +1597,7 @@ var OUTBOUND_CHECKS = [
     async run(app, _iss, _appId, _m, ctx) {
       const r = await reaction(app, ctx);
       if (typeof r === "string") return r;
-      const bad = untracedRequests(r.bus.requests);
+      const bad = untracedRequests(r.window.requests);
       return bad.length ? `no valid traceparent on ${bad.join(", ")}` : null;
     }
   },
@@ -1537,8 +1613,8 @@ var OUTBOUND_CHECKS = [
         const t = parseTraceparent(tp);
         return t !== null && t.traceId === DELIVERY_TRACE_ID && t.spanId !== DELIVERY_SPAN_ID && t.spanId !== PUBLISHER_SPAN_ID;
       };
-      for (const q of r.bus.requests) if (parseTraceparent(q.headers.traceparent) && !continues(q.headers.traceparent)) problems.push(`${q.method} ${q.url} carries ${q.headers.traceparent}`);
-      for (const e of r.bus.stored) if (!continues(e.traceparent)) problems.push(`event ${e.type} carries ${e.traceparent ?? "no traceparent"}`);
+      for (const q of r.window.requests) if (parseTraceparent(q.headers.traceparent) && !continues(q.headers.traceparent)) problems.push(`${q.method} ${q.url} carries ${q.headers.traceparent}`);
+      for (const e of r.window.stored) if (!continues(e.traceparent)) problems.push(`event ${e.type} carries ${e.traceparent ?? "no traceparent"}`);
       return problems.length ? `not a new span of trace ${DELIVERY_TRACE_ID}: ${problems.join("; ")}` : null;
     }
   },
@@ -1567,12 +1643,13 @@ async function listedTools(app) {
 }
 var declarations = (m) => new Map((m.mcp?.tools ?? []).map((d) => [d.name, d]));
 var irreversible = (d) => isIrreversibleEffect(d.effect) || d.irreversible === true;
+var noMcp = (m) => m.mcp ? null : "the manifest declares no mcp";
 var POLICY_CHECKS = [
   {
     // An undeclared tool is treated as destructive and irreversible at the gateway; a conforming app declares them all.
     id: "policy.tools-declared",
     needs: ["mcpTools"],
-    when: (m) => m.mcp !== void 0,
+    notFor: noMcp,
     required: (m) => m.mcp ? "declares mcp" : null,
     async run(app, _iss, _appId, m) {
       const tools = await listedTools(app);
@@ -1583,10 +1660,11 @@ var POLICY_CHECKS = [
     }
   },
   {
-    // Destructive and external are irreversible; a tool the app itself marks destructive is declared so.
+    // Destructive and external are irreversible; a tool the app itself marks destructive is declared so,
+    // and one it marks open-world (it reaches past the app: a search engine, a URL) is not declared a read.
     id: "policy.irreversible-declared",
     needs: [],
-    when: (m) => m.mcp !== void 0,
+    notFor: noMcp,
     async run(app, _iss, _appId, m) {
       const problems = [];
       for (const d of m.mcp?.tools ?? []) {
@@ -1598,7 +1676,9 @@ var POLICY_CHECKS = [
         const declared = declarations(m);
         for (const t of tools) {
           const d = declared.get(t.name);
-          if (!d || t.annotations?.destructiveHint !== true || t.annotations.readOnlyHint === true) continue;
+          if (!d) continue;
+          if (t.annotations?.openWorldHint === true && d.effect === "read") problems.push(`${t.name}: annotated openWorldHint but declared read; a tool that reaches past the app is external (ADR 0025)`);
+          if (t.annotations?.destructiveHint !== true || t.annotations.readOnlyHint === true) continue;
           if (!irreversible(d)) problems.push(`${t.name}: annotated destructiveHint but declared ${d.effect} and reversible; declare it destructive, or irreversible: true`);
         }
       }
@@ -1609,7 +1689,7 @@ var POLICY_CHECKS = [
     // A tool that spends money leaves the org and touches billing: effect external, area billing.
     id: "policy.spend-declared",
     needs: ["spendingTools"],
-    when: (m) => m.mcp !== void 0,
+    notFor: noMcp,
     async run(app, _iss, _appId, m) {
       const declared = declarations(m);
       const problems = app.spendingTools.flatMap((name) => {
@@ -1627,7 +1707,8 @@ var POLICY_CHECKS = [
 
 // platform/packages/conformance/src/index.ts
 var expectToken = (want, make, adapter = "acceptsToken") => async (app, iss, appId) => {
-  const got = await app[adapter](await make(iss, appAudience(appId)));
+  const answer = await app[adapter](await make(iss, appAudience(appId)));
+  const got = adapter === "acceptsAgentToken" ? answer === true || answer === "agent" : answer === true;
   return got === want ? null : want ? "valid token was refused" : "token was accepted but must be refused";
 };
 function grantedScopes(m) {
@@ -1648,7 +1729,8 @@ var missingScope = (adapter, required, declared, where, make) => async (app, iss
   const undeclared = needs.filter((s) => !declared(m).includes(s));
   if (undeclared.length) return `${undeclared.join(", ")} not in ${where}, so no token Accounts mints for this app grants it`;
   const rest = declared(m).filter((s) => !needs.includes(s));
-  const accepted = await app[adapter](await make(iss, appAudience(appId), rest.join(" ")));
+  const answer = await app[adapter](await make(iss, appAudience(appId), rest.join(" ")));
+  const accepted = answer === true || adapter === "acceptsAgentToken" && answer === "agent";
   return accepted ? `a token granting ${rest.length ? rest.join(" ") : "no scope"} and none of ${needs.join(", ")} was accepted; enforce the call's scopes` : null;
 };
 var CHECKS = [
@@ -1688,32 +1770,34 @@ var CHECKS = [
     // The gateway's token is for the gateway alone; an app takes only the exchanged token for its own audience (ADR 0012).
     id: "mcp.gateway-token-refused",
     needs: ["acceptsToken"],
-    when: (m) => m.mcp !== void 0,
+    notFor: (m) => m.mcp ? null : "the manifest declares no mcp",
     run: expectToken(false, (i) => i.accessToken({ audience: MCP_AUDIENCE }))
   },
   {
     id: "webhook.signed-accepted",
     needs: ["receiveWebhook", "webhookSecret"],
-    async run(app) {
-      const body = JSON.stringify(sampleEvent2());
-      const status = await app.receiveWebhook(body, { "admetos-signature": await signWebhook(app.webhookSecret, body), "content-type": "application/json" });
+    async run(app, _iss, _appId, m) {
+      const event = signatureEvent(app, m);
+      const body = JSON.stringify(event);
+      const status = await app.receiveWebhook(body, { "admetos-signature": await signWebhook(await secretFor(app, event), body), "content-type": "application/json" });
       return status >= 200 && status < 300 ? null : `signed delivery got ${status}`;
     }
   },
   {
     id: "webhook.unsigned-refused",
     needs: ["receiveWebhook"],
-    async run(app) {
-      const status = await app.receiveWebhook(JSON.stringify(sampleEvent2()), { "content-type": "application/json" });
+    async run(app, _iss, _appId, m) {
+      const status = await app.receiveWebhook(JSON.stringify(signatureEvent(app, m)), { "content-type": "application/json" });
       return status >= 400 ? null : `unsigned delivery got ${status}`;
     }
   },
   {
     id: "webhook.tampered-refused",
     needs: ["receiveWebhook", "webhookSecret"],
-    async run(app) {
-      const body = JSON.stringify(sampleEvent2());
-      const header = await signWebhook(app.webhookSecret, body);
+    async run(app, _iss, _appId, m) {
+      const event = signatureEvent(app, m);
+      const body = JSON.stringify(event);
+      const header = await signWebhook(await secretFor(app, event), body);
       const status = await app.receiveWebhook(body.replace("task", "tusk"), { "admetos-signature": header, "content-type": "application/json" });
       return status >= 400 ? null : `tampered delivery got ${status}`;
     }
@@ -1721,9 +1805,10 @@ var CHECKS = [
   {
     id: "webhook.stale-refused",
     needs: ["receiveWebhook", "webhookSecret"],
-    async run(app) {
-      const body = JSON.stringify(sampleEvent2());
-      const header = await signWebhook(app.webhookSecret, body, Math.floor(Date.now() / 1e3) - 3600);
+    async run(app, _iss, _appId, m) {
+      const event = signatureEvent(app, m);
+      const body = JSON.stringify(event);
+      const header = await signWebhook(await secretFor(app, event), body, Math.floor(Date.now() / 1e3) - 3600);
       const status = await app.receiveWebhook(body, { "admetos-signature": header, "content-type": "application/json" });
       return status >= 400 ? null : `replayed delivery got ${status}`;
     }
@@ -1732,7 +1817,7 @@ var CHECKS = [
     // Every declared kind opens on the app's own hosts, with the record's id in the URL.
     id: "objects.urls-on-app-hosts",
     needs: [],
-    when: (m) => m.objects.length > 0,
+    notFor: (m) => m.objects.length ? null : "the manifest declares no objects",
     async run(_app, _iss, appId, m) {
       const hosts = new Set([m.homepage, ...m.auth.redirectUris].map((u) => new URL(u).host));
       const problems = m.objects.flatMap((o) => {
@@ -1782,9 +1867,8 @@ function objectEventProblems(m, input) {
   if (decl && data.data.object && data.data.object.is !== decl.is) problems.push(`data.object is ${data.data.object.is}, but ${urn.kind} is declared ${decl.is}`);
   return problems;
 }
-function sampleEvent2() {
-  return createEvent({ source: "adm://conformance", type: "com.admetos.conformance.task.created", orgid: TEST_ORG.id, actortype: "system", actorid: "conformance", data: { task: "t1" } });
-}
+var ALL_CHECKS = [...CHECKS, ...INBOUND_CHECKS, ...OUTBOUND_CHECKS, ...POLICY_CHECKS];
+var RULE_IDS = ["manifest.valid", ...ALL_CHECKS.map((c) => c.id)];
 async function runConformance(app, opts = {}) {
   const results = [];
   const manifest = checkManifest(app.manifest);
@@ -1803,14 +1887,29 @@ async function runConformance(app, opts = {}) {
       return memos.get(key);
     }
   };
-  for (const check of [...CHECKS, ...INBOUND_CHECKS, ...OUTBOUND_CHECKS, ...POLICY_CHECKS]) {
+  const accounting = app.notApplicable !== void 0;
+  const listed = app.notApplicable ?? {};
+  for (const check of ALL_CHECKS) {
     const missing = check.needs.filter((k) => subject[k] === void 0);
-    if (missing.length) {
-      const reason = check.required?.(manifest.manifest);
-      if (reason) results.push({ id: check.id, ok: false, detail: `manifest ${reason} but no ${missing.join(", ")} adapter was supplied` });
+    const promised = check.required?.(manifest.manifest) ?? null;
+    const inapplicable = check.notFor?.(manifest.manifest) ?? null;
+    if (Object.hasOwn(listed, check.id)) {
+      const reason = listed[check.id];
+      if (typeof reason !== "string" || !reason.trim()) results.push({ id: check.id, ok: false, detail: "named not applicable with no reason; say why it does not apply" });
+      else if (promised) results.push({ id: check.id, ok: false, detail: `named not applicable (${reason}), but the manifest ${promised}, so it applies` });
+      else if (!missing.length && !inapplicable) results.push({ id: check.id, ok: false, detail: `named not applicable (${reason}), but every adapter it needs is supplied, so it would run: take it out of notApplicable` });
+      else results.push({ id: check.id, ok: true, notApplicable: reason });
       continue;
     }
-    if (check.when && !check.when(manifest.manifest)) continue;
+    if (inapplicable) {
+      if (accounting) results.push({ id: check.id, ok: true, notApplicable: inapplicable });
+      continue;
+    }
+    if (missing.length) {
+      if (promised) results.push({ id: check.id, ok: false, detail: `manifest ${promised} but no ${missing.join(", ")} adapter was supplied` });
+      else if (accounting) results.push({ id: check.id, ok: false, detail: `skipped: no ${missing.join(", ")} adapter; supply it, or name the rule in notApplicable with the reason it does not apply` });
+      continue;
+    }
     try {
       const problem = await check.run(subject, iss, appId, manifest.manifest, ctx);
       results.push(problem ? { id: check.id, ok: false, detail: problem } : { id: check.id, ok: true });
@@ -1818,19 +1917,26 @@ async function runConformance(app, opts = {}) {
       results.push({ id: check.id, ok: false, detail: err instanceof Error ? err.message : String(err) });
     }
   }
+  for (const id of Object.keys(listed)) {
+    if (id === "manifest.valid") results.push({ id, ok: false, detail: "named not applicable, but manifest.valid always runs" });
+    else if (!ALL_CHECKS.some((c) => c.id === id)) results.push({ id, ok: false, detail: "named not applicable, but the suite has no rule with this id" });
+  }
   return { ok: results.every((r) => r.ok), results };
 }
 function formatResults(results) {
-  return results.map((r) => r.ok ? `ok   ${r.id}` : `FAIL ${r.id}: ${r.detail ?? ""}`).join("\n");
+  return results.map((r) => !r.ok ? `FAIL ${r.id}: ${r.detail ?? ""}` : r.notApplicable !== void 0 ? `n/a  ${r.id}: ${r.notApplicable}` : `ok   ${r.id}`).join("\n");
 }
 export {
   DELIVERY_TRACEPARENT,
   ENVELOPE_TRACEPARENT,
   FAKE_TOKEN_TTL_SECONDS,
   OTHER_ORG_ID,
+  RULE_IDS,
   SIGNATURE_WINDOW_SECONDS,
   TEST_AGENT,
   TEST_ORG,
+  byCausation,
+  bySubject,
   formatResults,
   grantedScopes,
   mockIssuer,

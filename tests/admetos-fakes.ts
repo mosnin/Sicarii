@@ -365,6 +365,12 @@ export class FakeDb {
         }
         return create(data);
       },
+      delete: async ({ where }: { where: Row }) => {
+        const row = find(where);
+        if (!row) throw Object.assign(new Error("not found"), { code: "P2025" });
+        this.t[name] = rows().filter((r) => r !== row);
+        return { ...row };
+      },
       deleteMany: async ({ where }: { where: Row }) => {
         const keep = rows().filter((r) => !matches(r, where));
         const count = rows().length - keep.length;
