@@ -158,6 +158,8 @@ export declare const RULE_GROUPS: {
   readonly POLICY_RULES: typeof POLICY_RULES;
 };
 export type RuleGroup = keyof typeof RULE_GROUPS;
+/** `notApplicable` as one reason per rule, in suite order, groups expanded. Throws on a key naming no rule or group, and on manifest.valid. */
+export declare function expandNotApplicable(listed: Record<string, string>): Record<string, string>;
 
 export declare const byCausation: Attribution;
 export declare function bySubject(subjects: readonly string[] | ((trigger: Envelope | undefined) => readonly string[])): Attribution;

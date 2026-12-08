@@ -1,9 +1,9 @@
 // Vendored from the Admetos repository (https://github.com/mosnin/Admetos), Apache-2.0:
 // platform/packages/conformance/src, with the parts of platform/packages/contracts/src and
 // platform/packages/sdk/src it uses bundled in.
-// commit: c67955fcb3ab93d3bb6568ca138fd20caa4aa929
+// commit: 1708f2bc0142db1836c7dc31099150c62700f44a
 // built with esbuild 0.28.2 by scripts/vendor-admetos-conformance.mjs. Do not edit by hand.
-// content-sha256: 025f2b5924d00145f9a7d059602f2c7ce7b13fe97ed8bced2549bf99245cea9c
+// content-sha256: 68833d106bf8db0ea6560aedf05b55cc22ffd3ac6f9cd8dcc4bcb518706971a9
 // platform/packages/contracts/src/ids.ts
 import { z } from "zod";
 var Slug = z.string().min(2).max(40).regex(/^[a-z][a-z0-9-]*[a-z0-9]$/, "lowercase letters, digits and hyphens");
@@ -1522,14 +1522,37 @@ function windowOf(bus, attribute, trigger) {
     return !e.success || keep(e.data);
   };
   const sent = bus.sent.filter((s) => mine(s.event));
+  const stored = bus.stored.filter(keep);
   const kept = new Set(sent.map((s) => s.request));
   const publishes = new Set(bus.sent.map((s) => s.request));
+  const leftOut = attribute && trigger ? excludedTraces(bus, sent, stored, own) : /* @__PURE__ */ new Set();
   return {
     sent,
-    stored: bus.stored.filter(keep),
-    requests: bus.requests.filter((q, i) => publishes.has(i) ? kept.has(i) : !(trigger && earlier(q.headers.traceparent))),
+    stored,
+    requests: bus.requests.filter((q, i) => {
+      if (publishes.has(i)) return kept.has(i);
+      const t = traceOf(q.headers.traceparent);
+      return !(trigger && earlier(q.headers.traceparent)) && !(t !== void 0 && leftOut.has(t));
+    }),
     ignored: bus.sent.length - sent.length
   };
+}
+function excludedTraces(bus, sent, stored, own) {
+  const envelopeTrace = (event) => {
+    const tp = event?.traceparent;
+    return traceOf(typeof tp === "string" ? tp : void 0);
+  };
+  const tracesOf = (s) => [envelopeTrace(s.event), traceOf(bus.requests[s.request]?.headers.traceparent)];
+  const counted = /* @__PURE__ */ new Set([own, ...sent.flatMap(tracesOf), ...stored.map((e) => traceOf(e.traceparent))]);
+  const keptSent = new Set(sent);
+  const keptStored = new Set(stored);
+  const out = /* @__PURE__ */ new Set();
+  const add = (t) => {
+    if (t !== void 0 && !counted.has(t)) out.add(t);
+  };
+  for (const s of bus.sent) if (!keptSent.has(s)) tracesOf(s).forEach(add);
+  for (const e of bus.stored) if (!keptStored.has(e)) add(traceOf(e.traceparent));
+  return out;
 }
 function reaction(app, ctx) {
   return ctx.memo("reaction", async () => {
@@ -1915,16 +1938,25 @@ var LIFECYCLE_RULES = ["lifecycle.member-removed-ends-access", "lifecycle.role-c
 var REACTION_RULES = ["events.idempotency-key-stable", "events.cause-carried", "events.hop-not-lowered", "trace.outbound-traceparent", "trace.inbound-continued"];
 var POLICY_RULES = ["policy.tools-declared", "policy.irreversible-declared", "policy.spend-declared"];
 var RULE_GROUPS = { TOKEN_RULES, AGENT_TOKEN_RULES, SIGNATURE_RULES, LIFECYCLE_RULES, REACTION_RULES, POLICY_RULES };
-function expandNotApplicable(listed) {
-  const out = /* @__PURE__ */ new Map();
+function readNotApplicable(listed) {
+  const rules = /* @__PURE__ */ new Map();
+  const refused = [];
   for (const [key, reason] of Object.entries(listed)) {
-    if (!Object.hasOwn(RULE_GROUPS, key)) out.set(key, { reason });
+    if (Object.hasOwn(RULE_GROUPS, key)) continue;
+    if (key === "manifest.valid") refused.push({ key, detail: "named not applicable, but manifest.valid always runs" });
+    else if (!RULE_IDS.includes(key)) refused.push({ key, detail: "named not applicable, but the suite has no rule or rule group with this name" });
+    else rules.set(key, { reason });
   }
   for (const [key, reason] of Object.entries(listed)) {
     if (!Object.hasOwn(RULE_GROUPS, key)) continue;
-    for (const id of RULE_GROUPS[key]) if (!out.has(id)) out.set(id, { reason, via: key });
+    for (const id of RULE_GROUPS[key]) if (!rules.has(id)) rules.set(id, { reason, via: key });
   }
-  return out;
+  return { rules, refused };
+}
+function expandNotApplicable(listed) {
+  const { rules, refused } = readNotApplicable(listed);
+  if (refused.length) throw new Error(`notApplicable: ${refused.map((r) => `${r.key}: ${r.detail}`).join("; ")}`);
+  return Object.fromEntries(RULE_IDS.filter((id) => rules.has(id)).map((id) => [id, rules.get(id).reason]));
 }
 async function runConformance(app, opts = {}) {
   const results = [];
@@ -1945,7 +1977,7 @@ async function runConformance(app, opts = {}) {
     }
   };
   const accounting = app.notApplicable !== void 0;
-  const listed = expandNotApplicable(app.notApplicable ?? {});
+  const { rules: listed, refused } = readNotApplicable(app.notApplicable ?? {});
   for (const check of ALL_CHECKS) {
     const missing = check.needs.filter((k) => subject[k] === void 0);
     const promised = check.required?.(manifest.manifest) ?? null;
@@ -1976,11 +2008,7 @@ async function runConformance(app, opts = {}) {
       results.push({ id: check.id, ok: false, detail: err instanceof Error ? err.message : String(err) });
     }
   }
-  for (const [id, entry] of listed) {
-    if (entry.via) continue;
-    if (id === "manifest.valid") results.push({ id, ok: false, detail: "named not applicable, but manifest.valid always runs" });
-    else if (!ALL_CHECKS.some((c) => c.id === id)) results.push({ id, ok: false, detail: "named not applicable, but the suite has no rule or rule group with this name" });
-  }
+  for (const { key, detail } of refused) results.push({ id: key, ok: false, detail });
   return { ok: results.every((r) => r.ok), results };
 }
 function formatResults(results) {
@@ -2004,6 +2032,7 @@ export {
   TOKEN_RULES,
   byCausation,
   bySubject,
+  expandNotApplicable,
   formatResults,
   grantedScopes,
   mockIssuer,

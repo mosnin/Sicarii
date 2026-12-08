@@ -36,6 +36,7 @@ import { admetosConfig } from "@/lib/admetos/config";
 import { SCALAR_MCP_TOOLS } from "@/lib/admetos/mcp-tools";
 import { buildEnvelope, dealEventData } from "@/lib/admetos/objects";
 import { contactEnvelope, drainOutbox } from "@/lib/admetos/outbox";
+import { traceIdOf } from "@/lib/admetos/trace";
 import { prismaAdmetosStore } from "@/lib/admetos/store";
 import { ensureSubscriptions } from "@/lib/admetos/subscriptions";
 import { discover, remoteJwks, verifyAccessToken } from "@/lib/admetos/tokens";
@@ -143,7 +144,11 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
 
 const accountsUrn = (userId: string) => `urn:admetos:accounts:person:${userId}`;
 
-async function conformance() {
+/**
+ * Runs the suite against Scalar. With `personRowOldest`, the first reaction's drain finds a person's MCP contact
+ * as its oldest due row, so it mints its token on a trace no delivery started.
+ */
+async function conformance(opts: { personRowOldest?: boolean } = {}) {
   const db = new FakeDb();
   const client = db.client();
   live.db = client;
@@ -228,6 +233,20 @@ async function conformance() {
   // The outbox drain is the Inngest cron's: each run is ten minutes after the last, past any retry delay.
   let clock = Date.now();
   const tokens = new TokenCache();
+  /** The trace of each machine token the reaction's drains mint. */
+  const tokenTraces: string[] = [];
+  /** The person's contact queued as the oldest due row, when `personRowOldest`. */
+  let personRow: { id: string; trace: string } | undefined;
+  /** A person makes a contact over MCP, and its outbox row is backdated to before every other. */
+  const queuePersonContactFirst = async () => {
+    const queued = new Set(db.t.outbox.map((r) => r.id));
+    const token = await iss.accessToken({ audience: AUDIENCE, sub: "usr_test0001", scope: "context:write" });
+    await mcp(token, (c) => callTool(c, "create_contact", { name: "Olive Oldest", email: "olive.oldest@conformance.invalid", company: "Oldest Co" }));
+    const row = db.t.outbox.find((r) => !queued.has(r.id));
+    if (!row) throw new Error("create_contact queued no outbox row");
+    row.createdAt = new Date(0);
+    return { id: row.id as string, trace: traceIdOf((row.envelope as { traceparent?: string }).traceparent) };
+  };
   /** Publish whatever earlier rules left queued, so publish's drain sends only what Scalar does on its own. */
   const flushOutbox = () =>
     drainOutbox(client, { cfg: busConfig(), deps: { fetch: platformBus().fetch, now: () => clock, cache: new TokenCache() }, limit: 500 });
@@ -253,15 +272,22 @@ async function conformance() {
       },
       // A delivery runs the webhook route; the reaction leaves through the outbox, which the drain publishes.
       react: async (body, headers, platform) => {
+        if (opts.personRowOldest && personRow === undefined) personRow = await queuePersonContactFirst();
         const res = await webhook(body, headers);
         if (res.status !== 200) throw new Error(`delivery got ${res.status}`);
         clock += 10 * 60_000;
-        const deps: BusDeps = { fetch: platform.fetch, now: () => clock, cache: tokens };
+        const fetchLogged: typeof fetch = (input, init) => {
+          const url = new URL(input instanceof Request ? input.url : String(input));
+          if (url.pathname.endsWith("/token")) tokenTraces.push(traceIdOf(new Headers(init?.headers).get("traceparent")));
+          return platform.fetch(input, init);
+        };
+        const deps: BusDeps = { fetch: fetchLogged, now: () => clock, cache: tokens };
         return drainOutbox(client, { cfg: { ...busConfig()!, eventsUrl: platform.eventsUrl }, deps, now: new Date(clock) });
       },
       // The reaction is the rows that name the delivery as their cause. The drain also sends what earlier
       // rules queued, each row on its own trace: an earlier delivery's, which the kit leaves out by itself,
-      // or a person's, such as a contact made over MCP, which only this attribution leaves out.
+      // or a person's, such as a contact made over MCP, which only this attribution leaves out. Its token is
+      // minted on the oldest due row's trace, whoever queued it; the second conformance test makes it a person's.
       attribute: byCausation,
       // What Scalar calls on its own: a new org's subscriptions (the daily job), and a person's new contact
       // leaving through the outbox drain (the minute cron). Neither was started by a delivery.
@@ -354,7 +380,7 @@ async function conformance() {
     },
     { issuer: iss },
   );
-  return { ok, results };
+  return { ok, results, tokenTraces, personRow };
 }
 
 describe("Admetos conformance", { timeout: 120_000 }, () => {
@@ -366,6 +392,17 @@ describe("Admetos conformance", { timeout: 120_000 }, () => {
     expect(results.filter((r: CheckResult) => r.notApplicable !== undefined)).toEqual([]);
     expect(results.map((r: CheckResult) => r.id)).toEqual(RULE_IDS);
     expect(ok).toBe(true);
+  });
+
+  it("passes the reaction's trace rules when the oldest due row is a person's, not a delivery's", async () => {
+    const { ok, results, tokenTraces, personRow } = await conformance({ personRowOldest: true });
+    if (!ok || process.env.CONFORMANCE_VERBOSE) console.log(formatResults(results));
+    expect(results.filter((r: CheckResult) => !r.ok)).toEqual([]);
+    // The drain minted its token for that row, on the trace of the person's MCP call, which no delivery started.
+    expect(personRow?.trace).toMatch(/^[0-9a-f]{32}$/);
+    expect(tokenTraces.length).toBeGreaterThan(0);
+    expect(tokenTraces[0]).toBe(personRow!.trace);
+    expect(results.find((r: CheckResult) => r.id === "trace.inbound-continued")?.ok).toBe(true);
   });
 });
 
@@ -421,6 +458,7 @@ describe("the vendored conformance kit", () => {
         "TEST_ORG",
         "TOKEN_RULES",
         "byCausation",
+        "expandNotApplicable",
         "bySubject",
         "formatResults",
         "grantedScopes",
