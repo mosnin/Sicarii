@@ -659,6 +659,7 @@ CREATE TABLE IF NOT EXISTS "admetos_identities" (
     "userId" TEXT NOT NULL,
     "email" TEXT NOT NULL,
     "lastSignInAt" TIMESTAMP(3) NOT NULL,
+    "erasedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "admetos_identities_pkey" PRIMARY KEY ("id")
@@ -670,9 +671,21 @@ CREATE TABLE IF NOT EXISTS "admetos_workspaces" (
     "issuer" TEXT NOT NULL,
     "orgId" TEXT NOT NULL,
     "workspaceId" TEXT NOT NULL,
+    "endedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "admetos_workspaces_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "admetos_agent_blocks" (
+    "id" TEXT NOT NULL,
+    "workspaceId" TEXT NOT NULL,
+    "agentId" TEXT NOT NULL,
+    "reason" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "admetos_agent_blocks_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -969,8 +982,11 @@ ALTER TABLE "oauth_tokens" ADD COLUMN IF NOT EXISTS "rotatedAt" TIMESTAMP(3);
 ALTER TABLE "oauth_tokens" ADD COLUMN IF NOT EXISTS "revokedAt" TIMESTAMP(3);
 ALTER TABLE "oauth_tokens" ADD COLUMN IF NOT EXISTS "lastUsedAt" TIMESTAMP(3);
 ALTER TABLE "oauth_tokens" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_identities" ADD COLUMN IF NOT EXISTS "erasedAt" TIMESTAMP(3);
 ALTER TABLE "admetos_identities" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_workspaces" ADD COLUMN IF NOT EXISTS "endedAt" TIMESTAMP(3);
 ALTER TABLE "admetos_workspaces" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_agent_blocks" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "admetos_sessions" ADD COLUMN IF NOT EXISTS "sid" TEXT;
 ALTER TABLE "admetos_sessions" ADD COLUMN IF NOT EXISTS "revokedAt" TIMESTAMP(3);
 ALTER TABLE "admetos_sessions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
@@ -1229,6 +1245,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "admetos_workspaces_workspaceId_key" ON "admet
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "admetos_workspaces_issuer_orgId_key" ON "admetos_workspaces"("issuer", "orgId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "admetos_agent_blocks_workspaceId_agentId_key" ON "admetos_agent_blocks"("workspaceId", "agentId");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "admetos_sessions_issuer_sid_idx" ON "admetos_sessions"("issuer", "sid");

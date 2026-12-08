@@ -35,6 +35,8 @@ import { AdmetosError, type LogoutTarget, type OrgClaim } from "./tokens";
 export const ACCOUNT_LINKED_ELSEWHERE = "account_linked_elsewhere";
 export const EMAIL_UNVERIFIED = "email_unverified";
 export const EMAIL_AMBIGUOUS = "email_ambiguous";
+/** person.erased arrived for this subject: it never signs in, or fills its users row in, again. */
+export const ACCOUNT_ERASED = "account_erased";
 
 export interface AdmetosSignIn {
   /** The configured issuer; the tokens were verified against it. */
@@ -121,8 +123,9 @@ export function prismaAdmetosStore(
   async function planLink(input: AdmetosSignIn): Promise<LinkPlan | null> {
     const identity = await db.admetosIdentity.findUnique({
       where: { issuer_subject: { issuer: input.issuer, subject: input.subject } },
-      select: { userId: true },
+      select: { userId: true, erasedAt: true },
     });
+    if (identity?.erasedAt) throw new AdmetosError(ACCOUNT_ERASED);
     if (identity) return null;
     // Scalar links by email, so only an address the issuer verified is accepted.
     if (!input.emailVerified) throw new AdmetosError(EMAIL_UNVERIFIED);
@@ -150,7 +153,8 @@ export function prismaAdmetosStore(
 
   async function resolveUser(tx: Tx, input: AdmetosSignIn, link: LinkPlan | null, now: Date) {
     const key = { issuer_subject: { issuer: input.issuer, subject: input.subject } };
-    const identity = await tx.admetosIdentity.findUnique({ where: key, select: { userId: true } });
+    const identity = await tx.admetosIdentity.findUnique({ where: key, select: { userId: true, erasedAt: true } });
+    if (identity?.erasedAt) throw new AdmetosError(ACCOUNT_ERASED);
     if (identity) {
       await tx.admetosIdentity.update({
         where: key,
@@ -202,8 +206,10 @@ export function prismaAdmetosStore(
 
   async function resolveWorkspace(tx: Tx, input: AdmetosSignIn): Promise<string> {
     const key = { issuer_orgId: { issuer: input.issuer, orgId: input.org.id } };
-    const mapped = await tx.admetosWorkspace.findUnique({ where: key, select: { workspaceId: true } });
+    const mapped = await tx.admetosWorkspace.findUnique({ where: key, select: { workspaceId: true, endedAt: true } });
     if (mapped) {
+      // An ID token naming the org is Accounts saying the app is in use there again.
+      if (mapped.endedAt) await tx.admetosWorkspace.update({ where: key, data: { endedAt: null } });
       // The org name follows the token; plan and meter are never touched.
       await tx.user.update({
         where: { id: mapped.workspaceId },

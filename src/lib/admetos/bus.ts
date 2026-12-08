@@ -308,6 +308,8 @@ export interface InboundEnvelope {
   id: string;
   type: string;
   orgid: string;
+  /** adm://<app> or adm://<app>/<instance>: who published it. */
+  source?: string;
   subject?: string;
   data: Record<string, unknown>;
   /** The chain this event belongs to (ADR 0024): its origin's id. Absent on an origin event. */
@@ -339,6 +341,7 @@ export function parseEnvelope(rawBody: string): InboundEnvelope | null {
     id,
     type,
     orgid,
+    source: str(e.source) ?? undefined,
     subject: str(e.subject) ?? undefined,
     data,
     correlationid: str(e.correlationid) ?? undefined,

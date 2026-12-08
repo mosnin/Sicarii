@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import {
+  ACCOUNT_ERASED,
   ACCOUNT_LINKED_ELSEWHERE,
   EMAIL_AMBIGUOUS,
   EMAIL_UNVERIFIED,
@@ -496,6 +497,34 @@ describe("linking an existing Scalar account", () => {
     expect(second.result.userId).toBe(first.result.userId);
     expect(h.db.t.identities).toHaveLength(1);
     expect(h.db.t.identities[0].email).toBe("alice@new-domain.example");
+  });
+});
+
+describe("after a lifecycle event", () => {
+  it("refuses an erased subject, never filling its anonymised row in again", async () => {
+    const h = await harness();
+    const first = await signInOnce(h);
+    if (!first.result.ok) throw new Error("sign-in failed");
+    // What person.erased leaves (src/lib/admetos/members.ts).
+    const identity = h.db.t.identities[0];
+    Object.assign(identity, { email: "", erasedAt: NOW });
+    const user = h.db.t.users.find((u) => u.id === identity.userId)!;
+    Object.assign(user, { firstName: "Former member", lastName: null, email: "" });
+    const sessions = h.db.t.sessions.length;
+
+    expect((await signInOnce(h)).result).toEqual({ ok: false, reason: ACCOUNT_ERASED });
+    expect(identity.email).toBe("");
+    expect(user).toMatchObject({ firstName: "Former member", email: "" });
+    expect(h.db.t.sessions).toHaveLength(sessions);
+  });
+
+  it("a sign-in naming an org Scalar was uninstalled from opens it again", async () => {
+    const h = await harness();
+    const first = await signInOnce(h);
+    if (!first.result.ok) throw new Error("sign-in failed");
+    h.db.t.workspaces[0].endedAt = NOW;
+    expect((await signInOnce(h)).result.ok).toBe(true);
+    expect(h.db.t.workspaces[0].endedAt).toBeNull();
   });
 });
 

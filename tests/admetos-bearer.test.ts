@@ -125,15 +125,23 @@ describe("verifyAdmetosBearer", () => {
   });
 });
 
-// A Prisma-shaped fake: just the four lookups the mapping reads.
+// A Prisma-shaped fake: just the five lookups the mapping reads.
 function fakeDb(o: {
   workspace?: boolean;
+  ended?: boolean;
   identity?: boolean;
+  erased?: boolean;
+  agentBlocked?: boolean;
   membership?: "admin" | "member" | null;
 }) {
   return {
-    admetosWorkspace: { findUnique: async () => (o.workspace === false ? null : { workspaceId: "ws_1" }) },
-    admetosIdentity: { findUnique: async () => (o.identity === false ? null : { userId: "user_alice" }) },
+    admetosWorkspace: {
+      findUnique: async () => (o.workspace === false ? null : { workspaceId: "ws_1", endedAt: o.ended ? new Date() : null }),
+    },
+    admetosIdentity: {
+      findUnique: async () => (o.identity === false ? null : { userId: "user_alice", erasedAt: o.erased ? new Date() : null }),
+    },
+    admetosAgentBlock: { findUnique: async () => (o.agentBlocked ? { reason: "revoked" } : null) },
     teamMember: { findUnique: async () => (o.membership === null ? null : { role: o.membership ?? "member" }) },
     user: { findUnique: async () => ({ firstName: "Alice", lastName: "Ng", email: "alice@acme.test" }) },
   } as unknown as Parameters<typeof principalFor>[0];
@@ -182,6 +190,23 @@ describe("principalFor", () => {
       principal: { accountId: "ws_1", role: "agent", scopes: ["context:read"], actorId: `admetos:${AGENT.id}`, actorLabel: "Scout" },
     });
     expect(await principalFor(fakeDb({ workspace: false }), ISSUER, { kind: "agent", agentId: AGENT.id, agentName: "Scout", orgId: "org_x", scopes: [] })).toMatchObject({ ok: false, status: 403 });
+  });
+});
+
+describe("principalFor after a lifecycle event", () => {
+  const agent: VerifiedBearer = { kind: "agent", agentId: AGENT.id, agentName: "Scout", orgId: ORG.id, scopes: ["context:read"] };
+
+  it("refuses an erased person even while a membership is still mirrored", async () => {
+    expect(await principalFor(fakeDb({ erased: true, membership: "admin" }), ISSUER, person("admin"))).toEqual({ ok: false, status: 403, reason: "unknown_person" });
+  });
+
+  it("refuses everyone once Scalar is uninstalled or the org deleted", async () => {
+    expect(await principalFor(fakeDb({ ended: true, membership: "admin" }), ISSUER, person("admin"))).toEqual({ ok: false, status: 403, reason: "workspace_ended" });
+    expect(await principalFor(fakeDb({ ended: true }), ISSUER, agent)).toEqual({ ok: false, status: 403, reason: "workspace_ended" });
+  });
+
+  it("refuses a revoked or stopped agent", async () => {
+    expect(await principalFor(fakeDb({ agentBlocked: true }), ISSUER, agent)).toEqual({ ok: false, status: 403, reason: "agent_blocked" });
   });
 });
 

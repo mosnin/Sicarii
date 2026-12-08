@@ -116,18 +116,26 @@ export type BearerOutcome =
   | { ok: true; principal: BearerPrincipal }
   | { ok: false; status: 401 | 403; reason: string };
 
-type Db = Pick<PrismaClient, "admetosIdentity" | "admetosWorkspace" | "teamMember" | "user">;
+type Db = Pick<PrismaClient, "admetosIdentity" | "admetosWorkspace" | "admetosAgentBlock" | "teamMember" | "user">;
 
 /** Map a verified token to the member or agent it speaks for. Never provisions anything. */
 export async function principalFor(db: Db, issuer: string, verified: VerifiedBearer): Promise<BearerOutcome> {
   const orgId = verified.kind === "person" ? verified.org.id : verified.orgId;
   const workspace = await db.admetosWorkspace.findUnique({
     where: { issuer_orgId: { issuer, orgId } },
-    select: { workspaceId: true },
+    select: { workspaceId: true, endedAt: true },
   });
   if (!workspace) return { ok: false, status: 403, reason: "unknown_workspace" };
+  // Scalar uninstalled from the org, or the org deleted.
+  if (workspace.endedAt) return { ok: false, status: 403, reason: "workspace_ended" };
 
   if (verified.kind === "agent") {
+    // Revoked by Accounts, or stopped or deleted by Govern.
+    const blocked = await db.admetosAgentBlock.findUnique({
+      where: { workspaceId_agentId: { workspaceId: workspace.workspaceId, agentId: verified.agentId } },
+      select: { reason: true },
+    });
+    if (blocked) return { ok: false, status: 403, reason: "agent_blocked" };
     return {
       ok: true,
       principal: {
@@ -142,9 +150,10 @@ export async function principalFor(db: Db, issuer: string, verified: VerifiedBea
 
   const identity = await db.admetosIdentity.findUnique({
     where: { issuer_subject: { issuer, subject: verified.subject } },
-    select: { userId: true },
+    select: { userId: true, erasedAt: true },
   });
-  if (!identity) return { ok: false, status: 403, reason: "unknown_person" };
+  // An erased person is no one here, whatever membership is still mirrored.
+  if (!identity || identity.erasedAt) return { ok: false, status: 403, reason: "unknown_person" };
   const membership = await db.teamMember.findUnique({
     where: { workspaceId_userId: { workspaceId: workspace.workspaceId, userId: identity.userId } },
     select: { role: true },

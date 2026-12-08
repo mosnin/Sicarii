@@ -9,10 +9,15 @@ import { sealSecret, secretAad, signWebhook, type ConsumerConfig } from "@/lib/a
 import { receiveDelivery } from "@/lib/admetos/inbound";
 import { CONSUMED_EVENT_TYPES } from "@/lib/admetos/intake";
 import {
+  ACCOUNTS_AGENT_REVOKED,
+  ACCOUNTS_INSTALLATION_REMOVED,
   ACCOUNTS_MEMBER_REMOVED,
   ACCOUNTS_MEMBER_ROLE_CHANGED,
+  ACCOUNTS_ORGANIZATION_DELETED,
   ACCOUNTS_PERSON_ERASED,
   FORMER_MEMBER,
+  GOVERN_AGENT_DELETED,
+  GOVERN_AGENT_STATUS_CHANGED,
   readMemberAction,
 } from "@/lib/admetos/members";
 
@@ -44,6 +49,7 @@ type Row = Record<string, any>;
 const UNIQUE: Record<string, string[][]> = {
   admetosInboundEvent: [["orgId", "eventId"]],
   teamMember: [["workspaceId", "userId"]],
+  admetosAgentBlock: [["workspaceId", "agentId"]],
 };
 
 function matches(row: Row, where: Row = {}): boolean {
@@ -85,6 +91,10 @@ class FakeDb {
     user: [],
     activity: [],
     apiKey: [],
+    conversation: [],
+    message: [],
+    memoryChunk: [],
+    admetosAgentBlock: [],
   };
 
   private model(name: string) {
@@ -137,6 +147,10 @@ class FakeDb {
   get user() { return this.model("user"); }
   get activity() { return this.model("activity"); }
   get apiKey() { return this.model("apiKey"); }
+  get conversation() { return this.model("conversation"); }
+  get message() { return this.model("message"); }
+  get memoryChunk() { return this.model("memoryChunk"); }
+  get admetosAgentBlock() { return this.model("admetosAgentBlock"); }
 
   async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> {
     const snapshot = structuredClone(this.t);
@@ -172,13 +186,17 @@ beforeEach(() => {
   subscribe(ORG_A, SECRET_A);
   subscribe(ORG_B, SECRET_B);
   db.t.admetosWorkspace!.push(
-    { issuer: CFG.issuer, orgId: ORG_A, workspaceId: WS_A },
-    { issuer: CFG.issuer, orgId: ORG_B, workspaceId: WS_B },
+    { issuer: CFG.issuer, orgId: ORG_A, workspaceId: WS_A, endedAt: null },
+    { issuer: CFG.issuer, orgId: ORG_B, workspaceId: WS_B, endedAt: null },
   );
   db.t.admetosIdentity!.push(
-    { issuer: CFG.issuer, subject: "adm_ada", userId: ADA, email: "ada@acme.example" },
-    { issuer: CFG.issuer, subject: "adm_grace", userId: GRACE, email: "grace@acme.example" },
+    { issuer: CFG.issuer, subject: "adm_ada", userId: ADA, email: "ada@acme.example", erasedAt: null },
+    { issuer: CFG.issuer, subject: "adm_grace", userId: GRACE, email: "grace@acme.example", erasedAt: null },
   );
+  // Ada's chats with the agent in her personal account and in Acme's, and what it remembered.
+  db.t.conversation!.push({ id: "conv-ada", userId: ADA }, { id: "conv-ws-a", userId: WS_A });
+  db.t.message!.push({ id: "msg-ada", conversationId: "conv-ada", content: "Ada here" }, { id: "msg-ws-a", conversationId: "conv-ws-a", content: "Team" });
+  db.t.memoryChunk!.push({ id: "mem-ada", userId: ADA, kind: "message" }, { id: "mem-ws-a", userId: WS_A, kind: "message" });
   db.t.user!.push(
     { id: ADA, accountType: "user", firstName: "Ada", lastName: "Lovelace", imageUrl: "https://img.example/ada.png", email: "ada@acme.example" },
     { id: GRACE, accountType: "user", firstName: "Grace", lastName: "Hopper", imageUrl: null, email: "grace@acme.example" },
@@ -371,8 +389,12 @@ describe("person.erased", () => {
     expect(await deliver(erased(ORG_A, "adm_ada"), SECRET_A)).toEqual({ status: 200, result: "applied" });
 
     expect(member(WS_A, ADA)).toBeUndefined();
-    expect(db.t.user!.find((u) => u.id === ADA)).toMatchObject({ firstName: null, lastName: null, imageUrl: null, email: "" });
-    expect(db.t.admetosIdentity!.find((i) => i.subject === "adm_ada")).toMatchObject({ userId: ADA, email: "" });
+    expect(db.t.user!.find((u) => u.id === ADA)).toMatchObject({ firstName: FORMER_MEMBER, lastName: null, imageUrl: null, email: "" });
+    expect(db.t.admetosIdentity!.find((i) => i.subject === "adm_ada")).toMatchObject({ userId: ADA, email: "", erasedAt: expect.any(Date) });
+    // Her personal account's chats and agent memory go; the workspace's stay the workspace's.
+    expect(db.t.conversation!.map((c) => c.id)).toEqual(["conv-ws-a"]);
+    expect(db.t.message!.map((m) => m.id)).toEqual(["msg-ws-a"]);
+    expect(db.t.memoryChunk!.map((m) => m.id)).toEqual(["mem-ws-a"]);
     expect(activity(WS_A, ADA).actorLabel).toBe(FORMER_MEMBER);
     // Her personal account's credentials go; the workspace's key she minted stays the workspace's.
     expect(db.t.apiKey!.find((k) => k.id === "k-ada")!.revokedAt).toBeInstanceOf(Date);
@@ -413,5 +435,104 @@ describe("person.erased", () => {
     expect(token(WS_A, ADA).revokedAt).toBeInstanceOf(Date);
     expect(await deliver(removed(ORG_A, "adm_ada"), SECRET_A)).toEqual({ status: 200, result: "applied" });
     expect(db.t.admetosInboundEvent!.at(-1)!.outcome).toMatchObject({ membership: false, sessions: 0, grants: 0 });
+  });
+});
+
+const lifecycle = (type: string, orgid: string, data: Row, source = "adm://accounts") =>
+  JSON.stringify({
+    specversion: "1.0",
+    id: randomUUID(),
+    type,
+    source,
+    orgid,
+    subject: `urn:admetos:accounts:organization:${orgid}`,
+    actortype: "system",
+    actorid: "accounts",
+    time: "2026-12-07T12:00:00.000Z",
+    data: { org: orgid, by: "adm_owner", ...data },
+  });
+const AGENT = "agt_scout_12345";
+const govern = (type: string, data: Row) =>
+  JSON.stringify({
+    specversion: "1.0",
+    id: randomUUID(),
+    type,
+    source: "adm://govern",
+    orgid: ORG_A,
+    subject: `urn:admetos:govern:agent:${AGENT}`,
+    actortype: "system",
+    actorid: "govern",
+    time: "2026-12-07T12:00:00.000Z",
+    data: { agentId: AGENT, ...data },
+  });
+const workspace = (workspaceId: string) => db.t.admetosWorkspace!.find((w) => w.workspaceId === workspaceId)!;
+const block = () => db.t.admetosAgentBlock!.find((b) => b.workspaceId === WS_A && b.agentId === AGENT);
+
+describe("installation.removed and organization.deleted", () => {
+  it("an uninstall ends every Admetos session and bearer token in the workspace, and keeps its members and records", async () => {
+    expect(await deliver(lifecycle(ACCOUNTS_INSTALLATION_REMOVED, ORG_A, { appId: "operate", installationId: "ins_1" }), SECRET_A)).toEqual({ status: 200, result: "ignored" });
+    expect(workspace(WS_A).endedAt).toBeNull();
+    expect(await deliver(lifecycle(ACCOUNTS_INSTALLATION_REMOVED, ORG_A, { appId: "scalar", installationId: "ins_1" }), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(workspace(WS_A).endedAt).toBeInstanceOf(Date);
+    expect(session(WS_A, ADA).revokedAt).toBeInstanceOf(Date);
+    expect(session(WS_A, GRACE).revokedAt).toBeInstanceOf(Date);
+    expect(member(WS_A, ADA)).toBeTruthy();
+    expect(grant(WS_A, ADA).revokedAt).toBeNull();
+    // Initech is untouched.
+    expect(workspace(WS_B).endedAt).toBeNull();
+    expect(session(WS_B, ADA).revokedAt).toBeNull();
+  });
+
+  it("a deleted org also loses its memberships and the grants they approved for the workspace", async () => {
+    expect(await deliver(lifecycle(ACCOUNTS_ORGANIZATION_DELETED, ORG_A, {}), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(workspace(WS_A).endedAt).toBeInstanceOf(Date);
+    expect(member(WS_A, ADA)).toBeUndefined();
+    expect(member(WS_A, GRACE)).toBeUndefined();
+    expect(grant(WS_A, GRACE)).toMatchObject({ revokedAt: expect.any(Date), revokedReason: "admetos_organization_deleted" });
+    expect(token(WS_A, ADA).revokedAt).toBeInstanceOf(Date);
+    expect(db.t.activity!.find((a) => a.id === `a-${WS_A}-${ADA}`)!.actorLabel).toBe("Ada Lovelace");
+    expect(member(WS_B, ADA)).toBeTruthy();
+    expect(grant(WS_B, ADA).revokedAt).toBeNull();
+    expect(db.t.admetosInboundEvent!.at(-1)!.outcome).toEqual({ applied: true, workspaceId: WS_A, reason: "organization_deleted", sessions: 2, memberships: 2, grants: 2 });
+  });
+
+  it("a payload naming another org, or from another source, is ignored", async () => {
+    expect(await deliver(lifecycle(ACCOUNTS_ORGANIZATION_DELETED, ORG_A, { org: ORG_B }), SECRET_A)).toEqual({ status: 200, result: "ignored" });
+    expect(await deliver(lifecycle(ACCOUNTS_ORGANIZATION_DELETED, ORG_A, {}, "adm://govern"), SECRET_A)).toEqual({ status: 200, result: "ignored" });
+    expect(member(WS_A, ADA)).toBeTruthy();
+    expect(workspace(WS_A).endedAt).toBeNull();
+  });
+});
+
+describe("agents revoked, stopped or deleted", () => {
+  it("agent.revoked blocks the agent in the workspace, and nothing from Govern lifts it", async () => {
+    expect(await deliver(lifecycle(ACCOUNTS_AGENT_REVOKED, ORG_A, { agentId: "scout" }), SECRET_A)).toEqual({ status: 200, result: "ignored" });
+    expect(await deliver(lifecycle(ACCOUNTS_AGENT_REVOKED, ORG_A, { agentId: AGENT }), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(block()).toMatchObject({ reason: "revoked" });
+    expect(await deliver(govern(GOVERN_AGENT_STATUS_CHANGED, { status: "active" }), SECRET_A)).toEqual({ status: 200, result: "ignored" });
+    expect(await deliver(govern(GOVERN_AGENT_STATUS_CHANGED, { status: "paused" }), SECRET_A)).toEqual({ status: 200, result: "ignored" });
+    expect(block()).toMatchObject({ reason: "revoked" });
+  });
+
+  it("Govern stopping an agent blocks it until Govern reports it active again; deleting it blocks it for good", async () => {
+    expect(await deliver(govern(GOVERN_AGENT_STATUS_CHANGED, { agentId: "did:web:agents.example:scout", status: "paused" }), SECRET_A)).toEqual({ status: 200, result: "ignored" });
+    expect(block()).toBeUndefined();
+    expect(await deliver(govern(GOVERN_AGENT_STATUS_CHANGED, { status: "paused" }), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(block()).toMatchObject({ reason: "govern_status" });
+    expect(await deliver(govern(GOVERN_AGENT_STATUS_CHANGED, { status: "active" }), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(block()).toBeUndefined();
+    expect(await deliver(govern(GOVERN_AGENT_STATUS_CHANGED, { status: "suspended" }), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(await deliver(govern(GOVERN_AGENT_DELETED, {}), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(block()).toMatchObject({ reason: "govern_deleted" });
+    expect(await deliver(govern(GOVERN_AGENT_STATUS_CHANGED, { status: "active" }), SECRET_A)).toEqual({ status: 200, result: "ignored" });
+    expect(block()).toMatchObject({ reason: "govern_deleted" });
+    // Only Acme's workspace.
+    expect(db.t.admetosAgentBlock).toHaveLength(1);
+  });
+
+  it("an agent event from anyone but Govern is not applied", () => {
+    const e = JSON.parse(govern(GOVERN_AGENT_DELETED, {}));
+    expect(readMemberAction({ ...e, source: "adm://podium" })).toBeNull();
+    expect(readMemberAction({ ...e, source: "adm://govern/eu" })).toEqual({ kind: "agent_stopped", agentId: AGENT, block: "govern_deleted" });
   });
 });

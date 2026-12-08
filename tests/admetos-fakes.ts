@@ -204,6 +204,10 @@ interface Tables {
   inboundEvents: Row[];
   links: Row[];
   outbox: Row[];
+  agentBlocks: Row[];
+  conversations: Row[];
+  messages: Row[];
+  memoryChunks: Row[];
 }
 
 function uniqueViolation(): Error {
@@ -279,6 +283,10 @@ export class FakeDb {
     inboundEvents: [],
     links: [],
     outbox: [],
+    agentBlocks: [],
+    conversations: [],
+    messages: [],
+    memoryChunks: [],
   };
 
   addUser(row: Partial<Row> & { email: string }): Row {
@@ -398,6 +406,10 @@ export class FakeDb {
       admetosSubscription: this.table("subscriptions", [["subscriptionId"]]),
       admetosInboundEvent: this.table("inboundEvents", [["orgId", "eventId"]], { subject: null, subjectSeq: null, outcome: null }),
       admetosLink: this.table("links", [["userId", "recordType", "rel", "urn"]]),
+      admetosAgentBlock: this.table("agentBlocks", [["workspaceId", "agentId"]]),
+      conversation: this.table("conversations", [["id"]]),
+      message: this.table("messages", [["id"]]),
+      memoryChunk: this.table("memoryChunks", [["id"]]),
       admetosOutbox: this.table("outbox", [["id"]], () => ({
         attempts: 0,
         nextAttemptAt: new Date(),

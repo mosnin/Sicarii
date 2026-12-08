@@ -181,9 +181,11 @@ company is not an event Scalar publishes.
 ## Consuming TellMe responses
 
 With `ADMETOS_WEBHOOK_SECRET_KEY` (32 bytes, base64) also set, Scalar
-subscribes to `com.admetos.tellme.response.submitted` and Accounts'
-`member.removed`, `member.role_changed` and `person.erased` (below) for every
-mapped org. The manifest's `events.subscribes` declares the four (the bus grants a
+subscribes to `com.admetos.tellme.response.submitted`, Accounts'
+`member.removed`, `member.role_changed`, `person.erased`,
+`installation.removed`, `organization.deleted` and `agent.revoked`, and
+Govern's `agent.status_changed` and `agent.deleted` (below) for every mapped
+org. The manifest's `events.subscribes` declares the nine (the bus grants a
 subscription only for a type it names), and the subscriptions themselves are
 created through the bus API (`events:subscribe`): `ensure-admetos-subscriptions` runs daily, keeps a subscription
 whose secret it holds, deletes any it cannot verify, and seals the signing
@@ -215,7 +217,7 @@ nothing happens. With it, under the enrichment accuracy rule:
   title>", opened through the Admetos resolver (`<issuer>/l/<urn>`), never a
   TellMe URL.
 
-## Members leaving an org
+## Members leaving an org, uninstalls and stopped agents
 
 A membership mirrored from a sign-in would otherwise outlive the person's
 place in the org, since a removed person never signs in again. In the
@@ -242,12 +244,33 @@ email:
   does, so an erasure that arrives first still ends access; the workspace's
   activity they authored reads "Former member"; and Scalar's copy of the
   person is anonymised: first and last name, photo and email on their users
-  row, and the email on the identity link, are cleared, and their personal
-  account's API keys and OAuth grants are revoked. The (issuer, subject) link
+  row, and the email on the identity link, are cleared (the first name
+  reads "Former member"), their personal account's API keys and OAuth grants
+  are revoked, and its chats with the agent and its memory chunks (the
+  embeddings recalled from them) are deleted. The (issuer, subject) link
   stays, ids only, so the events of their other workspaces still resolve, and
-  with no email on record a later sign-in with the same address is a new
-  person. Their personal account's own records are kept, unreachable;
-  deleting them is not automatic.
+  is marked erased (`erasedAt`) by the first of them: sign-in refuses the
+  subject and never fills the users row in again, and an Admetos bearer token
+  for it is refused in every workspace. With no email on record, a later
+  sign-in with the same address is a new person. Their personal account's CRM
+  records are kept, unreachable; deleting them is not automatic.
+- `com.admetos.accounts.installation.removed` (only with `appId` `scalar`)
+  and `com.admetos.accounts.organization.deleted`: every Admetos session in
+  the workspace is revoked and the org's mapping is marked ended
+  (`admetos_workspaces.endedAt`), so no Admetos bearer token, a person's or an
+  agent's, speaks for the workspace. A later sign-in naming the org clears
+  the mark. A deleted org also loses its `team_members` rows, with the OAuth
+  grants they approved for the workspace and every token and code those
+  issued. The workspace's records and its own API keys stay.
+- `com.admetos.accounts.agent.revoked`, and Govern's
+  `com.admetos.govern.agent.deleted` and `agent.status_changed` to anything
+  but `active`: the agent is blocked in the workspace
+  (`admetos_agent_blocks`). Agent tokens are not stored, so every request
+  checks the block and a stopped agent is refused at once rather than when its
+  token expires. Govern reporting the agent `active` again lifts only a block
+  its own status placed, never a revocation or a deletion. A change Govern
+  names by DID rather than `agt_` id, or a Govern event from another source,
+  is acknowledged and ignored.
 
 A payload whose `data.org` differs from the envelope's org, an unknown role,
 or a person who never signed in to Scalar is acknowledged and ignored. Each

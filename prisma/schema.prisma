@@ -1115,7 +1115,11 @@ model AdmetosIdentity {
   // Follows the ID token on every sign-in; never used to resolve the user.
   email        String
   lastSignInAt DateTime
-  createdAt    DateTime @default(now())
+  // Set by person.erased: the Admetos account is gone. Sign-in and bearer
+  // tokens refuse the subject, so the anonymised users row is never filled in
+  // again.
+  erasedAt     DateTime?
+  createdAt    DateTime  @default(now())
 
   @@unique([issuer, subject])
   // One Admetos subject per user per issuer: a second one is refused.
@@ -1130,11 +1134,29 @@ model AdmetosWorkspace {
   issuer      String
   orgId       String
   workspaceId String   @unique
-  workspace   User     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  createdAt   DateTime @default(now())
+  workspace   User      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  // Set by installation.removed or organization.deleted: no Admetos bearer
+  // token speaks for the workspace. A later sign-in naming the org clears it.
+  endedAt     DateTime?
+  createdAt   DateTime  @default(now())
 
   @@unique([issuer, orgId])
   @@map("admetos_workspaces")
+}
+
+// An Admetos agent that may no longer act in a workspace: Accounts revoked it
+// (agent.revoked), or Govern deleted or stopped it. Agent tokens are not
+// stored, so each request checks this. Only a block Govern's status placed
+// (reason "govern_status") is lifted when Govern reports the agent active.
+model AdmetosAgentBlock {
+  id          String   @id @default(uuid())
+  workspaceId String
+  agentId     String
+  reason      String // revoked | govern_deleted | govern_status
+  createdAt   DateTime @default(now())
+
+  @@unique([workspaceId, agentId])
+  @@map("admetos_agent_blocks")
 }
 
 // One row per Scalar session opened through Admetos. The session cookie names

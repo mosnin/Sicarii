@@ -344,6 +344,26 @@
       {
         "filter": "com.admetos.accounts.person.erased",
         "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.installation.removed",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.organization.deleted",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.agent.revoked",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.govern.agent.status_changed",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.govern.agent.deleted",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
       }
     ]
   },
