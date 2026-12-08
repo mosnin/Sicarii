@@ -285,7 +285,9 @@ What a caller may do is the lesser of two answers:
   routes) is admin only, as billing checkout is in the app.
 - Scope: read tools need `context:read` or `context:write`; every tool that
   writes, spends credits or calls a paid provider needs `context:write`. A
-  tool not on the read list is treated as a write.
+  tool not on the read list is treated as a write. A token granting neither
+  context scope is refused outright (403 `insufficient_scope`), on the MCP
+  endpoint and the purchase routes alike.
 
 Every tool is declared, with what it does, in `src/lib/admetos/mcp-tools.ts`:
 `read` changes nothing, `write` changes records and can be changed back,
@@ -321,7 +323,10 @@ against an in-memory database.
 Scalar's real code: the webhook, back-channel logout and MCP routes, the
 bearer and access token checks, the outbox drain and the envelope builders,
 over the in-memory database (`tests/admetos-fakes.ts`) and the kit's mock
-issuer and recording bus. Every rule must run and pass; the test fails on any
+issuer and recording bus, which also answers Scalar's machine token requests
+and subscriptions calls. Scalar's own calls (subscribing a new org, draining
+a person's contact event) are checked for trace context as well as its
+reactions. Every rule must run and pass; the test fails on any
 rule that is skipped or fails, and checks that the manifest's `mcp.tools`
 equals `SCALAR_MCP_TOOLS` and that the endpoint lists exactly those tools.
 Set `CONFORMANCE_VERBOSE=1` (with `--reporter=verbose`) to print each rule.

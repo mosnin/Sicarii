@@ -18,13 +18,17 @@ export interface SeededMember {
   org: string;
   userId: string;
   role: MemberRole;
+  /** `${givenName} ${familyName}`, as the ID token's `name` carries it. */
   name: string;
+  givenName: string;
+  familyName: string;
   email: string;
 }
 
 export interface FakePlatform {
   fetch: typeof fetch;
   eventsUrl: string;
+  issuer: string;
 }
 
 export interface AppUnderTest {
@@ -32,11 +36,14 @@ export interface AppUnderTest {
   acceptsToken?: (token: string) => Promise<boolean>;
   acceptsPersonToken?: (token: string) => Promise<boolean>;
   acceptsAgentToken?: (token: string) => Promise<boolean>;
+  requiredScopes?: string[];
+  requiredAgentScopes?: string[];
   receiveWebhook?: (body: string, headers: Record<string, string>) => Promise<number>;
   receiveLogout?: (logoutToken: string) => Promise<number>;
   webhookSecret?: string;
   objectEvents?: () => Promise<unknown[]>;
   snapshot?: () => Promise<unknown>;
+  bookkeeping?: string[];
   inboundEvent?: () => Promise<unknown>;
   ordering?: { events(key: string): Promise<unknown[]>; state(subject: string): Promise<unknown> };
   members?: {
@@ -45,6 +52,7 @@ export interface AppUnderTest {
     workRecords(org: string): Promise<number>;
   };
   react?: (body: string, headers: Record<string, string>, platform: FakePlatform) => Promise<unknown>;
+  publish?: (platform: FakePlatform) => Promise<unknown>;
   mcpTools?: () => Promise<unknown>;
   spendingTools?: string[];
 }
@@ -83,6 +91,22 @@ export interface RecordedRequest {
   body: string;
 }
 
+export interface IssuedToken {
+  grantType: string;
+  clientId: string;
+  org: string | null;
+  resource: string;
+  scope: string;
+  accessToken: string;
+}
+
+export interface FakeSubscription {
+  id: string;
+  filter: string;
+  endpoint: string;
+  createdAt: number;
+}
+
 export interface RecordingBus {
   fetch: typeof fetch;
   eventsUrl: string;
@@ -90,6 +114,8 @@ export interface RecordingBus {
   sent: { attempt: number; status: number; event: unknown }[];
   stored: Envelope[];
   refusals: string[];
+  tokens: IssuedToken[];
+  subscriptions: FakeSubscription[];
   failNext(n: number): void;
   reactionProblems(trigger: Envelope, since?: number): string[];
 }
@@ -100,9 +126,11 @@ export declare const OTHER_ORG_ID: string;
 export declare const SIGNATURE_WINDOW_SECONDS: number;
 export declare const DELIVERY_TRACEPARENT: string;
 export declare const ENVELOPE_TRACEPARENT: string;
+export declare const FAKE_TOKEN_TTL_SECONDS: number;
 
 export declare function mockIssuer(issuer?: string): Promise<MockIssuer>;
-export declare function recordingBus(opts: { app: string; eventsUrl?: string }): RecordingBus;
+export declare function recordingBus(opts: { app: string; eventsUrl?: string; issuer?: string; scopes?: string[] }): RecordingBus;
+export declare function grantedScopes(manifest: unknown): { person: string[]; agent: string[] };
 export declare function untracedRequests(requests: readonly RecordedRequest[]): string[];
 export declare function objectEventProblems(manifest: unknown, input: unknown): string[];
 export declare function runConformance(app: AppUnderTest, opts?: { issuer?: MockIssuer }): Promise<{ ok: boolean; results: CheckResult[] }>;

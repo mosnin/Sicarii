@@ -1,9 +1,9 @@
 // Vendored from the Admetos repository (https://github.com/mosnin/Admetos), Apache-2.0:
 // platform/packages/conformance/src, with the parts of platform/packages/contracts/src and
 // platform/packages/sdk/src it uses bundled in.
-// commit: 439c03cee05f09b1d7136411e6ba05ac40dcb4d4
+// commit: f4328ad1f937ce33856c3ab93f80a7befcf6b433
 // built with esbuild 0.28.2 by scripts/vendor-admetos-conformance.mjs. Do not edit by hand.
-// content-sha256: 1190766270a401781a56b078dff93355e569d4eb333bba93e083e9111e6dd8f6
+// content-sha256: 76648bedba39e9cbde472349a8467d429442277e677a86d3117eccaf33a78adc
 // platform/packages/contracts/src/ids.ts
 import { z } from "zod";
 var Slug = z.string().min(2).max(40).regex(/^[a-z][a-z0-9-]*[a-z0-9]$/, "lowercase letters, digits and hyphens");
@@ -660,7 +660,14 @@ var PolicyAction = z8.object({
 var PolicyContext = z8.object({
   traceId: TraceId,
   /** When the gateway asked, ISO 8601. */
-  at: z8.string().datetime()
+  at: z8.string().datetime(),
+  /**
+   * The held call this request re-checks before it runs (ADR 0026), so the
+   * decision point's receipt names the approval. It changes nothing about the
+   * decision: an approved call runs only if the fresh decision allows it, or
+   * asks for approvals the recorded votes already satisfy.
+   */
+  approval: z8.string().regex(/^apr_[0-9a-z]{26}$/).optional()
 });
 var PolicyRequest = z8.object({
   version: z8.literal(POLICY_VERSION),
@@ -736,7 +743,12 @@ var PendingApproval = z8.object({
   argumentsHash: Sha256Ref,
   receipt: z8.object({ id: z8.string(), at: z8.string() }),
   traceId: TraceId,
-  /** Where to follow it. Absent until the approval waitpoint exists; then the call is resumed from there. */
+  /**
+   * The held call (ADR 0026): its handle, where to follow it, and when it
+   * lapses. Absent when the call could not be held (its arguments are over
+   * `MAX_HELD_ARGUMENTS_BYTES`); then nothing waits and the caller asks again
+   * some other way.
+   */
   approval: z8.object({ id: z8.string(), url: z8.string().url(), expiresAt: z8.string().datetime() }).optional()
 });
 
@@ -840,6 +852,51 @@ function manifestProblems(m) {
   }
   return problems;
 }
+
+// platform/packages/contracts/src/approvals.ts
+import { z as z10 } from "zod";
+var HELD_CALL_TTL_SECONDS = 24 * 60 * 60;
+var MAX_HELD_ARGUMENTS_BYTES = 64 * 1024;
+var MAX_HELD_RESULT_BYTES = 256 * 1024;
+var ApprovalHandle = z10.string().regex(/^apr_[0-9a-z]{26}$/);
+var ApprovalVote = z10.object({
+  principal: z10.object({
+    kind: z10.enum(["person", "agent"]),
+    id: z10.string().min(1).max(200),
+    /** A person's org role (owner, admin, member); an agent's role at Govern. */
+    role: z10.string().min(1).max(64)
+  }),
+  decision: z10.enum(["approve", "deny"]),
+  at: z10.string().datetime()
+});
+var APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "executed", "failed", "refused"];
+var ApprovalStatus = z10.enum(APPROVAL_STATUSES);
+var ApprovalOpen = z10.object({
+  handle: ApprovalHandle,
+  request: PolicyRequest,
+  obligations: z10.array(ApprovalObligation).min(1).max(10),
+  receipt: z10.object({ id: z10.string().min(1).max(100), at: z10.string().datetime() }),
+  expiresAt: z10.string().datetime()
+});
+var ApprovalState = z10.object({
+  handle: ApprovalHandle,
+  orgId: z10.string().min(1).max(200),
+  status: ApprovalStatus,
+  obligations: z10.array(ApprovalObligation).min(1).max(10),
+  argumentsHash: Sha256Ref,
+  votes: z10.array(ApprovalVote).max(50),
+  expiresAt: z10.string().datetime(),
+  decidedAt: z10.string().datetime().optional()
+});
+var ApprovalOutcome = z10.object({
+  outcome: z10.enum(["executed", "failed", "refused"]),
+  /** For `refused`: why the re-check would not run it. */
+  reason: z10.string().max(64).optional(),
+  resultHash: Sha256Ref.optional(),
+  /** The decision point's receipt for the re-check at run time. */
+  receipt: z10.object({ id: z10.string().min(1).max(100), at: z10.string().datetime() }).optional(),
+  traceId: TraceId
+});
 
 // platform/packages/sdk/src/auth.ts
 import { createRemoteJWKSet, jwtVerify } from "jose";
@@ -965,12 +1022,19 @@ async function deliver(app, event, opts = {}) {
 }
 var is2xx = (status) => status >= 200 && status < 300;
 var sameState = (a, b) => canonicalJson(a) === canonicalJson(b);
+async function domainState(app) {
+  const snapshot = await app.snapshot();
+  if (!app.bookkeeping?.length) return snapshot;
+  if (snapshot === null || typeof snapshot !== "object" || Array.isArray(snapshot)) throw new Error("bookkeeping names keys of the snapshot, so snapshot must resolve to an object");
+  return Object.fromEntries(Object.entries(snapshot).filter(([k]) => !app.bookkeeping.includes(k)));
+}
 function envelopeOf(input, what) {
   const parsed = EventEnvelope.safeParse(input);
   if (parsed.success) return parsed.data;
   return `${what} is not an event envelope: ${parsed.error.issues.map((i) => `${i.path.join(".") || "(envelope)"} ${i.message}`).join(", ")}`;
 }
 var subscribesTo = (m, type) => m.events.subscribes.some((s) => matchesFilter(s.filter, type));
+var installableScopes = (m) => m.auth.scopes.filter((s) => !PERSON_SCOPES.includes(s));
 
 // platform/packages/conformance/src/inbound.ts
 var now = () => Math.floor(Date.now() / 1e3);
@@ -988,7 +1052,17 @@ async function deliverOk(app, event, what) {
   const status = await deliver(app, event);
   return is2xx(status) ? null : `${what} got ${status}; the bus would retry it and then dead-letter it`;
 }
-var person = (key) => ({ name: `Ada Conformance ${key}`, email: `ada.${key.toLowerCase()}@conformance.invalid` });
+var PEOPLE = {
+  removed: ["Wilhelmina", "Ashcombe"],
+  demoted: ["Bartholomew", "Fenwicke"],
+  erased: ["Ysolde", "Brackenridge"],
+  crossorg: ["Peregrine", "Holloway"]
+};
+var person = (key) => {
+  const [givenName, familyName] = PEOPLE[key];
+  return { name: `${givenName} ${familyName}`, givenName, familyName, email: `${givenName}.${familyName}@conformance.invalid`.toLowerCase() };
+};
+var nameParts = (name) => name.split(/\s+/).filter((p) => p.length >= 3);
 var needsLifecycle = (type) => ({
   when: (m) => subscribesTo(m, type),
   required: (m) => subscribesTo(m, type) ? `subscribes to ${type}` : null
@@ -1036,14 +1110,14 @@ var INBOUND_CHECKS = [
       const e = envelopeOf(await app.inboundEvent(), "inboundEvent");
       if (typeof e === "string") return e;
       if (!subscribesTo(m, e.type)) return `inboundEvent type ${e.type} is not in events.subscribes`;
-      const before = await app.snapshot();
+      const before = await domainState(app);
       const first = await deliver(app, e);
       if (!is2xx(first)) return `first delivery got ${first}`;
-      const after = await app.snapshot();
-      if (sameState(before, after)) return "the first delivery changed nothing, so a redelivery cannot be told apart: inboundEvent must return an event the app acts on";
+      const after = await domainState(app);
+      if (sameState(before, after)) return `the first delivery changed nothing${app.bookkeeping?.length ? " outside bookkeeping" : ""}, so a redelivery cannot be told apart: inboundEvent must return an event the app acts on`;
       const again = await deliver(app, e, { at: now() - 30 });
       if (!is2xx(again)) return `redelivery got ${again}; acknowledge a duplicate so the bus stops retrying it`;
-      return sameState(after, await app.snapshot()) ? null : `redelivery of (${e.orgid}, ${e.id}) changed the app's state`;
+      return sameState(after, await domainState(app)) ? null : `redelivery of (${e.orgid}, ${e.id}) changed the app's state`;
     }
   },
   {
@@ -1091,7 +1165,7 @@ var INBOUND_CHECKS = [
     ...needsLifecycle(ACCOUNTS_EVENT_TYPES.memberRemoved),
     async run(app) {
       const userId = "usr_conformance_removed";
-      await app.members.seed({ org: TEST_ORG.id, userId, role: "member", ...person("Removed") });
+      await app.members.seed({ org: TEST_ORG.id, userId, role: "member", ...person("removed") });
       if (await app.members.role(TEST_ORG.id, userId) !== "member") return "members.seed did not make the person a member, so removal cannot be checked";
       const problem = await deliverOk(app, removed(TEST_ORG.id, TEST_ORG.id, userId, "member"), "member.removed");
       if (problem) return problem;
@@ -1106,7 +1180,7 @@ var INBOUND_CHECKS = [
     ...needsLifecycle(ACCOUNTS_EVENT_TYPES.memberRoleChanged),
     async run(app) {
       const userId = "usr_conformance_demoted";
-      await app.members.seed({ org: TEST_ORG.id, userId, role: "admin", ...person("Demoted") });
+      await app.members.seed({ org: TEST_ORG.id, userId, role: "admin", ...person("demoted") });
       const problems = [];
       const p1 = await deliverOk(app, roleChanged(TEST_ORG.id, TEST_ORG.id, userId, "member", "admin"), "member.role_changed");
       if (p1) return p1;
@@ -1120,16 +1194,20 @@ var INBOUND_CHECKS = [
     }
   },
   {
-    // The person's name and address are gone from everything the app holds; the work they did stays.
+    // The person's name, each part of it and their address are gone from everything the app holds; the work they did stays.
     id: "lifecycle.person-erased-replaces-names",
     needs: ["receiveWebhook", "webhookSecret", "members", "snapshot"],
     ...needsLifecycle(ACCOUNTS_EVENT_TYPES.personErased),
     async run(app, _iss, _appId, m) {
       const userId = "usr_conformance_erased";
-      const who = person("Erased");
+      const who = person("erased");
       await app.members.seed({ org: TEST_ORG.id, userId, role: "member", ...who });
-      const holds = (s) => [who.name, who.email].filter((x) => JSON.stringify(s ?? null).toLowerCase().includes(x.toLowerCase()));
-      if (!holds(await app.snapshot()).length) return "the snapshot does not show the seeded person's name or email, so erasure cannot be checked";
+      const names = [who.name, ...nameParts(who.name)];
+      const found = (s, xs, without = "") => {
+        const text = JSON.stringify(s ?? null).toLowerCase().replaceAll(without, "");
+        return xs.filter((x) => text.includes(x.toLowerCase()));
+      };
+      if (!found(await app.snapshot(), names, who.email).length) return `the snapshot does not show the seeded person's name (${who.name}, or ${who.givenName} or ${who.familyName} alone), so erasure cannot be checked: members.seed must store the name as sign-in does`;
       const work = await app.members.workRecords(TEST_ORG.id);
       if (work < 1) return "members.seed must give the person one work record, so its survival can be checked";
       if (subscribesTo(m, ACCOUNTS_EVENT_TYPES.memberRemoved)) {
@@ -1139,7 +1217,7 @@ var INBOUND_CHECKS = [
       const p = await deliverOk(app, erased(TEST_ORG.id, TEST_ORG.id, userId), "person.erased");
       if (p) return p;
       const problems = [];
-      const left = holds(await app.snapshot());
+      const left = found(await app.snapshot(), [...names, who.email]);
       if (left.length) problems.push(`still holds ${left.join(" and ")}`);
       const kept = await app.members.workRecords(TEST_ORG.id);
       if (kept < work) problems.push(`work records went from ${work} to ${kept}; erasure replaces names and keeps the work`);
@@ -1156,8 +1234,8 @@ var INBOUND_CHECKS = [
     required: (m) => LIFECYCLE.some((t) => subscribesTo(m, t)) ? "subscribes to Accounts lifecycle events" : null,
     async run(app, _iss, _appId, m) {
       const userId = "usr_conformance_crossorg";
-      await app.members.seed({ org: TEST_ORG.id, userId, role: "admin", ...person("Crossorg") });
-      const before = await app.snapshot();
+      await app.members.seed({ org: TEST_ORG.id, userId, role: "admin", ...person("crossorg") });
+      const before = await domainState(app);
       const variants = [
         [TEST_ORG.id, OTHER_ORG_ID],
         [OTHER_ORG_ID, TEST_ORG.id]
@@ -1170,7 +1248,7 @@ var INBOUND_CHECKS = [
       const problems = [];
       const role = await app.members.role(TEST_ORG.id, userId);
       if (role !== "admin") problems.push(`the person's role became ${role}`);
-      if (!sameState(before, await app.snapshot())) problems.push("the app's state changed");
+      if (!sameState(before, await domainState(app))) problems.push(`the app's state changed${app.bookkeeping?.length ? ` outside bookkeeping (${app.bookkeeping.join(", ")})` : ""}`);
       return problems.length ? `a payload for another workspace was applied: ${problems.join("; ")}` : null;
     }
   }
@@ -1188,8 +1266,13 @@ async function deliverAll(app, events) {
 }
 
 // platform/packages/conformance/src/bus.ts
+var FAKE_TOKEN_TTL_SECONDS = 300;
+var b64url = (s) => btoa(s).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
 function recordingBus(opts) {
   const eventsUrl = opts.eventsUrl ?? "https://events.conformance.invalid";
+  const granted = opts.scopes ?? ["events:publish", "events:subscribe"];
+  const tokens = [];
+  const subscriptions = [];
   const requests = [];
   const sent = [];
   const stored = [];
@@ -1197,6 +1280,7 @@ function recordingBus(opts) {
   const keys = /* @__PURE__ */ new Map();
   let failing = 0;
   let attempts = 0;
+  let created = 0;
   const publish = (body) => {
     const attempt = attempts++;
     let parsed;
@@ -1246,15 +1330,77 @@ function recordingBus(opts) {
     }
     return { status: 200, json: { accepted, deduplicated } };
   };
+  const token = (body, headers) => {
+    const form = new URLSearchParams(body);
+    const basic = /^basic\s+(.+)$/i.exec(headers.authorization ?? "");
+    const clientId = basic ? decodeURIComponent(atob(basic[1]).split(":")[0] ?? "") : form.get("client_id") ?? "";
+    if (!clientId) return { status: 401, json: { error: "invalid_client" } };
+    const grantType = form.get("grant_type") ?? "";
+    if (grantType !== "client_credentials" && grantType !== "refresh_token") return { status: 400, json: { error: "unsupported_grant_type" } };
+    if (grantType === "refresh_token" && !form.get("refresh_token")) return { status: 400, json: { error: "invalid_request" } };
+    const org = form.get("org");
+    if (grantType === "client_credentials" && !org) return { status: 400, json: { error: "invalid_request", error_description: "org is required" } };
+    const resource = form.get("resource") ?? appAudience(opts.app);
+    const asked = form.get("scope")?.split(/\s+/).filter(Boolean);
+    const scope = (asked ? granted.filter((s) => asked.includes(s)) : granted).join(" ");
+    if (!scope) return { status: 400, json: { error: "invalid_scope" } };
+    const iat = Math.floor(Date.now() / 1e3);
+    const claims = { iss: opts.issuer ?? ADMETOS_ISSUER, sub: clientId, aud: resource, client_id: clientId, app: opts.app, scope, iat, exp: iat + FAKE_TOKEN_TTL_SECONDS, jti: crypto.randomUUID(), ...org ? { org: { id: org, slug: org, name: org, role: "app" } } : {} };
+    const accessToken = `${b64url(JSON.stringify({ alg: "ES256", typ: "at+jwt", kid: "conformance-bus" }))}.${b64url(JSON.stringify(claims))}.${b64url("not-signed")}`;
+    tokens.push({ grantType, clientId, org, resource, scope, accessToken });
+    return {
+      status: 200,
+      json: {
+        access_token: accessToken,
+        token_type: "Bearer",
+        expires_in: FAKE_TOKEN_TTL_SECONDS,
+        scope,
+        ...grantType === "refresh_token" ? { refresh_token: `rt_conformance_${crypto.randomUUID()}` } : {}
+      }
+    };
+  };
+  const subscriptionsApi = (method, id, body) => {
+    if (id === void 0 && method === "GET") return { status: 200, json: { subscriptions: subscriptions.map((s) => ({ ...s, status: "active", disabledAt: null, disabledReason: null })) } };
+    if (id === void 0 && method === "POST") {
+      let input;
+      try {
+        input = JSON.parse(body);
+      } catch {
+        return { status: 400, json: { error: "body must be {filter, endpoint}" } };
+      }
+      if (typeof input.filter !== "string" || !input.filter || typeof input.endpoint !== "string" || !/^https:\/\//.test(input.endpoint)) return { status: 400, json: { error: "body must be {filter, endpoint}" } };
+      const sub = { id: `sub_conformance${++created}`, filter: input.filter, endpoint: input.endpoint, createdAt: Date.now() };
+      subscriptions.push(sub);
+      return { status: 201, json: { ...sub, secret: `whsec_conformance_${crypto.randomUUID().replaceAll("-", "")}` } };
+    }
+    if (id !== void 0 && method === "DELETE") {
+      const i = subscriptions.findIndex((s) => s.id === id);
+      if (i === -1) return { status: 404, json: { error: "not found" } };
+      subscriptions.splice(i, 1);
+      return { status: 204 };
+    }
+    return { status: 405, json: { error: "method not allowed" } };
+  };
+  const isTokenEndpoint = (url) => url.pathname === "/oauth2/token" && (opts.issuer === void 0 || url.origin === new URL(opts.issuer).origin);
   const fakeFetch = async (input, init) => {
     const req = new Request(input, init);
     const body = req.method === "GET" || req.method === "HEAD" ? "" : await req.text();
     const headers = {};
     req.headers.forEach((v, k) => headers[k] = v);
     requests.push({ url: req.url, method: req.method, headers, body });
+    const url = new URL(req.url);
     if (req.method === "POST" && req.url === `${eventsUrl}/v1/events`) {
       const { status, json } = publish(body);
       return Response.json(json, { status });
+    }
+    if (req.method === "POST" && isTokenEndpoint(url)) {
+      const { status, json } = token(body, headers);
+      return Response.json(json, { status, headers: { "cache-control": "no-store" } });
+    }
+    const sub = req.url.startsWith(`${eventsUrl}/v1/subscriptions`) ? /^\/v1\/subscriptions(?:\/([^/]+))?$/.exec(url.pathname) : null;
+    if (sub) {
+      const { status, json } = subscriptionsApi(req.method, sub[1], body);
+      return json === void 0 ? new Response(null, { status }) : Response.json(json, { status });
     }
     return Response.json({});
   };
@@ -1265,6 +1411,8 @@ function recordingBus(opts) {
     sent,
     stored,
     refusals,
+    tokens,
+    subscriptions,
     failNext(n) {
       failing = n;
     },
@@ -1304,15 +1452,27 @@ function reaction(app, ctx) {
     const parsed = EventEnvelope.safeParse({ ...e, hopcount: TRIGGER_HOP, correlationid: ORIGIN_ID, originchain: formatOriginChain(chain), causationid: "evt_conformance_relay", traceparent: ENVELOPE_TRACEPARENT });
     if (!parsed.success) return `inboundEvent cannot carry a causal chain: ${parsed.error.message}`;
     const trigger = parsed.data;
-    const bus = recordingBus({ app: ctx.appId });
+    const bus = platformBus(ctx);
+    const platform = { fetch: bus.fetch, eventsUrl: bus.eventsUrl, issuer: ctx.iss.issuer };
     bus.failNext(1);
     const first = await delivery(app.webhookSecret, trigger);
-    await app.react(first.body, first.headers, { fetch: bus.fetch, eventsUrl: bus.eventsUrl }).catch(() => void 0);
+    await app.react(first.body, first.headers, platform).catch(() => void 0);
     const redeliveredAt = bus.sent.length;
     const again = await delivery(app.webhookSecret, trigger, { at: Math.floor(Date.now() / 1e3) - 5 });
-    await app.react(again.body, again.headers, { fetch: bus.fetch, eventsUrl: bus.eventsUrl }).catch(() => void 0);
+    await app.react(again.body, again.headers, platform).catch(() => void 0);
     if (!bus.sent.length) return "the reaction published nothing through the fake bus: react must publish through platform.fetch to platform.eventsUrl";
     return { trigger, bus, redeliveredAt };
+  });
+}
+function platformBus(ctx) {
+  const installable = installableScopes(ctx.manifest);
+  return recordingBus({ app: ctx.appId, issuer: ctx.iss.issuer, ...installable.length ? { scopes: installable } : {} });
+}
+function selfInitiated(app, ctx) {
+  return ctx.memo("publish", async () => {
+    const bus = platformBus(ctx);
+    await app.publish({ fetch: bus.fetch, eventsUrl: bus.eventsUrl, issuer: ctx.iss.issuer });
+    return bus;
   });
 }
 var OUTBOUND = ["react", "inboundEvent", "webhookSecret"];
@@ -1380,6 +1540,19 @@ var OUTBOUND_CHECKS = [
       for (const q of r.bus.requests) if (parseTraceparent(q.headers.traceparent) && !continues(q.headers.traceparent)) problems.push(`${q.method} ${q.url} carries ${q.headers.traceparent}`);
       for (const e of r.bus.stored) if (!continues(e.traceparent)) problems.push(`event ${e.type} carries ${e.traceparent ?? "no traceparent"}`);
       return problems.length ? `not a new span of trace ${DELIVERY_TRACE_ID}: ${problems.join("; ")}` : null;
+    }
+  },
+  {
+    // With no delivery to continue, the app starts a trace of its own: every call it makes to Admetos still carries one.
+    id: "trace.self-initiated-traceparent",
+    needs: ["publish"],
+    async run(app, _iss, _appId, _m, ctx) {
+      const bus = await selfInitiated(app, ctx);
+      if (!bus.requests.length) return "publish made no calls through platform.fetch: run the app's own publish (and subscription and token calls) through it";
+      const bad = untracedRequests(bus.requests);
+      if (bad.length) return `no valid traceparent on ${bad.join(", ")}`;
+      const reused = bus.requests.filter((q) => parseTraceparent(q.headers.traceparent)?.traceId === DELIVERY_TRACE_ID);
+      return reused.length ? `${reused.map((q) => `${q.method} ${q.url}`).join(", ")} continue a delivery's trace, but no delivery started this work` : null;
     }
   }
 ];
@@ -1457,6 +1630,27 @@ var expectToken = (want, make, adapter = "acceptsToken") => async (app, iss, app
   const got = await app[adapter](await make(iss, appAudience(appId)));
   return got === want ? null : want ? "valid token was refused" : "token was accepted but must be refused";
 };
+function grantedScopes(m) {
+  const installable = installableScopes(m);
+  return { person: [...m.auth.scopes], agent: m.auth.agents ? [...m.auth.agents.scopes] : installable.length ? installable : ["org:read"] };
+}
+function grantingIssuer(iss, m) {
+  const g = grantedScopes(m);
+  return {
+    ...iss,
+    accessToken: (o) => iss.accessToken({ ...o, scope: o.scope ?? g.person.join(" ") }),
+    agentToken: (o) => iss.agentToken({ ...o, scope: o.scope ?? g.agent.join(" ") })
+  };
+}
+var missingScope = (adapter, required, declared, where, make) => async (app, iss, appId, m) => {
+  const needs = required(app);
+  if (!needs.length) return "no required scopes were named; name the scopes the call needs";
+  const undeclared = needs.filter((s) => !declared(m).includes(s));
+  if (undeclared.length) return `${undeclared.join(", ")} not in ${where}, so no token Accounts mints for this app grants it`;
+  const rest = declared(m).filter((s) => !needs.includes(s));
+  const accepted = await app[adapter](await make(iss, appAudience(appId), rest.join(" ")));
+  return accepted ? `a token granting ${rest.length ? rest.join(" ") : "no scope"} and none of ${needs.join(", ")} was accepted; enforce the call's scopes` : null;
+};
 var CHECKS = [
   { id: "token.valid-accepted", needs: ["acceptsToken"], run: expectToken(true, (i, a) => i.accessToken({ audience: a })) },
   { id: "token.expired-refused", needs: ["acceptsToken"], run: expectToken(false, (i, a) => i.accessToken({ audience: a, expiresIn: Math.floor(Date.now() / 1e3) - 120 })) },
@@ -1473,8 +1667,18 @@ var CHECKS = [
       return `${header}.${payload}.`;
     })
   },
+  {
+    id: "token.missing-scope-refused",
+    needs: ["acceptsToken", "requiredScopes"],
+    run: missingScope("acceptsToken", (a) => a.requiredScopes, (m) => m.auth.scopes, "auth.scopes", (i, audience, scope) => i.accessToken({ audience, scope }))
+  },
   { id: "token.agent-refused-for-people", needs: ["acceptsPersonToken"], run: expectToken(false, (i, a) => i.agentToken({ audience: a }), "acceptsPersonToken") },
   { id: "token.agent-valid-accepted", needs: ["acceptsAgentToken"], run: expectToken(true, (i, a) => i.agentToken({ audience: a }), "acceptsAgentToken") },
+  {
+    id: "token.agent-missing-scope-refused",
+    needs: ["acceptsAgentToken", "requiredAgentScopes"],
+    run: missingScope("acceptsAgentToken", (a) => a.requiredAgentScopes, (m) => m.auth.agents?.scopes ?? [], "auth.agents.scopes", (i, audience, scope) => i.agentToken({ audience, scope }))
+  },
   {
     id: "token.agent-person-token-refused",
     needs: ["acceptsAgentToken"],
@@ -1586,7 +1790,7 @@ async function runConformance(app, opts = {}) {
   const manifest = checkManifest(app.manifest);
   results.push(manifest.ok ? { id: "manifest.valid", ok: true } : { id: "manifest.valid", ok: false, detail: manifest.problems.join("; ") });
   if (!manifest.ok) return { ok: false, results };
-  const iss = opts.issuer ?? await mockIssuer();
+  const iss = grantingIssuer(opts.issuer ?? await mockIssuer(), manifest.manifest);
   const appId = manifest.manifest.id;
   const subject = { ...app, acceptsPersonToken: app.acceptsPersonToken ?? (manifest.manifest.auth.agents ? void 0 : app.acceptsToken) };
   const memos = /* @__PURE__ */ new Map();
@@ -1622,11 +1826,13 @@ function formatResults(results) {
 export {
   DELIVERY_TRACEPARENT,
   ENVELOPE_TRACEPARENT,
+  FAKE_TOKEN_TTL_SECONDS,
   OTHER_ORG_ID,
   SIGNATURE_WINDOW_SECONDS,
   TEST_AGENT,
   TEST_ORG,
   formatResults,
+  grantedScopes,
   mockIssuer,
   objectEventProblems,
   recordingBus,

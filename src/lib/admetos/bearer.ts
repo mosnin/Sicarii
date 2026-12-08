@@ -207,5 +207,8 @@ export async function resolveAdmetosBearer(
   } catch (e) {
     return { ok: false, status: 401, reason: e instanceof AdmetosError ? e.reason : "issuer_unavailable" };
   }
+  // Every call an Admetos token can make here reads or writes the workspace, so
+  // a token granting neither context scope is refused at the door, not per tool.
+  if (!mayCall(verified, "read")) return { ok: false, status: 403, reason: "insufficient_scope" };
   return principalFor(db, cfg.issuer, verified);
 }
