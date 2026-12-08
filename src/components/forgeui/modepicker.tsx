@@ -1,15 +1,9 @@
 "use client";
 
+import {  } from "@/components/brand-logo";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BsCursorFill, BsSendFill } from "react-icons/bs";
-import {
-  LuPlus,
-  LuRefreshCw,
-  LuTelescope,
-  LuThumbsDown,
-  LuThumbsUp,
-  LuZap,
-} from "react-icons/lu";
+import { Add, ArrowSync, Binoculars, Cursor, Send, ThumbDislike, ThumbLike, Timer } from "@/components/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -66,7 +60,7 @@ function FitScale({
 }
 
 type Mode = {
-  Icon: React.ComponentType<{ className?: string }>;
+  Icon: JiggiconComponent;
   title: string;
   desc: string;
   active?: boolean;
@@ -74,13 +68,13 @@ type Mode = {
 
 const MODES: Mode[] = [
   {
-    Icon: LuZap,
+    Icon: Timer,
     title: "Instant",
     desc: "Best for most questions",
     active: true,
   },
   {
-    Icon: LuTelescope,
+    Icon: Binoculars,
     title: "Thorough",
     desc: "Reasons through it step by step",
   },
@@ -99,9 +93,9 @@ const ModePicker = () => {
             couple of examples?
           </p>
           <div className="mt-4 flex items-center gap-5 text-neutral-300 dark:text-neutral-700">
-            <LuThumbsUp className="size-4" />
-            <LuThumbsDown className="size-4" />
-            <LuRefreshCw className="size-4" />
+            <ThumbLike animate="none" className="size-4" />
+            <ThumbDislike animate="none" className="size-4" />
+            <ArrowSync animate="none" className="size-4" />
           </div>
         </div>
 
@@ -118,11 +112,11 @@ const ModePicker = () => {
               type="button"
               className="flex size-8 items-center justify-center rounded-lg text-neutral-500 dark:text-neutral-400"
             >
-              <LuPlus className="size-4.5" />
+              <Add className="size-4.5" />
             </button>
 
             <span className="flex items-center gap-1.5 rounded-lg bg-neutral-100 px-2.5 py-1.5 text-[13px] font-medium text-neutral-700 dark:bg-white/8 dark:text-neutral-200">
-              <LuZap className="size-4" />
+              <Timer animate="none" className="size-4" />
               Instant
             </span>
 
@@ -131,7 +125,7 @@ const ModePicker = () => {
               aria-label="Send"
               className="ml-auto flex size-9 items-center justify-center rounded-xl bg-linear-to-b from-neutral-700 to-neutral-900 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_2px_5px_-1px_rgba(0,0,0,0.35)] dark:from-white dark:to-neutral-200 dark:text-neutral-900 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_6px_-1px_rgba(0,0,0,0.5)]"
             >
-              <BsSendFill className="size-3.5 translate-x-px" />
+              <Send className="size-3.5 translate-x-px" />
             </button>
           </div>
         </div>
@@ -149,7 +143,7 @@ const ModePicker = () => {
                   : ""
               }`}
             >
-              <m.Icon className="mt-0.5 size-4.5 shrink-0 text-neutral-700 dark:text-neutral-200" />
+              <m.Icon animate="none" className="mt-0.5 size-4.5 shrink-0 text-neutral-700 dark:text-neutral-200" />
               <div className="min-w-0">
                 <p className="text-[13.5px] font-medium text-neutral-900 dark:text-neutral-100">
                   {m.title}
@@ -160,7 +154,7 @@ const ModePicker = () => {
               </div>
               {m.active && (
                 <span className="absolute top-1/2 right-4 -translate-y-1/2">
-                  <BsCursorFill
+                  <Cursor animate="none"
                     className="size-4 text-neutral-700 drop-shadow-sm dark:text-neutral-100"
                     style={{ transform: "scaleX(-1)" }}
                   />

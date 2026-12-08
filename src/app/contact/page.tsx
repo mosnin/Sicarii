@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { AsciiField } from "@/components/dashboard/ascii-field";
 import { motion, useReducedMotion } from "motion/react";
-import { Send, Loader2 } from "lucide-react";
+import { Send, SpinnerArc } from "@/components/jiggicons";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -178,7 +178,7 @@ export default function ContactPage() {
                           disabled={loading}
                         >
                           {loading ? (
-                            <Loader2 className="mr-2 size-4 animate-spin" />
+                            <SpinnerArc animate="none" className="mr-2 size-4 animate-spin" />
                           ) : (
                             <Send className="mr-2 size-4" />
                           )}

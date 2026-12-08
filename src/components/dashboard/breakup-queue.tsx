@@ -15,7 +15,8 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { Loader2, Check, X, Pencil } from "lucide-react";
+import { Checkmark, Dismiss, Edit, SpinnerArc } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -100,6 +101,7 @@ function DraftCard({
         setError(d.error ?? "Couldn't approve this draft.");
         return;
       }
+      playIconSound(Checkmark);
       onDecided(draft.id);
     } finally {
       setBusy(null);
@@ -154,15 +156,15 @@ function DraftCard({
         <div className="flex shrink-0 items-center gap-1.5">
           {!editing && (
             <Button size="sm" variant="ghost" onClick={() => setEditing(true)} disabled={disabled}>
-              <Pencil className="size-4" strokeWidth={1.6} /> Edit
+              <Edit className="size-4" /> Edit
             </Button>
           )}
           <Button size="sm" variant="outline" onClick={dismiss} disabled={disabled}>
-            {busy === "dismiss" ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : <X className="size-4" strokeWidth={1.6} />}
+            {busy === "dismiss" ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : <Dismiss className="size-4" />}
             Dismiss
           </Button>
           <Button size="sm" onClick={approve} disabled={disabled}>
-            {busy === "approve" ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : <Check className="size-4" strokeWidth={1.6} />}
+            {busy === "approve" ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : <Checkmark className="size-4" />}
             Approve
           </Button>
         </div>
@@ -186,7 +188,7 @@ function DraftCard({
               Cancel
             </Button>
             <Button size="sm" variant="outline" onClick={saveEdit} disabled={disabled}>
-              {busy === "save" ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : null} Save
+              {busy === "save" ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : null} Save
             </Button>
           </div>
         </div>

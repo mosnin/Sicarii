@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Trash2, ChevronDown, Check, RefreshCw } from "lucide-react";
+import { ArrowSync, Checkmark, ChevronDown, Delete } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { motion, AnimatePresence } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -128,6 +129,7 @@ export function EntityActions({
 
   async function remove() {
     if (!confirm("Delete this entity? Its contacts will be unlinked, not deleted.")) return;
+    playIconSound(Delete);
     setBusy(true);
     try {
       const res = await fetch(`/api/entities/${entityId}`, { method: "DELETE" });
@@ -177,7 +179,7 @@ export function EntityActions({
             title={hasDomain ? "Enrich this company" : "Add a domain to enrich"}
           >
             Enrich
-            <ChevronDown className={cn("size-3.5 transition-transform", menuOpen && "rotate-180")} strokeWidth={1.6} />
+            <ChevronDown className={cn("size-3.5 transition-transform", menuOpen && "rotate-180")} />
           </Button>
 
           <AnimatePresence>
@@ -207,10 +209,10 @@ export function EntityActions({
                       <span>{a.label}</span>
                       {running === a.id ? (
                         <motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="inline-flex">
-                          <RefreshCw className="size-3.5 text-muted-foreground" strokeWidth={1.6} />
+                          <ArrowSync className="size-3.5 text-muted-foreground" />
                         </motion.span>
                       ) : done[a.id] ? (
-                        <Check className="size-3.5 text-green-500" strokeWidth={1.6} />
+                        <Checkmark className="size-3.5 text-green-500" />
                       ) : null}
                     </button>
                   ))}
@@ -227,7 +229,7 @@ export function EntityActions({
           disabled={busy || spawning}
           aria-label="Delete entity"
         >
-          <Trash2 className="size-4" strokeWidth={1.6} />
+          <Delete className="size-4" />
         </Button>
       </div>
       {msg && <p className="text-xs text-muted-foreground">{msg}</p>}

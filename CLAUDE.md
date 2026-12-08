@@ -73,7 +73,7 @@ Deep context and all decisions are indexed in `@docs/README.md`.
   Auth: **Clerk**, or **Sign in with Admetos** as the only sign-in when the
   `ADMETOS_*` env is set (`docs/admetos.md`; one resolver, `getAuthContext`).
   UI: Radix + shadcn-style kit in `src/components/ui`,
-  `lucide-react`, `motion`, `next-themes`. Payments: **Stripe** (cards; migrated
+  Jiggicons, `motion`, `next-themes`. Payments: **Stripe** (cards; migrated
   off Creem.io 2026-06-12) + x402 USDC for agents. Uploads: Uploadthing.
 - **ORM / DB:** **Prisma 7** ORM on **Supabase** Postgres; `prisma/schema.prisma`
   is the one source of truth. The client is generated into `src/generated/prisma`
@@ -96,6 +96,13 @@ Deep context and all decisions are indexed in `@docs/README.md`.
   utilities alias to baby blue - rename is a tracked debt). Logo: the `λ`
   mark via `LogoMark` (theme-swapped PNGs: blue light / white dark). The agent is
   named **Scalar** and uses the logo as its avatar/nav icon.
+- **Icons are Jiggicons (`@/components/jiggicons`, built from jiggicons.icons.json by scripts/sync-jiggicons.mjs); no other icon set.**
+  The folder is gitignored (the drawings are licensed to the key holder and
+  this repo is public): add an id to `jiggicons.icons.json`, then `pnpm icons`.
+  Without `JIGGICONS_LICENSE_KEY` paid icons build as neutral placeholders.
+  Other companies' marks go through `BrandLogo` (`src/components/brand-logo.tsx`).
+  **No sparkle, magic or lightning icons, in any icon set or as emoji. AI and agent concepts use `agents` or `bot`.**
+  Motion, sound and the Sounds setting: `DESIGN.md` section 7. `pnpm lint:arch` checks all of it.
 - **Copy hard rule:** NEVER use em dashes or en dashes anywhere (UI, code,
   comments, docs, commits). Use commas, periods, colons, or a plain hyphen `-`.
 - **Enrichment accuracy hard rule:** enrichment must NEVER attach data for the

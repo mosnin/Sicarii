@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { AsciiField } from "@/components/dashboard/ascii-field";
 

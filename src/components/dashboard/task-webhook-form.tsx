@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Check, Loader2, Trash2 } from "lucide-react";
+import { Checkmark, Delete, SpinnerArc } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -52,7 +52,7 @@ export function TaskWebhookForm({ initialUrl }: { initialUrl: string | null }) {
         />
         <div className="flex items-center gap-2">
           <Button onClick={() => save(url.trim())} disabled={!valid || status === "saving"}>
-            {status === "saving" ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : null}
+            {status === "saving" ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : null}
             Save
           </Button>
           {url.trim() && (
@@ -63,7 +63,7 @@ export function TaskWebhookForm({ initialUrl }: { initialUrl: string | null }) {
               className="hover:text-destructive"
               aria-label="Clear webhook"
             >
-              <Trash2 className="size-4" strokeWidth={1.6} />
+              <Delete className="size-4" />
             </Button>
           )}
         </div>
@@ -74,7 +74,7 @@ export function TaskWebhookForm({ initialUrl }: { initialUrl: string | null }) {
       <AnimatePresence>
         {status === "done" && (
           <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex items-center gap-1 text-xs font-medium text-success">
-            <Check className="size-4" strokeWidth={1.6} /> Saved
+            <Checkmark animate="none" className="size-4" /> Saved
           </motion.p>
         )}
         {status === "error" && err && (

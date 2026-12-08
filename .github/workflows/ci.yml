@@ -24,5 +24,5 @@ jobs:
       - run: pnpm lint
       - name: Design-system lint
         run: pnpm lint:ds
-      - run: pnpm exec tsc --noEmit
+      - run: pnpm typecheck
       - run: pnpm test

@@ -4,9 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import {
-  Check, Loader2, Search, ChevronDown, ChevronLeft, ChevronRight, X, Target,
-} from "lucide-react";
+import { Checkmark, ChevronDown, ChevronLeft, ChevronRight, Dismiss, Search, SpinnerArc, Target } from "@/components/jiggicons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -78,7 +76,7 @@ function FitChip({ score }: { score?: number }) {
     : "bg-muted text-muted-foreground";
   return (
     <span className={cn("inline-flex h-5 shrink-0 items-center gap-1 rounded-[4px] px-1.5 text-xs font-medium tabular-nums", tone)}>
-      <Target className="size-3" strokeWidth={1.6} />
+      <Target animate="none" className="size-3" />
       {score}
     </span>
   );
@@ -99,7 +97,7 @@ function RowCheckbox({ checked, onToggle, label }: { checked: boolean; onToggle:
         checked ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background hover:border-primary"
       )}
     >
-      {checked && <Check className="size-3" strokeWidth={3} />}
+      {checked && <Checkmark animate="none" className="size-3" />}
     </button>
   );
 }
@@ -290,7 +288,7 @@ function CrmBrowser<T extends { id: string }>({
       {/* Toolbar */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative flex-1 sm:max-w-md">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.6} />
+          <Search animate="none" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(e) => { setQuery(e.target.value); setPage(0); if (smart) setSmart(null); }}
@@ -299,7 +297,7 @@ function CrmBrowser<T extends { id: string }>({
             className="pl-8 pr-8"
           />
           {smartLoading ? (
-            <Loader2 className="absolute right-2.5 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" strokeWidth={1.6} />
+            <SpinnerArc animate="none" className="absolute right-2.5 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
           ) : query ? (
             <button
               type="button"
@@ -307,7 +305,7 @@ function CrmBrowser<T extends { id: string }>({
               onClick={() => { setQuery(""); setPage(0); setSmart(null); }}
               className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              <X className="size-3.5" strokeWidth={1.6} />
+              <Dismiss className="size-3.5" />
             </button>
           ) : null}
         </div>
@@ -324,7 +322,7 @@ function CrmBrowser<T extends { id: string }>({
               {(smart || fitActive || sortId !== sortOptions[0].id) && (
                 <span className="inline-block size-1.5 rounded-full bg-primary" />
               )}
-              <ChevronDown className={cn("size-3.5 transition-transform", filterOpen && "rotate-180")} strokeWidth={1.6} />
+              <ChevronDown className={cn("size-3.5 transition-transform", filterOpen && "rotate-180")} />
             </Button>
 
             <AnimatePresence>
@@ -357,7 +355,7 @@ function CrmBrowser<T extends { id: string }>({
                           )}
                         >
                           {o.label}
-                          {active && <Check className="size-3.5 text-primary" strokeWidth={1.6} />}
+                          {active && <Checkmark animate="none" className="size-3.5 text-primary" />}
                         </button>
                       );
                     })}
@@ -370,7 +368,7 @@ function CrmBrowser<T extends { id: string }>({
                       className="flex h-8 w-full items-center justify-between rounded-[4px] px-2 text-left text-sm text-muted-foreground transition-colors hover:bg-muted disabled:opacity-60"
                     >
                       <span>Score fit vs product</span>
-                      {fitLoading ? <Loader2 className="size-3.5 animate-spin" /> : fitActive ? <span className="text-xs font-medium text-primary">On</span> : null}
+                      {fitLoading ? <SpinnerArc animate="none" className="size-3.5 animate-spin" /> : fitActive ? <span className="text-xs font-medium text-primary">On</span> : null}
                     </button>
                   </motion.div>
                 </>
@@ -410,7 +408,7 @@ function CrmBrowser<T extends { id: string }>({
                   Enrich {selected.size}
                 </Button>
                 <Button variant="destructive" size="sm" onClick={remove} disabled={deleting}>
-                  {deleting ? <Loader2 className="size-4 animate-spin" /> : null}
+                  {deleting ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : null}
                   Delete {selected.size}
                 </Button>
               </div>
@@ -466,11 +464,11 @@ function CrmBrowser<T extends { id: string }>({
           </span>
           <div className="flex items-center gap-1">
             <Button variant="outline" size="icon-sm" disabled={safePage === 0} onClick={() => setPage(safePage - 1)} aria-label="Previous page">
-              <ChevronLeft className="size-4" strokeWidth={1.6} />
+              <ChevronLeft className="size-4" />
             </Button>
             <span className="px-1.5 text-sm text-muted-foreground tabular-nums">{safePage + 1} / {pageCount}</span>
             <Button variant="outline" size="icon-sm" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)} aria-label="Next page">
-              <ChevronRight className="size-4" strokeWidth={1.6} />
+              <ChevronRight className="size-4" />
             </Button>
           </div>
         </div>

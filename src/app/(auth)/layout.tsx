@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/jiggicons";
 import { LogoMark } from "@/components/brand/logo-mark";
 import { AsciiField } from "@/components/dashboard/ascii-field";
 
@@ -32,7 +32,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         href="/"
         className="absolute left-4 top-4 z-20 inline-flex h-7 items-center gap-1.5 rounded-[4px] px-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
-        <ArrowLeft className="size-4" strokeWidth={1.6} />
+        <ArrowLeft className="size-4" />
         Home
       </Link>
 

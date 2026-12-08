@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Trash2, Copy, Check, Plus } from "lucide-react";
+import { Add, Checkmark, Copy, Delete } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -66,6 +67,7 @@ export function ApiKeysManager({ mcpUrl }: { mcpUrl: string }) {
   async function revoke(id: string) {
     if (!confirm("Revoke this key? Connected agents using it will lose access."))
       return;
+    playIconSound(Delete);
     await fetch(`/api/keys/${id}`, { method: "DELETE" });
     load();
   }
@@ -95,14 +97,15 @@ export function ApiKeysManager({ mcpUrl }: { mcpUrl: string }) {
                 onClick={() => {
                   navigator.clipboard?.writeText(created);
                   setCopied(true);
+                  playIconSound(Copy);
                   setTimeout(() => setCopied(false), 1500);
                 }}
                 aria-label="Copy key"
               >
                 {copied ? (
-                  <Check className="size-4" strokeWidth={1.6} />
+                  <Checkmark animate="mount" className="size-4" />
                 ) : (
-                  <Copy className="size-4" strokeWidth={1.6} />
+                  <Copy className="size-4" />
                 )}
               </Button>
             </div>
@@ -125,7 +128,7 @@ export function ApiKeysManager({ mcpUrl }: { mcpUrl: string }) {
             onKeyDown={(e) => e.key === "Enter" && create()}
           />
           <Button onClick={create} disabled={busy || !name.trim()}>
-            <Plus className="size-4" strokeWidth={1.6} />
+            <Add className="size-4" />
             Create
           </Button>
         </div>
@@ -173,7 +176,7 @@ export function ApiKeysManager({ mcpUrl }: { mcpUrl: string }) {
                           onClick={() => revoke(k.id)}
                           aria-label="Revoke key"
                         >
-                          <Trash2 className="size-4" strokeWidth={1.6} />
+                          <Delete className="size-4" />
                         </Button>
                       )}
                     </td>

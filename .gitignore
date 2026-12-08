@@ -46,3 +46,6 @@ next-env.d.ts
 
 # Prisma client, generated on install (prisma generate)
 /src/generated/
+
+# Jiggicons drawings are licensed to the key holder: rebuilt by scripts/sync-jiggicons.mjs
+/src/components/jiggicons/

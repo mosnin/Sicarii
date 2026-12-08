@@ -2,7 +2,8 @@
 
 import { useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Sparkles, Loader2, Check, X } from "lucide-react";
+import { Agents, Checkmark, Dismiss, SpinnerArc } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { AsciiField } from "@/components/dashboard/ascii-field";
 
@@ -74,7 +75,7 @@ export function BulkEnrichModal({
                   aria-label="Close"
                   className="flex size-6 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
-                  <X className="size-4" strokeWidth={1.6} />
+                  <Dismiss className="size-4" />
                 </button>
               )}
             </div>
@@ -84,7 +85,7 @@ export function BulkEnrichModal({
               {state === "done" ? (
                 <>
                   <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
-                    <Check className="size-4 text-green-500" strokeWidth={1.6} />
+                    <Checkmark animate="none" className="size-4 text-green-500" />
                     Done
                   </h2>
                   <p className="mt-1.5 text-sm text-muted-foreground">
@@ -108,15 +109,21 @@ export function BulkEnrichModal({
                     <Button variant="outline" onClick={onClose} disabled={state === "running"}>
                       Cancel
                     </Button>
-                    <Button onClick={onConfirm} disabled={state === "running"}>
+                    <Button
+                      onClick={() => {
+                        playIconSound(Agents);
+                        onConfirm();
+                      }}
+                      disabled={state === "running"}
+                    >
                       {state === "running" ? (
                         <>
-                          <Loader2 className="size-4 animate-spin" />
+                          <SpinnerArc animate="none" className="size-4 animate-spin" />
                           Enriching…
                         </>
                       ) : (
                         <>
-                          <Sparkles className="size-4" strokeWidth={1.6} />
+                          <Agents className="size-4" />
                           Enrich {count}
                         </>
                       )}

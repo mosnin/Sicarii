@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { ArrowRight, Loader2, Sparkles } from "lucide-react";
+import { Agents, ArrowRight, SpinnerArc } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 
 const EXAMPLES = [
@@ -82,9 +82,9 @@ export function CommandBox({ className }: { className?: string }) {
       >
         <span className="text-fg-tertiary">
           {loading ? (
-            <Loader2 className="size-4 animate-spin" strokeWidth={1.6} />
+            <SpinnerArc animate="none" className="size-4 animate-spin" />
           ) : (
-            <Sparkles className="size-4" strokeWidth={1.6} />
+            <Agents animate="none" className="size-4" />
           )}
         </span>
 
@@ -128,7 +128,7 @@ export function CommandBox({ className }: { className?: string }) {
               : "bg-surface-2 text-fg-light",
           )}
         >
-          <ArrowRight className="size-4" strokeWidth={1.6} />
+          <ArrowRight className="size-4" />
         </button>
       </form>
 

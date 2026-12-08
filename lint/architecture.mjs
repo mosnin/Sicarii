@@ -9,6 +9,11 @@
 
 const CODE = ["src/**/*.{ts,tsx}", "scripts/**/*.{ts,mjs,js}", "tests/**/*.{ts,tsx}", "prisma/**/*.ts", "*.{ts,mts,mjs}"];
 const GENERATED = ["src/generated/**"];
+// POLICY (Jiggicons): every icon is a Jiggicon. These are the other icon sets.
+const OTHER_ICON_SETS = /^(lucide-react|lucide-react-native|lucide|@tabler\/icons-react|@tabler\/icons|@phosphor-icons\/[^/]+|react-icons|@heroicons\/[^/]+|@hugeicons\/[^/]+|@hugeicons-pro\/[^/]+|@radix-ui\/react-icons|@expo\/vector-icons|@keyline-icons\/[^/]+|@remixicon\/[^/]+)(\/.*)?$/;
+// Sparkle and lightning icons, in any spelling an icon id or component name takes.
+const BANNED_ICON = /sparkle|magic|wand|lightning|zap|flash|thunder|bolt|star-?burst/i;
+const ICON_MODULE = /^(jiggicons|jiggicons-react)(\/.*)?$|(^|\/)components\/jiggicons(\/.*)?$/;
 const BINARY = ["**/*.{png,jpg,jpeg,gif,webp,ico,woff,woff2,ttf,otf,mp3,mp4,webm,pdf,zip,gz}", "pnpm-lock.yaml"];
 
 const config = {
@@ -62,6 +67,59 @@ const config = {
       exclude: ["src/lib/auth-utils.ts", "src/proxy.ts", "src/lib/admetos/server.ts", ...GENERATED],
       imports: [/^@clerk\/nextjs\/server$/, /^@clerk\/backend(\/.*)?$/],
       message: "ask getAuthContext / getAuthenticatedUser in src/lib/auth-utils.ts who the caller is",
+    },
+    {
+      id: "icons-are-jiggicons",
+      doc: 'CLAUDE.md, Project specifics: "Icons are Jiggicons (`@/components/jiggicons`, built from jiggicons.icons.json by scripts/sync-jiggicons.mjs); no other icon set." Vendor and brand marks are drawn by `BrandLogo`.',
+      files: CODE,
+      exclude: GENERATED,
+      imports: [OTHER_ICON_SETS],
+      message: 'import the icon from "@/components/jiggicons" (add its id to jiggicons.icons.json); brand marks go through BrandLogo',
+    },
+    {
+      id: "no-sparkle-or-lightning-icons",
+      doc: 'CLAUDE.md, Project specifics: "No sparkle, magic or lightning icons, in any icon set or as emoji. AI and agent concepts use `agents` or `bot`."',
+      files: [...CODE, "jiggicons.icons.json"],
+      exclude: GENERATED,
+      check(file, { ts, ast, source, lineOf }) {
+        const hits = [];
+        if (file.endsWith(".json")) {
+          let ids = [];
+          try {
+            ids = JSON.parse(source(file)).icons ?? [];
+          } catch {
+            return [{ line: 1, message: "jiggicons.icons.json is not valid JSON" }];
+          }
+          for (const id of ids) if (BANNED_ICON.test(id)) hits.push({ line: lineOf(source(file), source(file).indexOf(`"${id}"`)), message: `"${id}" is a sparkle or lightning icon` });
+          return hits;
+        }
+        const sf = ast(file);
+        for (const stmt of sf.statements) {
+          if (!ts.isImportDeclaration(stmt) && !ts.isExportDeclaration(stmt)) continue;
+          const spec = stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier) ? stmt.moduleSpecifier.text : null;
+          if (!spec || !(ICON_MODULE.test(spec) || OTHER_ICON_SETS.test(spec))) continue;
+          const names = [spec];
+          const clause = ts.isImportDeclaration(stmt) ? stmt.importClause : null;
+          if (clause?.name) names.push(clause.name.text);
+          const bindings = clause?.namedBindings ?? (ts.isExportDeclaration(stmt) ? stmt.exportClause : null);
+          if (bindings && (ts.isNamedImports(bindings) || ts.isNamedExports(bindings))) {
+            for (const el of bindings.elements) names.push((el.propertyName ?? el.name).text);
+          }
+          for (const name of names) {
+            if (BANNED_ICON.test(name)) hits.push({ line: lineOf(sf.text, stmt.getStart(sf)), message: `${name} is a sparkle or lightning icon: use bot or agents for AI, or no icon` });
+          }
+        }
+        return hits;
+      },
+      message: "no sparkle or lightning icons",
+    },
+    {
+      id: "no-sparkle-or-lightning-emoji",
+      doc: 'CLAUDE.md, Project specifics: "No sparkle, magic or lightning icons, in any icon set or as emoji."',
+      files: ["src/**/*.{ts,tsx,js,jsx,mjs,css,json,md,mdx}"],
+      exclude: GENERATED,
+      pattern: /[\u2728\u26A1\u{1FA84}\u{1F31F}\u{1F4AB}]/u,
+      message: "no sparkle, lightning, wand or star emoji in the product",
     },
   ],
 };

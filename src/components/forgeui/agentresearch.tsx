@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowEnterLeft, Search } from "@/components/jiggicons";
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -56,21 +57,6 @@ function FitScale({
   );
 }
 
-const Search = ({ className = "" }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <circle cx="11" cy="11" r="7" />
-    <path d="M16.5 16.5 21 21" />
-  </svg>
-);
-
 const PulseDots = () => (
   <span className="grid shrink-0 grid-cols-3 gap-0.5">
     {[0, 1, 2].map((r) =>
@@ -86,24 +72,9 @@ const PulseDots = () => (
   </span>
 );
 
-const Branch = ({ className = "" }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M5 5v6a3 3 0 0 0 3 3h11" />
-    <path d="m15 10 5 4-5 4" />
-  </svg>
-);
-
 const Result = ({ title, subtitle }: { title: string; subtitle: string }) => (
   <div className="flex items-start gap-2.5">
-    <Branch className="mt-0.5 size-4 shrink-0 text-neutral-400 dark:text-neutral-600" />
+    <ArrowEnterLeft className="mt-0.5 size-4 shrink-0 text-neutral-400 dark:text-neutral-600" animate="none" />
     <div className="min-w-0 flex-1">
       <p className="truncate text-[13px] font-medium text-neutral-600 dark:text-neutral-300">
         {title}
@@ -140,7 +111,7 @@ const AgentResearch = () => {
 
           <div className="mt-4 flex flex-col items-start gap-2.5 rounded-t-xl border border-b-0 border-neutral-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-neutral-800 dark:bg-neutral-950 dark:shadow-none">
             <div className="flex w-full gap-2.5 border-b px-4 py-3">
-              <Search className="size-4.5 shrink-0 text-neutral-400 dark:text-neutral-500" />
+              <Search className="size-4.5 shrink-0 text-neutral-400 dark:text-neutral-500" animate="none" />
               <span className="truncate text-[13.5px] text-neutral-700 dark:text-neutral-200">
                 Best budget standing desks under $400 — 2026 picks
               </span>

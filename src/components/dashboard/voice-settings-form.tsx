@@ -11,7 +11,8 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Check, Copy, Loader2, RefreshCw } from "lucide-react";
+import { ArrowSync, Checkmark, Copy, SpinnerArc } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 
@@ -83,6 +84,7 @@ export function VoiceSettingsForm({
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      playIconSound(Copy);
       setTimeout(() => setCopied(false), 1500);
     } catch {
       /* clipboard unavailable */
@@ -133,10 +135,10 @@ export function VoiceSettingsForm({
             <div className="flex h-8 items-center gap-1 rounded-[4px] border border-border bg-muted/40 pl-2.5 pr-0.5">
               <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{url}</code>
               <Button variant="ghost" size="icon-xs" onClick={copy} aria-label="Copy voice webhook URL">
-                {copied ? <Check className="size-4 text-success" strokeWidth={1.6} /> : <Copy className="size-4" strokeWidth={1.6} />}
+                {copied ? <Checkmark animate="mount" className="size-4 text-success" /> : <Copy className="size-4" />}
               </Button>
               <Button variant="ghost" size="icon-xs" onClick={rotate} disabled={rotating} aria-label="Generate a new link">
-                {rotating ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : <RefreshCw className="size-4" strokeWidth={1.6} />}
+                {rotating ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : <ArrowSync className="size-4" />}
               </Button>
             </div>
           </motion.div>

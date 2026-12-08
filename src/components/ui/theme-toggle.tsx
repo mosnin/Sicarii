@@ -1,7 +1,7 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { Sun, Moon } from "lucide-react";
+import { WeatherMoon, WeatherSunny } from "@/components/jiggicons";
 import { useEffect, useState } from "react";
 
 export function ThemeToggle() {
@@ -20,9 +20,9 @@ export function ThemeToggle() {
       aria-label="Toggle theme"
     >
       {theme === "dark" ? (
-        <Sun className="size-4" />
+        <WeatherSunny className="size-4" />
       ) : (
-        <Moon className="size-4" />
+        <WeatherMoon className="size-4" />
       )}
     </button>
   );

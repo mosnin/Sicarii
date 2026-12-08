@@ -14,21 +14,7 @@
 import React from "react";
 
 import { FitScale } from "./fit-scale";
-
-const Search = ({ className = "" }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <circle cx="11" cy="11" r="7" />
-    <path d="M16.5 16.5 21 21" />
-  </svg>
-);
+import { ArrowEnterLeft, Search } from "@/components/jiggicons";
 
 const PulseDots = () => (
   <span className="grid shrink-0 grid-cols-3 gap-0.5">
@@ -45,24 +31,9 @@ const PulseDots = () => (
   </span>
 );
 
-const Branch = ({ className = "" }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M5 5v6a3 3 0 0 0 3 3h11" />
-    <path d="m15 10 5 4-5 4" />
-  </svg>
-);
-
 const Result = ({ title, subtitle }: { title: string; subtitle: string }) => (
   <div className="flex items-start gap-2.5">
-    <Branch className="mt-0.5 size-4 shrink-0 text-primary" />
+    <ArrowEnterLeft className="mt-0.5 size-4 shrink-0 text-primary" animate="none" />
     <div className="min-w-0 flex-1">
       <p className="truncate text-[13px] text-foreground">
         {title}
@@ -99,7 +70,7 @@ export function DiscoverResearch() {
 
           <div className="mt-4 flex flex-col items-start gap-2.5 rounded-xl border border-border bg-card">
             <div className="flex w-full gap-2.5 border-b border-border px-4 py-3">
-              <Search className="size-4.5 shrink-0 text-muted-foreground" />
+              <Search className="size-4.5 shrink-0 text-muted-foreground" animate="none" />
               <span className="truncate text-[13.5px] text-foreground">
                 Series B · fintech · New York · hiring RevOps
               </span>

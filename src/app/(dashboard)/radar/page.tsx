@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Loader2, ChevronDown, Trash2, ExternalLink } from "lucide-react";
+import { ChevronDown, Delete, Open, SpinnerArc } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +59,7 @@ export default function RadarPage() {
 
   async function remove(id: string) {
     if (!confirm("Delete this radar and its history?")) return;
+    playIconSound(Delete);
     await fetch(`/api/intent-monitors?id=${id}`, { method: "DELETE" });
     load();
   }
@@ -125,7 +127,7 @@ export default function RadarPage() {
                 {err && <p className="text-xs text-destructive">{err}</p>}
                 <div className="flex justify-end">
                   <Button size="sm" onClick={create} disabled={busy || !query.trim()}>
-                    {busy ? <Loader2 className="mr-1.5 size-4 animate-spin" strokeWidth={1.6} /> : null} Create radar
+                    {busy ? <SpinnerArc animate="none" className="mr-1.5 size-4 animate-spin" /> : null} Create radar
                   </Button>
                 </div>
               </div>
@@ -182,7 +184,7 @@ function RadarCard({ monitor, delay, onDelete }: { monitor: Monitor; delay: numb
       <FloatIn delay={delay}>
         <div className="flex items-center justify-between gap-3 px-3 py-2">
           <button type="button" onClick={toggle} aria-label="History" className="flex size-6 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-foreground">
-            <ChevronDown className={cn("size-4 transition-transform", !expanded && "-rotate-90")} strokeWidth={1.6} />
+            <ChevronDown className={cn("size-4 transition-transform", !expanded && "-rotate-90")} />
           </button>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
@@ -200,10 +202,10 @@ function RadarCard({ monitor, delay, onDelete }: { monitor: Monitor; delay: numb
           </p>
           <div className="flex shrink-0 items-center gap-1">
             <Button size="sm" variant="outline" onClick={runNow} disabled={running}>
-              {running ? <Loader2 className="mr-1.5 size-4 animate-spin" strokeWidth={1.6} /> : null} Run now
+              {running ? <SpinnerArc animate="none" className="mr-1.5 size-4 animate-spin" /> : null} Run now
             </Button>
             <Button size="icon-sm" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={onDelete}>
-              <Trash2 className="size-4" strokeWidth={1.6} />
+              <Delete className="size-4" />
             </Button>
           </div>
         </div>
@@ -262,7 +264,7 @@ function RunRow({ run, onChanged }: { run: Run; onChanged: () => void }) {
       <tr>
         <td>
           <button type="button" onClick={() => setShow((s) => !s)} className="flex items-center gap-1.5 text-left text-sm">
-            <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", !show && "-rotate-90")} strokeWidth={1.6} />
+            <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", !show && "-rotate-90")} />
             <span className="whitespace-nowrap text-foreground">{new Date(run.createdAt).toLocaleString()}</span>
           </button>
         </td>
@@ -271,7 +273,7 @@ function RunRow({ run, onChanged }: { run: Run; onChanged: () => void }) {
         <td>
           {!run.addedToCrm && items.length > 0 && (
             <Button size="sm" variant="outline" className="h-6" onClick={addToCrm} disabled={adding}>
-              {adding ? <Loader2 className="mr-1.5 size-4 animate-spin" strokeWidth={1.6} /> : null} Add to CRM
+              {adding ? <SpinnerArc animate="none" className="mr-1.5 size-4 animate-spin" /> : null} Add to CRM
             </Button>
           )}
           {run.addedToCrm && <Badge variant="success">in CRM</Badge>}
@@ -290,7 +292,7 @@ function RunRow({ run, onChanged }: { run: Run; onChanged: () => void }) {
                 {items.length === 0 ? <li className="text-xs text-muted-foreground">Nothing pulled.</li> : items.map((it, i) => (
                   <li key={i} className="text-sm">
                     <a href={it.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
-                      {it.title || it.url} <ExternalLink className="size-3" strokeWidth={1.6} />
+                      {it.title || it.url} <Open className="size-3" />
                     </a>
                     {it.summary && <p className="line-clamp-2 text-xs text-muted-foreground">{it.summary}</p>}
                   </li>

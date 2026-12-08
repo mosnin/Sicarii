@@ -2,7 +2,7 @@
 
 import { Dialog as ArkDialog, useDialogContext } from "@ark-ui/react/dialog";
 import { Portal } from "@ark-ui/react/portal";
-import { XIcon } from "lucide-react";
+import { Dismiss } from "@/components/jiggicons";
 import type React from "react";
 import { tv, type VariantProps } from "tailwind-variants";
 import { cn } from "@/lib/utils";
@@ -175,7 +175,7 @@ export const SheetContent = (props: SheetContentProps) => {
                 size="icon-sm"
                 variant="ghost"
               >
-                <XIcon />
+                <Dismiss />
               </Button>
             </SheetClose>
           )}

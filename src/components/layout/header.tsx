@@ -9,7 +9,7 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { AsciiField } from "@/components/dashboard/ascii-field";
-import { Menu, X, ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowRight, ChevronDown, Dismiss, Navigation } from "@/components/jiggicons";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -290,7 +290,7 @@ export function Header() {
                 className="flex size-8 cursor-pointer items-center justify-center rounded-[4px] text-foreground transition-colors hover:bg-hover lg:hidden"
                 onClick={() => setMobileOpen(true)}
               >
-                <Menu size={18} strokeWidth={1.6} />
+                <Navigation size={18} />
               </button>
             </div>
           </div>
@@ -349,7 +349,7 @@ export function Header() {
                     className="flex size-10 items-center justify-center rounded-[4px] border border-border bg-background text-foreground transition-colors hover:bg-hover"
                     onClick={() => setMobileOpen(false)}
                   >
-                    <X size={18} strokeWidth={1.6} />
+                    <Dismiss size={18} />
                   </button>
                 </div>
               </div>

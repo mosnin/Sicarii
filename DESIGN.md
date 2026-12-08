@@ -216,6 +216,31 @@ MCP-client logos) is the only social-proof band until then.
   headings or beside stats.
 - Icons only as functional affordances **inside** buttons, nav/dock items, and
   compact list rows (send, stop, close, trash, copy, eye, plus, back, theme toggle).
+- **Every icon is a Jiggicon** from `@/components/jiggicons`. The ids live in
+  `jiggicons.icons.json`; `scripts/sync-jiggicons.mjs` builds the folder before
+  dev, build, typecheck and test (`pnpm icons` by hand). The folder is
+  gitignored: the drawings are licensed to the key holder, and without
+  `JIGGICONS_LICENSE_KEY` paid icons build as a neutral placeholder square.
+  Swap a lucide name through the shared Admetos icon map, never by eye
+  (`check` is a bank cheque, use `checkmark`; `phone` is a smartphone, use `call`).
+- **Banned:** sparkle, magic, wand and lightning icons, in any set, and the emoji
+  for them. AI and agent concepts use `agents` (or `bot`); "fast" gets no icon.
+- **Brand marks** (other companies) are `BrandLogo` (`components/brand-logo.tsx`),
+  never an icon library. The `λ` mark is `LogoMark`, not an icon.
+- **Motion:** controls keep the default `animate="hover"` (hover and keyboard
+  focus on the surrounding button or link). Spinners, status glyphs, toasts,
+  input adornments, breadcrumbs and dense rows use `animate="none"`. A copied
+  tick plays once on mount; an empty state's icon plays once on mount.
+- **Variants:** `outline`; `solid` for the active nav row and a stop square.
+  Colour is `currentColor`, size is the usual `size-*` class.
+- **Sound** only where the person caused something that matters: sending a
+  message to Scalar, approving an autopilot plan or a breakup email, copying,
+  confirming a delete, running enrichment. `playIconSound(Icon)` from
+  `lib/sounds.ts`, never the `sound` prop on a hover icon. Settings has one
+  **Sounds** switch (on by default, kept in this browser like the theme); off
+  calls the runtime's `setVolume(0)`.
+- `pnpm lint:arch` fails on another icon set, a banned icon id or name, and the
+  banned emoji (`tests/icon-guard.test.ts` proves it).
 
 ---
 

@@ -1,9 +1,5 @@
 import Link from "next/link";
-import {
-  Users,
-  Building2,
-  Plus,
-} from "lucide-react";
+import { Add, Building, People } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -66,7 +62,7 @@ export default async function CrmPage({
           </Button>
           <Button asChild>
             <Link href={tab === "entities" ? "/crm/entity/new" : "/crm/new"}>
-              <Plus className="size-4" strokeWidth={1.6} />
+              <Add className="size-4" />
               {tab === "entities" ? "Add entity" : "Add contact"}
             </Link>
           </Button>
@@ -178,7 +174,7 @@ async function ContactsList({ userId, page }: { userId: string; page: number }) 
     return (
       <Card>
         <EmptyState
-          icon={Users}
+          icon={People}
           title="Let's find your people"
           description="Tell Scalar who you sell to and it discovers real people into your CRM, verified and deduped. Or add one by hand."
           action={
@@ -188,7 +184,7 @@ async function ContactsList({ userId, page }: { userId: string; page: number }) 
               </Button>
               <Button variant="outline" asChild>
                 <Link href="/crm/new">
-                  <Plus className="size-4" strokeWidth={1.6} />
+                  <Add className="size-4" />
                   Add manually
                 </Link>
               </Button>
@@ -229,7 +225,7 @@ async function EntitiesList({ userId, page }: { userId: string; page: number }) 
     return (
       <Card>
         <EmptyState
-          icon={Building2}
+          icon={Building}
           title="Let's find your companies"
           description="Describe your ideal customer and Scalar discovers matching businesses with full profiles, straight into your pipeline. Or add one by hand."
           action={
@@ -239,7 +235,7 @@ async function EntitiesList({ userId, page }: { userId: string; page: number }) 
               </Button>
               <Button variant="outline" asChild>
                 <Link href="/crm/entity/new">
-                  <Plus className="size-4" strokeWidth={1.6} />
+                  <Add className="size-4" />
                   Add manually
                 </Link>
               </Button>

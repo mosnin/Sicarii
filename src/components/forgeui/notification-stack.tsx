@@ -1,13 +1,11 @@
 "use client";
 
+import { BrandLogo } from "@/components/brand-logo";
 import gsap from "gsap";
 import { cn } from "@/lib/utils";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { GrCursor } from "react-icons/gr";
+import { Cursor } from "@/components/jiggicons";
 import { useGSAP } from "@gsap/react";
-import { RiTwitterXFill } from "react-icons/ri";
-import { SiAnthropic } from "react-icons/si";
-import { BsOpenai } from "react-icons/bs";
 
 type NotificationCardItem = {
   id: string;
@@ -20,21 +18,21 @@ type NotificationCardItem = {
 const notificationItems: NotificationCardItem[] = [
   {
     id: "item1",
-    icon: <BsOpenai className="text-primary size-5.5" />,
+    icon: <BrandLogo name="openai" className="text-primary size-5.5" />,
     title: "ChatGPT Update",
     description: "GPT-4o now for free",
     time: "14 hrs ago",
   },
   {
     id: "item2",
-    icon: <RiTwitterXFill className="text-primary size-5.5" />,
+    icon: <BrandLogo name="x" className="text-primary size-5.5" />,
     title: "New Follower",
     description: "@elonmusk followed you",
     time: "11 hrs ago",
   },
   {
     id: "item3",
-    icon: <SiAnthropic className="text-primary size-5.5" />,
+    icon: <BrandLogo name="anthropic" className="text-primary size-5.5" />,
     title: "Claude Upgrade",
     description: "Claude 3.5 is live",
     time: "7 hrs ago",
@@ -314,7 +312,7 @@ const NotifyStack = ({
             className="absolute top-4 right-7 flex items-center"
           >
             <span className="text-neutral-700 dark:text-neutral-200">
-              <GrCursor className="size-5.5" />
+              <Cursor animate="none" className="size-5.5" />
             </span>
           </div>
         </div>

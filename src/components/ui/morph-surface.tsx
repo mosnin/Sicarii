@@ -10,6 +10,7 @@ import React, {
   type RefObject,
 } from "react"
 import { AnimatePresence, motion } from "motion/react"
+import { Checkmark } from "@/components/jiggicons"
 
 import { cn } from "@/lib/utils"
 
@@ -411,7 +412,7 @@ function MorphSurfaceDock() {
                 }}
                 className="m-0.5"
               >
-                <IconCheck />
+                <Checkmark className="size-4 text-white" animate="mount" />
               </motion.div>
             )}
           </AnimatePresence>
@@ -620,28 +621,6 @@ const MorphSurfaceFeedback = React.forwardRef<
 MorphSurfaceFeedback.displayName = "MorphSurfaceFeedback"
 
 // Utility components
-function IconCheck() {
-  return (
-    <svg
-      width="16px"
-      height="16px"
-      viewBox="0 0 24 24"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      color="white"
-    >
-      <title>Icon Check</title>
-      <path
-        d="M5 13L9 17L19 7"
-        stroke="currentColor"
-        strokeWidth="2px"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
 function Kbd({
   children,
   className,

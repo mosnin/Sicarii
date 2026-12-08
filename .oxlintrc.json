@@ -10,5 +10,27 @@
     "design-system": {
       "primitives": "src/components/ui"
     }
+  },
+  "rules": {
+    "design-system/one-way-imports": [
+      "error",
+      {
+        "layers": [
+          "src/components/jiggicons",
+          "src/components/ui",
+          "src/components",
+          "src/app"
+        ]
+      }
+    ],
+    "design-system/icon-button-label": [
+      "error",
+      {
+        "libraries": [
+          "jiggicons-react",
+          "@/components/jiggicons"
+        ]
+      }
+    ]
   }
 }

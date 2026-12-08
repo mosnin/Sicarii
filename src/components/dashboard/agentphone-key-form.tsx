@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Check, Loader2, Pencil, Trash2 } from "lucide-react";
+import { Checkmark, Delete, Edit, SpinnerArc } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -57,7 +57,7 @@ export function AgentPhoneKeyForm({ initialLast4 }: { initialLast4: string | nul
             </div>
             <div className="flex items-center gap-1">
               <Button variant="ghost" size="icon-sm" onClick={() => setEditing(true)}>
-                <Pencil className="size-4" strokeWidth={1.6} />
+                <Edit className="size-4" />
               </Button>
               <Button
                 variant="ghost"
@@ -65,7 +65,7 @@ export function AgentPhoneKeyForm({ initialLast4 }: { initialLast4: string | nul
                 onClick={() => save("")}
                 className="hover:text-destructive"
               >
-                <Trash2 className="size-4" strokeWidth={1.6} />
+                <Delete className="size-4" />
               </Button>
             </div>
           </motion.div>
@@ -88,7 +88,7 @@ export function AgentPhoneKeyForm({ initialLast4 }: { initialLast4: string | nul
             />
             <div className="flex items-center gap-2">
               <Button onClick={() => save(value.trim())} disabled={!value.trim() || status === "saving"}>
-                {status === "saving" ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : null}
+                {status === "saving" ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : null}
                 Save key
               </Button>
               {last4 && (
@@ -109,7 +109,7 @@ export function AgentPhoneKeyForm({ initialLast4 }: { initialLast4: string | nul
             exit={{ opacity: 0 }}
             className="flex items-center gap-1 text-xs font-medium text-success"
           >
-            <Check className="size-4" strokeWidth={1.6} /> Saved
+            <Checkmark animate="none" className="size-4" /> Saved
           </motion.p>
         )}
         {status === "error" && (

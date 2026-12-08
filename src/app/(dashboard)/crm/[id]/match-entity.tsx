@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Building2, RefreshCw } from "lucide-react";
+import { ArrowSync, Building } from "@/components/jiggicons";
 import { motion } from "motion/react";
 import { Button } from "@/components/ui/button";
 
@@ -37,10 +37,10 @@ export function MatchEntity({ contactId }: { contactId: string }) {
       <Button size="sm" variant="outline" className="mt-2.5" onClick={match} disabled={busy}>
         {busy ? (
           <motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="inline-flex">
-            <RefreshCw className="size-3.5" strokeWidth={1.6} />
+            <ArrowSync className="size-3.5" />
           </motion.span>
         ) : (
-          <Building2 className="size-3.5" strokeWidth={1.6} />
+          <Building className="size-3.5" />
         )}
         {busy ? "Matching…" : "Match to company"}
       </Button>

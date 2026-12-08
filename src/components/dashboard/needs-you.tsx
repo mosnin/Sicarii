@@ -12,7 +12,7 @@
 
 import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/jiggicons";
 
 export type NeedsData = {
   replied: number;
@@ -86,9 +86,8 @@ export function NeedsYou({ needs }: { needs: NeedsData }) {
                   {item.count} {item.title}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-fg-tertiary">{item.body}</span>
-                <ArrowRight
+                <ArrowRight animate="none"
                   className="size-4 shrink-0 text-fg-tertiary opacity-0 transition-opacity group-hover:opacity-100"
-                  strokeWidth={1.6}
                 />
               </Link>
             </motion.li>

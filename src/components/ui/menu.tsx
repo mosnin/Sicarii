@@ -7,7 +7,7 @@ import {
   type MenuContentProps,
   useMenuContext,
 } from "@ark-ui/react/menu";
-import { CheckIcon, ChevronRight } from "lucide-react";
+import { Checkmark, ChevronRight } from "@/components/jiggicons";
 import type React from "react";
 import { tv, type VariantProps } from "tailwind-variants";
 import { cn } from "@/lib/utils";
@@ -211,7 +211,7 @@ export const MenuCheckboxItem = (
           "pointer-events-none"
         )}
       >
-        <CheckIcon />
+        <Checkmark animate="none" />
       </ArkMenu.ItemIndicator>
 
       <ArkMenu.ItemText>{children}</ArkMenu.ItemText>
@@ -274,7 +274,7 @@ export const MenuRadioItem = (
       {...rest}
     >
       <ArkMenu.ItemIndicator className="pointer-events-none absolute inset-s-2 flex size-3.5 items-center justify-center">
-        <CheckIcon />
+        <Checkmark animate="none" />
       </ArkMenu.ItemIndicator>
 
       <ArkMenu.ItemText data-slot="menu-radio-item-text">

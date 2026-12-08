@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { Checkmark } from "@/components/jiggicons";
 import { SignUp } from "@clerk/nextjs";
 import { clerkAppearance } from "@/lib/clerk-appearance";
 import { cn } from "@/lib/utils";
@@ -52,7 +52,7 @@ export function SignUpForm() {
               agreed ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"
             )}
           >
-            {agreed && <Check className="size-3" strokeWidth={3} />}
+            {agreed && <Checkmark className="size-3" />}
           </span>
           <span className="text-sm leading-relaxed text-muted-foreground">
             I agree to Scalar&apos;s{" "}

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowLeft, Loader2, Search } from "lucide-react";
+import { ArrowLeft, Search, SpinnerArc } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FloatIn } from "@/components/ui/float-in";
@@ -74,7 +74,7 @@ export default function EntityMapPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <Link href="/crm?tab=entities" className="inline-flex h-7 items-center gap-1 rounded-[4px] px-1.5 -ml-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
-          <ArrowLeft className="size-4" strokeWidth={1.6} /> Back to CRM
+          <ArrowLeft className="size-4" /> Back to CRM
         </Link>
         {status && <span className="text-xs text-muted-foreground">{status}</span>}
       </div>
@@ -87,7 +87,7 @@ export default function EntityMapPage() {
 
       {/* Find entities here */}
       <div className="relative">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.6} />
+        <Search animate="none" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -96,7 +96,7 @@ export default function EntityMapPage() {
           className="h-9 pl-8 pr-28"
         />
         <Button size="sm" onClick={findHere} disabled={finding || !query.trim()} className="absolute right-1 top-1/2 -translate-y-1/2">
-          {finding ? <Loader2 className="size-4 animate-spin" /> : null} Find here
+          {finding ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : null} Find here
         </Button>
       </div>
 

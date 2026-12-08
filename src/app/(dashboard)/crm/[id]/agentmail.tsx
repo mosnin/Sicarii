@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Mail, KeyRound } from "lucide-react";
+import { Key, Mail } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 
 type Thread = {
@@ -38,7 +38,7 @@ export function ContactAgentMail({ contactId }: { contactId: string }) {
     <section className="rounded-[8px] border border-border bg-background">
       <header className="flex h-10 items-center justify-between border-b border-border px-3">
         <h2 className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-          <Mail className="size-4 text-muted-foreground" strokeWidth={1.6} />
+          <Mail animate="none" className="size-4 text-muted-foreground" />
           Email
         </h2>
       </header>
@@ -58,7 +58,7 @@ export function ContactAgentMail({ contactId }: { contactId: string }) {
             </p>
             <Button asChild size="sm" variant="outline" className="mt-3">
               <Link href="/settings">
-                <KeyRound className="size-3.5" strokeWidth={1.6} />
+                <Key className="size-3.5" />
                 Add API key in settings
               </Link>
             </Button>

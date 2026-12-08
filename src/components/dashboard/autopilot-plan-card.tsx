@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
-import { Loader2, ChevronDown, Pause, CheckCircle2 } from "lucide-react";
+import { CheckmarkCircle, ChevronDown, Pause, SpinnerArc } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -72,7 +73,10 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
       const res = await fetch(`/api/autopilot-plans/${plan.id}/${action}`, { method: "POST" });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) setNote(d.error ?? `Couldn't ${action} the plan.`);
-      else router.refresh();
+      else {
+        if (action === "approve") playIconSound(CheckmarkCircle);
+        router.refresh();
+      }
     } finally {
       setBusy(false);
     }
@@ -110,13 +114,13 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
           <div className="flex shrink-0 items-center gap-2">
             {canApprove && (
               <Button size="sm" onClick={() => act("approve")} disabled={busy}>
-                {busy ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : <CheckCircle2 className="size-4" strokeWidth={1.6} />}
+                {busy ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : <CheckmarkCircle className="size-4" />}
                 Approve
               </Button>
             )}
             {canPause && (
               <Button size="sm" variant="outline" onClick={() => act("pause")} disabled={busy}>
-                {busy ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : <Pause className="size-4" strokeWidth={1.6} />}
+                {busy ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : <Pause className="size-4" />}
                 Pause
               </Button>
             )}
@@ -126,7 +130,7 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
               aria-label="Budget and run history"
               className="inline-flex size-7 items-center justify-center rounded-[4px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
-              <ChevronDown className={cn("size-4 transition-transform", expanded && "rotate-180")} strokeWidth={1.6} />
+              <ChevronDown className={cn("size-4 transition-transform", expanded && "rotate-180")} />
             </button>
           </div>
         </div>

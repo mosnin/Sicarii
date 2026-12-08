@@ -1,9 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  ArrowLeft,
-  Inbox,
-} from "lucide-react";
+import { ArrowLeft, MailInbox } from "@/components/jiggicons";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FloatIn } from "@/components/ui/float-in";
@@ -158,7 +155,7 @@ export default async function ContactDetailPage({
           href="/crm"
           className="inline-flex h-7 items-center gap-1 rounded-[4px] px-1.5 -ml-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <ArrowLeft className="size-4" strokeWidth={1.6} />
+          <ArrowLeft className="size-4" />
           Back to CRM
         </Link>
       </FloatIn>
@@ -306,7 +303,7 @@ export default async function ContactDetailPage({
             <LogSocialMessage contactId={contact.id} />
             {conversations.length === 0 ? (
               <EmptyState
-                icon={Inbox}
+                icon={MailInbox}
                 title="No conversations yet"
                 description="Email threads (via AgentMail) and social messages your agent or you log will appear here as one history, labeled by channel."
               />

@@ -14,7 +14,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { X } from "lucide-react";
+import { Dismiss } from "@/components/jiggicons";
 import { CountUp } from "@/components/ui/count-up";
 import { cn } from "@/lib/utils";
 import type { PulseData } from "@/lib/pulse";
@@ -106,7 +106,7 @@ export function PulseMoment({ pulse }: { pulse: PulseData }) {
                   pulse.best ? "" : "ml-auto",
                 )}
               >
-                <X className="size-4" strokeWidth={1.6} />
+                <Dismiss className="size-4" />
               </button>
             </div>
           </div>

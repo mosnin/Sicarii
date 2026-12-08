@@ -1,16 +1,8 @@
 "use client";
 
 import * as React from "react";
-import type { LucideIcon } from "lucide-react";
-import {
-  FileText,
-  Globe,
-  Code2,
-  Newspaper,
-  Database,
-  File,
-  ExternalLink,
-} from "lucide-react";
+import { Code, Database, Document, DocumentText, Globe, News, Open } from "@/components/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 import { cn, Popover, PopoverContent, PopoverTrigger } from "./_adapter";
 import { Citation } from "./citation";
 import type {
@@ -23,13 +15,13 @@ import {
   resolveSafeNavigationHref,
 } from "../shared/media";
 
-const TYPE_ICONS: Record<CitationType, LucideIcon> = {
+const TYPE_ICONS: Record<CitationType, JiggiconComponent> = {
   webpage: Globe,
-  document: FileText,
-  article: Newspaper,
+  document: DocumentText,
+  article: News,
   api: Database,
-  code: Code2,
-  other: File,
+  code: Code,
+  other: Document,
 };
 
 function useHoverPopover(delay = 100) {
@@ -310,7 +302,7 @@ function OverflowItem({ citation, onClick }: OverflowItemProps) {
           className="bg-muted size-4 shrink-0 rounded object-cover"
         />
       ) : (
-        <TypeIcon
+        <TypeIcon animate="none"
           className="text-muted-foreground size-4 shrink-0"
           aria-hidden="true"
         />
@@ -323,7 +315,7 @@ function OverflowItem({ citation, onClick }: OverflowItemProps) {
           {citation.domain}
         </p>
       </div>
-      <ExternalLink className="text-muted-foreground mt-0.5 size-3.5 shrink-0 self-start opacity-0 transition-opacity group-hover:opacity-100" />
+      <Open animate="none" className="text-muted-foreground mt-0.5 size-3.5 shrink-0 self-start opacity-0 transition-opacity group-hover:opacity-100" />
     </button>
   );
 }
@@ -411,7 +403,7 @@ function StackedCitations({
                         className="size-4.5 rounded-full object-cover"
                       />
                     ) : (
-                      <TypeIcon
+                      <TypeIcon animate="none"
                         className="text-muted-foreground size-3"
                         aria-hidden="true"
                       />

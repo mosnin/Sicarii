@@ -1,10 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  ArrowLeft,
-  Plus,
-  Users as UsersIcon,
-} from "lucide-react";
+import { Add, ArrowLeft, People } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -78,7 +74,7 @@ export default async function EntityDetailPage({
           href="/crm?tab=entities"
           className="inline-flex h-7 items-center gap-1 rounded-[4px] px-1.5 -ml-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <ArrowLeft className="size-4" strokeWidth={1.6} />
+          <ArrowLeft className="size-4" />
           Back to entities
         </Link>
       </FloatIn>
@@ -188,7 +184,7 @@ export default async function EntityDetailPage({
             action={
               <Button variant="ghost" size="sm" asChild>
                 <Link href={`/crm/new?entityId=${entity.id}`}>
-                  <Plus className="size-4" strokeWidth={1.6} />
+                  <Add className="size-4" />
                   Add
                 </Link>
               </Button>
@@ -196,7 +192,7 @@ export default async function EntityDetailPage({
           >
             {contacts.length === 0 ? (
               <EmptyState
-                icon={UsersIcon}
+                icon={People}
                 title="No contacts on this entity"
                 description="Enrich the business to pull its contacts, or add people manually and assign them here."
               />

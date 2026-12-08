@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useReducer, useState } from "react";
-import { Link2, Mail, Phone, RefreshCw, Sparkles, Check } from "lucide-react";
+import { Agents, ArrowSync, Call, Checkmark, Link, Mail } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { motion } from "motion/react";
 import { Button } from "@/components/ui/button";
 
@@ -22,6 +23,7 @@ export function ContactEnrichAll({ contactId, missing }: { contactId: string; mi
   const targets = complete ? ALL_FIELDS : missing;
 
   async function enrichAll() {
+    playIconSound(Agents);
     setRunning(true);
     setNote(null);
     let found = 0;
@@ -53,12 +55,12 @@ export function ContactEnrichAll({ contactId, missing }: { contactId: string; mi
       <Button size="sm" onClick={enrichAll} disabled={running} className="w-full">
         {running ? (
           <motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="inline-flex">
-            <RefreshCw className="size-4" strokeWidth={1.6} />
+            <ArrowSync className="size-4" />
           </motion.span>
         ) : complete ? (
-          <Check className="size-4" strokeWidth={1.6} />
+          <Checkmark className="size-4" />
         ) : (
-          <Sparkles className="size-4" strokeWidth={1.6} />
+          <Agents className="size-4" />
         )}
         {running ? "Enriching…" : complete ? "Re-enrich" : `Enrich (${missing.length} to find)`}
       </Button>
@@ -68,9 +70,9 @@ export function ContactEnrichAll({ contactId, missing }: { contactId: string; mi
 }
 
 const META: Record<Field, { label: string; icon: typeof Mail }> = {
-  linkedin: { label: "Find LinkedIn", icon: Link2 },
+  linkedin: { label: "Find LinkedIn", icon: Link },
   email: { label: "Find email", icon: Mail },
-  phone: { label: "Find phone", icon: Phone },
+  phone: { label: "Find phone", icon: Call },
 };
 
 // Enrichment buttons for a contact - one per *missing* field. Once a field is
@@ -121,10 +123,10 @@ export function ContactEnrich({
             <Button key={f} variant="outline" size="sm" onClick={() => run(f)} disabled={isBusy}>
               {isBusy ? (
                 <motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="inline-flex">
-                  <RefreshCw className="size-3.5" strokeWidth={1.6} />
+                  <ArrowSync className="size-3.5" />
                 </motion.span>
               ) : (
-                <Icon className="size-3.5" strokeWidth={1.6} />
+                <Icon className="size-3.5" />
               )}
               {label}
             </Button>

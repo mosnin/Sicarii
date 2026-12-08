@@ -13,27 +13,18 @@ import {
 } from "motion/react";
 import { cn } from "@/lib/utils";
 import { AsciiField } from "@/components/dashboard/ascii-field";
-import {
-  Home,
-  Radar,
-  Users,
-  Bot,
-  BookOpen,
-  LayoutGrid,
-  X,
-  ArrowUpRight,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowUpRight, BookOpen, Bot, Dismiss, Grid, Home, People, Radar } from "@/components/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 
 // ── Dock items ──────────────────────────────────────────────────────────────
 // The dock is the primary navigation: an Apple-style magnifying dock. Real
 // routes only, verified under src/app/(dashboard)/.
-type DockItem = { label: string; href: string; icon: LucideIcon; accent?: boolean };
+type DockItem = { label: string; href: string; icon: JiggiconComponent; accent?: boolean };
 
 const dockItems: DockItem[] = [
   { label: "Home", href: "/dashboard", icon: Home },
   { label: "Discover", href: "/discover", icon: Radar },
-  { label: "CRM", href: "/crm", icon: Users },
+  { label: "CRM", href: "/crm", icon: People },
   { label: "Agent", href: "/agent", icon: Bot, accent: true },
   { label: "Context", href: "/product-context", icon: BookOpen },
 ];
@@ -114,7 +105,7 @@ function DockButton({
           )}
         >
           <motion.span style={{ width: iconSize, height: iconSize }} className="flex">
-            <Icon className="size-full" strokeWidth={item.accent ? 2.4 : 2} />
+            <Icon variant={active ? "solid" : "outline"} className="size-full" />
           </motion.span>
         </span>
 
@@ -211,7 +202,7 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
                 )}
               >
                 <motion.span style={{ width: appsIcon, height: appsIcon }} className="flex">
-                  <LayoutGrid className="size-full" />
+                  <Grid className="size-full" />
                 </motion.span>
               </span>
             </motion.div>
@@ -261,7 +252,7 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
                   aria-label="Close"
                   className="flex size-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white transition-colors hover:bg-white/10"
                 >
-                  <X className="size-5" />
+                  <Dismiss className="size-5" />
                 </button>
               </div>
 
@@ -291,7 +282,7 @@ export function AppDock({ isStaff = false }: { isStaff?: boolean }) {
                           >
                             {String(i + 1).padStart(2, "0")}
                           </span>
-                          <ArrowUpRight
+                          <ArrowUpRight animate="none"
                             className={cn(
                               "size-5 -translate-y-0.5 translate-x-0.5 opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:translate-y-0 group-hover:opacity-100",
                               tile.highlight ? "text-orange" : "text-white"

@@ -10,7 +10,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/jiggicons";
 import { SidePanel } from "@/components/ui/side-panel";
 
 export function ManifestoRail() {
@@ -51,7 +51,7 @@ export function ManifestoRail() {
             className="mt-6 inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
           >
             Read the manifesto
-            <ArrowRight className="size-4" strokeWidth={1.6} />
+            <ArrowRight className="size-4" />
           </Link>
         </div>
       </SidePanel>

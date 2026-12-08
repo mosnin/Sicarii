@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Check, Loader2 } from "lucide-react";
+import { Checkmark, SpinnerArc } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 
 const PLACEHOLDER = `What you sell, who it's for, and why it wins. The more Scalar knows, the sharper its outreach.
@@ -74,7 +74,7 @@ export function ProductContextEditor({ initial }: { initial: string }) {
                   transition={{ duration: 0.15 }}
                   className="flex items-center gap-1 text-xs font-medium text-success"
                 >
-                  <Check className="size-4" strokeWidth={1.6} /> Saved
+                  <Checkmark animate="none" className="size-4" /> Saved
                 </motion.span>
               )}
               {status === "error" && (
@@ -91,7 +91,7 @@ export function ProductContextEditor({ initial }: { initial: string }) {
             </AnimatePresence>
             <Button onClick={save} disabled={!dirty || status === "saving"} size="sm">
               {status === "saving" && (
-                <Loader2 className="size-4 animate-spin" strokeWidth={1.6} />
+                <SpinnerArc animate="none" className="size-4 animate-spin" />
               )}
               {status === "saving" ? "Saving…" : "Save context"}
             </Button>

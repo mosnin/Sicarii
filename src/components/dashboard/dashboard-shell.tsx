@@ -33,21 +33,8 @@ import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { AccountControl, AccountControlsProvider, WorkspaceControl } from "@/components/dashboard/account-controls";
 import { AsciiField } from "@/components/dashboard/ascii-field";
-import {
-  Home,
-  Radar,
-  Telescope,
-  Users,
-  Crosshair,
-  BookOpen,
-  LayoutGrid,
-  X,
-  ChevronRight,
-  PanelLeft,
-  PanelLeftClose,
-  Settings,
-  Gauge,
-} from "lucide-react";
+import { Binoculars, BookOpen, ChevronRight, Dismiss, Gauge, Grid, Home, PanelLeft, PanelLeftContract, People, Radar, Settings, Target } from "@/components/jiggicons";
+import type { JiggiconAnimate, JiggiconVariant } from "jiggicons-react";
 
 // ── MobileNavContext ──────────────────────────────────────────────────────────
 
@@ -61,8 +48,9 @@ export function useMobileNav() {
 
 // ── Shared nav data ──────────────────────────────────────────────────────────
 
-// Icons may be lucide icons or our own brand mark; both accept className.
-type NavIcon = ComponentType<{ className?: string; strokeWidth?: number }>;
+// Icons are Jiggicons or our own brand mark; both accept className. The
+// active row draws its Jiggicon solid; the mark ignores the variant.
+type NavIcon = ComponentType<{ className?: string; variant?: JiggiconVariant; animate?: JiggiconAnimate }>;
 
 type NavItem = {
   label: string;
@@ -78,10 +66,10 @@ const ScalarLogoIcon: NavIcon = ({ className }) => <LogoMark className={classNam
 
 export const NAV_ITEMS: NavItem[] = [
   { label: "Home", href: "/dashboard", icon: Home, section: "workspace" },
-  { label: "Discover", href: "/discover", icon: Telescope, section: "workspace" },
+  { label: "Discover", href: "/discover", icon: Binoculars, section: "workspace" },
   { label: "Radar", href: "/radar", icon: Radar, section: "workspace" },
-  { label: "CRM", href: "/crm", icon: Users, section: "workspace" },
-  { label: "Field", href: "/field", icon: Crosshair, section: "workspace" },
+  { label: "CRM", href: "/crm", icon: People, section: "workspace" },
+  { label: "Field", href: "/field", icon: Target, section: "workspace" },
   { label: "Autopilot", href: "/autopilot", icon: Gauge, section: "workspace" },
   { label: "Scalar", href: "/agent", icon: ScalarLogoIcon, section: "agent" },
   { label: "Context", href: "/product-context", icon: BookOpen, section: "agent" },
@@ -231,11 +219,11 @@ function NavRow({
       )}
     >
       <Icon
+        variant={active ? "solid" : "outline"}
         className={cn(
           "size-4 shrink-0",
           active ? "text-foreground" : "text-fg-secondary group-hover:text-foreground"
         )}
-        strokeWidth={active ? 2 : 1.6}
       />
       <span className="truncate">{item.label}</span>
     </Link>
@@ -281,7 +269,7 @@ function Sidebar({
           aria-label="Collapse sidebar"
           className="flex size-6 items-center justify-center rounded-[4px] text-fg-tertiary opacity-0 transition-[opacity,background-color] duration-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100 group-hover/ws:opacity-100"
         >
-          <PanelLeftClose className="size-4" strokeWidth={1.6} />
+          <PanelLeftContract className="size-4" />
         </button>
       </div>
 
@@ -320,7 +308,7 @@ function Sidebar({
               : "text-fg-secondary hover:bg-hover hover:text-foreground"
           )}
         >
-          <LayoutGrid className="size-4 shrink-0" strokeWidth={1.6} />
+          <Grid className="size-4 shrink-0" />
           <span>Apps</span>
         </button>
         {settings && (
@@ -369,7 +357,7 @@ function MobileBottomNav({
                   active ? "bg-pressed text-foreground" : "text-fg-tertiary"
                 )}
               >
-                <Icon className="h-4.5 w-4.5" strokeWidth={active ? 2 : 1.6} />
+                <Icon variant={active ? "solid" : "outline"} className="h-4.5 w-4.5" />
               </span>
             </Link>
           );
@@ -390,7 +378,7 @@ function MobileBottomNav({
               launchpadOpen ? "bg-pressed text-foreground" : "text-fg-tertiary"
             )}
           >
-            <LayoutGrid className="h-4.5 w-4.5" strokeWidth={1.6} />
+            <Grid className="h-4.5 w-4.5" />
           </span>
         </button>
       </div>
@@ -452,7 +440,7 @@ function Launchpad({
           >
             <div className="flex h-10 shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5">
               <div className="flex items-center gap-2 text-sm">
-                <LayoutGrid className="size-4 text-fg-tertiary" strokeWidth={1.6} />
+                <Grid animate="none" className="size-4 text-fg-tertiary" />
                 <span className="font-medium text-foreground">Apps</span>
                 <span className="text-fg-tertiary">Everything in Scalar</span>
               </div>
@@ -462,7 +450,7 @@ function Launchpad({
                 aria-label="Close"
                 className="flex size-7 items-center justify-center rounded-[4px] text-fg-tertiary transition-colors hover:bg-hover hover:text-foreground"
               >
-                <X className="size-4" strokeWidth={1.6} />
+                <Dismiss className="size-4" />
               </button>
             </div>
 
@@ -497,9 +485,8 @@ function Launchpad({
                             {tile.description}
                           </span>
                         </span>
-                        <ChevronRight
+                        <ChevronRight animate="none"
                           className="size-4 shrink-0 text-fg-light opacity-0 transition-opacity group-hover:opacity-100"
-                          strokeWidth={1.6}
                         />
                       </Link>
                     </li>
@@ -546,7 +533,7 @@ function PageTopBar({
             aria-label="Expand sidebar"
             className="mr-1 hidden size-7 items-center justify-center rounded-[4px] text-fg-tertiary transition-colors hover:bg-hover hover:text-foreground lg:flex"
           >
-            <PanelLeft className="size-4" strokeWidth={1.6} />
+            <PanelLeft className="size-4" />
           </button>
         )}
         {/* Mobile: the wordmark stands in for the drawer header. */}
@@ -564,7 +551,7 @@ function PageTopBar({
                 leaf ? "text-fg-tertiary" : "font-medium text-foreground"
               )}
             >
-              {Icon && <Icon className="size-4 shrink-0" strokeWidth={1.6} />}
+              {Icon && <Icon animate="none" className="size-4 shrink-0" />}
               <span className="truncate">{root.label}</span>
             </Link>
             {leaf && (

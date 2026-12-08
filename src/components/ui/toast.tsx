@@ -7,13 +7,7 @@ import {
   createToaster,
   useToastContext,
 } from "@ark-ui/react/toast";
-import {
-  CircleAlertIcon,
-  CircleCheckIcon,
-  InfoIcon,
-  TriangleAlertIcon,
-  XIcon,
-} from "lucide-react";
+import { CheckmarkCircle, Dismiss, ErrorCircle, Info, Warning } from "@/components/jiggicons";
 import type React from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -62,10 +56,10 @@ export const Toaster = (props: ToasterProps) => {
 
 const TOAST_ICONS = {
   loading: <Spinner />,
-  success: <CircleCheckIcon />,
-  error: <CircleAlertIcon />,
-  info: <InfoIcon />,
-  warning: <TriangleAlertIcon />,
+  success: <CheckmarkCircle animate="none" />,
+  error: <ErrorCircle animate="none" />,
+  info: <Info animate="none" />,
+  warning: <Warning animate="none" />,
 } as const;
 
 interface ToastItemProps extends React.ComponentProps<typeof ArkToast.Root> {
@@ -161,7 +155,7 @@ export const ToastItem = (props: ToastItemProps) => {
               size="icon-xs"
               variant="ghost"
             >
-              <XIcon />
+              <Dismiss />
             </Button>
           </ArkToast.CloseTrigger>
         )}

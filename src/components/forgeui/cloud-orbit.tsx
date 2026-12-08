@@ -1,11 +1,9 @@
 "use client";
 
+import { brandMark } from "@/components/brand-logo";
 import { cn } from "@/lib/utils";
 import { motion, Variants } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FaAws, FaCloudflare, FaDocker, FaSlack } from "react-icons/fa6";
-import { SiDigitalocean, SiPlanetscale } from "react-icons/si";
-import { BsOpenai } from "react-icons/bs";
 
 type CloudOrbitProps = {
   centerIcon?: React.ComponentType<{ className?: string }>;
@@ -71,14 +69,24 @@ function FitScale({
   );
 }
 
+const MARKS = {
+  openai: brandMark("openai"),
+  slack: brandMark("slack"),
+  cloudflare: brandMark("cloudflare"),
+  planetscale: brandMark("planetscale"),
+  aws: brandMark("aws"),
+  docker: brandMark("docker"),
+  digitalocean: brandMark("digitalocean"),
+};
+
 const CloudOrbit = ({
-  centerIcon = BsOpenai,
-  firstIcon = FaSlack,
-  secondIcon = FaCloudflare,
-  thirdIcon = SiPlanetscale,
-  fourthIcon = FaAws,
-  fifthIcon = FaDocker,
-  sixthIcon = SiDigitalocean,
+  centerIcon = MARKS.openai,
+  firstIcon = MARKS.slack,
+  secondIcon = MARKS.cloudflare,
+  thirdIcon = MARKS.planetscale,
+  fourthIcon = MARKS.aws,
+  fifthIcon = MARKS.docker,
+  sixthIcon = MARKS.digitalocean,
 }: CloudOrbitProps) => {
   const [animationKey, setAnimationKey] = useState(0);
 

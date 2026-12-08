@@ -4,7 +4,7 @@ import {
   Clipboard as ArkClipboard,
   useClipboardContext,
 } from "@ark-ui/react/clipboard";
-import { CheckIcon, ClipboardIcon } from "lucide-react";
+import { Checkmark, Clipboard as ClipboardIcon } from "@/components/jiggicons";
 import type React from "react";
 import { tv, type VariantProps } from "tailwind-variants";
 import { cn } from "@/lib/utils";
@@ -98,7 +98,7 @@ export const ClipboardValue = (props: ClipboardValueProps) => {
 export const ClipboardIndicator = (
   props: React.ComponentProps<typeof ArkClipboard.Indicator>
 ) => {
-  const { copied = <CheckIcon />, className, children, ...rest } = props;
+  const { copied = <Checkmark />, className, children, ...rest } = props;
 
   return (
     <ArkClipboard.Indicator

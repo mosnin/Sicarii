@@ -6,7 +6,7 @@ import { Footer } from "@/components/layout/footer";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Check, ArrowRight } from "lucide-react";
+import { ArrowRight, Checkmark } from "@/components/jiggicons";
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { UsageEstimator } from "@/components/marketing/usage-estimator";
@@ -196,7 +196,7 @@ export default function PricingPage() {
                       <ul className="flex-1 space-y-3">
                         {plan.features.map((f) => (
                           <li key={f} className="flex items-start gap-2.5 text-sm">
-                            <Check className="mt-0.5 size-4 shrink-0 text-primary" />
+                            <Checkmark animate="none" className="mt-0.5 size-4 shrink-0 text-primary" />
                             <span>{f}</span>
                           </li>
                         ))}

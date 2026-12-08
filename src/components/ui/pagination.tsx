@@ -4,7 +4,7 @@ import {
   Pagination as ArkPagination,
   usePaginationContext,
 } from "@ark-ui/react/pagination";
-import { ChevronLeft, ChevronRight, Ellipsis } from "lucide-react";
+import { ChevronLeft, ChevronRight, More } from "@/components/jiggicons";
 import type React from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -152,7 +152,7 @@ export const PaginationEllipsis = (
       data-slot="pagination-ellipsis"
       {...rest}
     >
-      <Ellipsis />
+      <More animate="none" />
     </ArkPagination.Ellipsis>
   );
 };

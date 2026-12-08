@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Delete } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { CONTACT_STATUSES, statusLabel } from "@/lib/contact-status";
 
@@ -34,6 +35,7 @@ export function ContactActions({
 
   async function remove() {
     if (!confirm("Delete this contact? This cannot be undone.")) return;
+    playIconSound(Delete);
     setBusy(true);
     try {
       const res = await fetch(`/api/contacts/${contactId}`, {
@@ -66,7 +68,7 @@ export function ContactActions({
         disabled={busy}
         aria-label="Delete contact"
       >
-        <Trash2 className="size-4" strokeWidth={1.6} />
+        <Delete className="size-4" />
       </Button>
     </div>
   );

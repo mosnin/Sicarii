@@ -11,6 +11,8 @@ import rc from "../.oxlintrc.json" with { type: "json" };
 import baseline from "./design-system-baseline.json" with { type: "json" };
 
 // JSON imports widen "error" to string, so the two configs are typed here.
-const { categories, settings } = rc as OxlintConfig;
+// The rule options in .oxlintrc.json teach the rules about Jiggicons: the icon
+// folder sits below the primitives, and its imports are icons.
+const { categories, rules, settings } = rc as unknown as OxlintConfig;
 
-export default defineConfig(withBaseline({ categories, settings, extends: [recommended as OxlintConfig] }, baseline));
+export default defineConfig(withBaseline({ categories, rules, settings, extends: [recommended as OxlintConfig] }, baseline));

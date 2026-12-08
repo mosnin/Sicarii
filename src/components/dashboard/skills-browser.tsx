@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { motion } from "motion/react";
-import { Copy, Check, Download, ChevronDown } from "lucide-react";
+import { Checkmark, ChevronDown, Copy, Download } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Skill } from "@/lib/skills";
@@ -15,6 +16,7 @@ function SkillCard({ skill, index }: { skill: Skill; index: number }) {
     try {
       await navigator.clipboard.writeText(skill.content);
       setCopied(true);
+      playIconSound(Copy);
       setTimeout(() => setCopied(false), 1600);
     } catch { /* clipboard blocked */ }
   }
@@ -43,11 +45,11 @@ function SkillCard({ skill, index }: { skill: Skill; index: number }) {
 
       <div className="mt-3 flex items-center gap-1.5">
         <Button size="sm" variant="outline" onClick={copy}>
-          {copied ? <Check className="size-4 text-success" strokeWidth={1.6} /> : <Copy className="size-4" strokeWidth={1.6} />}
+          {copied ? <Checkmark animate="mount" className="size-4 text-success" /> : <Copy className="size-4" />}
           {copied ? "Copied" : "Copy"}
         </Button>
         <Button size="sm" variant="outline" onClick={download}>
-          <Download className="size-4" strokeWidth={1.6} />
+          <Download className="size-4" />
           .md
         </Button>
         <button
@@ -56,7 +58,7 @@ function SkillCard({ skill, index }: { skill: Skill; index: number }) {
           className="ml-auto inline-flex h-7 items-center gap-1 rounded-[4px] px-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           {open ? "Hide" : "Preview"}
-          <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} strokeWidth={1.6} />
+          <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
         </button>
       </div>
 

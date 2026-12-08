@@ -3,6 +3,7 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import { ThemeProvider as NextThemesProvider } from "next-themes";
 import { clerkVariables } from "@/lib/clerk-appearance";
+import { SoundsPreference } from "@/components/sounds/sounds-preference";
 import type { ReactNode } from "react";
 
 // Provider-wide Clerk look for the account widgets (user button, org
@@ -27,7 +28,10 @@ const appearance = {
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <NextThemesProvider attribute="class" defaultTheme="light" enableSystem={false}>
-      <ClerkProvider appearance={appearance}>{children}</ClerkProvider>
+      <ClerkProvider appearance={appearance}>
+        <SoundsPreference />
+        {children}
+      </ClerkProvider>
     </NextThemesProvider>
   );
 }

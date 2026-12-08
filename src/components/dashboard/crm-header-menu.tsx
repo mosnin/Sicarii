@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MoreVertical, Map, Download, Trash2, Loader2 } from "lucide-react";
+import { Delete, Download, Map, MoreVertical, SpinnerArc } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { motion, AnimatePresence } from "motion/react";
 
 // Three-dots menu on the CRM entities tab. Hosts the optional Map view, CSV
@@ -26,6 +27,7 @@ export function CrmHeaderMenu() {
       )
     )
       return;
+    playIconSound(Delete);
     setBusy(true);
     try {
       const res = await fetch("/api/cleanup/imported", {
@@ -54,7 +56,7 @@ export function CrmHeaderMenu() {
         onClick={() => setOpen((o) => !o)}
         className="flex size-8 items-center justify-center rounded-[4px] border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
-        <MoreVertical className="size-4" strokeWidth={1.6} />
+        <MoreVertical className="size-4" />
       </button>
       <AnimatePresence>
         {open && (
@@ -72,7 +74,7 @@ export function CrmHeaderMenu() {
                 onClick={() => setOpen(false)}
                 className="flex items-center gap-2 h-8 rounded-[4px] px-2 text-sm text-foreground transition-colors hover:bg-muted"
               >
-                <Map className="size-4 text-muted-foreground" strokeWidth={1.6} />
+                <Map className="size-4 text-muted-foreground" />
                 Map view
               </Link>
               <button
@@ -80,7 +82,7 @@ export function CrmHeaderMenu() {
                 onClick={() => exportCsv("/api/contacts/export")}
                 className="flex w-full items-center gap-2 h-8 rounded-[4px] px-2 text-left text-sm text-foreground transition-colors hover:bg-muted"
               >
-                <Download className="size-4 text-muted-foreground" strokeWidth={1.6} />
+                <Download className="size-4 text-muted-foreground" />
                 Export contacts (CSV)
               </button>
               <button
@@ -88,7 +90,7 @@ export function CrmHeaderMenu() {
                 onClick={() => exportCsv("/api/entities/export")}
                 className="flex w-full items-center gap-2 h-8 rounded-[4px] px-2 text-left text-sm text-foreground transition-colors hover:bg-muted"
               >
-                <Download className="size-4 text-muted-foreground" strokeWidth={1.6} />
+                <Download className="size-4 text-muted-foreground" />
                 Export companies (CSV)
               </button>
               <button
@@ -97,7 +99,7 @@ export function CrmHeaderMenu() {
                 disabled={busy}
                 className="flex w-full items-center gap-2 h-8 rounded-[4px] px-2 text-left text-sm text-destructive transition-colors hover:bg-muted disabled:opacity-60"
               >
-                {busy ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" strokeWidth={1.6} />}
+                {busy ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : <Delete className="size-4" />}
                 Clean up imported junk
               </button>
             </motion.div>

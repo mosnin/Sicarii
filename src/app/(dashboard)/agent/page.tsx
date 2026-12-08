@@ -4,11 +4,8 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import Image from "next/image";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import {
-  Send,
-  Square,
-  AlertCircle,
-} from "lucide-react";
+import { ErrorCircle, Send, Square } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { motion, useReducedMotion, AnimatePresence } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -368,6 +365,7 @@ export default function AgentPage() {
     const t = text.trim();
     if (!t || busy) return;
     sendMessage({ text: t });
+    playIconSound(Send);
     setInput("");
   }
 
@@ -435,7 +433,7 @@ export default function AgentPage() {
               transition={{ duration: 0.15 }}
               className="mt-4 flex items-start gap-2 rounded-[8px] border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
             >
-              <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={1.6} />
+              <ErrorCircle animate="none" className="mt-0.5 size-4 shrink-0" />
               <span>
                 {error.message ||
                   "Something went wrong. Is OPENAI_API_KEY set on the deployment?"}
@@ -498,7 +496,7 @@ export default function AgentPage() {
                       className="hover:bg-destructive/10 hover:text-destructive"
                       aria-label="Stop generating"
                     >
-                      <Square className="size-3 fill-current" strokeWidth={1.6} />
+                      <Square className="size-3" variant="solid" />
                     </Button>
                   </motion.div>
                 )}
@@ -512,7 +510,7 @@ export default function AgentPage() {
                 className="disabled:opacity-40"
                 aria-label="Send message"
               >
-                <Send className="size-4" strokeWidth={1.6} />
+                <Send className="size-4" />
               </Button>
             </div>
           </div>

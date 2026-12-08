@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Prisma client, written by `prisma generate`.
     "src/generated/**",
+    // Jiggicons components, written by scripts/sync-jiggicons.mjs (gitignored).
+    "src/components/jiggicons/**",
     // Vendored static assets for the ritual framework site, not app code.
     ".ritual/**",
     // The Admetos conformance kit, a generated build copied verbatim by

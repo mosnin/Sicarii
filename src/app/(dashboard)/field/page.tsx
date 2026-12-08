@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Loader2, Trash2, ArrowLeft } from "lucide-react";
+import { ArrowLeft, Delete, SpinnerArc } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -135,6 +136,7 @@ function SegmentsPanel() {
 
   async function remove(id: string) {
     if (!confirm("Delete this segment?")) return;
+    playIconSound(Delete);
     await fetch(`/api/segments/${id}`, { method: "DELETE" });
     load();
   }
@@ -184,7 +186,7 @@ function SegmentsPanel() {
                 <label className="text-sm text-muted-foreground">How many</label>
                 <Input value={quantity} onChange={(e) => setQuantity(e.target.value)} className="w-20" />
                 <Button size="sm" onClick={build} disabled={busy || !goal.trim()}>
-                  {busy ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : null} Build segment
+                  {busy ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : null} Build segment
                 </Button>
               </div>
             </div>
@@ -259,7 +261,7 @@ function SegmentsPanel() {
                     <div className="flex items-center justify-end gap-1">
                       <Button size="sm" variant="outline" onClick={() => startPipeline(s)}>Start pipeline</Button>
                       <Button size="icon-sm" variant="ghost" className="hover:text-destructive" onClick={() => remove(s.id)}>
-                        <Trash2 className="size-4" strokeWidth={1.6} />
+                        <Delete className="size-4" />
                       </Button>
                     </div>
                   </td>
@@ -421,7 +423,7 @@ function PipelinesPanel() {
               </div>
               {err && <p className="text-xs text-destructive">{err}</p>}
               <Button size="sm" onClick={create} disabled={creating || !name.trim() || !segmentId}>
-                {creating ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : null} Create pipeline
+                {creating ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : null} Create pipeline
               </Button>
             </div>
           </motion.div>
@@ -499,7 +501,7 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
   return (
     <div className="space-y-4">
       <button type="button" onClick={onBack} className="inline-flex h-7 items-center gap-1.5 rounded-[4px] px-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
-        <ArrowLeft className="size-4" strokeWidth={1.6} /> All pipelines
+        <ArrowLeft className="size-4" /> All pipelines
       </button>
       <div>
         <h2 className="text-xl font-semibold text-foreground">{name}</h2>

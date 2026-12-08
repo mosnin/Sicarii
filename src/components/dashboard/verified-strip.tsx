@@ -10,6 +10,7 @@ import {
   summarizeProvenance,
   type ProvenanceEntry,
 } from "@/lib/provenance-summary";
+import { Checkmark } from "@/components/jiggicons";
 
 export function VerifiedStrip({
   provenance,
@@ -24,10 +25,7 @@ export function VerifiedStrip({
     <div className="rounded-[8px] border border-primary/20 bg-primary/[0.04] px-3 py-2">
       <div className="flex min-h-6 flex-wrap items-center gap-x-4 gap-y-1.5">
         <div className="flex items-center gap-2">
-          {/* A small verified tick, drawn - not an icon-in-a-box badge (design rule). */}
-          <svg viewBox="0 0 24 24" className="size-4 text-primary" fill="none" aria-hidden>
-            <path d="M4 12.5l5 5L20 6.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <Checkmark className="size-4 text-primary" animate="none" />
           <span className="text-sm font-medium text-foreground">
             {fieldCount} {fieldCount === 1 ? "fact" : "facts"} verified
           </span>

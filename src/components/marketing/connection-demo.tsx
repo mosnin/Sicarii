@@ -2,7 +2,8 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { Check, Copy } from "lucide-react";
+import { Checkmark, Copy } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 
 /**
  * The interactive heart of the integrations page: choose your MCP client, copy
@@ -131,6 +132,7 @@ export function ConnectionDemo() {
     try {
       await navigator.clipboard.writeText(clients[client].snippet);
       setCopied(true);
+      playIconSound(Copy);
       setTimeout(() => setCopied(false), 1600);
     } catch {
       /* clipboard unavailable, no-op */
@@ -161,7 +163,7 @@ export function ConnectionDemo() {
             onClick={copy}
             className="ml-auto inline-flex items-center gap-1.5 rounded-[4px] px-3 py-1.5 text-xs font-medium text-fg-secondary transition-colors hover:bg-hover hover:text-foreground"
           >
-            {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
+            {copied ? <Checkmark animate="mount" className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
             {copied ? "Copied" : "Copy"}
           </button>
         </div>

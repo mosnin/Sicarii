@@ -21,7 +21,7 @@ import { useRef } from "react";
 
 import { FitScale } from "./fit-scale";
 import { useGSAP } from "@gsap/react";
-import { Banknote, Cpu, MousePointer2, UserPlus } from "lucide-react";
+import { Cpu, Cursor, Money, PersonAdd } from "@/components/jiggicons";
 
 type NotificationCardItem = {
   id: string;
@@ -34,21 +34,21 @@ type NotificationCardItem = {
 const notificationItems: NotificationCardItem[] = [
   {
     id: "funding",
-    icon: <Banknote className="size-5 text-primary" />,
+    icon: <Money animate="none" className="size-5 text-primary" />,
     title: "Northwind Pay raised $40M",
     description: "Series B, budget just landed",
     time: "2h ago",
   },
   {
     id: "hiring",
-    icon: <UserPlus className="size-5 text-primary" />,
+    icon: <PersonAdd animate="none" className="size-5 text-primary" />,
     title: "Cedar Capital is hiring",
     description: "3 RevOps roles opened",
     time: "Today",
   },
   {
     id: "tech",
-    icon: <Cpu className="size-5 text-primary" />,
+    icon: <Cpu animate="none" className="size-5 text-primary" />,
     title: "Ledgerline changed stack",
     description: "Moved off their billing provider",
     time: "Yesterday",
@@ -288,7 +288,7 @@ export function SignalStack({
             className="absolute top-4 right-7 flex items-center"
           >
             <span className="text-foreground">
-              <MousePointer2 className="size-5" />
+              <Cursor animate="none" className="size-5" />
             </span>
           </div>
         </div>

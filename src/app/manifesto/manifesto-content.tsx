@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "motion/react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/jiggicons";
 import { AsciiField } from "@/components/dashboard/ascii-field";
 import { LogoMark } from "@/components/brand/logo-mark";
 
@@ -89,7 +89,7 @@ export function ManifestoContent() {
             className="inline-flex h-10 items-center gap-2 rounded-[8px] bg-primary px-5 text-base font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
             Get started
-            <ArrowRight className="size-4" strokeWidth={1.6} />
+            <ArrowRight className="size-4" />
           </Link>
           <Link
             href="/"

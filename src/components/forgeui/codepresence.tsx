@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { LuMousePointer2 } from "react-icons/lu";
+import { Cursor } from "@/components/jiggicons";
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -110,7 +110,7 @@ const CURSORS: Cursor[] = [
 function LiveCursor({ x, y, rot, arrow, bg, fg, name }: Cursor) {
   return (
     <div className="absolute z-20" style={{ left: x, top: y }}>
-      <LuMousePointer2
+      <Cursor animate="none"
         className="absolute -top-0.5 -left-0.5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)]"
         style={{
           color: arrow,
@@ -119,7 +119,6 @@ function LiveCursor({ x, y, rot, arrow, bg, fg, name }: Cursor) {
           transformOrigin: "top left",
         }}
         size={24}
-        strokeWidth={1}
       />
       <div
         className="absolute top-4 left-4 rounded-lg px-2.5 py-1 text-[12.5px] font-semibold whitespace-nowrap shadow-[0_2px_8px_-2px_rgba(0,0,0,0.35)]"

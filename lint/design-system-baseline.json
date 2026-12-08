@@ -143,7 +143,7 @@
     "src/components/forgeui/cloud-orbit.tsx": 3,
     "src/components/forgeui/codepresence.tsx": 28,
     "src/components/forgeui/codeprompt.tsx": 29,
-    "src/components/forgeui/data-pipeline.tsx": 15,
+    "src/components/forgeui/data-pipeline.tsx": 9,
     "src/components/forgeui/emptyproject.tsx": 17,
     "src/components/forgeui/emptyschedule.tsx": 8,
     "src/components/forgeui/export-flow.tsx": 4,

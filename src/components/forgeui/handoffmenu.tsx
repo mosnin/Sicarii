@@ -1,13 +1,7 @@
 "use client";
 
+import { brandMark } from "@/components/brand-logo";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BsOpenai } from "react-icons/bs";
-import {
-  SiClaude,
-  SiCursor,
-  SiOpencode,
-  SiZedindustries,
-} from "react-icons/si";
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -73,11 +67,11 @@ type Tool = {
 };
 
 const TOOLS: Tool[] = [
-  { label: "Run in Opencode", Icon: SiOpencode },
-  { label: "Open in Cursor", Icon: SiCursor },
-  { label: "Build in Claude", Icon: SiClaude, color: "#d97757" },
-  { label: "Continue in Codex", Icon: BsOpenai },
-  { label: "Open in Zed", Icon: SiZedindustries },
+  { label: "Run in Opencode", Icon: brandMark("opencode") },
+  { label: "Open in Cursor", Icon: brandMark("cursor") },
+  { label: "Build in Claude", Icon: brandMark("claude"), color: "#d97757" },
+  { label: "Continue in Codex", Icon: brandMark("openai") },
+  { label: "Open in Zed", Icon: brandMark("zedindustries") },
 ];
 
 const HandoffMenu = () => {

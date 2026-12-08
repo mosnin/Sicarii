@@ -3,8 +3,7 @@
 import gsap from "gsap";
 import { cn } from "@/lib/utils";
 import { useGSAP } from "@gsap/react";
-import { TbLoader } from "react-icons/tb";
-import { IoMdCheckmark } from "react-icons/io";
+import { Checkmark, Database, Globe, SpinnerArc } from "@/components/jiggicons";
 import React, { useRef } from "react";
 
 import { FitScale } from "./fit-scale";
@@ -126,7 +125,7 @@ export function RecordPipeline({
     <FitScale width={400} height={180}>
       <div className="mx-auto flex h-45 w-full max-w-80 items-center gap-1 px-1 sm:max-w-100">
         <GlowingBox
-          icon={<DataIcon className="size-12" />}
+          icon={<Globe className="size-12 text-primary" animate="none" />}
           boxRef={firstBoxRef}
         />
 
@@ -154,7 +153,7 @@ export function RecordPipeline({
         >
           <div className="flex items-center gap-1.5 bg-muted px-1 py-1.5">
             <span ref={spinnerRef}>
-              <TbLoader className="text-primary/70 size-3.5" />
+              <SpinnerArc animate="none" className="text-primary/70 size-3.5" />
             </span>
             <p className="text-[12px] text-muted-foreground">
               {labelHead}
@@ -196,14 +195,13 @@ export function RecordPipeline({
         </div>
 
         <GlowingBox
-          icon={<BrainIcon className="size-16 scale-[1.4]" />}
+          icon={<Database className="size-16 scale-[1.4] text-primary" animate="none" />}
           boxRef={secondBoxRef}
         />
       </div>
     </FitScale>
   );
 };
-
 
 type ProgressStepProps = {
   label: string;
@@ -252,7 +250,7 @@ function ProgressStep({
           ref={checkRef}
           className="text-background absolute inset-0 flex items-center justify-center opacity-0"
         >
-          <IoMdCheckmark className="size-2" />
+          <Checkmark animate="none" className="size-2" />
         </div>
       </div>
     </div>
@@ -274,36 +272,4 @@ const GlowingBox = ({ icon, boxRef }: GlowingBoxProps) => {
     </div>
   );
 };
-
-const DataIcon = (props: React.SVGProps<SVGSVGElement>) => (
-  <svg viewBox="0 0 24 24" fill="none" {...props}>
-    <g
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="text-primary"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M3 12h18" />
-      <path d="M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z" />
-    </g>
-  </svg>
-);
-
-const BrainIcon = (props: React.SVGProps<SVGSVGElement>) => (
-  <svg viewBox="0 0 24 24" fill="none" {...props}>
-    <g
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="text-primary"
-    >
-      <ellipse cx="12" cy="6" rx="7.5" ry="3" />
-      <path d="M4.5 6v12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6" />
-      <path d="M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3" />
-    </g>
-  </svg>
-);
 

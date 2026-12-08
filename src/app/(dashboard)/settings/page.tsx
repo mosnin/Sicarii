@@ -8,6 +8,7 @@ import { AutoRadarToggle } from "@/components/dashboard/auto-radar-toggle";
 import { TaskWebhookForm } from "@/components/dashboard/task-webhook-form";
 import { WebhookUrl } from "@/components/dashboard/webhook-url";
 import { BillingUpgrade } from "@/components/dashboard/billing-upgrade";
+import { SoundsToggle } from "@/components/sounds/sounds-toggle";
 import { getAuthContextOrNull } from "@/lib/auth-utils";
 import { isAdmetosEnabled } from "@/lib/admetos/config";
 import { getBilling } from "@/lib/credits";
@@ -107,6 +108,13 @@ export default async function SettingsPage() {
             </FieldRow>
           </div>
         </SettingsSection>
+      </FloatIn>
+
+      {/* Sounds: a personal preference, kept in this browser like the theme */}
+      <FloatIn delay={0.05}>
+        <section className="rounded-2xl border border-border bg-card">
+          <SoundsToggle />
+        </section>
       </FloatIn>
 
       {/* Billing */}
