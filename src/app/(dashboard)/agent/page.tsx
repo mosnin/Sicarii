@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ScalarAvatar } from "@/components/dashboard/scalar-avatar";
 import { ThinkingIndicator } from "@/components/dashboard/thinking-indicator";
+import { StreamingText } from "@/components/reveal-03/StreamingText";
 import { useMobileNav } from "@/components/dashboard/dashboard-shell";
 import { useRouter } from "next/navigation";
 import { ItemCarousel } from "@/components/tool-ui/item-carousel";
@@ -189,7 +190,13 @@ function MessageBubble({
                 )}
               >
                 <p className="whitespace-pre-wrap break-words">
-                  {part.text}
+                  {isUser ? (
+                    part.text
+                  ) : (
+                    // Scalar's reply streams in with the reveal-03 wave and
+                    // re-renders as plain text once the stream ends.
+                    <StreamingText text={part.text ?? ""} done={!(isStreaming && isLastPart)} />
+                  )}
                   {!isUser && isLastPart && (
                     <BlinkingCaret streaming={isStreaming} />
                   )}

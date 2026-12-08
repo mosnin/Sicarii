@@ -1,14 +1,21 @@
 "use client";
 
+import { useEffect } from "react";
 import { motion, useReducedMotion } from "motion/react";
+import { preloadStreamReveal } from "@/components/reveal-03/streaming";
 import { ScalarAvatar } from "./scalar-avatar";
 
 /**
  * Animated "Scalar is thinking..." indicator shown while status === "submitted"
- * (before first tokens arrive). Three bouncing dots.
+ * (before first tokens arrive). Three bouncing dots. While it shows, the
+ * reveal-03 wave is loaded, so the first words of the reply stream in with it.
  */
 export function ThinkingIndicator() {
   const reduce = useReducedMotion();
+
+  useEffect(() => {
+    if (!reduce) preloadStreamReveal();
+  }, [reduce]);
 
   return (
     <div className="flex items-start gap-2 py-1">
