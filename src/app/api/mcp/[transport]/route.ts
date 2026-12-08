@@ -1403,18 +1403,45 @@ export function HEAD() {
   return new Response(null, { status: 204 });
 }
 
+// Browser clients (MCP Inspector, web apps) reach the endpoint cross-origin
+// (ADR 0058). It authenticates only by the bearer token, never a cookie, so
+// any origin may read its answers and credentials are never allowed: a page
+// gains nothing it could not do with a token it already holds.
+const CORS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id, Mcp-Protocol-Version",
+};
+
+function withCors(res: Response): Response {
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+export function OPTIONS() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      ...CORS,
+      "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, Mcp-Protocol-Version, Mcp-Session-Id, Last-Event-ID, traceparent",
+      "Access-Control-Max-Age": "86400",
+    },
+  });
+}
+
 // Every request runs inside the caller's trace (W3C traceparent), so calls to
 // Admetos and events this request queues join it.
 function traced(req: Request): Promise<Response> {
   return withTraceparent(req.headers.get(TRACEPARENT_HEADER), async () => {
     const res = await authHandler(req);
     const reason = forbidden.get(req);
-    if (!reason || res.status !== 401) return res;
+    if (!reason || res.status !== 401) return withCors(res);
     const insufficient = reason === "insufficient_scope";
     const error = insufficient ? "insufficient_scope" : "forbidden";
     return Response.json(
       { error, error_description: insufficient ? "The token grants neither context:read nor context:write for Scalar." : "This token may not use Scalar." },
-      { status: 403, headers: { "WWW-Authenticate": `Bearer error="${error}"` } },
+      { status: 403, headers: { ...CORS, "WWW-Authenticate": `Bearer error="${error}"` } },
     );
   });
 }

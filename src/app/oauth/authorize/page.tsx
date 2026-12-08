@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getPublicOrigin } from "mcp-handler";
 import { LogoMark } from "@/components/brand/logo-mark";
 import { Button } from "@/components/ui/button";
 import { getAuthContextOrNull } from "@/lib/auth-utils";
@@ -112,11 +114,15 @@ export default async function AuthorizePage({
 
   // From here the redirect URI is trusted, so protocol errors go back to the
   // client the way the spec asks for.
+  // RFC 9207: name the issuer the metadata advertises, worked out from this request the same way.
+  const h = await headers();
+  const issuer = getPublicOrigin(new Request(`http://${h.get("host") ?? "localhost"}/`, { headers: h }));
   const bounce = (error: string, description: string) => {
     const target = new URL(redirectUri as string);
     target.searchParams.set("error", error);
     target.searchParams.set("error_description", description);
     if (state) target.searchParams.set("state", state);
+    target.searchParams.set("iss", issuer);
     redirect(target.toString());
   };
 

@@ -48,6 +48,9 @@ const nextConfig: NextConfig = {
     return [
       { source: "/.well-known/oauth-authorization-server", destination: "/oauth/metadata/authorization-server" },
       { source: "/.well-known/oauth-authorization-server/:path*", destination: "/oauth/metadata/authorization-server" },
+      // MCP clients read the authorization server's metadata from either discovery path (ADR 0058); both answer the same document.
+      { source: "/.well-known/openid-configuration", destination: "/oauth/metadata/authorization-server" },
+      { source: "/.well-known/openid-configuration/:path*", destination: "/oauth/metadata/authorization-server" },
       { source: "/.well-known/oauth-protected-resource", destination: "/oauth/metadata/protected-resource" },
       { source: "/.well-known/oauth-protected-resource/:path*", destination: "/oauth/metadata/protected-resource" },
     ];

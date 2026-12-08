@@ -7,6 +7,7 @@
 //   5. redirect_uri is matched byte for byte at the token endpoint too.
 //   6. Revocation is idempotent and always answers 200 (RFC 7009).
 //   7. userinfo refuses a missing, revoked or under-scoped token.
+//   8. Every authorization response names the issuer the metadata advertises (RFC 9207).
 //
 // Prisma is faked in memory so the suite runs with no database, the same way
 // tests/oauth-rotation.test.ts fakes the revoked-token table.
@@ -118,6 +119,12 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
+// The consent decision asks who is signed in; each test says.
+const session = vi.hoisted(() => ({ actorId: null as string | null }));
+vi.mock("@/lib/auth-utils", () => ({
+  getAuthContextOrNull: async () => (session.actorId ? { actor: { id: session.actorId }, account: { id: session.actorId } } : null),
+}));
+
 import {
   AUTH_CODE_TTL_SECONDS,
   exchangeAuthorizationCode,
@@ -133,6 +140,8 @@ import {
   verifyPkceS256,
 } from "@/lib/oauth-server";
 import { POST as revokeRoute } from "@/app/oauth/revoke/route";
+import { POST as decideRoute } from "@/app/oauth/authorize/decide/route";
+import { GET as authorizationServerMetadata } from "@/app/oauth/metadata/authorization-server/route";
 import { GET as userinfoRoute } from "@/app/oauth/userinfo/route";
 import { workspaceDisplayName } from "@/lib/workspace";
 
@@ -651,5 +660,45 @@ describe("consent ticket", () => {
   it("refuses an expired ticket", () => {
     const signed = signConsentTicket(ticket, Date.now() - 60 * 60 * 1000);
     expect(verifyConsentTicket(signed)).toBeNull();
+  });
+});
+
+describe("issuer identification (RFC 9207)", () => {
+  const ISSUER = "https://tryscalar.xyz";
+
+  async function decide(decision: "approve" | "deny") {
+    const client = await seedClient();
+    const userId = await seedUser();
+    session.actorId = userId;
+    const ticket = signConsentTicket({ userId, clientRowId: client.rowId, redirectUri: REDIRECT_URI, scopes: ["openid"], codeChallenge: CHALLENGE, state: "xyz" });
+    const res = await decideRoute(
+      new Request(`${ISSUER}/oauth/authorize/decide`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ ticket, decision, accountId: userId }).toString(),
+      }),
+    );
+    session.actorId = null;
+    expect(res.status).toBe(303);
+    return new URL(res.headers.get("location")!);
+  }
+
+  it("is advertised by the metadata, whose issuer is this origin", async () => {
+    const meta = await (await authorizationServerMetadata(new Request(`${ISSUER}/.well-known/oauth-authorization-server`))).json();
+    expect(meta.authorization_response_iss_parameter_supported).toBe(true);
+    expect(meta.issuer).toBe(ISSUER);
+  });
+
+  it("names the issuer beside an approved code", async () => {
+    const back = await decide("approve");
+    expect(back.searchParams.get("code")).toBeTruthy();
+    expect(back.searchParams.get("state")).toBe("xyz");
+    expect(back.searchParams.get("iss")).toBe(ISSUER);
+  });
+
+  it("names the issuer beside a refusal", async () => {
+    const back = await decide("deny");
+    expect(back.searchParams.get("error")).toBe("access_denied");
+    expect(back.searchParams.get("iss")).toBe(ISSUER);
   });
 });
