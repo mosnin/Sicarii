@@ -184,8 +184,9 @@ With `ADMETOS_WEBHOOK_SECRET_KEY` (32 bytes, base64) also set, Scalar
 subscribes to `com.admetos.tellme.response.submitted`, Accounts'
 `member.removed`, `member.role_changed`, `person.erased`,
 `installation.removed`, `organization.deleted` and `agent.revoked`, and
-Govern's `agent.status_changed` and `agent.deleted` (below) for every mapped
-org. The manifest's `events.subscribes` declares the nine (the bus grants a
+Govern's `agent.status_changed` and `agent.deleted`, and Accounts'
+`signing_key.retired` (below) for every mapped org. The manifest's
+`events.subscribes` declares the ten (the bus grants a
 subscription only for a type it names), and the subscriptions themselves are
 created through the bus API (`events:subscribe`): `ensure-admetos-subscriptions` runs daily, keeps a subscription
 whose secret it holds, deletes any it cannot verify, and seals the signing
@@ -271,6 +272,15 @@ email:
   its own status placed, never a revocation or a deletion. A change Govern
   names by DID rather than `agt_` id, or a Govern event from another source,
   is acknowledged and ignored.
+
+- `com.admetos.accounts.signing_key.retired` (ADR 0028: an operator retired
+  a signing key that may be stolen): its payload is `{kid}` alone, with no
+  `data.org`, so the signature against the org's subscription is what makes
+  it trusted. Scalar refuses that kid at once for every Admetos token (ID,
+  logout and bearer) and drops its cached key sets. Without the event, a key
+  the issuer stops publishing stops verifying within two minutes: the cached
+  key set is never older than that (jose's default is ten), and a kid it does
+  not hold refetches it at once, at most every 30 seconds.
 
 A payload whose `data.org` differs from the envelope's org, an unknown role,
 or a person who never signed in to Scalar is acknowledged and ignored. Each

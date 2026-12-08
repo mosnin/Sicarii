@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, customFetch, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jose";
+import { createRemoteJWKSet, customFetch, errors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jose";
 import { z } from "zod";
 
 import { traceHeaders } from "./trace";
@@ -85,22 +85,58 @@ export async function discover(issuer: string, fetchImpl: typeof fetch = fetch):
   return parsed.data;
 }
 
-/** The issuer's key set, from the jwks_uri discovery named. */
+/**
+ * ADR 0028: a key Accounts retires leaves its JWKS at once, so a cached set
+ * may hold it for no longer than two minutes (jose's default is ten). A kid
+ * the set does not hold still refetches it at once, at most every 30 seconds.
+ */
+export const JWKS_CACHE_MAX_AGE_MS = 120_000;
+export const JWKS_COOLDOWN_MS = 30_000;
+/** Kids Accounts retired (com.admetos.accounts.signing_key.retired). Retirements are rare; the oldest goes past this. */
+const RETIRED_MAX = 64;
+const retiredKids = new Set<string>();
+
+/**
+ * The issuer's key set, from the jwks_uri discovery named. A kid Accounts
+ * retired is refused whatever the cached set still holds.
+ */
 export function remoteJwks(jwksUri: string): JWTVerifyGetKey {
-  let jwks = jwksCache.get(jwksUri);
-  if (!jwks) {
-    jwks = createRemoteJWKSet(new URL(jwksUri), {
-      timeoutDuration: HTTP_TIMEOUT_MS,
-      // A key-set refresh joins the trace of the request that needed it.
-      [customFetch]: (url, init) => {
-        const headers = new Headers(init.headers);
-        for (const [k, v] of Object.entries(traceHeaders())) headers.set(k, v);
-        return fetch(url, { ...init, headers });
-      },
-    });
-    jwksCache.set(jwksUri, jwks);
-  }
-  return jwks;
+  return (header, token) => {
+    if (header.kid !== undefined && retiredKids.has(header.kid)) throw new errors.JWKSNoMatchingKey();
+    let jwks = jwksCache.get(jwksUri);
+    if (!jwks) {
+      jwks = createRemoteJWKSet(new URL(jwksUri), {
+        timeoutDuration: HTTP_TIMEOUT_MS,
+        cacheMaxAge: JWKS_CACHE_MAX_AGE_MS,
+        cooldownDuration: JWKS_COOLDOWN_MS,
+        // A key-set refresh joins the trace of the request that needed it.
+        [customFetch]: (url, init) => {
+          const headers = new Headers(init.headers);
+          for (const [k, v] of Object.entries(traceHeaders())) headers.set(k, v);
+          return fetch(url, { ...init, headers });
+        },
+      });
+      jwksCache.set(jwksUri, jwks);
+    }
+    return jwks(header, token);
+  };
+}
+
+/**
+ * Accounts retired a signing key that may be stolen: refuse its kid from now
+ * on, and drop every cached set so the next verification fetches it again.
+ */
+export function forgetSigningKey(kid: string): void {
+  retiredKids.delete(kid);
+  retiredKids.add(kid);
+  if (retiredKids.size > RETIRED_MAX) retiredKids.delete(retiredKids.values().next().value as string);
+  jwksCache.clear();
+}
+
+/** Tests: start from no cached sets and no retired kids. */
+export function resetKeyCaches(): void {
+  jwksCache.clear();
+  retiredKids.clear();
 }
 
 // ----------------------------------------------------------------- PKCE + URL

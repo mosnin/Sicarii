@@ -71,6 +71,12 @@ export const ACCOUNTS_PERSON_ERASED = "com.admetos.accounts.person.erased";
 export const ACCOUNTS_INSTALLATION_REMOVED = "com.admetos.accounts.installation.removed";
 export const ACCOUNTS_ORGANIZATION_DELETED = "com.admetos.accounts.organization.deleted";
 export const ACCOUNTS_AGENT_REVOKED = "com.admetos.accounts.agent.revoked";
+/**
+ * ADR 0028: an operator retired a signing key that may be stolen. Published in
+ * every workspace with `{kid}` alone (no `data.org`): the delivery's signature
+ * against the org's subscription is what makes it trusted.
+ */
+export const ACCOUNTS_SIGNING_KEY_RETIRED = "com.admetos.accounts.signing_key.retired";
 /** Govern's registry events about an agent. */
 export const GOVERN_AGENT_STATUS_CHANGED = "com.admetos.govern.agent.status_changed";
 export const GOVERN_AGENT_DELETED = "com.admetos.govern.agent.deleted";
@@ -108,6 +114,22 @@ export type MemberAction =
 
 /** Why an agent is blocked. Only "govern_status" is lifted, by Govern reporting the agent active. */
 export type AgentBlockReason = "revoked" | "govern_deleted" | "govern_status";
+
+const KID = /^[A-Za-z0-9_.:-]{1,128}$/;
+const SIGNING_KEY_URN = /^urn:admetos:accounts:signing_key:(.+)$/;
+
+/**
+ * The kid a signing_key.retired event retires, or null. Its payload carries
+ * no `data.org`, so the org check other Accounts events get does not apply;
+ * a subject naming another key is ignored.
+ */
+export function readRetiredKey(e: InboundEnvelope): string | null {
+  if (e.type !== ACCOUNTS_SIGNING_KEY_RETIRED || e.source !== ACCOUNTS_SOURCE) return null;
+  const kid = e.data.kid;
+  if (typeof kid !== "string" || !KID.test(kid)) return null;
+  if (e.subject !== undefined && SIGNING_KEY_URN.exec(e.subject)?.[1] !== kid) return null;
+  return kid;
+}
 
 export function isMemberEvent(type: string): boolean {
   return (MEMBER_EVENT_TYPES as readonly string[]).includes(type);

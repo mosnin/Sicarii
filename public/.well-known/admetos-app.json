@@ -364,6 +364,10 @@
       {
         "filter": "com.admetos.govern.agent.deleted",
         "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.signing_key.retired",
+        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
       }
     ]
   },

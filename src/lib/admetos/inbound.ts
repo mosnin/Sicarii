@@ -8,13 +8,15 @@
  * learns nothing about which part failed. A verified event for an org no
  * workspace maps to, or of a type Scalar does not act on, is acknowledged and
  * ignored. Member events go to members.ts, TellMe responses to intake.ts.
+ * A retired signing key (ADR 0028) is refused at once, before anything else.
  */
 
 import type { PrismaClient } from "@/generated/prisma/client";
 
 import { checkSignature, MAX_BODY_BYTES, openSecret, parseEnvelope, peekOrg, secretAad, type ConsumerConfig } from "./bus";
 import { applyInboundEvent } from "./intake";
-import { applyMemberEvent, isMemberEvent } from "./members";
+import { applyMemberEvent, isMemberEvent, readRetiredKey } from "./members";
+import { forgetSigningKey } from "./tokens";
 
 export type Delivery = { status: 200; result: string } | { status: 401 | 413 };
 
@@ -40,6 +42,12 @@ export async function receiveDelivery(
 
   const envelope = parseEnvelope(raw);
   if (!envelope) return { status: 401 };
+
+  const retired = readRetiredKey(envelope);
+  if (retired) {
+    forgetSigningKey(retired);
+    return { status: 200, result: "applied" };
+  }
 
   const workspace = await db.admetosWorkspace.findUnique({
     where: { issuer_orgId: { issuer: cfg.issuer, orgId } },

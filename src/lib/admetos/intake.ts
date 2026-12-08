@@ -24,12 +24,12 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
 import type { BusConfig, InboundEnvelope } from "./bus";
 import { contactEnvelope, writeOutbox } from "./outbox";
-import { MEMBER_EVENT_TYPES } from "./members";
+import { ACCOUNTS_SIGNING_KEY_RETIRED, MEMBER_EVENT_TYPES } from "./members";
 import { OBJECT_URN_PATTERN } from "./objects";
 
 export const TELLME_RESPONSE_SUBMITTED = "com.admetos.tellme.response.submitted";
 /** What Scalar subscribes to, one subscription per type. */
-export const CONSUMED_EVENT_TYPES = [TELLME_RESPONSE_SUBMITTED, ...MEMBER_EVENT_TYPES] as const;
+export const CONSUMED_EVENT_TYPES = [TELLME_RESPONSE_SUBMITTED, ...MEMBER_EVENT_TYPES, ACCOUNTS_SIGNING_KEY_RETIRED] as const;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
