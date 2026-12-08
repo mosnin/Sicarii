@@ -17,9 +17,10 @@ pnpm dev
   preflight needed `POSTGRES_URL_NON_POOLING` at build time, which preview
   deploys do not have, so every deploy failed before Next ever compiled.
 - **Apply schema changes deliberately, before releasing anything that depends
-  on them:** `pnpm db:deploy` (or `pnpm db:push`) against the target database.
-  It is additive and refuses destructive changes without an explicit flag -
-  never add `--accept-data-loss` casually.
+  on them:** `pnpm db:deploy` against the target database. It applies
+  additive changes only, refuses anything that can lose data, and keeps the
+  pgvector HNSW index that a plain `prisma db push` (`pnpm db:push`) drops.
+  Never add `--accept-data-loss` casually.
 - `pnpm lint`, `pnpm test` (vitest), `npx tsc --noEmit` before shipping.
 
 ## Environment doctor
@@ -62,7 +63,7 @@ Both the CLI and the route read the same check logic from
 - Clerk: enable Organizations and subscribe the webhook to `organization.*`
   and `organizationMembership.*` events (Teams).
 - Supabase: run `prisma/supabase-setup.sql` (generated from the schema; its last statement is the pgvector HNSW index)
-  once in the SQL editor; `db push` cannot create it.
+  once in the SQL editor, or `pnpm db:deploy`, which also creates the index.
 
 ## MCP
 

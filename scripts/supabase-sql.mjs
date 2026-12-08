@@ -91,8 +91,8 @@ ${catchUp.join("\n")}
 `;
 
 const tail = `-- Vector similarity index for memory recall. Without it every agent turn scans
--- the user's memory_chunks sequentially. \`prisma db push\` does NOT create it
--- (raw pgvector SQL, not in schema.prisma), so run it on Supabase. HNSW over
+-- the user's memory_chunks sequentially. Raw pgvector SQL, not in schema.prisma:
+-- a plain \`prisma db push\` drops it, \`pnpm db:deploy\` keeps it. HNSW over
 -- ivfflat: better recall, no list tuning, and it holds up under inserts.
 -- recallMemory() orders by the cosine operator, hence vector_cosine_ops.
 CREATE INDEX IF NOT EXISTS "memory_chunks_embedding_hnsw_idx"
