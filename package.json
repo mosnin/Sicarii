@@ -22,7 +22,7 @@
     "mcp:check": "MCP_CHECK_VERBOSE=1 vitest run tests/mcp-check.test.ts",
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
-    "db:deploy": "prisma db push",
+    "db:deploy": "node scripts/db-deploy.mjs",
     "db:studio": "prisma studio",
     "smoke:mcp": "node scripts/mcp-smoke.mjs",
     "smoke:agentphone": "node scripts/agentphone-smoke.mjs",
