@@ -10,7 +10,8 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { OpError } from "@/lib/crm-operations";
-import { enqueueContactEvents, type ContactEventName } from "@/lib/admetos/outbox";
+import { busConfig } from "@/lib/admetos/bus";
+import { queueContactEvents, type ContactEventName } from "@/lib/admetos/outbox";
 
 const normDomain = (d?: string | null) =>
   d?.toLowerCase().replace(/^www\./, "").trim() || undefined;
@@ -84,8 +85,8 @@ export async function shareContactToWorkspace(opts: {
   const sharedBy = opts.actorName ? `shared by ${opts.actorName}` : "shared from a personal CRM";
 
   // The team-side contact's Admetos event, when the share created it or
-  // changed its card. Queued after the copy commits; the personal side never
-  // publishes (it is not a workspace).
+  // changed its card. Queued in the copy's own transaction (Admetos ADR
+  // 0060); the personal side never publishes (it is not a workspace).
   let event: ContactEventName | null = null;
 
   const result = await prisma.$transaction(async (tx) => {
@@ -317,10 +318,12 @@ export async function shareContactToWorkspace(opts: {
       },
     });
 
+    const name = event as ContactEventName | null;
+    const cfg = busConfig();
+    if (name && cfg) await queueContactEvents(tx, cfg, [{ id: teamContactId, name }]);
+
     return { contactId: teamContactId, entityId: teamEntityId, merged, copied: counts };
   });
 
-  const name = event as ContactEventName | null;
-  if (name) await enqueueContactEvents([{ id: result.contactId, name }]);
   return result;
 }

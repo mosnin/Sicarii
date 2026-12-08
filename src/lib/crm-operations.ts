@@ -5,7 +5,7 @@
 
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { cardChanged, enqueueContactEvent } from "@/lib/admetos/outbox";
+import { cardChanged, queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { enrichDomain, isExploriumConfigured } from "@/lib/explorium";
 import { exaFindCompanies, isExaConfigured } from "@/lib/exa";
 import { googleMapsLeads, scrapeSiteContacts, apifyGoogleSearch, isApifyConfigured } from "@/lib/apify";
@@ -628,17 +628,21 @@ async function assertEntityOwned(userId: string, entityId: string) {
 export async function createContact(userId: string, input: ContactInput) {
   const { enrichment, tags, entityId, ...rest } = input;
   if (entityId) await assertEntityOwned(userId, entityId);
-  const contact = await prisma.contact.create({
-    data: {
-      ...rest,
-      tags: tags ?? [],
-      ...(asJson(enrichment) ? { enrichment: asJson(enrichment) } : {}),
-      entityId: entityId ?? undefined,
-      userId,
-    },
-  });
-  await enqueueContactEvent(contact.id, "contact.created");
-  return contact;
+  // The contact and its event commit together (Admetos ADR 0060).
+  return withEvents(
+    (tx) =>
+      tx.contact.create({
+        data: {
+          ...rest,
+          tags: tags ?? [],
+          ...(asJson(enrichment) ? { enrichment: asJson(enrichment) } : {}),
+          entityId: entityId ?? undefined,
+          userId,
+        },
+      }),
+    (tx, contact, cfg) => queueContactEvent(tx, cfg, contact.id, "contact.created"),
+    prisma,
+  );
 }
 
 export async function updateContact(
@@ -657,9 +661,13 @@ export async function updateContact(
     data.enrichment =
       enrichment === null ? Prisma.DbNull : (enrichment as Prisma.InputJsonValue);
   }
-  const contact = await prisma.contact.update({ where: { id }, data });
-  if (cardChanged(existing, contact)) await enqueueContactEvent(contact.id, "contact.updated");
-  return contact;
+  return withEvents(
+    (tx) => tx.contact.update({ where: { id }, data }),
+    async (tx, contact, cfg) => {
+      if (cardChanged(existing, contact)) await queueContactEvent(tx, cfg, contact.id, "contact.updated");
+    },
+    prisma,
+  );
 }
 
 export async function deleteContact(userId: string, id: string) {

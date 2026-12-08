@@ -13,6 +13,7 @@
 //     callers decide by passing the relevant confidence.
 //   - valueSnapshot is capped at 500 chars to keep rows lean.
 
+import { actingAgent } from "@/lib/admetos/corrections";
 import { prisma } from "@/lib/prisma";
 
 export type ProvenanceRecordType = "contact" | "entity";
@@ -61,6 +62,9 @@ function snapshot(value?: string | null): string | undefined {
 export async function recordProvenance(input: ProvenanceInput): Promise<void> {
   try {
     const confidence = input.confidence ?? CONFIDENCE[input.source as keyof typeof CONFIDENCE] ?? 80;
+    // The Admetos agent whose tool call wrote it, or null: a later write by
+    // anyone else clears it, since the value is no longer the agent's.
+    const agentId = actingAgent();
     await prisma.fieldProvenance.upsert({
       where: {
         recordType_recordId_field: {
@@ -76,6 +80,7 @@ export async function recordProvenance(input: ProvenanceInput): Promise<void> {
         retrievedAt: new Date(),
         verifiedAt: new Date(),
         stale: false,
+        agentId,
       },
       create: {
         recordType: input.recordType,
@@ -87,6 +92,7 @@ export async function recordProvenance(input: ProvenanceInput): Promise<void> {
         retrievedAt: new Date(),
         verifiedAt: new Date(),
         stale: false,
+        agentId,
       },
     });
   } catch (e) {

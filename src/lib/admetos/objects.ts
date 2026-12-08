@@ -50,7 +50,7 @@ export const OBJECT_URN_PATTERN =
 /** MAX_LINKS in the contract. */
 export const MAX_LINKS = 20;
 
-export type ScalarKind = "contact" | "company" | "deal" | "conversation";
+export type ScalarKind = "contact" | "company" | "deal" | "conversation" | "claim";
 
 export interface ObjectDeclaration {
   kind: ScalarKind;
@@ -65,6 +65,7 @@ export const SCALAR_OBJECTS: readonly ObjectDeclaration[] = [
   { kind: "company", is: "organization", url: `${ORIGIN}/crm/entity/{id}`, description: "A company or customer account." },
   { kind: "deal", is: "work", url: `${ORIGIN}/o/deal/{id}`, description: "A contact in a pipeline, from first touch to won or lost." },
   { kind: "conversation", is: "thread", url: `${ORIGIN}/crm/{id}#conversations`, description: "Every email and social message with one contact, as one thread." },
+  { kind: "claim", is: "claim", url: `${ORIGIN}/o/claim/{id}`, description: "That an agent's enrichment of a contact or company stands; refuted when a person corrects it." },
 ];
 
 export interface ParsedUrn {
@@ -268,13 +269,14 @@ export interface Envelope {
   traceparent?: string;
 }
 
-export type ScalarEventName = "contact.created" | "contact.updated" | "deal.won" | "deal.lost";
+export type ScalarEventName = "contact.created" | "contact.updated" | "deal.won" | "deal.lost" | "claim.graded";
 
 export const SCALAR_EVENT_TYPES: Record<ScalarEventName, string> = {
   "contact.created": `com.admetos.${SCALAR_APP_ID}.contact.created`,
   "contact.updated": `com.admetos.${SCALAR_APP_ID}.contact.updated`,
   "deal.won": `com.admetos.${SCALAR_APP_ID}.deal.won`,
   "deal.lost": `com.admetos.${SCALAR_APP_ID}.deal.lost`,
+  "claim.graded": `com.admetos.${SCALAR_APP_ID}.claim.graded`,
 };
 
 /** The bus stores one event per (org, app, key). Same type, record and id, same key. */

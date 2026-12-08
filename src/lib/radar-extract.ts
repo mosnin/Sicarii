@@ -8,7 +8,7 @@ import { z } from "zod";
 import { generateObject } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { prisma } from "@/lib/prisma";
-import { enqueueContactEvents } from "@/lib/admetos/outbox";
+import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { checkCreationBudget } from "@/lib/creation-guard";
 
 const MODEL = process.env.OPENAI_REFINER_MODEL ?? "gpt-5-mini";
@@ -156,7 +156,6 @@ ${items.map((i) => `- ${i.title ?? ""} (${i.url ?? ""}) ${i.summary ?? ""}`).joi
 
   // ── Create contacts (linked to a matching entity by company name, deduped) ──
   let contactsAdded = 0;
-  const newContactIds: string[] = [];
   const seenContacts = new Set<string>();
   for (const c of object.contacts) {
     if (!real(c.name)) continue;
@@ -184,24 +183,28 @@ ${items.map((i) => `- ${i.title ?? ""} (${i.url ?? ""}) ${i.summary ?? ""}`).joi
     });
     if (dupe) continue;
 
-    const contact = await prisma.contact.create({
-      select: { id: true },
-      data: {
-        userId,
-        name: c.name.trim(),
-        title: real(c.title) ? c.title : null,
-        email: real(c.email) ? c.email : null,
-        linkedin: real(c.linkedin) ? c.linkedin : null,
-        company: real(c.company) ? c.company : null,
-        entityId: entityId ?? null,
-        source: "radar",
-        tags: ["intent"],
-      },
-    });
+    await withEvents(
+      // The contact and its event commit together (Admetos ADR 0060).
+      (tx) =>
+        tx.contact.create({
+          select: { id: true },
+          data: {
+            userId,
+            name: c.name.trim(),
+            title: real(c.title) ? c.title : null,
+            email: real(c.email) ? c.email : null,
+            linkedin: real(c.linkedin) ? c.linkedin : null,
+            company: real(c.company) ? c.company : null,
+            entityId: entityId ?? null,
+            source: "radar",
+            tags: ["intent"],
+          },
+        }),
+      (tx, made, cfg) => queueContactEvent(tx, cfg, made.id, "contact.created"),
+      prisma,
+    );
     contactsAdded++;
-    newContactIds.push(contact.id);
   }
-  await enqueueContactEvents(newContactIds.map((id) => ({ id, name: "contact.created" as const })));
 
   return { entitiesAdded, contactsAdded, created };
 }

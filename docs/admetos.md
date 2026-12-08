@@ -140,18 +140,28 @@ accounts never publish), Scalar publishes:
 A deal's value is set with `amount` and `currency` together on
 `PATCH /api/pipelines/<id>/entries` or the `update_pipeline_entry` MCP tool.
 
-Writes queue the envelope in `admetos_outbox`; a request never waits on the
-bus. The `drain-admetos-outbox` Inngest job publishes every minute with a
-per-org machine token (client credentials, `resource=urn:admetos:events`,
-`scope=events:publish`, cached until 30 seconds before expiry), retries
-outages after 30 seconds, 2 and 10 minutes, and drops refusals (kept in the
-table with the reason). Envelope ids are deterministic in the record and the
-change, so a retry or a second write of the same change is one event, and
-each envelope carries an `idempotencykey` derived from its type, record and
-id, so every attempt sends the same key and the bus stores one event per key
-(Admetos ADR 0024). The bus's event-safety refusals, 422 `hop_limit` or
-`cycle` and 429 `unlinked_budget`, are permanent: dropped after one try and
-logged once with the trace. Any other 429 is a rate limit and is retried.
+Delivery follows Admetos ADR 0060. A write and its outbox row commit in one
+Prisma transaction (`withEvents` in `src/lib/admetos/outbox.ts`), so a crash
+can never keep a contact or a deal change whose event is lost; if the outbox
+write fails, the change rolls back. A request never waits on the bus. The
+`drain-admetos-outbox` Inngest job publishes every minute with a per-org
+machine token (client credentials, `resource=urn:admetos:events`,
+`scope=events:publish`, cached until 30 seconds before expiry). Each row is
+claimed with a conditional update (an 11 minute lease) before its attempt, so
+two drains never send it at once. The bus's answer is read with the
+contract's verdict (`src/lib/admetos/delivery.ts`): network failures, 401,
+408, 409, 425, 5xx and rate limits are retried after 30 seconds, doubling up
+to an hour, for eight attempts; 400, 403, 404, 422 (`hop_limit`, `cycle`) and
+429 `unlinked_budget` are final at once. What the drain gives up on stays in
+the table as a dead letter (`droppedAt`, with the last error and the trace
+logged once) for 30 days, as do published rows. An operator lists dead
+letters with `GET /api/cron/admetos-dead-letters` and sends one again with
+`POST` `{ "id": "<event id>" }`, both behind `Authorization: Bearer
+$CRON_SECRET`. Envelope ids are deterministic in the record and the change,
+so a retry or a second write of the same change is one event, and each
+envelope carries an `idempotencykey` derived from its type, record and id, so
+every attempt sends the same key and the bus stores one event per key
+(Admetos ADR 0024).
 
 An event Scalar publishes because of an event it consumed carries that event's
 chain, so the bus can count hops and refuse cycles: `causationid` is the
@@ -173,6 +183,26 @@ bus, subscriptions) sends a `traceparent` header the same way
 (`src/lib/admetos/trace.ts`); publishing an outbox row runs in that row's
 trace. Each bus call logs one line, `[admetos] <METHOD> <path> trace=<id> ->
 <status>`, and Admetos failure lines name the trace too.
+
+### Corrections (Admetos ADR 0056)
+
+A person fixing by hand a field an Admetos agent enriched is an override of
+that agent's work, published as `com.admetos.scalar.claim.graded` with the
+verdict `refuted` (`src/lib/admetos/corrections.ts`). The MCP route runs an
+Admetos agent's tool call (`admetos:agt_...`) inside `withActingAgent`, and
+`recordProvenance` stores the agent on the field (`field_provenance.agent_id`).
+A contact or company `PATCH` by a signed-in person then counts as a correction
+when a field it changed still held the agent's value and the agent wrote it
+within 30 days. The claim id is
+`urn:admetos:scalar:claim:correction.override.<contact|company>.<id>`, the
+statement is fixed ("The agent's enrichment stands"), and the grader is the
+person's Admetos subject (`usr_...`, read from their live `admetos_identities`
+row for the configured issuer, never from the request), else
+`urn:admetos:scalar:member:<id>`, so a person signed in with Clerk is named as
+Scalar's own member (ADR 0061). The first
+correction stamps `enrichment_corrected_at` and queues the event in one
+transaction, so a record is corrected once. Neither the field nor any value
+leaves Scalar. `/o/claim/<id>` opens the record for its owner.
 
 There is no CSV import in Scalar (only CSV export), so it has no event to send.
 Autopilot runs create companies and spend on enrichment, not contacts; a

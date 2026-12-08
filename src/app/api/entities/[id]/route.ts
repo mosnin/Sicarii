@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getAuthenticatedUser } from "@/lib/auth-utils";
+import { getAuthContext, getAuthenticatedUser } from "@/lib/auth-utils";
+import { publishEnrichmentCorrection } from "@/lib/admetos/corrections";
 
 const ENTITY_STATUSES = ["NEW", "ENRICHED", "ARCHIVED"] as const;
 
@@ -55,7 +56,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser();
+    // A signed-in person: an agent never reaches this route (its edits go through MCP).
+    const { account: user, actor: person } = await getAuthContext();
     const { id } = await params;
     const existing = await getOwnedEntity(id, user.id);
     if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -76,6 +78,15 @@ export async function PATCH(
         enrichment === null ? Prisma.DbNull : (enrichment as Prisma.InputJsonValue);
     }
     const entity = await prisma.entity.update({ where: { id }, data });
+    // A person fixing a field an Admetos agent enriched corrects the agent (ADR 0056).
+    await publishEnrichmentCorrection(prisma, {
+      recordType: "entity",
+      recordId: id,
+      tenantId: user.id,
+      personUserId: person.id,
+      before: existing,
+      after: rest,
+    });
     return NextResponse.json({ entity });
   } catch (e) {
     if (e instanceof NextResponse) return e;

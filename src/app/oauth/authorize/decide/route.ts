@@ -1,3 +1,4 @@
+import { getPublicOrigin } from "mcp-handler";
 import { prisma } from "@/lib/prisma";
 import { getAuthContextOrNull } from "@/lib/auth-utils";
 import { isAdmetosEnabled } from "@/lib/admetos/config";
@@ -33,6 +34,8 @@ export async function POST(req: Request) {
 
   const target = new URL(ticket.redirectUri);
   if (ticket.state) target.searchParams.set("state", ticket.state);
+  // RFC 9207: the response names the issuer the metadata advertises, so a client can tell which server answered.
+  target.searchParams.set("iss", getPublicOrigin(req));
 
   if (String(form.get("decision")) !== "approve") {
     target.searchParams.set("error", "access_denied");

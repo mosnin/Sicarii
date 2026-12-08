@@ -3,7 +3,7 @@
 // the same behavior as the app.
 
 import { prisma } from "@/lib/prisma";
-import { enqueueDealEvent } from "@/lib/admetos/outbox";
+import { queueDealEvent, withEvents } from "@/lib/admetos/outbox";
 import { OpError } from "@/lib/crm-operations";
 import { buildSegmentMatches } from "@/lib/segment-build";
 import { ensureCredits, spendCredits } from "@/lib/credits";
@@ -197,12 +197,14 @@ export async function updatePipelineEntry(
   }
   if (patch.currency != null && !/^[A-Z]{3}$/.test(patch.currency)) throw new OpError("currency must be an ISO 4217 code like USD", 400);
 
-  const updated = await prisma.pipelineEntry.update({
-    where: { id: entryId },
-    data: { ...patch, lastActivityAt: new Date() },
-  });
-  if (patch.stage) await enqueueDealEvent(updated.id, entry.stage);
-  return updated;
+  // The move and its deal event commit together (Admetos ADR 0060).
+  return withEvents(
+    (tx) => tx.pipelineEntry.update({ where: { id: entryId }, data: { ...patch, lastActivityAt: new Date() } }),
+    async (tx, updated, cfg) => {
+      if (patch.stage) await queueDealEvent(tx, cfg, updated.id, entry.stage);
+    },
+    prisma,
+  );
 }
 
 // Progress metrics across a pipeline.

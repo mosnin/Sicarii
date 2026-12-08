@@ -1,17 +1,27 @@
 /**
- * Scalar's events on the Admetos bus: written to admetos_outbox right after
- * the change, drained by an Inngest cron (src/inngest/functions.ts). A request
- * never waits on the bus and never fails because of it: enqueueing swallows
- * and logs its own errors, and does nothing at all unless the bus is
- * configured and the account is a workspace mapped to an Admetos org.
+ * Scalar's events on the Admetos bus (Admetos ADR 0060). Every event row is
+ * written to admetos_outbox in the same transaction as the change it
+ * describes (`withEvents`), so a crash can never commit the change without
+ * its event, and a rolled-back change queues nothing. An Inngest cron drains
+ * the outbox (src/inngest/functions.ts): each row is claimed under a lease, so
+ * two drains never send it at once; outages are retried on the contract's
+ * schedule (eight attempts, 30 seconds doubling, capped at an hour); a
+ * refusal, or a row still failing after the last attempt, is a dead letter,
+ * kept 30 days and listed and redriven by an operator
+ * (/api/cron/admetos-dead-letters, behind CRON_SECRET).
  *
- * Personal accounts never publish: their records are not the workspace's.
+ * Nothing is queued unless the bus is configured and the account is a
+ * workspace mapped to an Admetos org. Personal accounts never publish: their
+ * records are not the workspace's.
  */
+
+import { randomUUID } from "node:crypto";
 
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
 import { childTraceparent, currentTraceparent, traceIdOf } from "./trace";
-import { busConfig, publish, RETRY_DELAYS_MS, TokenCache, type BusConfig, type BusDeps } from "./bus";
+import { busConfig, publish, TokenCache, type BusConfig, type BusDeps } from "./bus";
+import { DEAD_LETTER_RETENTION_MS, DELIVERY_POLICY, retryDelayMs, type DeadLetter } from "./delivery";
 import {
   buildEnvelope,
   contactEventData,
@@ -136,20 +146,30 @@ export function cardChanged(before: CardFields, after: CardFields): boolean {
   );
 }
 
-/** After a contact write. Never throws. */
-export async function enqueueContactEvent(
-  contactId: string,
-  name: "contact.created" | "contact.updated",
-): Promise<void> {
+/**
+ * Run a write and queue its events in one transaction (ADR 0060): `write`
+ * makes the change through `tx`, `queue` writes the events it causes through
+ * the same `tx`. Either both commit or neither does. With the bus off this is
+ * the write alone, in a transaction all the same.
+ */
+export async function withEvents<T>(
+  write: (tx: Prisma.TransactionClient) => Promise<T>,
+  queue: (tx: Prisma.TransactionClient, result: T, cfg: BusConfig) => Promise<void>,
+  db?: PrismaClient,
+): Promise<T> {
   const cfg = busConfig();
-  if (!cfg) return;
-  try {
-    const db = await getPrisma();
-    const envelope = await contactEnvelope(db, cfg, contactId, name);
-    if (envelope) await writeOutbox(db, envelope);
-  } catch (e) {
-    console.warn(`[admetos] could not queue ${name} for ${contactId}`, e);
-  }
+  const client = db ?? (await getPrisma());
+  return client.$transaction(async (tx) => {
+    const result = await write(tx);
+    if (cfg) await queue(tx, result, cfg);
+    return result;
+  });
+}
+
+/** Queue a contact's event, as the transaction sees it now. Nothing when the contact is in no org. */
+export async function queueContactEvent(tx: Db, cfg: BusConfig, contactId: string, name: ContactEventName): Promise<void> {
+  const envelope = await contactEnvelope(tx, cfg, contactId, name);
+  if (envelope) await writeOutbox(tx, envelope);
 }
 
 export type ContactEventName = "contact.created" | "contact.updated";
@@ -224,39 +244,30 @@ export async function contactEnvelopes(db: Db, cfg: BusConfig, changes: readonly
   return out;
 }
 
-/** After a batch of contact writes. One statement per 500 events. Never throws. */
-export async function enqueueContactEvents(changes: readonly ContactChange[]): Promise<void> {
-  const cfg = busConfig();
-  if (!cfg || changes.length === 0) return;
-  try {
-    const db = await getPrisma();
-    const envelopes = await contactEnvelopes(db, cfg, changes);
-    for (let i = 0; i < envelopes.length; i += BATCH) await writeOutboxMany(db, envelopes.slice(i, i + BATCH));
-  } catch (e) {
-    console.warn(`[admetos] could not queue ${changes.length} contact events`, e);
-  }
+/** Queue one event per changed contact, in the transaction that changed them. One statement per 500 events. */
+export async function queueContactEvents(tx: Db, cfg: BusConfig, changes: readonly ContactChange[]): Promise<void> {
+  if (changes.length === 0) return;
+  const envelopes = await contactEnvelopes(tx, cfg, changes);
+  for (let i = 0; i < envelopes.length; i += BATCH) await writeOutboxMany(tx, envelopes.slice(i, i + BATCH));
 }
 
-/** After a deal's stage changed. Publishes only a move into WON or LOST. Never throws. */
-export async function enqueueDealEvent(entryId: string, previousStage: string | null | undefined): Promise<void> {
-  const cfg = busConfig();
-  if (!cfg) return;
-  try {
-    const db = await getPrisma();
-    const entry = await db.pipelineEntry.findUnique({ where: { id: entryId }, select: { stage: true } });
-    if (!entry || entry.stage === previousStage || (entry.stage !== "WON" && entry.stage !== "LOST")) return;
-    const envelope = await dealEnvelope(db, cfg, entryId);
-    if (envelope) await writeOutbox(db, envelope);
-  } catch (e) {
-    console.warn(`[admetos] could not queue a deal event for ${entryId}`, e);
-  }
+/** Queue a deal's event, in the transaction that moved it. Only a move into WON or LOST publishes. */
+export async function queueDealEvent(tx: Db, cfg: BusConfig, entryId: string, previousStage: string | null | undefined): Promise<void> {
+  const entry = await tx.pipelineEntry.findUnique({ where: { id: entryId }, select: { stage: true } });
+  if (!entry || entry.stage === previousStage || (entry.stage !== "WON" && entry.stage !== "LOST")) return;
+  const envelope = await dealEnvelope(tx, cfg, entryId);
+  if (envelope) await writeOutbox(tx, envelope);
 }
 
 const tokens = new TokenCache();
 
 /**
- * Publish what is due, oldest first. Transient failures wait and retry up to
- * RETRY_DELAYS_MS.length times; refusals are dropped and kept for reading.
+ * Publish what is due, oldest first. Each row is claimed by moving its
+ * `nextAttemptAt` out by the lease with a compare-and-set on it still being
+ * due, so two drains never send one row; a drain that dies holding it leaves
+ * it to come due again. Only the claim settles the row: published, retried
+ * after `retryDelayMs`, or a dead letter once refused or out of attempts.
+ * Dead letters older than 30 days are pruned, and so are published rows.
  */
 export async function drainOutbox(
   db: PrismaClient,
@@ -267,38 +278,88 @@ export async function drainOutbox(
   if (!cfg) return out;
   const deps = opts.deps ?? { fetch, now: Date.now, cache: tokens };
   const now = opts.now ?? new Date();
+  const old = new Date(now.getTime() - DEAD_LETTER_RETENTION_MS);
+  await db.admetosOutbox.deleteMany({ where: { droppedAt: { lt: old } } });
+  await db.admetosOutbox.deleteMany({ where: { publishedAt: { lt: old } } });
   const due = await db.admetosOutbox.findMany({
     where: { publishedAt: null, droppedAt: null, nextAttemptAt: { lte: now } },
     orderBy: { createdAt: "asc" },
     take: opts.limit ?? 50,
   });
   for (const row of due) {
+    const claimId = randomUUID();
+    const claimed = await db.admetosOutbox.updateMany({
+      where: { id: row.id, publishedAt: null, droppedAt: null, nextAttemptAt: { lte: now } },
+      data: { claimId, nextAttemptAt: new Date(now.getTime() + DELIVERY_POLICY.leaseMs) },
+    });
+    if (claimed.count !== 1) continue;
     const stored = row.envelope as unknown as Envelope;
     // Every attempt sends the key stored with the row; a row from before keys gets the same derived one each time.
     const envelope = stored.idempotencykey ? stored : { ...stored, idempotencykey: idempotencyKey(stored.type, stored.subject, stored.id) };
-    const outcome = await publish(envelope, cfg, deps);
+    const outcome = await publish(envelope, cfg, deps).catch((err: unknown): { kind: "retry"; reason: string } => ({
+      kind: "retry",
+      reason: err instanceof Error ? err.name : "error",
+    }));
+    const attempts = row.attempts + 1;
+    const mine = { id: row.id, claimId };
     if (outcome.kind === "ok") {
-      await db.admetosOutbox.update({ where: { id: row.id }, data: { publishedAt: new Date(), attempts: row.attempts + 1 } });
+      await db.admetosOutbox.updateMany({ where: mine, data: { publishedAt: new Date(), attempts, claimId: null, lastError: null } });
       out.published++;
-    } else if (outcome.kind === "retry" && row.attempts < RETRY_DELAYS_MS.length) {
-      await db.admetosOutbox.update({
-        where: { id: row.id },
-        data: {
-          attempts: row.attempts + 1,
-          lastError: outcome.reason.slice(0, 500),
-          nextAttemptAt: new Date(now.getTime() + RETRY_DELAYS_MS[row.attempts]!),
-        },
+    } else if (outcome.kind === "retry" && attempts < DELIVERY_POLICY.maxAttempts) {
+      await db.admetosOutbox.updateMany({
+        where: mine,
+        data: { attempts, claimId: null, lastError: outcome.reason.slice(0, 500), nextAttemptAt: new Date(now.getTime() + retryDelayMs(attempts)) },
       });
       out.retried++;
     } else {
-      await db.admetosOutbox.update({
-        where: { id: row.id },
-        data: { droppedAt: new Date(), attempts: row.attempts + 1, lastError: outcome.reason.slice(0, 500) },
+      await db.admetosOutbox.updateMany({
+        where: mine,
+        data: { droppedAt: new Date(now.getTime()), attempts, claimId: null, lastError: outcome.reason.slice(0, 500) },
       });
-      // One line per dropped event, with its trace. A safety refusal is never retried: no attempt changes its answer.
+      // One line per dead letter, with its trace. A refusal is never retried: no attempt changes its answer.
       console.warn(`[admetos] dropped ${row.id} trace=${traceIdOf(envelope.traceparent)}: ${outcome.reason}`);
       out.dropped++;
     }
   }
   return out;
+}
+
+/**
+ * The outbox's dead letters, newest first, in the contract's shape: which
+ * event, how many attempts, the last error and when. Never the envelope's
+ * data. An operator act, reachable only behind CRON_SECRET.
+ */
+export async function listDeadLetters(db: PrismaClient, limit = 200): Promise<DeadLetter[]> {
+  const rows = await db.admetosOutbox.findMany({
+    where: { droppedAt: { not: null } },
+    orderBy: { droppedAt: "desc" },
+    take: limit,
+    select: { id: true, orgId: true, envelope: true, attempts: true, lastError: true, droppedAt: true, redrivenAt: true },
+  });
+  return rows.map((r) => {
+    const e = (r.envelope ?? {}) as Partial<Envelope>;
+    return {
+      eventId: r.id,
+      type: typeof e.type === "string" ? e.type : "unknown",
+      ...(typeof e.subject === "string" ? { subject: e.subject } : {}),
+      orgid: r.orgId,
+      attempts: Math.max(1, r.attempts),
+      error: r.lastError ?? "unknown",
+      failedAt: r.droppedAt!.getTime(),
+      ...(r.redrivenAt ? { redrivenAt: r.redrivenAt.getTime() } : {}),
+    };
+  });
+}
+
+/**
+ * Put a dead letter back: due now, with a fresh set of attempts. The envelope
+ * is unchanged, so the bus dedupes it if an earlier attempt did land. False
+ * when `id` is not a dead letter.
+ */
+export async function redriveDeadLetter(db: PrismaClient, id: string, now: Date = new Date()): Promise<boolean> {
+  const r = await db.admetosOutbox.updateMany({
+    where: { id, droppedAt: { not: null } },
+    data: { droppedAt: null, attempts: 0, nextAttemptAt: now, claimId: null, redrivenAt: now },
+  });
+  return r.count === 1;
 }

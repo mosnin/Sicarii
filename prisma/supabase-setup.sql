@@ -205,6 +205,7 @@ CREATE TABLE IF NOT EXISTS "entities" (
     "notes" TEXT,
     "enrichment" JSONB,
     "sharedFromId" TEXT,
+    "enrichmentCorrectedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -247,6 +248,7 @@ CREATE TABLE IF NOT EXISTS "contacts" (
     "lastContactedAt" TIMESTAMP(3),
     "enrichment" JSONB,
     "sharedFromId" TEXT,
+    "enrichmentCorrectedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -529,6 +531,7 @@ CREATE TABLE IF NOT EXISTS "field_provenance" (
     "retrievedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "verifiedAt" TIMESTAMP(3),
     "stale" BOOLEAN NOT NULL DEFAULT false,
+    "agentId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -735,6 +738,8 @@ CREATE TABLE IF NOT EXISTS "admetos_outbox" (
     "publishedAt" TIMESTAMP(3),
     "droppedAt" TIMESTAMP(3),
     "lastError" TEXT,
+    "claimId" TEXT,
+    "redrivenAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "admetos_outbox_pkey" PRIMARY KEY ("id")
@@ -835,6 +840,7 @@ ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "tags" TEXT[] DEFAULT ARRAY[]::T
 ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "notes" TEXT;
 ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "enrichment" JSONB;
 ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "sharedFromId" TEXT;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "enrichmentCorrectedAt" TIMESTAMP(3);
 ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "geocode_cache" ADD COLUMN IF NOT EXISTS "lat" DOUBLE PRECISION;
 ALTER TABLE "geocode_cache" ADD COLUMN IF NOT EXISTS "lng" DOUBLE PRECISION;
@@ -860,6 +866,7 @@ ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "notes" TEXT;
 ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "lastContactedAt" TIMESTAMP(3);
 ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "enrichment" JSONB;
 ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "sharedFromId" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "enrichmentCorrectedAt" TIMESTAMP(3);
 ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "activities" ADD COLUMN IF NOT EXISTS "contactId" TEXT;
 ALTER TABLE "activities" ADD COLUMN IF NOT EXISTS "entityId" TEXT;
@@ -956,6 +963,7 @@ ALTER TABLE "field_provenance" ADD COLUMN IF NOT EXISTS "valueSnapshot" TEXT;
 ALTER TABLE "field_provenance" ADD COLUMN IF NOT EXISTS "retrievedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "field_provenance" ADD COLUMN IF NOT EXISTS "verifiedAt" TIMESTAMP(3);
 ALTER TABLE "field_provenance" ADD COLUMN IF NOT EXISTS "stale" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "field_provenance" ADD COLUMN IF NOT EXISTS "agentId" TEXT;
 ALTER TABLE "field_provenance" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "cadence" TEXT NOT NULL DEFAULT 'weekly';
 ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "status" "AutopilotStatus" NOT NULL DEFAULT 'draft';
@@ -1009,6 +1017,8 @@ ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "nextAttemptAt" TIMESTAMP(
 ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "publishedAt" TIMESTAMP(3);
 ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "droppedAt" TIMESTAMP(3);
 ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "lastError" TEXT;
+ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "claimId" TEXT;
+ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "redrivenAt" TIMESTAMP(3);
 ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "admetos_subscriptions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "admetos_inbound_events" ADD COLUMN IF NOT EXISTS "subject" TEXT;
@@ -1279,6 +1289,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "admetos_logout_tokens_issuer_jti_key" ON "adm
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "admetos_outbox_publishedAt_droppedAt_nextAttemptAt_idx" ON "admetos_outbox"("publishedAt", "droppedAt", "nextAttemptAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "admetos_outbox_droppedAt_idx" ON "admetos_outbox"("droppedAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "admetos_subscriptions_subscriptionId_key" ON "admetos_subscriptions"("subscriptionId");

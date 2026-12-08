@@ -50,6 +50,7 @@ export interface AppUnderTest {
   webhookSecret?: string | ((event: Envelope) => string | undefined | Promise<string | undefined>);
   objectEvents?: () => Promise<unknown[]>;
   claimEvents?: () => Promise<unknown[]>;
+  linkedPersonClaimEvents?: (subject: string) => Promise<unknown[]>;
   snapshot?: () => Promise<unknown>;
   bookkeeping?: string[];
   inboundEvent?: () => Promise<unknown>;
@@ -69,6 +70,8 @@ export interface AppUnderTest {
   attribute?: Attribution;
   mcpTools?: () => Promise<unknown>;
   spendingTools?: string[];
+  /** The app's own MCP endpoint, for the client profile rules (ADR 0058). */
+  mcpEndpoint?: McpEndpoint;
   notApplicable?: Record<string, string>;
 }
 
@@ -155,6 +158,33 @@ export declare const DELIVERY_TRACEPARENT: string;
 export declare const ENVELOPE_TRACEPARENT: string;
 export declare const FAKE_TOKEN_TTL_SECONDS: number;
 export declare const RULE_IDS: readonly string[];
+export declare const CLIENT_PROFILE_RULES: readonly string[];
+export declare const CLIENT_TOOL_RULES: readonly string[];
+
+/** How one AI client connects (ADR 0058). */
+export interface McpClientProfile {
+  id: string;
+  name: string;
+  auth: "oauth" | "bearer";
+  redirectUri?: string;
+  origin?: string;
+  protocolVersion: string;
+  modern?: boolean;
+  registration?: "dynamic" | "metadata-document";
+  issuerIdentification?: boolean;
+  pastedHeader?: "authorization";
+  source: string;
+}
+
+/** An MCP endpoint in process, for the client profile rules. */
+export interface McpEndpoint {
+  url: string;
+  fetch(req: Request): Promise<Response>;
+  token(profile: McpClientProfile): Promise<string>;
+  call?: { name: string; arguments?: Record<string, unknown> };
+  authorizationServer?: boolean;
+}
+export declare const LINKED_SUBJECT: string;
 export declare const RETIRING_KID: string;
 /** The workspaces the org-end checks end, one each. */
 export declare const ENDING_ORGS: { readonly deleted: "org_conformance_deleted"; readonly uninstalled: "org_conformance_uninstalled"; readonly otherapp: "org_conformance_otherapp" };
@@ -200,3 +230,29 @@ export declare function untracedRequests(requests: readonly RecordedRequest[]): 
 export declare function objectEventProblems(manifest: unknown, input: unknown): string[];
 export declare function runConformance(app: AppUnderTest, opts?: { issuer?: MockIssuer }): Promise<{ ok: boolean; results: CheckResult[] }>;
 export declare function formatResults(results: readonly CheckResult[]): string;
+
+// Delivery guarantees (ADR 0060), kit 0.8.0: the outbox contract and the rules that check a publisher against it.
+export interface PublisherUnderTest {
+  change(platform: FakePlatform): Promise<void>;
+  recover(platform: FakePlatform, now: number): Promise<void>;
+  deadLetters(): Promise<unknown[]>;
+  redrive(eventId: string, now: number): Promise<void>;
+}
+export declare const DELIVERY_RULES: readonly string[];
+export declare const DEFAULT_DELIVERY_POLICY: Readonly<{ maxAttempts: number; baseDelayMs: number; maxDelayMs: number; leaseMs: number; callTimeoutMs: number }>;
+export declare function publishVerdict(status: number | null, body?: unknown): "published" | "retry" | "dead";
+export declare function retryDelayMs(attempts: number): number;
+export declare const DeadLetter: { safeParse(v: unknown): { success: boolean } };
+export declare function checkDelivery(t: {
+  app: string;
+  issuer?: string;
+  eventsUrl?: string;
+  fresh(): PublisherUnderTest | Promise<PublisherUnderTest>;
+  now?: number;
+  notApplicable?: Record<string, string>;
+}): Promise<CheckResult[]>;
+export declare function claimDelivery(...args: unknown[]): unknown;
+export declare function settleDelivery(...args: unknown[]): unknown;
+export declare function redriveDelivery(...args: unknown[]): unknown;
+export declare function newDelivery(now: number): unknown;
+export declare function isDue(...args: unknown[]): boolean;

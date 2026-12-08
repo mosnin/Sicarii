@@ -87,16 +87,17 @@ describe("objects", () => {
     }
   });
 
-  it("maps contact, company, deal and conversation to person, organization, work and thread", () => {
+  it("maps contact, company, deal, conversation and claim to person, organization, work, thread and claim", () => {
     expect(Object.fromEntries(SCALAR_OBJECTS.map((o) => [o.kind, o.is]))).toEqual({
       contact: "person",
       company: "organization",
       deal: "work",
       conversation: "thread",
+      claim: "claim",
     });
   });
 
-  it("publishes exactly the four event types, with the scopes the bus needs", () => {
+  it("publishes exactly its five event types, with the scopes the bus needs", () => {
     expect(manifest.events.publishes.map((p: { type: string }) => p.type)).toEqual(Object.values(SCALAR_EVENT_TYPES));
     expect(manifest.auth.scopes).toEqual(expect.arrayContaining(["events:publish", "events:subscribe"]));
   });

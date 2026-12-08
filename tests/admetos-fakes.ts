@@ -209,6 +209,7 @@ interface Tables {
   conversations: Row[];
   messages: Row[];
   memoryChunks: Row[];
+  provenance: Row[];
 }
 
 function uniqueViolation(): Error {
@@ -239,6 +240,7 @@ function fieldMatches(value: unknown, cond: unknown): boolean {
         : value === cond.equals;
     }
     if ("in" in cond) return (cond.in as unknown[]).includes(value);
+    if ("not" in cond && cond.not === null) return (value ?? null) !== null;
     // Comparisons never match a null, as in SQL.
     if (value === null || value === undefined) return false;
     const v = value as Comparable;
@@ -289,6 +291,7 @@ export class FakeDb {
     conversations: [],
     messages: [],
     memoryChunks: [],
+    provenance: [],
   };
 
   addUser(row: Partial<Row> & { email: string }): Row {
@@ -413,6 +416,7 @@ export class FakeDb {
       conversation: this.table("conversations", [["id"]]),
       message: this.table("messages", [["id"]]),
       memoryChunk: this.table("memoryChunks", [["id"]]),
+      fieldProvenance: this.table("provenance", [["recordType", "recordId", "field"]], { agentId: null }),
       admetosOutbox: this.table("outbox", [["id"]], () => ({
         attempts: 0,
         nextAttemptAt: new Date(),
