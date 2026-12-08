@@ -197,7 +197,7 @@ production use. Removing or downgrading them to static UI is a regression.
 
 | Primitive | File | In production at | Use it for |
 |---|---|---|---|
-| **DynamicIsland** | `ui/dynamic-island.tsx` | `dashboard/agent-island.tsx`, mounted in the dashboard layout | Ambient status HUDs: state that should be one glance away, never a page. Compact by default, expands on tap, auto-tucks after 8s. |
+| **DynamicIsland** | `ui/dynamic-island.tsx` | `dashboard/agent-island.tsx`, at the right of the view header (never floating over the card) | Ambient status HUDs: state that should be one glance away, never a page. Compact by default, expands on tap, auto-tucks after 8s. |
 | **MorphSurface** | `ui/morph-surface.tsx` | `crm/[id]/quick-note.tsx` (contact Activity card) | Inline capture: a one-line dock that morphs into a small form (notes, quick inputs). Submits via `onSubmit(FormData)`, success dot animates. |
 | **ExpandableScreen** | `ui/expandable-screen.tsx` | `sections/product-demo.tsx` (homepage) | A card that morphs to a full-screen immersive layer. Mount heavy content (iframes, players) only inside the expanded state so triggers stay light. Pass `bgClassName` on the trigger matching the content bg for a clean morph. |
 | **SidePanel** | `ui/side-panel.tsx` | `sections/manifesto-rail.tsx` (homepage) | An edge-anchored rail that stretches open across the page for a single held moment (a statement, a highlight). One per page, maximum. |

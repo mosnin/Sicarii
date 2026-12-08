@@ -66,14 +66,19 @@ export default async function DashboardLayout({
   const playPreloader = (await cookies()).get(PRELOADER_FLAG)?.value === "1";
 
   return (
-    <DashboardShell isStaff={isStaff} admetos={admetos}>
-      {user && (
-        <AgentIsland
-          credits={user.creditsRemaining}
-          plan={user.plan}
-          radarActive={radarActive}
-        />
-      )}
+    <DashboardShell
+      isStaff={isStaff}
+      admetos={admetos}
+      status={
+        user && (
+          <AgentIsland
+            credits={user.creditsRemaining}
+            plan={user.plan}
+            radarActive={radarActive}
+          />
+        )
+      }
+    >
       {children}
       <NoticeStack notices={notices} />
       <PostSignInPreloader

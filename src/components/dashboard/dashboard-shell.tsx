@@ -515,9 +515,11 @@ function Launchpad({
 function ViewHeader({
   sidebarOpen,
   onExpand,
+  status,
 }: {
   sidebarOpen: boolean;
   onExpand: () => void;
+  status?: React.ReactNode;
 }) {
   const pathname = usePathname();
   const { root, leaf } = useBreadcrumb(pathname);
@@ -560,6 +562,8 @@ function ViewHeader({
         </nav>
       )}
 
+      {status && <div className="ml-auto hidden md:flex">{status}</div>}
+
       {/* Phone keeps the account controls in the view header (no sidebar). */}
       <div className="ml-auto flex items-center gap-1 md:hidden">
         <WorkspaceControl compact />
@@ -575,9 +579,12 @@ function ViewHeader({
 export function DashboardShell({
   isStaff,
   admetos = null,
+  status,
   children,
 }: {
   isStaff: boolean;
+  /** Ambient status drawn at the right of the view header (from 768px). */
+  status?: React.ReactNode;
   /** Set when the session came from Sign in with Admetos. */
   admetos?: { workspaceName: string } | null;
   children: React.ReactNode;
@@ -621,7 +628,7 @@ export function DashboardShell({
           {/* ── The one inset card ── */}
           <div className="shell-frame">
             <div className="shell-card">
-              <ViewHeader sidebarOpen={sidebarOpen} onExpand={expand} />
+              <ViewHeader sidebarOpen={sidebarOpen} onExpand={expand} status={status} />
               <main className="shell-scroll pb-24 md:pb-10">
                 <div className="mx-auto max-w-7xl px-3 pt-5 sm:px-6 lg:px-8">{children}</div>
               </main>

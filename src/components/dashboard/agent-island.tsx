@@ -2,8 +2,8 @@
 
 /**
  * AgentIsland - the ambient status HUD, built on the DynamicIsland motion
- * surface (see DESIGN.md, Motion Surfaces). Floats top-center over the
- * dashboard like a hardware status island: collapsed it whispers the credit
+ * surface (see DESIGN.md, Motion Surfaces). Sits at the right of the view
+ * header like a hardware status island: collapsed it whispers the credit
  * meter; tapped, it springs open to the plan, meter, and live radar count.
  * Quiet leverage: the product state is always one glance away, never a page.
  */
@@ -115,11 +115,11 @@ export function AgentIsland({
   radarActive: number;
 }) {
   return (
-    // Tucked into the bottom-right corner, out of the way of the top bar and,
-    // below lg, clear of the bottom tab bar. A compact floating chip/panel so it
-    // reads as ambient chrome, never an obstruction.
-    <div className="pointer-events-none fixed bottom-18 right-4 z-40 hidden md:block lg:bottom-4">
-      <div className="pointer-events-auto">
+    // Sits at the right of the 52px view header (from 768px), so it never
+    // floats over the card's content. The compact chip holds a fixed 200x32
+    // slot; opened, it grows down and to the left from that corner.
+    <div className="relative hidden h-8 w-50 shrink-0 md:block">
+      <div className="absolute right-0 top-0 z-40">
         <DynamicIslandProvider initialSize="compact">
           <DynamicIsland
             id="agent-island"
