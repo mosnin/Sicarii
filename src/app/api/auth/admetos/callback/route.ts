@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { preloaderCookie } from "@/components/preloader/flag";
 import { completeSignIn, FLOW_COOKIE, FLOW_COOKIE_PATH } from "@/lib/admetos/flow";
 import { admetosRuntime, jwksFor } from "@/lib/admetos/server";
 import { SESSION_COOKIE, sessionCookieOptions, signSessionToken } from "@/lib/admetos/session";
@@ -56,6 +57,8 @@ async function handle(request: NextRequest) {
   const res = NextResponse.redirect(`${origin}${result.redirectTo}`, { status: 303 });
   res.cookies.set(SESSION_COOKIE, token, sessionCookieOptions());
   res.cookies.set(FLOW_COOKIE, "", { path: FLOW_COOKIE_PATH, maxAge: 0 });
+  // Play the post-sign-in preloader once (carries no identity).
+  res.cookies.set(preloaderCookie);
   res.headers.set("Cache-Control", "no-store");
   return res;
 }

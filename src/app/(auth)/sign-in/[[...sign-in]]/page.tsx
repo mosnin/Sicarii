@@ -30,7 +30,7 @@ export default async function SignInPage({
   return (
     <div className="w-full min-w-0 overflow-hidden rounded-[8px] border border-border bg-card p-4 sm:p-6">
       <SignIn
-        forceRedirectUrl="/dashboard"
+        forceRedirectUrl="/api/auth/signed-in"
         signUpUrl="/sign-up"
         appearance={clerkAppearance}
       />
