@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { FloatIn } from "@/components/ui/float-in";
+import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { DiscoverWorking } from "@/components/dashboard/discover-working";
 import { cn } from "@/lib/utils";
 
@@ -978,29 +979,23 @@ export default function DiscoverPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setView("tools")}
-                className={cn(
-                  "inline-flex h-7 items-center rounded-[4px] border border-border px-2 text-sm transition-colors",
-                  view === "tools" ? "bg-muted text-foreground" : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
-              >
-                Tools
-              </button>
-              <button
-                type="button"
-                onClick={() => setView("swarm")}
-                className={cn(
-                  "inline-flex h-7 items-center gap-1 rounded-[4px] border border-border px-2 text-sm transition-colors",
-                  view === "swarm" ? "bg-muted text-foreground" : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
-              >
-                <Network className="size-4" />
-                Swarm
-              </button>
-            </div>
+            <SlidingTabs
+              label="Discover view"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "tools", label: "Tools" },
+                {
+                  value: "swarm",
+                  label: (
+                    <>
+                      <Network className="size-4" />
+                      Swarm
+                    </>
+                  ),
+                },
+              ]}
+            />
             <Button variant="outline" size="sm" asChild>
               <Link href="/crm/new">
                 <Add className="mr-1 size-4" />
