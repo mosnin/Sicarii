@@ -174,6 +174,23 @@ bus, subscriptions) sends a `traceparent` header the same way
 trace. Each bus call logs one line, `[admetos] <METHOD> <path> trace=<id> ->
 <status>`, and Admetos failure lines name the trace too.
 
+### Corrections (Admetos ADR 0056)
+
+A person fixing by hand a field an Admetos agent enriched is an override of
+that agent's work, published as `com.admetos.scalar.claim.graded` with the
+verdict `refuted` (`src/lib/admetos/corrections.ts`). The MCP route runs an
+Admetos agent's tool call (`admetos:agt_...`) inside `withActingAgent`, and
+`recordProvenance` stores the agent on the field (`field_provenance.agent_id`).
+A contact or company `PATCH` by a signed-in person then counts as a correction
+when a field it changed still held the agent's value and the agent wrote it
+within 30 days. The claim id is
+`urn:admetos:scalar:claim:correction.override.<contact|company>.<id>`, the
+statement is fixed ("The agent's enrichment stands"), and the grader is the
+person's Admetos subject, else `urn:admetos:scalar:member:<id>`. The first
+correction stamps `enrichment_corrected_at` and queues the event in one
+transaction, so a record is corrected once. Neither the field nor any value
+leaves Scalar. `/o/claim/<id>` opens the record for its owner.
+
 There is no CSV import in Scalar (only CSV export), so it has no event to send.
 Autopilot runs create companies and spend on enrichment, not contacts; a
 company is not an event Scalar publishes.

@@ -353,6 +353,10 @@
       {
         "type": "com.admetos.scalar.deal.lost",
         "description": "A deal was lost. Carries its amount in minor units and currency when recorded."
+      },
+      {
+        "type": "com.admetos.scalar.claim.graded",
+        "description": "A person corrected a field an agent enriched."
       }
     ],
     "subscribes": [
@@ -422,6 +426,12 @@
       "is": "thread",
       "url": "https://tryscalar.xyz/crm/{id}#conversations",
       "description": "Every email and social message with one contact, as one thread."
+    },
+    {
+      "kind": "claim",
+      "is": "claim",
+      "url": "https://tryscalar.xyz/o/claim/{id}",
+      "description": "That an agent's enrichment of a contact or company stands; refuted when a person corrects it."
     }
   ],
   "categories": [

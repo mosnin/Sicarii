@@ -3,7 +3,8 @@ import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { cardChanged, enqueueContactEvent } from "@/lib/admetos/outbox";
-import { getAuthenticatedUser } from "@/lib/auth-utils";
+import { getAuthContext, getAuthenticatedUser } from "@/lib/auth-utils";
+import { publishEnrichmentCorrection } from "@/lib/admetos/corrections";
 
 const CONTACT_STATUSES = [
   "NEW",
@@ -71,7 +72,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser();
+    // A signed-in person: an agent never reaches this route (its edits go through MCP).
+    const { account: user, actor: person } = await getAuthContext();
     const { id } = await params;
     const existing = await getOwnedContact(id, user.id);
     if (!existing) {
@@ -105,6 +107,15 @@ export async function PATCH(
     }
 
     const contact = await prisma.contact.update({ where: { id }, data });
+    // A person fixing a field an Admetos agent enriched corrects the agent (ADR 0056).
+    await publishEnrichmentCorrection(prisma, {
+      recordType: "contact",
+      recordId: id,
+      tenantId: user.id,
+      personUserId: person.id,
+      before: existing,
+      after: rest,
+    });
     if (cardChanged(existing, contact)) await enqueueContactEvent(contact.id, "contact.updated");
 
     return NextResponse.json({ contact });

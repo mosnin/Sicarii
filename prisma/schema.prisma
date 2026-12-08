@@ -244,6 +244,11 @@ model Entity {
   // When this row is a copy shared from another account (personal -> team).
   sharedFromId String?
 
+  // The first time a person corrected a field an Admetos agent enriched here
+  // (Admetos ADR 0056): stamped once, when the correction is published as a
+  // refuted claim, so correcting this record again publishes nothing.
+  enrichmentCorrectedAt DateTime?
+
   contacts   Contact[]
   activities Activity[]
 
@@ -320,6 +325,11 @@ model Contact {
   // When this row is a copy shared from another account (personal -> team),
   // the source contact's id, for provenance and re-share dedup.
   sharedFromId String?
+
+  // The first time a person corrected a field an Admetos agent enriched here
+  // (Admetos ADR 0056): stamped once, when the correction is published as a
+  // refuted claim, so correcting this record again publishes nothing.
+  enrichmentCorrectedAt DateTime?
 
   emails          ContactEmail[]
   calls           ContactCall[]
@@ -872,6 +882,9 @@ model FieldProvenance {
   retrievedAt   DateTime  @default(now())
   verifiedAt    DateTime?
   stale         Boolean   @default(false)
+  // The Admetos agent (agt_...) whose tool call wrote this value, when one
+  // did: a person changing it by hand is then a correction (ADR 0056).
+  agentId       String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 

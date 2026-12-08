@@ -35,7 +35,9 @@ import { busConfig, consumerConfig, TokenCache, type BusDeps } from "@/lib/admet
 import { admetosConfig } from "@/lib/admetos/config";
 import { SCALAR_MCP_TOOLS } from "@/lib/admetos/mcp-tools";
 import { buildEnvelope, dealEventData } from "@/lib/admetos/objects";
+import { publishEnrichmentCorrection, withActingAgent } from "@/lib/admetos/corrections";
 import { contactEnvelope, drainOutbox } from "@/lib/admetos/outbox";
+import { recordProvenance } from "@/lib/provenance";
 import { traceIdOf } from "@/lib/admetos/trace";
 import { prismaAdmetosStore } from "@/lib/admetos/store";
 import { ensureSubscriptions } from "@/lib/admetos/subscriptions";
@@ -390,6 +392,22 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
           });
         return [created, updated, deal("WON"), deal("LOST")];
       },
+      // A person fixing by hand a field an Admetos agent's enrichment wrote (ADR 0056): the correction leaves as
+      // claim.graded, through the outbox, from the provenance an agent's tool call records.
+      claimEvents: async () => {
+        const contact = { id: randomUUID(), userId: workspaceId, name: "Bo Enriched", email: null, company: "Enriched Co", title: "VP Sales", entityId: null, updatedAt: new Date() };
+        db.t.contacts.push(contact);
+        await withActingAgent("admetos:agt_enricher01", () =>
+          recordProvenance({ recordType: "contact", recordId: contact.id, field: "title", source: "explorium", value: "VP Sales" }),
+        );
+        const person = db.t.identities[0]!.userId as string;
+        const queued = await publishEnrichmentCorrection(client, {
+          recordType: "contact", recordId: contact.id, tenantId: workspaceId, personUserId: person,
+          before: contact, after: { title: "Head of Sales" },
+        }, busConfig());
+        if (!queued) throw new Error("claimEvents: the correction was not queued");
+        return db.t.outbox.map((r) => r.envelope as Record<string, unknown>).filter((e) => String(e.type).endsWith(".claim.graded"));
+      },
       // tools/list, as the org's gateway sees it with the owner's person token.
       mcpTools: async () => mcp(await iss.accessToken({ audience: AUDIENCE, scope: "context:read" }), (c) => c.listTools()),
       // Money leaves the org only when an agent buys credits or a plan (USDC over x402).
@@ -408,10 +426,19 @@ describe("Admetos conformance", { timeout: 120_000 }, () => {
     const failed = results.filter((r: CheckResult) => !r.ok);
     if (!ok || process.env.CONFORMANCE_VERBOSE) console.log(formatResults(results));
     expect(failed).toEqual([]);
-    // The kit itself rules these out from the manifest: Scalar publishes no claim events, declares no
-    // quiet watch, and no tool declaration reads an argument. Anything else not applicable is a gap.
+    // The kit itself rules these out from the manifest: Scalar publishes no proposals, declares no quiet
+    // watch, subscribes to neither teams nor the registry's holds, no tool declaration reads an argument,
+    // and no tool declares trusted output. Anything else not applicable is a gap.
     expect(results.filter((r: CheckResult) => r.notApplicable !== undefined).map((r: CheckResult) => r.id).sort()).toEqual(
-      ["claims.events-valid", "policy.declarations-match-tools", "webhook.quiet-notice-idempotent"],
+      [
+        "lifecycle.team-footing-out-of-order",
+        "policy.declarations-match-tools",
+        "policy.untrusted-output-declared",
+        "proposals.events-valid",
+        "registry.holds-declared",
+        "registry.holds-honoured",
+        "webhook.quiet-notice-idempotent",
+      ],
     );
     expect(results.map((r: CheckResult) => r.id)).toEqual(RULE_IDS);
     expect(ok).toBe(true);
@@ -466,6 +493,7 @@ describe("the vendored conformance kit", () => {
     expect(Object.keys(kit).sort()).toEqual(
       [
         "AGENT_TOKEN_RULES",
+        "CONFORMANCE_TEAMS",
         "DELIVERY_TRACEPARENT",
         "ENDING_ORGS",
         "ENVELOPE_TRACEPARENT",
@@ -501,6 +529,17 @@ describe("the vendored conformance kit", () => {
         "runConformance",
         "touchesRuntime",
         "untracedRequests",
+        "fakeMessagingProvider",
+        "fakeDirectConnector",
+        "fakeConnectionsProvider",
+        "checkMessagingProvider",
+        "checkDeveloperEvent",
+        "checkConnectionsProvider",
+        "agentHoldNotice",
+        "REGISTRY_RULES",
+        "HELD_AGENT",
+        "FAKE_MESSAGING_SECRET",
+        "FAKE_LINES",
       ].sort(),
     );
   });

@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { admetosConfig } from "@/lib/admetos/config";
 import { mayCall, resolveAdmetosBearer } from "@/lib/admetos/bearer";
 import { BILLING_TOOLS, READ_TOOLS } from "@/lib/admetos/mcp-tools";
+import { withActingAgent } from "@/lib/admetos/corrections";
 import {
   SCALAR_PROCESSORS,
   catalogCall,
@@ -198,7 +199,8 @@ async function gated(
     const userId = userIdFrom(extra);
     const rate = await checkRateLimit(`mcp:${bucket}:${userId}`, limit, 60_000);
     if (!rate.success) return fail("Rate limit reached for this tool. Please wait a moment and try again.");
-    return ok(await fn(userId));
+    // An Admetos agent's call: the provenance it writes names the agent (ADR 0056).
+    return ok(await withActingAgent(actorFrom(extra)?.id, () => fn(userId)));
   } catch (e) {
     if (e instanceof OpError) return fail(opErrorMessage(e));
     console.error("MCP tool error", e);
