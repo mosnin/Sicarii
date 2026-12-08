@@ -24,6 +24,8 @@ import { listUserWorkspaces } from "@/lib/workspace";
 import { getProvenanceMap } from "@/lib/provenance";
 import { FieldWithProvenance } from "@/components/dashboard/provenance-pill";
 import { VerifiedStrip } from "@/components/dashboard/verified-strip";
+import { AgentOrb } from "@/components/agent-orb/AgentOrb";
+import { agentOrbSeed } from "@/lib/agent-actor";
 
 export default async function ContactDetailPage({
   params,
@@ -71,6 +73,18 @@ export default async function ContactDetailPage({
     orderBy: { createdAt: "desc" },
     take: 8,
   });
+
+  // Agents get an orb in the trail, people never do. An actor is an agent when
+  // it is one of this account's API keys or an Admetos agent.
+  const actorIds = [...new Set(activities.map((a) => a.actorId).filter((x): x is string => !!x))];
+  const agentKeys = actorIds.length
+    ? await prisma.apiKey.findMany({
+        where: { userId: user.id, id: { in: actorIds } },
+        select: { id: true, revokedAt: true },
+      })
+    : [];
+  const agentKeyIds = new Set(agentKeys.map((k) => k.id));
+  const revokedKeyIds = new Set(agentKeys.filter((k) => k.revokedAt).map((k) => k.id));
 
   const provenance = await getProvenanceMap("contact", id, user.id);
 
@@ -281,10 +295,23 @@ export default async function ContactDetailPage({
                 {activities.map((a) => (
                   <div key={a.id} className="px-3 py-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-muted-foreground">
-                        {a.kind}
-                        {a.channel ? ` · ${a.channel}` : ""}
-                        {a.actorLabel ? ` · ${a.actorLabel}` : ""}
+                      <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                        <span>
+                          {a.kind}
+                          {a.channel ? ` · ${a.channel}` : ""}
+                          {a.actorLabel ? " · " : ""}
+                        </span>
+                        {(() => {
+                          const seed = agentOrbSeed(a.actorId, agentKeyIds);
+                          return seed ? (
+                            <AgentOrb
+                              seed={seed}
+                              size={16}
+                              state={a.actorId && revokedKeyIds.has(a.actorId) ? "offline" : "idle"}
+                            />
+                          ) : null;
+                        })()}
+                        {a.actorLabel ? <span>{a.actorLabel}</span> : null}
                       </span>
                       <span className="text-xs text-muted-foreground tabular-nums">
                         {new Date(a.createdAt).toLocaleDateString()}

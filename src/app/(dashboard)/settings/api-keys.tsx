@@ -6,6 +6,7 @@ import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { AgentOrb } from "@/components/agent-orb/AgentOrb";
 
 type ApiKey = {
   id: string;
@@ -152,7 +153,12 @@ export function ApiKeysManager({ mcpUrl }: { mcpUrl: string }) {
               <tbody>
                 {keys.map((k) => (
                   <tr key={k.id}>
-                    <td className="font-medium text-foreground">{k.name}</td>
+                    <td className="font-medium text-foreground">
+                      <span className="flex items-center gap-2">
+                        <AgentOrb seed={k.id} size={20} state={k.revokedAt ? "offline" : "idle"} />
+                        {k.name}
+                      </span>
+                    </td>
                     <td className="font-mono text-xs text-muted-foreground">
                       {k.prefix}…{k.last4}
                     </td>

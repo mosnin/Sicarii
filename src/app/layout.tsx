@@ -3,6 +3,7 @@ import { AppProviders } from "@/components/providers/app-providers";
 import { PwaRegister } from "@/components/providers/pwa-register";
 import { SquircleFilters } from "@/components/ui/squircle-filter";
 import "./globals.css";
+import "@/components/agent-orb/agent-orb.css";
 
 export const metadata: Metadata = {
   title: "Scalar | The CRM Your Agents Run",
