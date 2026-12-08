@@ -17,6 +17,10 @@ interface CountUpProps {
  */
 export function CountUp({ value, className }: CountUpProps) {
   const [shown, setShown] = useState(0);
-  useEffect(() => setShown(value), [value]);
+  // Set after the first frame so the number rolls in from 0 on arrival.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShown(value));
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
   return <LiveNumber value={shown} className={className} locales="en-US" />;
 }
