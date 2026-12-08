@@ -4,7 +4,7 @@ import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import { authenticateApiKeyDetailed, bearerFromRequest } from "@/lib/api-auth";
 import { userIdFromAccessToken } from "@/lib/oauth";
 import { authenticateOauthAccessToken } from "@/lib/oauth-server";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { bodyTooLarge, cappedRequest, checkRateLimit, gateCredential, MCP_BODY_CAP, rateLimitedResponse } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { admetosConfig } from "@/lib/admetos/config";
 import { mayCall, resolveAdmetosBearer } from "@/lib/admetos/bearer";
@@ -1323,70 +1323,86 @@ const forbidden = new WeakMap<Request, string>();
 
 // Per-user API key auth: resolve the bearer token to a Scalar user and inject
 // the userId into authInfo.extra for the tools to scope on.
+// The bearer, resolved: a principal, "forbidden" for a valid token the
+// resolver refused (not a failed credential), or null for nobody.
+async function resolveBearer(req: Request, token: string): Promise<AuthInfo | "forbidden" | null> {
+  // Per-user API key (scl_...) first. The key id/name ride along so team
+  // workspaces can attribute which agent did what (Activity.actorId/Label).
+  const detailed = await authenticateApiKeyDetailed(token);
+  if (detailed) {
+    return {
+      token,
+      clientId: detailed.user.id,
+      scopes: [],
+      extra: {
+        userId: detailed.user.id,
+        actorId: detailed.keyId,
+        actorLabel: detailed.keyName,
+      },
+    };
+  }
+
+  // An Admetos access token for this app (docs/admetos.md, "MCP and API
+  // with Admetos tokens"): a member through the Admetos MCP gateway, or an
+  // agent Govern verified. Tokens from another issuer fall through.
+  const admetos = await resolveAdmetosBearer(prisma, admetosConfig(), token);
+  if (admetos) {
+    if (!admetos.ok) {
+      if (admetos.status === 403) {
+        forbidden.set(req, admetos.reason);
+        return "forbidden";
+      }
+      return null;
+    }
+    const p = admetos.principal;
+    return {
+      token,
+      clientId: p.actorId,
+      scopes: p.scopes,
+      extra: {
+        userId: p.accountId,
+        actorId: p.actorId,
+        actorLabel: p.actorLabel,
+        admetos: { role: p.role, scopes: p.scopes },
+      },
+    };
+  }
+
+  // Access token from the OAuth 2.1 authorization server (/oauth/*). The
+  // grant is bound to an account, so a team member's token operates the
+  // shared workspace CRM exactly as their session would.
+  const granted = await authenticateOauthAccessToken(token);
+  if (granted && granted.scopes.includes("mcp")) {
+    return {
+      token,
+      clientId: granted.clientId,
+      scopes: granted.scopes,
+      extra: { userId: granted.accountId },
+    };
+  }
+
+  // Legacy stateless OAuth access token (issued by /api/oauth/token).
+  const userId = await userIdFromAccessToken(token);
+  if (userId) {
+    return { token, clientId: userId, scopes: [], extra: { userId } };
+  }
+
+  return null;
+}
+
+// Requests the credential gate turned away (ADR 0062), with the wait to report.
+const limited = new WeakMap<Request, number>();
+
 const authHandler = withMcpAuth(
   handler,
   async (req, bearerToken): Promise<AuthInfo | undefined> => {
     const token = bearerToken ?? bearerFromRequest(req);
     if (!token) return undefined;
-
-    // Per-user API key (scl_...) first. The key id/name ride along so team
-    // workspaces can attribute which agent did what (Activity.actorId/Label).
-    const detailed = await authenticateApiKeyDetailed(token);
-    if (detailed) {
-      return {
-        token,
-        clientId: detailed.user.id,
-        scopes: [],
-        extra: {
-          userId: detailed.user.id,
-          actorId: detailed.keyId,
-          actorLabel: detailed.keyName,
-        },
-      };
-    }
-
-    // An Admetos access token for this app (docs/admetos.md, "MCP and API
-    // with Admetos tokens"): a member through the Admetos MCP gateway, or an
-    // agent Govern verified. Tokens from another issuer fall through.
-    const admetos = await resolveAdmetosBearer(prisma, admetosConfig(), token);
-    if (admetos) {
-      if (!admetos.ok) {
-        if (admetos.status === 403) forbidden.set(req, admetos.reason);
-        return undefined;
-      }
-      const p = admetos.principal;
-      return {
-        token,
-        clientId: p.actorId,
-        scopes: p.scopes,
-        extra: {
-          userId: p.accountId,
-          actorId: p.actorId,
-          actorLabel: p.actorLabel,
-          admetos: { role: p.role, scopes: p.scopes },
-        },
-      };
-    }
-
-    // Access token from the OAuth 2.1 authorization server (/oauth/*). The
-    // grant is bound to an account, so a team member's token operates the
-    // shared workspace CRM exactly as their session would.
-    const granted = await authenticateOauthAccessToken(token);
-    if (granted && granted.scopes.includes("mcp")) {
-      return {
-        token,
-        clientId: granted.clientId,
-        scopes: granted.scopes,
-        extra: { userId: granted.accountId },
-      };
-    }
-
-    // Legacy stateless OAuth access token (issued by /api/oauth/token).
-    const userId = await userIdFromAccessToken(token);
-    if (userId) {
-      return { token, clientId: userId, scopes: [], extra: { userId } };
-    }
-
+    // A bearer that resolves to nobody counts against the caller's address;
+    // an address that has spent its failures is refused before the lookups.
+    const gate = await gateCredential(req, "mcp", () => resolveBearer(req, token));
+    if (gate.ok) return gate.value === "forbidden" ? undefined : gate.value;
+    if (gate.retryAfter) limited.set(req, gate.retryAfter);
     return undefined;
   },
   {
@@ -1432,9 +1448,14 @@ export function OPTIONS() {
 
 // Every request runs inside the caller's trace (W3C traceparent), so calls to
 // Admetos and events this request queues join it.
-function traced(req: Request): Promise<Response> {
-  return withTraceparent(req.headers.get(TRACEPARENT_HEADER), async () => {
+function traced(original: Request): Promise<Response> {
+  return withTraceparent(original.headers.get(TRACEPARENT_HEADER), async () => {
+    // One JSON-RPC message is small; a body over 1 MiB is never read (ADR 0062).
+    const req = original.method === "POST" ? await cappedRequest(original, MCP_BODY_CAP) : original;
+    if (!req) return withCors(bodyTooLarge());
     const res = await authHandler(req);
+    const wait = limited.get(req);
+    if (wait && res.status === 401) return withCors(rateLimitedResponse(wait, { rpcId: null }));
     const reason = forbidden.get(req);
     if (!reason || res.status !== 401) return withCors(res);
     const insufficient = reason === "insufficient_scope";

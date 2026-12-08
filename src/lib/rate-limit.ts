@@ -109,3 +109,146 @@ export async function checkRateLimit(
     return memoryCheck(key, limit, windowMs);
   }
 }
+
+/* ------------------------- The refusal (ADR 0062) ------------------------- */
+
+/** The stable code of every refusal for rate. */
+export const RATE_LIMITED = "rate_limited";
+/** The JSON-RPC error code of a refused MCP request (the Admetos gateway's). */
+export const RATE_LIMITED_RPC_CODE = -32029;
+/** Body caps by route class, in bytes. */
+export const OAUTH_BODY_CAP = 16 * 1024;
+export const MCP_BODY_CAP = 1024 * 1024;
+
+/**
+ * Credentials that resolve to nobody, per address: an unknown bearer on
+ * /api/mcp. Every credential Scalar issues is long and random, so this does
+ * not stop guessing; it bounds the lookups a flood of made-up keys costs and
+ * makes the flood visible. A client retrying a stale key once a second fits.
+ */
+export const CREDENTIAL_FAILURES = { limit: 60, windowMs: 60_000 } as const;
+
+/**
+ * Whether `key` has spent `limit` in the current window, without counting:
+ * the seconds to wait when it has, null when there is room. Same windows and
+ * backend as checkRateLimit.
+ */
+export async function peekRateLimit(key: string, limit: number, windowMs: number = 60_000): Promise<number | null> {
+  const now = Date.now();
+  if (redis) {
+    const slot = Math.floor(now / windowMs);
+    try {
+      const count = Number((await redis.get<number>(`rl:${key}:${slot}`)) ?? 0);
+      return count >= limit ? retryAfterSeconds((slot + 1) * windowMs, now) : null;
+    } catch {
+      // Fall through to the in-memory view, as checkRateLimit does.
+    }
+  }
+  const entry = rateLimitMap.get(key);
+  if (!entry || entry.resetAt < now) return null;
+  return entry.count >= limit ? retryAfterSeconds(entry.resetAt, now) : null;
+}
+
+/** Whole seconds until `resetAt`, at least 1. */
+export function retryAfterSeconds(resetAt: number, now = Date.now()): number {
+  return Math.max(1, Math.ceil((resetAt - now) / 1000));
+}
+
+/**
+ * The bucket an address counts in: IPv4 as is, IPv6 by its /64 (one
+ * subscriber normally holds a whole /64). Vercel writes X-Forwarded-For with
+ * the client's address first.
+ */
+export function clientAddress(req: Request): string {
+  const v = (req.headers.get("x-forwarded-for")?.split(",")[0] ?? req.headers.get("x-real-ip") ?? "").trim().toLowerCase();
+  if (!v) return "unknown";
+  if (!v.includes(":")) return v.slice(0, 64);
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(v);
+  if (mapped) return mapped[1]!;
+  const [head = "", tail] = v.split("::", 2);
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return `${groups.slice(0, 4).map((g) => (g || "0").replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+/**
+ * The refusal: 429, `Retry-After` in whole seconds and the same wait in the
+ * body. A JSON-RPC request gets a JSON-RPC error with code -32029.
+ */
+export function rateLimitedResponse(
+  retryAfter: number,
+  opts: { rpcId?: string | number | null; headers?: Record<string, string>; description?: string } = {},
+): Response {
+  const wait = Math.max(1, Math.ceil(retryAfter));
+  const body =
+    opts.rpcId !== undefined
+      ? { jsonrpc: "2.0", id: opts.rpcId, error: { code: RATE_LIMITED_RPC_CODE, message: `Too many requests. Retry after ${wait} seconds.`, data: { error: RATE_LIMITED, retryAfter: wait } } }
+      : { error: RATE_LIMITED, error_description: opts.description ?? `Too many requests. Retry after ${wait} seconds.`, retryAfter: wait };
+  return Response.json(body, { status: 429, headers: { ...opts.headers, "Cache-Control": "no-store", "Retry-After": String(wait) } });
+}
+
+/** The refusal for a checkRateLimit result that failed. */
+export function refusal(result: RateLimitResult, opts: Parameters<typeof rateLimitedResponse>[1] = {}): Response {
+  return rateLimitedResponse(retryAfterSeconds(result.resetAt), opts);
+}
+
+/**
+ * The request with its body read up to `cap` bytes, or null when it is
+ * larger, whatever Content-Length says. The copy keeps method, URL and
+ * headers.
+ */
+export async function cappedRequest(req: Request, cap: number): Promise<Request | null> {
+  if (Number(req.headers.get("content-length") ?? 0) > cap) return null;
+  if (!req.body) return req;
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > cap) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    body.set(c, at);
+    at += c.byteLength;
+  }
+  const headers = new Headers(req.headers);
+  headers.delete("content-length");
+  return new Request(req.url, { method: req.method, headers, body });
+}
+
+/** 413 for a body over its route's cap. */
+export function bodyTooLarge(headers: Record<string, string> = {}): Response {
+  return Response.json({ error: "invalid_request", error_description: "Request body is too large" }, { status: 413, headers: { ...headers, "Cache-Control": "no-store" } });
+}
+
+/**
+ * The credential gate (ADR 0062): `verify` resolves a credential or answers
+ * null. An address that has spent its failures is refused before the
+ * lookup, a failure is counted, and the first failure that spends the
+ * window writes one `ratelimit.tripped` line (never the address).
+ */
+export async function gateCredential<T>(
+  req: Request,
+  surface: string,
+  verify: () => Promise<T | null>,
+): Promise<{ ok: true; value: T } | { ok: false; retryAfter?: number }> {
+  const key = `credential-failure:${clientAddress(req)}`;
+  const wait = await peekRateLimit(key, CREDENTIAL_FAILURES.limit, CREDENTIAL_FAILURES.windowMs);
+  if (wait !== null) return { ok: false, retryAfter: wait };
+  const value = await verify();
+  if (value !== null) return { ok: true, value };
+  const counted = await checkRateLimit(key, CREDENTIAL_FAILURES.limit, CREDENTIAL_FAILURES.windowMs);
+  if (counted.success && counted.remaining === 0) {
+    console.warn(JSON.stringify({ event: "ratelimit.tripped", class: "credential_failure", surface }));
+  }
+  return { ok: false };
+}
