@@ -331,6 +331,30 @@ the Admetos gateway can apply its policy (ADR 0025) without trusting the
 caller, and the MCP route takes its read list and its admin only billing
 tools from the same declaration.
 
+## Research and the tool catalog
+
+Admetos research (Admetos ADR 0033) gives the Scalar agent and the MCP
+endpoint web research with sources and read-only tools from the shared tool
+catalog: `research_web`, `research_start`, `research_get`, `catalog_search`,
+`catalog_describe` and `catalog_call`. The in-app agent and the MCP route both
+go through `src/lib/research-operations.ts`; the HTTP client is
+`src/lib/admetos/research.ts`.
+
+- Scalar calls research with its own machine token for the workspace's org:
+  audience `urn:admetos:research`, scopes `research:read research:run
+  catalog:call`, cached apart from the bus tokens.
+- Research charges the org's Admetos wallet and returns a receipt with every
+  answer, so these tools never touch Scalar's credits.
+- The tools only read. Results are web content; the agent is told to treat
+  them as data and to save nothing that does not match the person's name AND
+  company or domain (the enrichment accuracy rule).
+- Inert unless `RESEARCH_URL`, `ADMETOS_ISSUER`, `ADMETOS_CLIENT_ID` and
+  `ADMETOS_CLIENT_SECRET` are set, and only for workspaces linked to an org.
+- Not live yet: Scalar's manifest does not request the three research scopes,
+  because the vendored conformance kit predates them. Upgrading the kit and
+  adding the scopes is the next step; until then a call answers that Scalar is
+  not installed with research.
+
 ## Tests
 
 `tests/admetos.test.ts` and `tests/admetos-auth-context.test.ts` run offline:

@@ -294,6 +294,30 @@
         "effect": "external"
       },
       {
+        "name": "research_web",
+        "effect": "external"
+      },
+      {
+        "name": "research_start",
+        "effect": "external"
+      },
+      {
+        "name": "research_get",
+        "effect": "external"
+      },
+      {
+        "name": "catalog_search",
+        "effect": "external"
+      },
+      {
+        "name": "catalog_describe",
+        "effect": "external"
+      },
+      {
+        "name": "catalog_call",
+        "effect": "external"
+      },
+      {
         "name": "buy_credits",
         "effect": "external",
         "areas": [
