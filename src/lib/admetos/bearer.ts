@@ -26,6 +26,7 @@ import { decodeJwt, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jos
 import type { PrismaClient } from "@/generated/prisma/client";
 import { z } from "zod";
 
+import { membershipChangeApplies, membershipMark } from "./membership";
 import { AdmetosError, OrgClaim, discover, remoteJwks } from "./tokens";
 
 /** The gateway's audience (MCP_AUDIENCE in @admetos/contracts). No app accepts it. */
@@ -116,7 +117,7 @@ export type BearerOutcome =
   | { ok: true; principal: BearerPrincipal }
   | { ok: false; status: 401 | 403; reason: string };
 
-type Db = Pick<PrismaClient, "admetosIdentity" | "admetosWorkspace" | "admetosAgentBlock" | "teamMember" | "user">;
+type Db = Pick<PrismaClient, "admetosIdentity" | "admetosWorkspace" | "admetosAgentBlock" | "admetosMembershipMark" | "teamMember" | "user">;
 
 /** Map a verified token to the member or agent it speaks for. Never provisions anything. */
 export async function principalFor(db: Db, issuer: string, verified: VerifiedBearer): Promise<BearerOutcome> {
@@ -159,6 +160,10 @@ export async function principalFor(db: Db, issuer: string, verified: VerifiedBea
     select: { role: true },
   });
   if (!membership) return { ok: false, status: 403, reason: "not_a_member" };
+  // Minted before a membership change Scalar already applied (or unstamped
+  // after a stamped one). Read only: a token never moves the mark.
+  const mark = await membershipMark(db, { issuer, orgId, subject: verified.subject });
+  if (!membershipChangeApplies(mark, verified.org.membershipVersion)) return { ok: false, status: 403, reason: "stale_membership" };
   const person = await db.user.findUnique({
     where: { id: identity.userId },
     select: { firstName: true, lastName: true, email: true },
