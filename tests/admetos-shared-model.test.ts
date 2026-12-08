@@ -205,7 +205,7 @@ describe("envelopes", () => {
   });
 
   it("subject is the record's URN; the actor is the system", () => {
-    const env = buildEnvelope({ name: "deal.won", kind: "deal", recordId: "d1", at, orgId: "org_1", data: {}, causationId: "evt" });
+    const env = buildEnvelope({ name: "deal.won", kind: "deal", recordId: "d1", at, orgId: "org_1", data: {} });
     expect(env).toMatchObject({
       specversion: "1.0",
       type: "com.admetos.scalar.deal.won",
@@ -213,8 +213,24 @@ describe("envelopes", () => {
       orgid: "org_1",
       actortype: "system",
       actorid: "scalar",
-      causationid: "evt",
       time: at.toISOString(),
+    });
+    // Nothing caused it: it starts a chain.
+    expect(env).not.toHaveProperty("causationid");
+    expect(env).not.toHaveProperty("correlationid");
+    expect(env).not.toHaveProperty("hopcount");
+  });
+
+  it("a reaction names its cause, keeps the chain's origin and goes one hop deeper", () => {
+    const build = (cause: { id: string; correlationid?: string; hopcount?: number }) =>
+      buildEnvelope({ name: "contact.created", kind: "contact", recordId: "c1", at, orgId: "org_1", data: {}, cause });
+    // The cause started its chain: it is the origin, and this is the first hop.
+    expect(build({ id: "evt_origin" })).toMatchObject({ causationid: "evt_origin", correlationid: "evt_origin", hopcount: 1 });
+    // The cause is itself a reaction, two hops from its origin.
+    expect(build({ id: "evt_relay", correlationid: "evt_origin", hopcount: 2 })).toMatchObject({
+      causationid: "evt_relay",
+      correlationid: "evt_origin",
+      hopcount: 3,
     });
   });
 });

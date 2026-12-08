@@ -310,7 +310,15 @@ export interface InboundEnvelope {
   orgid: string;
   subject?: string;
   data: Record<string, unknown>;
+  /** The chain this event belongs to (ADR 0024): its origin's id. Absent on an origin event. */
+  correlationid?: string;
+  /** Derived hops since the origin, 0 or absent at the origin. */
+  hopcount?: number;
+  /** Set by the bus: the event's position among its subject's events in the org, from 1. */
+  subjectseq?: number;
 }
+
+const wholeAtLeast = (v: unknown, min: number) => (typeof v === "number" && Number.isSafeInteger(v) && v >= min ? v : undefined);
 
 export function parseEnvelope(rawBody: string): InboundEnvelope | null {
   let json: unknown;
@@ -327,7 +335,16 @@ export function parseEnvelope(rawBody: string): InboundEnvelope | null {
   const orgid = str(e.orgid);
   if (e.specversion !== "1.0" || !id || !type || !orgid) return null;
   const data = e.data && typeof e.data === "object" && !Array.isArray(e.data) ? (e.data as Record<string, unknown>) : {};
-  return { id, type, orgid, subject: str(e.subject) ?? undefined, data };
+  return {
+    id,
+    type,
+    orgid,
+    subject: str(e.subject) ?? undefined,
+    data,
+    correlationid: str(e.correlationid) ?? undefined,
+    hopcount: wholeAtLeast(e.hopcount, 0),
+    subjectseq: wholeAtLeast(e.subjectseq, 1),
+  };
 }
 
 /** Peek at the org before verifying, only to choose which secrets to try. */

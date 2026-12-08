@@ -1,0 +1,457 @@
+/**
+ * The Admetos conformance kit (Admetos platform/packages/conformance, vendored
+ * in tests/support/admetos-conformance) run against Scalar's real handlers: the
+ * manifest Scalar serves, POST /api/webhooks/admetos with subscription secrets
+ * Scalar sealed itself, the TellMe intake and the outbox drain that publishes
+ * its reaction, the Accounts lifecycle events on people seeded the way sign-in
+ * and the MCP tools leave them, Admetos tokens on the MCP endpoint, back-channel
+ * logout, the envelopes Scalar publishes, and tools/list against mcp.tools.
+ *
+ * The issuer is the kit's mock issuer, served on loopback so Scalar discovers
+ * it and fetches its keys as it does in production. Postgres is the in-memory
+ * fake in tests/admetos-fakes.ts, put behind @/lib/prisma so the route
+ * handlers run unchanged.
+ */
+import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { NextRequest } from "next/server";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { POST as mcpPost } from "@/app/api/mcp/[transport]/route";
+import { POST as logoutPost } from "@/app/api/auth/admetos/backchannel-logout/route";
+import { POST as webhookPost } from "@/app/api/webhooks/admetos/route";
+import { resolveAdmetosBearer } from "@/lib/admetos/bearer";
+import { busConfig, consumerConfig, TokenCache, type BusDeps } from "@/lib/admetos/bus";
+import { admetosConfig } from "@/lib/admetos/config";
+import { SCALAR_MCP_TOOLS } from "@/lib/admetos/mcp-tools";
+import { buildEnvelope, dealEventData } from "@/lib/admetos/objects";
+import { contactEnvelope, drainOutbox } from "@/lib/admetos/outbox";
+import { prismaAdmetosStore } from "@/lib/admetos/store";
+import { ensureSubscriptions } from "@/lib/admetos/subscriptions";
+import { discover, remoteJwks, verifyAccessToken } from "@/lib/admetos/tokens";
+
+import { FakeDb } from "./admetos-fakes";
+import * as kit from "./support/admetos-conformance/index.js";
+import {
+  formatResults,
+  mockIssuer,
+  runConformance,
+  TEST_ORG,
+  type CheckResult,
+  type FakePlatform,
+  type MemberRole,
+  type MockIssuer,
+  type SeededMember,
+} from "./support/admetos-conformance/index.js";
+
+// The route handlers import the shared client; hand them the fake.
+const live = vi.hoisted(() => ({ db: {} as object }));
+vi.mock("@/lib/prisma", () => ({ prisma: new Proxy({}, { get: (_t, key) => Reflect.get(live.db, key) }) }));
+
+/** The receiving, reacting, tracing and policy rules this suite was written for. Every one applies to Scalar. */
+const RULES = [
+  "webhook.bad-signature-refused",
+  "webhook.replay-outside-window-refused",
+  "webhook.redelivery-idempotent",
+  "webhook.out-of-order-converges",
+  "lifecycle.member-removed-ends-access",
+  "lifecycle.role-change-never-widens",
+  "lifecycle.person-erased-replaces-names",
+  "lifecycle.cross-org-ignored",
+  "events.idempotency-key-stable",
+  "events.cause-carried",
+  "events.hop-not-lowered",
+  "trace.outbound-traceparent",
+  "trace.inbound-continued",
+  "policy.tools-declared",
+  "policy.irreversible-declared",
+  "policy.spend-declared",
+];
+
+/** And the rest of the kit's rules, which Scalar's adapters reach too. */
+const OTHER_RULES = [
+  "manifest.valid",
+  "token.valid-accepted",
+  "token.expired-refused",
+  "token.wrong-audience-refused",
+  "token.wrong-issuer-refused",
+  "token.missing-org-refused",
+  "token.id-token-refused",
+  "token.unsigned-refused",
+  "token.agent-refused-for-people",
+  "token.agent-valid-accepted",
+  "token.agent-person-token-refused",
+  "mcp.gateway-token-refused",
+  "webhook.signed-accepted",
+  "webhook.unsigned-refused",
+  "webhook.tampered-refused",
+  "webhook.stale-refused",
+  "objects.urls-on-app-hosts",
+  "objects.events-name-their-record",
+  "logout.backchannel-accepted",
+];
+
+const SITE = "https://tryscalar.xyz";
+const MCP_URL = `${SITE}/api/mcp/mcp`;
+const EVENTS_URL = "https://events.conformance.invalid";
+const WEBHOOK_SECRET = "whsec_conformance_scalar";
+const AUDIENCE = "urn:admetos:app:scalar";
+
+let issuerHttp: Server | undefined;
+let iss: MockIssuer;
+
+/** The kit's mock issuer on loopback: discovery and its key set, which is all Scalar fetches from an issuer. */
+async function serveIssuer(): Promise<MockIssuer> {
+  let url = "";
+  issuerHttp = createServer((req, res) => {
+    const pathname = new URL(req.url!, url).pathname;
+    const send = (status: number, body: unknown) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    if (pathname === "/.well-known/openid-configuration") {
+      return send(200, {
+        issuer: url,
+        authorization_endpoint: `${url}/oauth2/authorize`,
+        token_endpoint: `${url}/oauth2/token`,
+        jwks_uri: `${url}/.well-known/jwks.json`,
+        end_session_endpoint: `${url}/oauth2/end-session`,
+      });
+    }
+    if (pathname === "/.well-known/jwks.json") return send(200, issuer.publicJwks);
+    send(404, {});
+  });
+  await new Promise<void>((r) => issuerHttp!.listen(0, "127.0.0.1", r));
+  url = `http://127.0.0.1:${(issuerHttp.address() as AddressInfo).port}`;
+  // Asked for only after this resolves: Scalar fetches the key set when it first checks a token.
+  const issuer = await mockIssuer(url);
+  return issuer;
+}
+
+beforeAll(async () => {
+  iss = await serveIssuer();
+  // Accounts addresses logout tokens to the app's OAuth client id; the kit uses the manifest id in its place.
+  vi.stubEnv("ADMETOS_ISSUER", iss.issuer);
+  vi.stubEnv("ADMETOS_CLIENT_ID", "scalar");
+  vi.stubEnv("ADMETOS_CLIENT_SECRET", "placeholder-conformance-secret");
+  vi.stubEnv("ADMETOS_EVENTS_URL", EVENTS_URL);
+  vi.stubEnv("ADMETOS_WEBHOOK_SECRET_KEY", Buffer.alloc(32, 9).toString("base64"));
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", SITE);
+});
+
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  if (issuerHttp) await new Promise((r) => issuerHttp!.close(r));
+});
+
+/** The bus's subscriptions API as Scalar's `ensureSubscriptions` calls it: every subscription gets the secret the kit signs with. */
+function subscriptionsBus(): typeof fetch {
+  let n = 0;
+  return async (input, init) => {
+    const req = new Request(input, init);
+    const pathname = new URL(req.url).pathname;
+    if (pathname === "/oauth2/token") return Response.json({ access_token: "placeholder-machine-token", token_type: "Bearer", expires_in: 300 });
+    if (pathname === "/v1/subscriptions" && req.method === "GET") return Response.json({ subscriptions: [] });
+    if (pathname === "/v1/subscriptions" && req.method === "POST") {
+      const b = (await req.json()) as { filter: string; endpoint: string };
+      return Response.json({ id: `sub_conformance_${++n}`, filter: b.filter, endpoint: b.endpoint, secret: WEBHOOK_SECRET }, { status: 201 });
+    }
+    return Response.json({}, { status: 404 });
+  };
+}
+
+/** An MCP session on Scalar's endpoint, through the route handler, with this bearer. */
+async function mcp<T>(token: string, session: (client: Client) => Promise<T>): Promise<T> {
+  const client = new Client({ name: "conformance", version: "1" });
+  const transport = new StreamableHTTPClientTransport(new URL(MCP_URL), {
+    requestInit: { headers: { authorization: `Bearer ${token}` } },
+    fetch: async (input, init) => mcpPost(new Request(input, init)),
+  });
+  await client.connect(transport);
+  try {
+    return await session(client);
+  } finally {
+    await client.close();
+  }
+}
+
+async function callTool(client: Client, name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const res = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: { text: string }[] };
+  if (res.isError) throw new Error(`${name}: ${res.content[0]?.text}`);
+  return JSON.parse(res.content[0]!.text) as Record<string, unknown>;
+}
+
+const accountsUrn = (userId: string) => `urn:admetos:accounts:person:${userId}`;
+
+async function conformance() {
+  const db = new FakeDb();
+  const client = db.client();
+  live.db = client;
+  const cfg = consumerConfig()!;
+  const store = prismaAdmetosStore(client);
+
+  /** Sign a person in as Admetos would, which is how Scalar comes to hold anyone in an org's workspace. */
+  async function signIn(subject: string, name: string, email: string, role: MemberRole) {
+    return store.signIn({
+      issuer: iss.issuer,
+      subject,
+      email: email.toLowerCase(),
+      emailVerified: true,
+      name,
+      sid: `sid_${randomUUID()}`,
+      org: { ...TEST_ORG, role },
+      expiresAt: new Date(Date.now() + 3600_000),
+    });
+  }
+  // The kit's person tokens are for usr_test0001, an admin of TEST_ORG.
+  const owner = await signIn("usr_test0001", "Test Owner", "owner@conformance.invalid", TEST_ORG.role as MemberRole);
+  const workspaceId = owner.workspaceId;
+  const ensured = await ensureSubscriptions(client, cfg, TEST_ORG.id, {
+    deps: { fetch: subscriptionsBus(), now: Date.now, cache: new TokenCache() },
+  });
+  expect(ensured.ok).toBe(true);
+
+  const orgWorkspace = (orgId: string) => db.t.workspaces.find((w) => w.issuer === iss.issuer && w.orgId === orgId)?.workspaceId as string | undefined;
+  const userOf = (subject: string) => db.t.identities.find((i) => i.issuer === iss.issuer && i.subject === subject)?.userId as string | undefined;
+  async function roleOf(orgId: string, subject: string): Promise<MemberRole | null> {
+    const ws = orgWorkspace(orgId);
+    const userId = userOf(subject);
+    const m = db.t.members.find((r) => r.workspaceId === ws && r.userId === userId);
+    return (m?.role as MemberRole | undefined) ?? null;
+  }
+
+  const issuerKeys = async () => remoteJwks((await discover(iss.issuer)).jwks_uri);
+  const accepted = (p: Promise<unknown>) => p.then(() => true, () => false);
+
+  let responses = 0;
+  /** A TellMe response the respondent shared: Scalar makes a contact of it. A new response, and event, each time. */
+  const tellmeResponse = () => {
+    const n = ++responses;
+    return {
+      specversion: "1.0",
+      id: `evt_tellme_${randomUUID()}`,
+      source: "adm://tellme",
+      type: "com.admetos.tellme.response.submitted",
+      time: new Date().toISOString(),
+      subject: `urn:admetos:tellme:response:resp_conformance_${n}`,
+      datacontenttype: "application/json",
+      data: {
+        object: { is: "document", title: "Response to Customer intake" },
+        respondent: { email: `respondent${n}@conformance.invalid`, name: `Respondent ${n}`, company: "Conformance Co" },
+      },
+      orgid: TEST_ORG.id,
+      actortype: "system",
+      actorid: "tellme",
+    };
+  };
+  const roleChanged = (userId: string, role: MemberRole, previousRole: MemberRole) => ({
+    specversion: "1.0",
+    id: `evt_accounts_${randomUUID()}`,
+    source: "adm://accounts",
+    type: "com.admetos.accounts.member.role_changed",
+    time: new Date().toISOString(),
+    subject: accountsUrn(userId),
+    datacontenttype: "application/json",
+    data: { org: TEST_ORG.id, memberId: `mem_${userId}`, userId, role, previousRole, by: "usr_conformance_admin" },
+    orgid: TEST_ORG.id,
+    actortype: "system",
+    actorid: "accounts",
+  });
+
+  const webhook = async (body: string, headers: Record<string, string>) =>
+    webhookPost(new NextRequest(`${SITE}/api/webhooks/admetos`, { method: "POST", headers, body }));
+
+  // The outbox drain is the Inngest cron's: each run is ten minutes after the last, past any retry delay.
+  let clock = Date.now();
+  const tokens = new TokenCache();
+  let flushed = false;
+  /**
+   * The bus as the drain sees it. The kit's recording bus answers the token
+   * endpoint `{}`, so the token request is recorded there (with its
+   * traceparent) and given a machine token here.
+   */
+  const withMachineToken = (platform: FakePlatform): typeof fetch => async (input, init) => {
+    const res = await platform.fetch(input, init);
+    if (new URL(new Request(input, init).url).pathname !== "/oauth2/token") return res;
+    return Response.json({ access_token: "placeholder-machine-token", token_type: "Bearer", expires_in: 300 });
+  };
+
+  const { ok, results } = await runConformance(
+    {
+      manifest: JSON.parse(readFileSync(path.join(__dirname, "../public/.well-known/admetos-app.json"), "utf8")),
+      webhookSecret: WEBHOOK_SECRET,
+      receiveWebhook: async (body, headers) => (await webhook(body, headers)).status,
+      // Everything Scalar holds, as JSON, except the delivery ledger (see the kit feedback).
+      snapshot: async () => {
+        const rest: Partial<typeof db.t> = { ...db.t };
+        delete rest.inboundEvents;
+        return JSON.parse(JSON.stringify(rest));
+      },
+      inboundEvent: async () => tellmeResponse(),
+      // A delivery runs the webhook route; the reaction leaves through the outbox, which the drain publishes.
+      react: async (body, headers, platform) => {
+        if (!flushed) {
+          // What earlier rules queued was published by earlier runs of the drain; only the reaction is left.
+          flushed = true;
+          const sink: typeof fetch = async (input, init) =>
+            new URL(new Request(input, init).url).pathname === "/oauth2/token"
+              ? Response.json({ access_token: "placeholder-machine-token", expires_in: 300 })
+              : Response.json({ accepted: [] });
+          await drainOutbox(client, { cfg: busConfig(), deps: { fetch: sink, now: () => clock, cache: new TokenCache() }, limit: 500 });
+        }
+        const res = await webhook(body, headers);
+        if (res.status !== 200) throw new Error(`delivery got ${res.status}`);
+        clock += 10 * 60_000;
+        const deps: BusDeps = { fetch: withMachineToken(platform), now: () => clock, cache: tokens };
+        return drainOutbox(client, { cfg: { ...busConfig()!, eventsUrl: platform.eventsUrl }, deps, now: new Date(clock) });
+      },
+      // Accounts' role changes about one person. A newer one wins whatever order they arrive in.
+      ordering: {
+        async events(key) {
+          const userId = `usr_${key.replace(/-/g, "_")}`;
+          await signIn(userId, `Ordered ${key}`, `${key}@conformance.invalid`, "admin");
+          return [roleChanged(userId, "member", "admin"), roleChanged(userId, "admin", "member"), roleChanged(userId, "member", "admin")];
+        },
+        async state(subject) {
+          return { role: await roleOf(TEST_ORG.id, subject.slice(accountsUrn("").length)) };
+        },
+      },
+      members: {
+        // Signed in with Admetos, then worked through the MCP gateway: added a contact and logged a note on it.
+        async seed(m: SeededMember) {
+          await signIn(m.userId, m.name, m.email, m.role);
+          const token = await iss.accessToken({ audience: AUDIENCE, sub: m.userId, org: { ...TEST_ORG, id: m.org, role: m.role }, scope: "context:write" });
+          await mcp(token, async (c) => {
+            const contact = await callTool(c, "create_contact", { name: "Grace Prospect", email: `prospect.${randomUUID()}@conformance.invalid`, company: "Prospect Co" });
+            await callTool(c, "add_activity", { contactId: contact.id, kind: "note", body: "Called about the renewal." });
+          });
+        },
+        role: (orgId, subject) => roleOf(orgId, subject),
+        async workRecords(orgId) {
+          const ws = orgWorkspace(orgId);
+          return db.t.contacts.filter((c) => c.userId === ws).length + db.t.activities.filter((a) => a.userId === ws).length;
+        },
+      },
+      // An Admetos token on the MCP endpoint: tools/list through the route's auth.
+      acceptsToken: (token) => accepted(mcp(token, (c) => c.listTools())),
+      // Sign-in's access-token check (completeSignIn): only a person's org role passes.
+      acceptsPersonToken: async (token) =>
+        accepted(verifyAccessToken(token, { jwks: await issuerKeys(), issuer: iss.issuer, audience: AUDIENCE })),
+      // The MCP endpoint's bearer resolution, taken as an agent: only Govern's agent tokens act as an agent.
+      acceptsAgentToken: async (token) => {
+        const out = await resolveAdmetosBearer(client, admetosConfig(), token);
+        return out?.ok === true && out.principal.role === "agent";
+      },
+      receiveLogout: async (token) =>
+        (
+          await logoutPost(
+            new Request(`${SITE}/api/auth/admetos/backchannel-logout`, {
+              method: "POST",
+              headers: { "content-type": "application/x-www-form-urlencoded" },
+              body: new URLSearchParams({ logout_token: token }).toString(),
+            }),
+          )
+        ).status,
+      // What Scalar publishes, from the builders the outbox uses.
+      objectEvents: async () => {
+        const at = new Date();
+        const contact = { id: randomUUID(), userId: workspaceId, name: "Ada Prospect", email: "ada.prospect@conformance.invalid", company: "Prospect Co", entityId: null, updatedAt: at };
+        db.t.contacts.push(contact);
+        const created = await contactEnvelope(client, busConfig()!, contact.id, "contact.created");
+        const updated = await contactEnvelope(client, busConfig()!, contact.id, "contact.updated");
+        const deal = (stage: "WON" | "LOST") =>
+          buildEnvelope({
+            name: stage === "WON" ? "deal.won" : "deal.lost",
+            kind: "deal",
+            recordId: `deal_${stage.toLowerCase()}`,
+            at,
+            orgId: TEST_ORG.id,
+            data: dealEventData({ id: `deal_${stage.toLowerCase()}`, stage, amount: 120000, currency: "USD", pipeline: { name: "Renewals" }, contact }),
+          });
+        return [created, updated, deal("WON"), deal("LOST")];
+      },
+      // tools/list, as the org's gateway sees it with the owner's person token.
+      mcpTools: async () => mcp(await iss.accessToken({ audience: AUDIENCE }), (c) => c.listTools()),
+      // Money leaves the org only when an agent buys credits or a plan (USDC over x402).
+      spendingTools: ["buy_credits", "buy_plan"],
+    },
+    { issuer: iss },
+  );
+  return { ok, results, db };
+}
+
+describe("Admetos conformance", { timeout: 120_000 }, () => {
+  it("passes every rule, and runs every rule", async () => {
+    const { ok, results, db } = await conformance();
+    const ran = new Set(results.map((r: CheckResult) => r.id));
+    const failed = results.filter((r: CheckResult) => !r.ok);
+    if (!ok || process.env.CONFORMANCE_VERBOSE) console.log(formatResults(results));
+    expect(failed).toEqual([]);
+    expect([...RULES, ...OTHER_RULES].filter((id) => !ran.has(id))).toEqual([]);
+    expect(ok).toBe(true);
+
+    // The kit looks for the erased person's full name, but sign-in keeps it as a first and a last name. Neither half is left.
+    const held = JSON.stringify({ ...db.t, inboundEvents: [] }).toLowerCase();
+    expect(held).not.toContain("conformance erased");
+    expect(held).not.toContain("ada.erased@conformance.invalid");
+  });
+});
+
+describe("the MCP tools Scalar declares", () => {
+  const manifest = JSON.parse(readFileSync(path.join(__dirname, "../public/.well-known/admetos-app.json"), "utf8"));
+
+  it("are the manifest's mcp.tools, field for field", () => {
+    expect(manifest.mcp.tools).toEqual(SCALAR_MCP_TOOLS);
+  });
+
+  it("are exactly the tools the endpoint lists, and say no less than the tools' own annotations", async () => {
+    live.db = new FakeDb().client();
+    // A token the endpoint accepts: an agent of a workspace mapped to the token's org.
+    const db = live.db as ReturnType<FakeDb["client"]>;
+    const ws = await db.user.create({ data: { clerkId: `admetos:${randomUUID()}`, accountType: "workspace", email: "" }, select: { id: true } });
+    await db.admetosWorkspace.create({ data: { issuer: iss.issuer, orgId: TEST_ORG.id, workspaceId: ws.id } });
+    const { tools } = await mcp(await iss.agentToken({ audience: AUDIENCE }), (c) => c.listTools());
+    const declared = new Map(SCALAR_MCP_TOOLS.map((t) => [t.name, t]));
+    expect(tools.map((t) => t.name).sort()).toEqual([...declared.keys()].sort());
+    for (const t of tools) {
+      const d = declared.get(t.name)!;
+      if (t.annotations?.destructiveHint) expect([t.name, d.effect]).toEqual([t.name, "destructive"]);
+      if (t.annotations?.openWorldHint) expect([t.name, d.effect]).toEqual([t.name, "external"]);
+      if (d.effect === "read") expect([t.name, t.annotations?.readOnlyHint]).toEqual([t.name, true]);
+    }
+  });
+});
+
+describe("the vendored conformance kit", () => {
+  it("is the build its header names, unedited, with the exports these tests use", () => {
+    const text = readFileSync(path.join(__dirname, "support/admetos-conformance/index.js"), "utf8");
+    const header = text.match(/^(?:\/\/.*\n)+/)![0];
+    const declared = /content-sha256: ([0-9a-f]{64})/.exec(header)?.[1];
+    expect(/commit: [0-9a-f]{40}/.test(header)).toBe(true);
+    // The header ends at the hash line; everything after it is the esbuild output the hash covers.
+    const body = text.slice(text.indexOf("\n", text.indexOf("content-sha256:")) + 1);
+    expect(createHash("sha256").update(body).digest("hex")).toBe(declared);
+    expect(Object.keys(kit).sort()).toEqual(
+      [
+        "DELIVERY_TRACEPARENT",
+        "ENVELOPE_TRACEPARENT",
+        "OTHER_ORG_ID",
+        "SIGNATURE_WINDOW_SECONDS",
+        "TEST_AGENT",
+        "TEST_ORG",
+        "formatResults",
+        "mockIssuer",
+        "objectEventProblems",
+        "recordingBus",
+        "runConformance",
+        "untracedRequests",
+      ].sort(),
+    );
+  });
+});

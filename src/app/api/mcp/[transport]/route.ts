@@ -8,6 +8,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { admetosConfig } from "@/lib/admetos/config";
 import { mayCall, resolveAdmetosBearer } from "@/lib/admetos/bearer";
+import { BILLING_TOOLS, READ_TOOLS } from "@/lib/admetos/mcp-tools";
 import { TRACEPARENT_HEADER, withTraceparent } from "@/lib/admetos/trace";
 import {
   topUpHint,
@@ -282,20 +283,13 @@ async function buyPlanViaMcp(
   return { step: "settled", plan, credits: PLANS[plan].credits, period: "30 days", network: x402Network(), transaction: settled.transaction };
 }
 
-// Tools that only read the workspace. Everything else writes, spends credits
-// or calls a paid provider, and an Admetos token needs `context:write` for it.
-// A tool missing from this list is treated as a write: the safe default.
-const READ_TOOLS = new Set([
-  "list_entities", "get_entity", "list_contacts", "get_contact", "list_emails",
-  "list_social_messages", "search_crm", "list_swarm_runs", "get_swarm_run",
-  "list_segments", "get_segment", "list_pipelines", "get_pipeline", "pipeline_metrics",
-  "get_autopilot_status", "recall", "get_balance", "get_usage", "list_contact_calls",
-  "list_due_followups", "list_activities", "list_pending_drafts", "get_provenance",
-  "list_variant_stats",
-]);
-// Buying credits or a plan is billing; a workspace member cannot do it in the
-// app either (billing checkout is admin only).
-const ADMIN_TOOLS = new Set(["buy_credits", "buy_plan"]);
+// What each tool does is declared once, for the Admetos policy plane
+// (src/lib/admetos/mcp-tools.ts, the manifest's mcp.tools). Only the tools
+// declared read need nothing more than `context:read`; everything else writes,
+// spends credits or calls a paid provider and needs `context:write`. A tool
+// missing from the declaration is treated as a write: the safe default.
+// Billing tools (buying credits or a plan) are admin only, as checkout is in
+// the app.
 
 type AdmetosExtra = { admetos?: { role: "admin" | "member" | "agent"; scopes: string[] } };
 
@@ -309,7 +303,7 @@ function admetosDenial(tool: string, extra: { authInfo?: AuthInfo }): string | n
       ? "This Admetos token does not grant context:read for Scalar."
       : "This Admetos token does not grant context:write for Scalar, so it can only read.";
   }
-  if (a.role === "member" && ADMIN_TOOLS.has(tool)) return "Only a workspace admin can buy credits or a plan.";
+  if (a.role === "member" && BILLING_TOOLS.has(tool)) return "Only a workspace admin can buy credits or a plan.";
   return null;
 }
 

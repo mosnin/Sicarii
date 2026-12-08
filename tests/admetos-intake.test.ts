@@ -312,7 +312,10 @@ describe("applying a response to the workspace's contacts", () => {
       type: "com.admetos.scalar.contact.created",
       subject: `urn:admetos:scalar:contact:${res.contactId}`,
       orgid: ORG,
+      // The response event started its chain: it is the cause and the origin, and this is one hop on.
       causationid: "EVT1",
+      correlationid: "EVT1",
+      hopcount: 1,
       data: {
         object: { is: "person", title: "Ada Lovelace", email: "ada@acme.com" },
         links: [{ rel: "from", urn: "urn:admetos:tellme:response:resp1", is: "document", title: "Response to Customer intake" }],

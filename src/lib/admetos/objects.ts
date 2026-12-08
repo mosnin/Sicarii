@@ -253,6 +253,10 @@ export interface Envelope {
   actorid: string;
   /** The consumed event this one reacts to (ADR 0024): absent when the event starts a chain. */
   causationid?: string;
+  /** The chain's origin: the cause's correlation id, or the cause itself when it started the chain. */
+  correlationid?: string;
+  /** One more than the cause's hop count, so a reaction never lowers the chain's depth. */
+  hopcount?: number;
   /**
    * Stable across retries: derived from the event's type, record and id, never
    * per attempt, so the bus stores one event per key. Absent only on outbox rows
@@ -277,6 +281,18 @@ export function idempotencyKey(type: string, subject: string, id: string): strin
   return `scalar_${createHash("sha256").update(`${type}\u0000${subject}\u0000${id}`).digest("hex").slice(0, 40)}`;
 }
 
+/** The consumed event a published one reacts to: its id and its place in the chain (ADR 0024). */
+export interface Cause {
+  id: string;
+  correlationid?: string;
+  hopcount?: number;
+}
+
+/** What a reaction carries about its cause: the cause, the chain's origin, and one more hop. */
+export function chainFrom(cause: Cause): Pick<Envelope, "causationid" | "correlationid" | "hopcount"> {
+  return { causationid: cause.id, correlationid: cause.correlationid ?? cause.id, hopcount: (cause.hopcount ?? 0) + 1 };
+}
+
 export function buildEnvelope(input: {
   name: ScalarEventName;
   kind: ScalarKind;
@@ -284,7 +300,7 @@ export function buildEnvelope(input: {
   at: Date;
   orgId: string;
   data: Record<string, unknown>;
-  causationId?: string;
+  cause?: Cause;
 }): Envelope {
   const type = SCALAR_EVENT_TYPES[input.name];
   const id = busEventId(input.at, type, input.recordId, input.at.toISOString());
@@ -302,7 +318,7 @@ export function buildEnvelope(input: {
     actortype: "system",
     actorid: SCALAR_APP_ID,
     idempotencykey: idempotencyKey(type, subject, id),
-    ...(input.causationId ? { causationid: input.causationId } : {}),
+    ...(input.cause ? chainFrom(input.cause) : {}),
   };
 }
 

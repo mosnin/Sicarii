@@ -17,6 +17,7 @@ import {
   contactEventData,
   dealEventData,
   idempotencyKey,
+  type Cause,
   type Envelope,
   type PipelineStage,
   type ScalarEventName,
@@ -36,7 +37,7 @@ export async function contactEnvelope(
   cfg: BusConfig,
   contactId: string,
   name: Extract<ScalarEventName, "contact.created" | "contact.updated">,
-  causationId?: string,
+  cause?: Cause,
 ): Promise<Envelope | null> {
   const contact = await db.contact.findUnique({
     where: { id: contactId },
@@ -60,7 +61,7 @@ export async function contactEnvelope(
     at: contact.updatedAt,
     orgId,
     data: contactEventData({ ...contact, entity }, stored),
-    causationId,
+    cause,
   });
 }
 

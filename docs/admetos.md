@@ -153,12 +153,15 @@ id, so every attempt sends the same key and the bus stores one event per key
 `cycle` and 429 `unlinked_budget`, are permanent: dropped after one try and
 logged once with the trace. Any other 429 is a rate limit and is retried.
 
-An event Scalar publishes because of an event it consumed names that event as
-its `causationid`, so the bus can count hops and refuse cycles: a contact made
-or merged from a TellMe response carries the response event's id, from the
-webhook (`inbound.ts`) through `applyInboundEvent` to `contactEnvelope` and
-the outbox. Contact and deal writes by people and agents start a chain and
-carry none; Accounts member events publish nothing.
+An event Scalar publishes because of an event it consumed carries that event's
+chain, so the bus can count hops and refuse cycles: `causationid` is the
+consumed event's id, `correlationid` is its `correlationid` (or its id when it
+started the chain), and `hopcount` is its `hopcount` plus one (`chainFrom` in
+`objects.ts`). A contact made or merged from a TellMe response carries the
+response event this way, from the webhook (`inbound.ts`) through
+`applyInboundEvent` to `contactEnvelope` and the outbox. Contact and deal
+writes by people and agents start a chain and carry none of the three;
+Accounts member events publish nothing.
 Writes that touch many contacts (bulk enrichment, a discovery run) queue one
 event per changed contact in one statement (`enqueueContactEvents`).
 
@@ -228,7 +231,12 @@ email:
   belong to the workspace.
 - `com.admetos.accounts.member.role_changed`: an existing membership takes
   the role a sign-in would set (`owner` and `admin` are `admin`). It never
-  adds a membership.
+  adds a membership. The bus numbers each org's events per subject
+  (`subjectseq`, ADR 0024), and Scalar keeps the subject and number with the
+  `(org, event id)` row: a role change older than an event already applied
+  for the same person is recorded as stale and changes nothing, so changes
+  delivered out of order end where they would in order. Removal and erasure
+  always apply.
 - `com.admetos.accounts.person.erased` (the person deleted their Admetos
   account; sent in every workspace they were in): everything `member.removed`
   does, so an erasure that arrives first still ends access; the workspace's
@@ -279,6 +287,15 @@ What a caller may do is the lesser of two answers:
   writes, spends credits or calls a paid provider needs `context:write`. A
   tool not on the read list is treated as a write.
 
+Every tool is declared, with what it does, in `src/lib/admetos/mcp-tools.ts`:
+`read` changes nothing, `write` changes records and can be changed back,
+`destructive` deletes for good, `external` reaches outside Scalar (a paid
+provider, a call, a payment), and `buy_credits` and `buy_plan` also name the
+`billing` area. The manifest's `mcp.tools` is that list, field for field, so
+the Admetos gateway can apply its policy (ADR 0025) without trusting the
+caller, and the MCP route takes its read list and its admin only billing
+tools from the same declaration.
+
 ## Tests
 
 `tests/admetos.test.ts` and `tests/admetos-auth-context.test.ts` run offline:
@@ -297,3 +314,22 @@ the platform repo when it sits beside this one), the manifest's objects and
 events, cards, envelopes, signatures and sealing. `tests/admetos-intake.test.ts`
 covers the identity rules, dedupe, rollback, the outbox and subscriptions
 against an in-memory database.
+
+## Conformance
+
+`tests/admetos-conformance.test.ts` runs the Admetos conformance kit against
+Scalar's real code: the webhook, back-channel logout and MCP routes, the
+bearer and access token checks, the outbox drain and the envelope builders,
+over the in-memory database (`tests/admetos-fakes.ts`) and the kit's mock
+issuer and recording bus. Every rule must run and pass; the test fails on any
+rule that is skipped or fails, and checks that the manifest's `mcp.tools`
+equals `SCALAR_MCP_TOOLS` and that the endpoint lists exactly those tools.
+Set `CONFORMANCE_VERBOSE=1` (with `--reporter=verbose`) to print each rule.
+
+The kit is vendored, not installed: `tests/support/admetos-conformance/`
+holds a build of the kit (`platform/packages/conformance` in the Admetos
+repo), with a header naming the source path, the commit and the hash of the
+body. `node scripts/vendor-admetos-conformance.mjs <admetos checkout>
+<commit>` rebuilds it from that commit with the checkout's own esbuild, and
+`--check` compares the copy with that build byte for byte. Without a
+checkout, the test fails when the body no longer matches its recorded hash.

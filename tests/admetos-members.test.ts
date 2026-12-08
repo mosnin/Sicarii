@@ -53,6 +53,10 @@ function matches(row: Row, where: Row = {}): boolean {
         if (!(cond.in as unknown[]).includes(row[k])) return false;
         continue;
       }
+      if ("gte" in cond) {
+        if (row[k] == null || !(row[k] >= cond.gte)) return false;
+        continue;
+      }
       // compound unique key, e.g. orgId_eventId: { orgId, eventId }
       if (!matches(row, cond)) return false;
       continue;
@@ -87,6 +91,10 @@ class FakeDb {
     const rows = () => this.t[name]!;
     return {
       findUnique: async ({ where, select }: Row) => {
+        const r = rows().find((x) => matches(x, where));
+        return r ? pick(r, select) : null;
+      },
+      findFirst: async ({ where, select }: Row) => {
         const r = rows().find((x) => matches(x, where));
         return r ? pick(r, select) : null;
       },
@@ -199,8 +207,9 @@ beforeEach(() => {
   }
 });
 
-function envelope(type: string, orgid: string, data: Row, id = randomUUID()): string {
+function envelope(type: string, orgid: string, data: Row, id = randomUUID(), subjectseq?: number): string {
   return JSON.stringify({
+    ...(subjectseq ? { subjectseq } : {}),
     specversion: "1.0",
     id,
     type,
@@ -300,8 +309,8 @@ describe("member.removed", () => {
 });
 
 describe("member.role_changed", () => {
-  const changed = (userId: string, role: string, previousRole: string) =>
-    envelope(ACCOUNTS_MEMBER_ROLE_CHANGED, ORG_A, { org: ORG_A, memberId: "mem_1", userId, role, previousRole, by: "adm_owner" });
+  const changed = (userId: string, role: string, previousRole: string, subjectseq?: number) =>
+    envelope(ACCOUNTS_MEMBER_ROLE_CHANGED, ORG_A, { org: ORG_A, memberId: "mem_1", userId, role, previousRole, by: "adm_owner" }, randomUUID(), subjectseq);
 
   it("sets the role a sign-in would set on an existing membership", async () => {
     expect(await deliver(changed("adm_ada", "member", "admin"), SECRET_A)).toEqual({ status: 200, result: "applied" });
@@ -316,6 +325,25 @@ describe("member.role_changed", () => {
     db.t.teamMember = db.t.teamMember!.filter((m) => !(m.workspaceId === WS_A && m.userId === GRACE));
     expect(await deliver(changed("adm_grace", "admin", "member"), SECRET_A)).toEqual({ status: 200, result: "ignored" });
     expect(member(WS_A, GRACE)).toBeUndefined();
+  });
+
+  it("a role change older than one already seen about the person is dropped, so a reordered pair cannot leave the wider role", async () => {
+    // Accounts demoted Ada (2), then promoted her (3), then demoted her again (4); the bus delivers 2, 4, 3.
+    expect(await deliver(changed("adm_ada", "member", "admin", 2), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(await deliver(changed("adm_ada", "member", "admin", 4), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(await deliver(changed("adm_ada", "admin", "member", 3), SECRET_A)).toEqual({ status: 200, result: "ignored" });
+    expect(member(WS_A, ADA)!.role).toBe("member");
+    expect(db.t.admetosInboundEvent!.at(-1)).toMatchObject({
+      subject: "urn:admetos:accounts:person:adm_ada",
+      subjectSeq: 3,
+      outcome: { applied: false, reason: "stale", workspaceId: WS_A, userId: ADA },
+    });
+    // Another person's numbers are their own.
+    expect(await deliver(changed("adm_grace", "admin", "member", 1), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(member(WS_A, GRACE)!.role).toBe("admin");
+    // Removal ends access whenever it arrives, even behind a later role change.
+    expect(await deliver(envelope(ACCOUNTS_MEMBER_REMOVED, ORG_A, { org: ORG_A, memberId: "mem_1", userId: "adm_ada", role: "member", reason: "removed", by: "adm_owner" }, randomUUID(), 1), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(member(WS_A, ADA)).toBeUndefined();
   });
 
   it("an unknown role is not applied", () => {

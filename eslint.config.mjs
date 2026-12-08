@@ -16,6 +16,9 @@ const eslintConfig = defineConfig([
     "src/generated/**",
     // Vendored static assets for the ritual framework site, not app code.
     ".ritual/**",
+    // The Admetos conformance kit, a generated build copied verbatim by
+    // scripts/vendor-admetos-conformance.mjs; its hash is checked in tests.
+    "tests/support/admetos-conformance/**",
     // Vendored chart engine from the metrics-01 registry component. Registry
     // code, not authored here; kept intact so upstream updates stay diffable.
     "src/components/charts/**",

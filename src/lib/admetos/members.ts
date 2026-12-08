@@ -31,6 +31,13 @@
  * The person is resolved by (issuer, subject) in admetos_identities, never by
  * email. One transaction per event: the (org, event id) row is the dedupe key
  * and, with `outcome`, the audit record of what changed (ids and counts only).
+ *
+ * Webhooks can arrive out of order. The bus numbers each subject's events in
+ * an org (`subjectseq`), and the row keeps the event's subject and number, so
+ * a role change older than any event already seen about that person is
+ * dropped: two role changes delivered in reverse would otherwise leave the
+ * older role, which can be the wider one. Removal and erasure only ever end
+ * access, so they apply whenever they arrive.
  */
 
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
@@ -96,8 +103,9 @@ export async function applyMemberEvent(
     return await db.$transaction(async (tx: Prisma.TransactionClient) => {
       const key = { orgId_eventId: { orgId: e.orgid, eventId: e.id } };
       if (await tx.admetosInboundEvent.findUnique({ where: key })) return { status: "duplicate" } as const;
+      const ordered = e.subject && e.subjectseq ? { subject: e.subject, subjectSeq: e.subjectseq } : {};
       const record = (outcome: Prisma.InputJsonObject) =>
-        tx.admetosInboundEvent.create({ data: { orgId: e.orgid, eventId: e.id, type: e.type, outcome } });
+        tx.admetosInboundEvent.create({ data: { orgId: e.orgid, eventId: e.id, type: e.type, ...ordered, outcome } });
 
       if (!action) {
         await record({ applied: false, reason: "not_applicable" });
@@ -115,6 +123,16 @@ export async function applyMemberEvent(
       const membership = { workspaceId_userId: { workspaceId, userId } };
 
       if (action.kind === "role_changed") {
+        if (e.subject && e.subjectseq) {
+          const newer = await tx.admetosInboundEvent.findFirst({
+            where: { orgId: e.orgid, subject: e.subject, subjectSeq: { gte: e.subjectseq } },
+            select: { id: true },
+          });
+          if (newer) {
+            await record({ applied: false, reason: "stale", workspaceId, userId });
+            return { status: "ignored" } as const;
+          }
+        }
         const current = await tx.teamMember.findUnique({ where: membership, select: { role: true } });
         if (!current) {
           await record({ applied: false, reason: "not_a_member", workspaceId, userId });

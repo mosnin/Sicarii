@@ -13,10 +13,12 @@ import {
 
 /**
  * Offline stand-ins for the Admetos issuer and for Postgres, used by
- * tests/admetos.test.ts. The issuer signs with a local ES256 key and serves
- * discovery, JWKS and a token endpoint through a fake `fetch`; the database is
- * an in-memory model of the Prisma calls src/lib/admetos/store.ts makes, with
- * transaction rollback and P2002 on unique violations.
+ * tests/admetos.test.ts and tests/admetos-conformance.test.ts. The issuer
+ * signs with a local ES256 key and serves discovery, JWKS and a token endpoint
+ * through a fake `fetch`; the database is an in-memory model of the Prisma
+ * calls src/lib/admetos makes (sign-in, the webhook, the outbox) and the CRM
+ * writes the conformance test drives over MCP, with transaction rollback and
+ * P2002 on unique violations.
  */
 
 // ----------------------------------------------------------------- issuer
@@ -193,6 +195,15 @@ interface Tables {
   logoutTokens: Row[];
   apiKeys: Row[];
   grants: Row[];
+  oauthTokens: Row[];
+  oauthCodes: Row[];
+  contacts: Row[];
+  entities: Row[];
+  activities: Row[];
+  subscriptions: Row[];
+  inboundEvents: Row[];
+  links: Row[];
+  outbox: Row[];
 }
 
 function uniqueViolation(): Error {
@@ -213,6 +224,8 @@ function flat(where: Row): Row {
   return out;
 }
 
+type Comparable = number | string | Date;
+
 function fieldMatches(value: unknown, cond: unknown): boolean {
   if (isPlainObject(cond)) {
     if ("equals" in cond) {
@@ -220,10 +233,17 @@ function fieldMatches(value: unknown, cond: unknown): boolean {
         ? String(value ?? "").toLowerCase() === String(cond.equals).toLowerCase()
         : value === cond.equals;
     }
-    if ("lt" in cond) return value instanceof Date && value < (cond.lt as Date);
+    if ("in" in cond) return (cond.in as unknown[]).includes(value);
+    // Comparisons never match a null, as in SQL.
+    if (value === null || value === undefined) return false;
+    const v = value as Comparable;
+    if ("lt" in cond) return v < (cond.lt as Comparable);
+    if ("lte" in cond) return v <= (cond.lte as Comparable);
+    if ("gte" in cond) return v >= (cond.gte as Comparable);
     throw new Error(`fake db: unsupported condition ${JSON.stringify(cond)}`);
   }
-  return value === cond;
+  // A column never written reads as null, as in SQL.
+  return (value ?? null) === cond;
 }
 
 function matches(row: Row, where: Row): boolean {
@@ -250,6 +270,15 @@ export class FakeDb {
     logoutTokens: [],
     apiKeys: [],
     grants: [],
+    oauthTokens: [],
+    oauthCodes: [],
+    contacts: [],
+    entities: [],
+    activities: [],
+    subscriptions: [],
+    inboundEvents: [],
+    links: [],
+    outbox: [],
   };
 
   addUser(row: Partial<Row> & { email: string }): Row {
@@ -265,7 +294,7 @@ export class FakeDb {
     return user;
   }
 
-  private table(name: keyof Tables, unique: string[][], defaults: Row = {}) {
+  private table(name: keyof Tables, unique: string[][], defaults: Row | (() => Row) = {}) {
     const rows = () => this.t[name];
     const find = (where: Row) => rows().find((r) => matches(r, where)) ?? null;
     const assertUnique = (candidate: Row, self?: Row) => {
@@ -277,7 +306,8 @@ export class FakeDb {
       }
     };
     const create = (data: Row): Row => {
-      const row: Row = { id: randomUUID(), createdAt: new Date(), ...defaults, ...data };
+      const base = typeof defaults === "function" ? defaults() : defaults;
+      const row: Row = { id: randomUUID(), createdAt: new Date(), ...base, ...data };
       assertUnique(row);
       rows().push(row);
       return row;
@@ -291,12 +321,30 @@ export class FakeDb {
         const r = find(where);
         return r ? pick(r, select) : null;
       },
-      findMany: async ({ where, select, take }: { where: Row; select?: Row; take?: number }) =>
-        rows()
-          .filter((r) => matches(r, where))
-          .slice(0, take ?? Infinity)
-          .map((r) => pick(r, select)),
+      findMany: async ({ where = {}, select, take, orderBy }: { where?: Row; select?: Row; take?: number; orderBy?: Row }) => {
+        let hit = rows().filter((r) => matches(r, where));
+        const [key, dir] = Object.entries(orderBy ?? {})[0] ?? [];
+        if (key) {
+          const sign = dir === "desc" ? -1 : 1;
+          // Dates and numbers compare by value, strings in code point order; the fake orders only by those.
+          const at = (r: Row) => r[key] as number | string | Date;
+          hit = [...hit].sort((a, b) => (at(a) < at(b) ? -sign : at(a) > at(b) ? sign : 0));
+        }
+        return hit.slice(0, take ?? Infinity).map((r) => pick(r, select));
+      },
       create: async ({ data, select }: { data: Row; select?: Row }) => pick(create(data), select),
+      createMany: async ({ data, skipDuplicates }: { data: Row[]; skipDuplicates?: boolean }) => {
+        let count = 0;
+        for (const d of data) {
+          try {
+            create(d);
+            count++;
+          } catch (e) {
+            if (!skipDuplicates || (e as { code?: string }).code !== "P2002") throw e;
+          }
+        }
+        return { count };
+      },
       update: async ({ where, data }: { where: Row; data: Row }) => {
         const row = find(where);
         if (!row) throw Object.assign(new Error("not found"), { code: "P2025" });
@@ -336,6 +384,21 @@ export class FakeDb {
       admetosLogoutToken: this.table("logoutTokens", [["issuer", "jti"]]),
       apiKey: this.table("apiKeys", [["id"]], { revokedAt: null }),
       oauthGrant: this.table("grants", [["id"]], { revokedAt: null }),
+      oauthToken: this.table("oauthTokens", [["id"]], { revokedAt: null }),
+      oauthAuthCode: this.table("oauthCodes", [["id"]], { consumedAt: null }),
+      contact: this.table("contacts", [["id"]], () => ({ updatedAt: new Date(), entityId: null, tags: [] })),
+      entity: this.table("entities", [["id"]]),
+      activity: this.table("activities", [["id"]], { contactId: null, entityId: null, actorId: null, actorLabel: null }),
+      admetosSubscription: this.table("subscriptions", [["subscriptionId"]]),
+      admetosInboundEvent: this.table("inboundEvents", [["orgId", "eventId"]], { subject: null, subjectSeq: null, outcome: null }),
+      admetosLink: this.table("links", [["userId", "recordType", "rel", "urn"]]),
+      admetosOutbox: this.table("outbox", [["id"]], () => ({
+        attempts: 0,
+        nextAttemptAt: new Date(),
+        publishedAt: null,
+        droppedAt: null,
+        lastError: null,
+      })),
       $transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
         const snapshot = structuredClone(this.t);
         try {

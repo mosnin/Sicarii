@@ -35,7 +35,279 @@
     }
   },
   "mcp": {
-    "url": "https://tryscalar.xyz/api/mcp/mcp"
+    "url": "https://tryscalar.xyz/api/mcp/mcp",
+    "tools": [
+      {
+        "name": "list_entities",
+        "effect": "read"
+      },
+      {
+        "name": "get_entity",
+        "effect": "read"
+      },
+      {
+        "name": "list_contacts",
+        "effect": "read"
+      },
+      {
+        "name": "get_contact",
+        "effect": "read"
+      },
+      {
+        "name": "list_emails",
+        "effect": "read"
+      },
+      {
+        "name": "list_social_messages",
+        "effect": "read"
+      },
+      {
+        "name": "search_crm",
+        "effect": "read"
+      },
+      {
+        "name": "list_swarm_runs",
+        "effect": "read"
+      },
+      {
+        "name": "get_swarm_run",
+        "effect": "read"
+      },
+      {
+        "name": "list_segments",
+        "effect": "read"
+      },
+      {
+        "name": "get_segment",
+        "effect": "read"
+      },
+      {
+        "name": "list_pipelines",
+        "effect": "read"
+      },
+      {
+        "name": "get_pipeline",
+        "effect": "read"
+      },
+      {
+        "name": "pipeline_metrics",
+        "effect": "read"
+      },
+      {
+        "name": "get_autopilot_status",
+        "effect": "read"
+      },
+      {
+        "name": "recall",
+        "effect": "read"
+      },
+      {
+        "name": "get_balance",
+        "effect": "read"
+      },
+      {
+        "name": "get_usage",
+        "effect": "read"
+      },
+      {
+        "name": "list_contact_calls",
+        "effect": "read"
+      },
+      {
+        "name": "list_due_followups",
+        "effect": "read"
+      },
+      {
+        "name": "list_activities",
+        "effect": "read"
+      },
+      {
+        "name": "list_pending_drafts",
+        "effect": "read"
+      },
+      {
+        "name": "get_provenance",
+        "effect": "read"
+      },
+      {
+        "name": "list_variant_stats",
+        "effect": "read"
+      },
+      {
+        "name": "create_entity",
+        "effect": "write"
+      },
+      {
+        "name": "update_entity",
+        "effect": "write"
+      },
+      {
+        "name": "create_contact",
+        "effect": "write"
+      },
+      {
+        "name": "update_contact",
+        "effect": "write"
+      },
+      {
+        "name": "save_email_context",
+        "effect": "write"
+      },
+      {
+        "name": "log_social_message",
+        "effect": "write"
+      },
+      {
+        "name": "create_segment",
+        "effect": "write"
+      },
+      {
+        "name": "update_segment",
+        "effect": "write"
+      },
+      {
+        "name": "create_pipeline",
+        "effect": "write"
+      },
+      {
+        "name": "add_to_pipeline",
+        "effect": "write"
+      },
+      {
+        "name": "update_pipeline_entry",
+        "effect": "write"
+      },
+      {
+        "name": "propose_autopilot_plan",
+        "effect": "write"
+      },
+      {
+        "name": "pause_autopilot",
+        "effect": "write"
+      },
+      {
+        "name": "remember",
+        "effect": "write"
+      },
+      {
+        "name": "log_call",
+        "effect": "write"
+      },
+      {
+        "name": "log_outreach",
+        "effect": "write"
+      },
+      {
+        "name": "add_activity",
+        "effect": "write"
+      },
+      {
+        "name": "create_variant",
+        "effect": "write"
+      },
+      {
+        "name": "select_variant",
+        "effect": "write"
+      },
+      {
+        "name": "delete_entity",
+        "effect": "destructive"
+      },
+      {
+        "name": "delete_contact",
+        "effect": "destructive"
+      },
+      {
+        "name": "delete_segment",
+        "effect": "destructive"
+      },
+      {
+        "name": "remove_segment_member",
+        "effect": "destructive"
+      },
+      {
+        "name": "delete_pipeline",
+        "effect": "destructive"
+      },
+      {
+        "name": "remove_pipeline_entry",
+        "effect": "destructive"
+      },
+      {
+        "name": "enrich_entity",
+        "effect": "external"
+      },
+      {
+        "name": "enrich_contact",
+        "effect": "external"
+      },
+      {
+        "name": "find_socials",
+        "effect": "external"
+      },
+      {
+        "name": "search_web",
+        "effect": "external"
+      },
+      {
+        "name": "find_companies",
+        "effect": "external"
+      },
+      {
+        "name": "maps_leads",
+        "effect": "external"
+      },
+      {
+        "name": "swarm_discover",
+        "effect": "external"
+      },
+      {
+        "name": "extract_contact_details",
+        "effect": "external"
+      },
+      {
+        "name": "google_search",
+        "effect": "external"
+      },
+      {
+        "name": "build_smart_segment",
+        "effect": "external"
+      },
+      {
+        "name": "verify_entity",
+        "effect": "external"
+      },
+      {
+        "name": "detect_tech",
+        "effect": "external"
+      },
+      {
+        "name": "place_call",
+        "effect": "external"
+      },
+      {
+        "name": "sync_call",
+        "effect": "external"
+      },
+      {
+        "name": "draft_breakups",
+        "effect": "external"
+      },
+      {
+        "name": "buy_credits",
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
+      },
+      {
+        "name": "buy_plan",
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
+      }
+    ]
   },
   "events": {
     "publishes": [

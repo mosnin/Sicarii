@@ -192,7 +192,7 @@ export async function applyInboundEvent(
         cfg,
         contactId,
         plan.kind === "create" ? "contact.created" : "contact.updated",
-        e.id,
+        e,
       );
       if (envelope) await writeOutbox(tx, envelope);
       return { status: plan.kind === "create" ? "created" : "merged", contactId } as const;

@@ -734,6 +734,8 @@ CREATE TABLE IF NOT EXISTS "admetos_inbound_events" (
     "orgId" TEXT NOT NULL,
     "eventId" TEXT NOT NULL,
     "type" TEXT NOT NULL,
+    "subject" TEXT,
+    "subjectSeq" INTEGER,
     "outcome" JSONB,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -980,6 +982,8 @@ ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "droppedAt" TIMESTAMP(3);
 ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "lastError" TEXT;
 ALTER TABLE "admetos_outbox" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "admetos_subscriptions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_inbound_events" ADD COLUMN IF NOT EXISTS "subject" TEXT;
+ALTER TABLE "admetos_inbound_events" ADD COLUMN IF NOT EXISTS "subjectSeq" INTEGER;
 ALTER TABLE "admetos_inbound_events" ADD COLUMN IF NOT EXISTS "outcome" JSONB;
 ALTER TABLE "admetos_inbound_events" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "admetos_links" ADD COLUMN IF NOT EXISTS "is" TEXT;
@@ -1249,6 +1253,9 @@ CREATE INDEX IF NOT EXISTS "admetos_subscriptions_orgId_idx" ON "admetos_subscri
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "admetos_inbound_events_createdAt_idx" ON "admetos_inbound_events"("createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "admetos_inbound_events_orgId_subject_subjectSeq_idx" ON "admetos_inbound_events"("orgId", "subject", "subjectSeq");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "admetos_inbound_events_orgId_eventId_key" ON "admetos_inbound_events"("orgId", "eventId");
