@@ -1,6 +1,7 @@
 // Types for index.js, the vendored Admetos conformance kit (see the header of
 // index.js for its source and commit). Written by hand from the kit's
-// src/index.ts, src/bus.ts, src/check.ts, src/issuer.ts and src/outbound.ts at that commit;
+// src/index.ts, src/bus.ts, src/check.ts, src/issuer.ts, src/outbound.ts,
+// src/inbound.ts and src/policy.ts at that commit;
 // manifests and envelopes are `unknown` or loose records here because the
 // kit's zod contracts are bundled into index.js rather than exported.
 // tests/admetos-conformance.test.ts checks the runtime exports against this list.
@@ -48,6 +49,7 @@ export interface AppUnderTest {
   receiveLogout?: (logoutToken: string) => Promise<number>;
   webhookSecret?: string | ((event: Envelope) => string | undefined | Promise<string | undefined>);
   objectEvents?: () => Promise<unknown[]>;
+  claimEvents?: () => Promise<unknown[]>;
   snapshot?: () => Promise<unknown>;
   bookkeeping?: string[];
   inboundEvent?: () => Promise<unknown>;
@@ -58,6 +60,10 @@ export interface AppUnderTest {
     role(org: string, userId: string): Promise<MemberRole | null>;
     workRecords(org: string): Promise<number>;
   };
+  /** Whether the person `members.seed` signed in to `org` still has a live session there. */
+  sessionLive?: (org: string, userId: string) => Promise<boolean>;
+  /** Make the app hold this Govern agent in `org`, as its first call after Govern provisioned it would. */
+  seedAgent?: (org: string, agent: { id: string; name: string }) => Promise<void>;
   react?: (body: string, headers: Record<string, string>, platform: FakePlatform) => Promise<unknown>;
   publish?: (platform: FakePlatform) => Promise<unknown>;
   attribute?: Attribution;
@@ -76,7 +82,12 @@ export interface CheckResult {
 
 export interface MockIssuer {
   issuer: string;
+  /** Both signing keys: `conformance`, which signs by default, and `retiringKid`. */
   publicJwks: { keys: Record<string, unknown>[] };
+  /** A second key the issuer publishes; `token.retired-kid-refused` retires it with `signing_key.retired`. */
+  retiringKid: string;
+  /** Answers `GET <issuer>/.well-known/jwks.json` with `publicJwks`, and 404 for anything else. */
+  jwksFetch: typeof fetch;
   accessToken(opts: {
     audience: string;
     clientId?: string;
@@ -87,9 +98,11 @@ export interface MockIssuer {
     expiresIn?: string | number;
     issuer?: string;
     typ?: string;
+    /** Which of the issuer's keys signs: `conformance` (the default) or `retiringKid`. */
+    kid?: string;
   }): Promise<string>;
   logoutToken(opts: { audience: string; sid?: string; sub?: string }): Promise<string>;
-  agentToken(opts: { audience: string; scope?: string; agent?: { id: string; name: string }; expiresIn?: string | number }): Promise<string>;
+  agentToken(opts: { audience: string; scope?: string; agent?: { id: string; name: string }; org?: string; expiresIn?: string | number }): Promise<string>;
 }
 
 /** An event envelope as the kit reads it; only the attributes these types name. */
@@ -142,12 +155,21 @@ export declare const DELIVERY_TRACEPARENT: string;
 export declare const ENVELOPE_TRACEPARENT: string;
 export declare const FAKE_TOKEN_TTL_SECONDS: number;
 export declare const RULE_IDS: readonly string[];
-export declare const TOKEN_RULES: readonly ["token.valid-accepted", "token.expired-refused", "token.wrong-audience-refused", "token.wrong-issuer-refused", "token.missing-org-refused", "token.id-token-refused", "token.unsigned-refused", "token.missing-scope-refused", "token.agent-refused-for-people", "mcp.gateway-token-refused"];
+export declare const RETIRING_KID: string;
+/** The workspaces the org-end checks end, one each. */
+export declare const ENDING_ORGS: { readonly deleted: "org_conformance_deleted"; readonly uninstalled: "org_conformance_uninstalled"; readonly otherapp: "org_conformance_otherapp" };
+/** The agent `lifecycle.agent-revoked-ends-access` revokes in `TEST_ORG`. */
+export declare const REVOKED_AGENT: { id: string; name: string };
+export declare const GOVERN_AGENT_STATUS_CHANGED: string;
+export declare const QUIET_SUBSCRIPTION: string;
+/** Words in a tool name that suggest a deployed runtime. */
+export declare const RUNTIME_WORDS: readonly string[];
+export declare const TOKEN_RULES: readonly ["token.valid-accepted", "token.expired-refused", "token.wrong-audience-refused", "token.wrong-issuer-refused", "token.missing-org-refused", "token.id-token-refused", "token.unsigned-refused", "token.missing-scope-refused", "token.agent-refused-for-people", "token.retired-kid-refused", "mcp.gateway-token-refused"];
 export declare const AGENT_TOKEN_RULES: readonly ["token.agent-valid-accepted", "token.agent-missing-scope-refused", "token.agent-person-token-refused"];
 export declare const SIGNATURE_RULES: readonly ["webhook.signed-accepted", "webhook.unsigned-refused", "webhook.tampered-refused", "webhook.stale-refused", "webhook.bad-signature-refused", "webhook.replay-outside-window-refused"];
-export declare const LIFECYCLE_RULES: readonly ["lifecycle.member-removed-ends-access", "lifecycle.role-change-never-widens", "lifecycle.person-erased-replaces-names", "lifecycle.cross-org-ignored"];
+export declare const LIFECYCLE_RULES: readonly ["lifecycle.member-removed-ends-access", "lifecycle.role-change-never-widens", "lifecycle.person-erased-replaces-names", "lifecycle.cross-org-ignored", "lifecycle.org-end-declared", "lifecycle.agent-revoked-declared", "lifecycle.organization-deleted-ends-access", "lifecycle.installation-removed-ends-access", "lifecycle.other-app-removal-ignored", "lifecycle.agent-revoked-ends-access"];
 export declare const REACTION_RULES: readonly ["events.idempotency-key-stable", "events.cause-carried", "events.hop-not-lowered", "trace.outbound-traceparent", "trace.inbound-continued"];
-export declare const POLICY_RULES: readonly ["policy.tools-declared", "policy.irreversible-declared", "policy.spend-declared"];
+export declare const POLICY_RULES: readonly ["policy.tools-declared", "policy.irreversible-declared", "policy.spend-declared", "policy.environment-declared", "policy.declarations-match-tools"];
 /** The named rule groups: `notApplicable` takes a group's name in place of its rules, with one reason for all of them. */
 export declare const RULE_GROUPS: {
   readonly TOKEN_RULES: typeof TOKEN_RULES;
@@ -165,6 +187,13 @@ export declare const byCausation: Attribution;
 export declare function bySubject(subjects: readonly string[] | ((trigger: Envelope | undefined) => readonly string[])): Attribution;
 
 export declare function mockIssuer(issuer?: string): Promise<MockIssuer>;
+export declare function orgClaim(id: string, role: OrgClaim["role"]): OrgClaim;
+/** A quiet notice for the manifest's first watch, as the bus publishes it. */
+export declare function quietNotice(manifest: unknown, at?: number): Envelope;
+/** What in the manifest says the app holds sessions or agents; null when nothing does. */
+export declare function holdsSessions(manifest: unknown): string | null;
+export declare function holdsAgents(manifest: unknown): string | null;
+export declare function touchesRuntime(name: string): boolean;
 export declare function recordingBus(opts: { app: string; eventsUrl?: string; issuer?: string; scopes?: string[] }): RecordingBus;
 export declare function grantedScopes(manifest: unknown): { person: string[]; agent: string[] };
 export declare function untracedRequests(requests: readonly RecordedRequest[]): string[];
