@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { JiggiconHandle } from "jiggicons-react";
 import { Add, Checkmark, Copy, Delete } from "@/components/jiggicons";
 import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { AgentOrb } from "@/components/agent-orb/AgentOrb";
+import { IconSwap } from "@/components/ui/icon-swap";
+import { reducedMotion } from "@/lib/transitions";
 
 type ApiKey = {
   id: string;
@@ -29,6 +32,7 @@ export function ApiKeysManager({ mcpUrl }: { mcpUrl: string }) {
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const checkRef = useRef<JiggiconHandle>(null);
 
   async function load() {
     const next = await fetchKeys();
@@ -99,15 +103,16 @@ export function ApiKeysManager({ mcpUrl }: { mcpUrl: string }) {
                   navigator.clipboard?.writeText(created);
                   setCopied(true);
                   playIconSound(Copy);
+                  if (!reducedMotion()) checkRef.current?.play();
                   setTimeout(() => setCopied(false), 1500);
                 }}
                 aria-label="Copy key"
               >
-                {copied ? (
-                  <Checkmark animate="mount" className="size-4" />
-                ) : (
-                  <Copy className="size-4" />
-                )}
+                <IconSwap
+                  show={copied ? "b" : "a"}
+                  a={<Copy className="size-4" />}
+                  b={<Checkmark ref={checkRef} animate="none" className="size-4" />}
+                />
               </Button>
             </div>
             <Button

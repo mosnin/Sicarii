@@ -1,0 +1,417 @@
+/*
+ * Admetos motion kit: transitions (Scalar's sections).
+ *
+ * From Transitions.dev (https://transitions.dev), free tier, by Jakub
+ * Antalik. Used inside Scalar only; never publish this file (or the set) as
+ * a library or package of its own. Keep each "Transitions.dev" comment.
+ *
+ * Timing and colour read the --t-* tokens in globals.css (Scalar's alias
+ * block retimes everything there). Controllers: src/lib/transitions.ts.
+ * Scalar's own changes are marked "Scalar:".
+ */
+
+/* ================================================================== */
+/* Transitions.dev: Icon swap (icon-swap)                              */
+/* ================================================================== */
+:root {
+  --icon-swap-dur: var(--t-dur-fast); /* 250ms */
+  --icon-swap-blur: var(--t-blur-small); /* 2px */
+  --icon-swap-start-scale: 0.25;
+  --icon-swap-ease: var(--t-ease-in-out);
+}
+
+.t-icon-swap {
+  position: relative;
+  display: inline-grid;
+}
+.t-icon-swap .t-icon {
+  grid-area: 1 / 1;
+  /* kit: a Jiggicon is an <svg>; the wrapper scales, the svg never does. */
+  display: inline-grid;
+  place-items: center;
+  transition:
+    opacity   var(--icon-swap-dur) var(--icon-swap-ease),
+    filter    var(--icon-swap-dur) var(--icon-swap-ease),
+    transform var(--icon-swap-dur) var(--icon-swap-ease);
+  /* No will-change: it would freeze each icon's raster at its 0.25 start
+     scale, so a large icon scales up blurry and pixelated. */
+}
+.t-icon-swap[data-state="a"] .t-icon[data-icon="a"],
+.t-icon-swap[data-state="b"] .t-icon[data-icon="b"] {
+  opacity: 1;
+  filter: blur(0);
+  transform: scale(1);
+}
+.t-icon-swap[data-state="a"] .t-icon[data-icon="b"],
+.t-icon-swap[data-state="b"] .t-icon[data-icon="a"] {
+  opacity: 0;
+  filter: blur(var(--icon-swap-blur));
+  transform: scale(var(--icon-swap-start-scale));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-icon-swap .t-icon { transition: none !important; }
+}
+
+/* ================================================================== */
+/* Transitions.dev: Success check (success-check)                      */
+/* ================================================================== */
+:root {
+  --check-opacity-dur: var(--t-dur-emphasis); /* 500ms */
+  --check-rotate-dur: var(--t-dur-emphasis);
+  --check-rotate-from: 80deg;
+  --check-bob-dur: var(--t-dur-emphasis);
+  --check-y-amount: 40px;
+  --check-blur-dur: var(--t-dur-emphasis);
+  --check-blur-from: 10px;
+  --check-path-dur: var(--t-dur-emphasis);
+  --check-path-delay: var(--t-dur-micro); /* 80ms */
+  --check-ease-out: var(--t-ease-out);
+  --check-ease-opacity: var(--t-ease-out);
+  --check-ease-rotate: var(--t-ease-out);
+  --check-ease-bob: var(--t-ease-bob);
+  --check-ease-path: var(--t-ease-out);
+}
+
+.t-success-check {
+  display: inline-block;
+  transform-origin: center;
+  opacity: 0;
+  will-change: transform, opacity, filter;
+}
+.t-success-check svg { display: block; overflow: visible; }
+/* kit: --check-len is measured by playSuccessCheck(); 20 is the fallback. */
+.t-success-check svg path {
+  stroke-dasharray: var(--check-len, 20);
+  stroke-dashoffset: var(--check-len, 20);
+}
+.t-success-check[data-state="in"] {
+  animation:
+    t-check-fade   var(--check-opacity-dur) var(--check-ease-opacity) forwards,
+    t-check-rotate var(--check-rotate-dur)  var(--check-ease-rotate)  forwards,
+    t-check-blur   var(--check-blur-dur)    var(--check-ease-out)     forwards,
+    t-check-bob    var(--check-bob-dur)     var(--check-ease-bob)     forwards;
+}
+.t-success-check[data-state="in"] svg path {
+  animation: t-check-draw var(--check-path-dur) var(--check-ease-path) var(--check-path-delay, 0ms) forwards;
+}
+@keyframes t-check-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes t-check-rotate {
+  from { transform: rotate(var(--check-rotate-from)); }
+  to   { transform: rotate(0deg); }
+}
+@keyframes t-check-blur {
+  from { filter: blur(var(--check-blur-from)); }
+  to   { filter: blur(0); }
+}
+@keyframes t-check-bob {
+  from { translate: 0 var(--check-y-amount); }
+  to   { translate: 0 0; }
+}
+@keyframes t-check-draw { to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .t-success-check { animation: none !important; opacity: 1; }
+  .t-success-check svg path { animation: none !important; stroke-dashoffset: 0 !important; }
+}
+
+/* ================================================================== */
+/* Transitions.dev: Error state shake (error-state-shake)              */
+/* ================================================================== */
+:root {
+  --shake-distance: 6px;
+  --shake-overshoot: 4px;
+  --shake-dur-a: var(--t-dur-micro); /* 80ms */
+  --shake-dur-b: 60ms;
+  --shake-ease: var(--t-ease-out);
+  --revert-hold: 3000ms;
+  --revert-dur: 280ms;
+}
+
+.t-input {
+  transition: border-color var(--t-dur-quick) ease-out;
+  will-change: transform;
+}
+.t-input.is-error {
+  transition: border-color var(--revert-dur, 280ms) ease-out;
+}
+.t-error-msg {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity    var(--revert-dur, 280ms) ease-out,
+    visibility 0s linear var(--revert-dur, 280ms);
+}
+.t-input-wrap.is-error .t-error-msg {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity    var(--revert-dur, 280ms) ease-out,
+    visibility 0s linear 0s;
+}
+/* %-stops are cumulative leg durations (80, 80, 60, 60 = 280ms). */
+.t-input.is-shaking {
+  animation: t-input-shake calc(
+      var(--shake-dur-a) * 2 + var(--shake-dur-b) * 2
+    ) linear;
+}
+@keyframes t-input-shake {
+  0%      { transform: translateX(0);                                 animation-timing-function: var(--shake-ease); }
+  28.57%  { transform: translateX(var(--shake-distance));             animation-timing-function: var(--shake-ease); }
+  57.14%  { transform: translateX(calc(var(--shake-distance) * -1)); animation-timing-function: var(--shake-ease); }
+  78.57%  { transform: translateX(var(--shake-overshoot));            animation-timing-function: var(--shake-ease); }
+  100%    { transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-input { animation: none !important; transform: none !important; }
+}
+
+/* ================================================================== */
+/* Transitions.dev: Input clear with dissolve (input-clear-dissolve)   */
+/* ================================================================== */
+:root {
+  --clear-dur: 1000ms;
+  --clear-out-dur: var(--t-dur-slow); /* 400ms */
+  --clear-in-dur: var(--t-dur-slow);
+  --clear-out-fly: 12px;
+  --clear-in-fly: 12px;
+  --clear-out-ease: var(--t-ease-out);
+  --clear-in-ease: var(--t-ease-out);
+  --clear-blur: var(--t-blur-small);
+  --glow-delay: 50ms;
+  --glow-peak-at: 0.15;
+  --glow-opacity: 0.42; /* kit: the controller uses 0.85 when the ink is light (dark theme) */
+  --glow-spread: 1.5;
+}
+
+.t-clear {
+  position: relative;
+  overflow: hidden;
+}
+.t-clear-mirror,
+.t-clear-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  z-index: 2;
+}
+.t-clear-mirror { opacity: 0; }
+.t-clear.has-value .t-clear-mirror,
+.t-clear.is-clearing .t-clear-mirror { opacity: 1; }
+.t-clear.has-value > input,
+.t-clear.is-clearing > input {
+  -webkit-text-fill-color: transparent;
+}
+/* kit: the placeholder copy only shows while a clear runs; at rest the
+   input's own placeholder is the one people see and read. */
+.t-clear-placeholder { opacity: 0; color: var(--t-ink-muted); }
+.t-clear.has-value .t-clear-placeholder { opacity: 0; }
+.t-clear.is-clearing > input::placeholder { color: transparent; }
+.t-clear-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 3;
+  mix-blend-mode: multiply; /* kit: the controller switches to screen when the ink is light */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-clear-glow { opacity: 0 !important; }
+}
+
+/* ================================================================== */
+/* Transitions.dev: Tabs sliding (tabs-sliding)                        */
+/* ================================================================== */
+:root {
+  --tabs-dur: var(--t-dur-fast); /* 250ms */
+  --tabs-ease: var(--t-ease-out);
+  --tabs-text-muted: var(--t-ink-muted);
+  --tabs-text-active: var(--t-ink);
+  --tabs-bar-bg: var(--t-track);
+  --tabs-pill-bg: var(--t-raised);
+}
+
+.t-tabs {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--tabs-bar-bg);
+}
+.t-tab {
+  position: relative;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  height: 30px;
+  padding: 4px 12px;
+  color: var(--tabs-text-muted);
+  font: inherit;
+  cursor: pointer;
+  border-radius: 999px;
+  z-index: 1;
+  transition: color var(--tabs-dur) var(--tabs-ease);
+}
+.t-tab:not([aria-selected="true"]):hover,
+.t-tab[aria-selected="true"] {
+  color: var(--tabs-text-active);
+}
+.t-tabs-pill {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  height: 30px;
+  width: 0;
+  background: var(--tabs-pill-bg);
+  /* kit: the pill needs an edge on a raised surface that matches the bar. */
+  box-shadow: 0 1px 2px var(--t-shadow);
+  border-radius: 999px;
+  transform: translateX(0);
+  transition:
+    transform var(--tabs-dur) var(--tabs-ease),
+    width     var(--tabs-dur) var(--tabs-ease);
+  will-change: transform, width;
+  z-index: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-tabs-pill, .t-tab { transition: none !important; }
+}
+
+/* ================================================================== */
+/* Transitions.dev: Banner stacking (banner-stacking)                  */
+/* ================================================================== */
+:root {
+  --stack-open: var(--t-dur-medium); /* 350ms */
+  --stack-close: var(--t-dur-fast); /* 250ms */
+  --stack-rise: 60px;
+  --stack-blur: var(--t-blur-small);
+  --stack-scale: 0.97;
+  --stack-peek: 12px;
+  --stack-spread-gap: 8px;
+  --stack-depth-scale: 0.06;
+  --stack-depth-fade: 0.4;
+  --stack-depth1-blur: var(--t-blur-hair);
+  --stack-depth2-blur: var(--t-blur-small);
+  --stack-ease: var(--t-ease-out);
+}
+
+.t-stack { position: relative; }
+.t-stack-banner {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  /* kit: banners take the stack's width (upstream sized them in the demo). */
+  right: 0;
+  transform-origin: 50% 50%;
+  filter: blur(0);
+  will-change: transform, opacity, filter;
+  transition:
+    transform var(--stack-open) var(--stack-ease),
+    opacity var(--stack-open) var(--stack-ease),
+    filter var(--stack-open) var(--stack-ease);
+}
+.t-stack-banner[data-depth="0"] {
+  z-index: 3;
+  transform: translateY(0) scale(1);
+  opacity: 1;
+}
+.t-stack-banner[data-depth="1"] {
+  z-index: 2;
+  transform-origin: 50% 100%;
+  transform: translateY(calc(var(--stack-peek) * -1))
+             scale(calc(1 - var(--stack-depth-scale)));
+  opacity: calc(1 - var(--stack-depth-fade));
+  filter: blur(var(--stack-depth1-blur));
+}
+.t-stack-banner[data-depth="2"] {
+  z-index: 1;
+  transform-origin: 50% 100%;
+  transform: translateY(calc(var(--stack-peek) * -2))
+             scale(calc(1 - var(--stack-depth-scale) * 2));
+  opacity: calc(1 - var(--stack-depth-fade) * 1.6);
+  filter: blur(var(--stack-depth2-blur));
+}
+/* kit: banners behind the front one take no clicks until spread, so a
+   press always lands on the banner a person can read. */
+.t-stack:not(.is-spread) .t-stack-banner:not([data-depth="0"]) { pointer-events: none; }
+.t-stack.is-spread .t-stack-banner[data-depth="1"],
+.t-stack.is-spread .t-stack-banner[data-depth="2"] { opacity: 1; filter: blur(0); }
+.t-stack.is-spread .t-stack-banner[data-depth="1"] {
+  transform: translateY(calc((100% + var(--stack-spread-gap)) * -1)) scale(1);
+}
+.t-stack.is-spread .t-stack-banner[data-depth="2"] {
+  transform: translateY(calc((100% + var(--stack-spread-gap)) * -2)) scale(1);
+}
+.t-stack-banner.is-enter {
+  transition: none;
+  transform: translateY(var(--stack-rise)) scale(var(--stack-scale));
+  opacity: 0;
+  filter: blur(var(--stack-blur));
+}
+.t-stack-banner.is-leaving {
+  z-index: 0;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  transform: translateY(calc(var(--stack-peek) * -3))
+             scale(calc(1 - var(--stack-depth-scale) * 3));
+  opacity: 0;
+  filter: blur(var(--stack-blur));
+  transition:
+    transform var(--stack-close) var(--stack-ease),
+    opacity var(--stack-close) var(--stack-ease),
+    filter var(--stack-close) var(--stack-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-stack-banner { transition: none !important; transform: none !important; filter: none !important; }
+  /* kit: with no transform the depths would sit on top of each other;
+     under reduced motion only the front banner shows until spread. */
+  .t-stack:not(.is-spread) .t-stack-banner:not([data-depth="0"]) { opacity: 0 !important; }
+}
+
+
+/* ================================================================== */
+/* Scalar: fitting the sections above to Scalar's system               */
+/* ================================================================== */
+
+/* Error shake: the kit leaves the error colour to the product. */
+.t-input.is-error {
+  border-color: var(--destructive);
+}
+
+/* Input clear: at rest the field draws its own text, because a long query
+   scrolls inside the input and the mirror cannot follow it. The mirror only
+   stands in while a clear runs (the input is already empty then). */
+.t-clear.has-value:not(.is-clearing) .t-clear-mirror {
+  opacity: 0;
+}
+.t-clear.has-value:not(.is-clearing) > input {
+  -webkit-text-fill-color: currentColor;
+}
+
+/* Tabs: Scalar's corners are 4px and 8px (no pills) and its controls are
+   28px tall: a 3px track around 22px tabs. */
+.t-tabs {
+  border-radius: 8px;
+}
+.t-tab,
+.t-tabs-pill {
+  height: 22px;
+  border-radius: 4px;
+}
+.t-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+}

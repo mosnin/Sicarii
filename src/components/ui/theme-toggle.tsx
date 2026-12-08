@@ -3,6 +3,7 @@
 import { useTheme } from "next-themes";
 import { WeatherMoon, WeatherSunny } from "@/components/jiggicons";
 import { useEffect, useState } from "react";
+import { IconSwap } from "@/components/ui/icon-swap";
 
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
@@ -19,11 +20,11 @@ export function ThemeToggle() {
       className="flex size-7 items-center justify-center rounded-[4px] text-fg-secondary hover:bg-hover hover:text-foreground transition-colors cursor-pointer"
       aria-label="Toggle theme"
     >
-      {theme === "dark" ? (
-        <WeatherSunny className="size-4" />
-      ) : (
-        <WeatherMoon className="size-4" />
-      )}
+      <IconSwap
+        show={theme === "dark" ? "b" : "a"}
+        a={<WeatherMoon className="size-4" />}
+        b={<WeatherSunny className="size-4" />}
+      />
     </button>
   );
 }
