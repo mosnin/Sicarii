@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import { motion } from "motion/react";
+import { LiveNumber } from "@/components/number-flow/LiveNumber";
 import { ArrowRight } from "@/components/jiggicons";
 
 /**
@@ -53,7 +53,7 @@ export function UsageEstimator() {
     return { name: "Pro plus top-ups", href: "/sign-up?plan=pro", note: "or Business for a team" };
   }, [total]);
 
-  const dollars = (total * 0.01).toFixed(0);
+  const dollars = Math.round(total * 0.01);
 
   return (
     <div className="mx-auto grid max-w-4xl gap-4 rounded-[12px] border border-border bg-background p-6 sm:p-8 lg:grid-cols-[1fr_minmax(0,260px)]">
@@ -66,7 +66,7 @@ export function UsageEstimator() {
                 {d.label}
               </label>
               <span className="text-sm font-medium tabular-nums text-foreground">
-                {vals[d.id].toLocaleString()}{" "}
+                <LiveNumber value={vals[d.id]} locales="en-US" />{" "}
                 <span className="text-xs font-normal text-muted-foreground">{d.unit} / mo</span>
               </span>
             </div>
@@ -89,17 +89,11 @@ export function UsageEstimator() {
       {/* Live total + recommendation */}
       <div className="flex flex-col justify-center rounded-[8px] border border-border bg-surface p-6 text-center">
         <p className="text-xs font-medium uppercase tracking-wide text-fg-tertiary">Estimated</p>
-        <motion.p
-          key={total}
-          initial={{ opacity: 0.5, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
-          className="mt-2 font-semibold tracking-tight text-4xl tabular-nums text-foreground"
-        >
-          {total.toLocaleString()}
-        </motion.p>
+        <p className="mt-2 font-semibold tracking-tight text-4xl tabular-nums text-foreground">
+          <LiveNumber value={total} locales="en-US" />
+        </p>
         <p className="text-sm text-muted-foreground">credits / month</p>
-        <p className="mt-1 text-xs text-muted-foreground">about ${dollars} in usage</p>
+        <p className="mt-1 text-xs text-muted-foreground">about <LiveNumber value={dollars} locales="en-US" format={{ style: "currency", currency: "USD", maximumFractionDigits: 0 }} /> in usage</p>
 
         <div className="mt-5 border-t border-border pt-5">
           <p className="text-sm text-foreground">

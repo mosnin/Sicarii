@@ -16,10 +16,7 @@ import {
   DynamicContainer,
   useDynamicIslandSize,
 } from "@/components/ui/dynamic-island";
-
-function formatCredits(n: number): string {
-  return n.toLocaleString("en-US");
-}
+import { LiveNumber } from "@/components/number-flow/LiveNumber";
 
 function IslandBody({
   credits,
@@ -81,7 +78,7 @@ function IslandBody({
             <span className="relative inline-flex size-1.5 rounded-full bg-primary" />
           </span>
           <span className="text-sm font-medium tabular-nums text-foreground">
-            {formatCredits(credits)} credits
+            <LiveNumber value={credits} locales="en-US" /> credits
           </span>
         </DynamicContainer>
       ) : (
@@ -91,7 +88,7 @@ function IslandBody({
               {plan} plan
             </span>
             <span className="text-sm font-semibold tabular-nums text-foreground">
-              {formatCredits(credits)} credits
+              <LiveNumber value={credits} locales="en-US" /> credits
             </span>
           </div>
           <div className="flex flex-col items-end gap-0.5">
