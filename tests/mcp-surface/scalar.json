@@ -420,7 +420,12 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "update_segment": null,
+    "update_segment": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
     "verify_entity": {
       "destructiveHint": false,
       "idempotentHint": true,
