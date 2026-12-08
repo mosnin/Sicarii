@@ -57,11 +57,18 @@
  * dropped: two role changes delivered in reverse would otherwise leave the
  * older role, which can be the wider one. Removal and erasure only ever end
  * access, so they apply whenever they arrive.
+ *
+ * Accounts also stamps a membership version on member.removed,
+ * member.role_changed and person.erased (membership.ts): a removal or role
+ * change older than one already applied, or unstamped after a stamped one, is
+ * ignored, and the mark it leaves stops an older token's sign-in from putting
+ * the person back. An erasure applies whatever its version.
  */
 
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
 import type { InboundEnvelope } from "./bus";
+import { admitMembershipChange, readMembershipVersion } from "./membership";
 import { mapOrgRole } from "./store";
 
 /** ACCOUNTS_EVENT_TYPES in @admetos/contracts. */
@@ -105,9 +112,9 @@ const ROLES = ["owner", "admin", "member"] as const;
 type OrgRole = (typeof ROLES)[number];
 
 export type MemberAction =
-  | { kind: "removed"; subject: string }
-  | { kind: "erased"; subject: string }
-  | { kind: "role_changed"; subject: string; role: OrgRole }
+  | { kind: "removed"; subject: string; version?: number }
+  | { kind: "erased"; subject: string; version?: number }
+  | { kind: "role_changed"; subject: string; role: OrgRole; version?: number }
   | { kind: "org_ended"; reason: "installation_removed" | "organization_deleted" }
   | { kind: "agent_stopped"; agentId: string; block: AgentBlockReason }
   | { kind: "agent_active"; agentId: string };
@@ -161,11 +168,12 @@ export function readMemberAction(e: InboundEnvelope): MemberAction | null {
   }
   const subject = typeof e.data.userId === "string" ? e.data.userId : "";
   if (!subject || subject.length > 256) return null;
-  if (e.type === ACCOUNTS_MEMBER_REMOVED) return { kind: "removed", subject };
-  if (e.type === ACCOUNTS_PERSON_ERASED) return { kind: "erased", subject };
+  const version = readMembershipVersion(e.data.membershipVersion);
+  if (e.type === ACCOUNTS_MEMBER_REMOVED) return { kind: "removed", subject, version };
+  if (e.type === ACCOUNTS_PERSON_ERASED) return { kind: "erased", subject, version };
   if (e.type === ACCOUNTS_MEMBER_ROLE_CHANGED) {
     const role = (ROLES as readonly unknown[]).includes(e.data.role) ? (e.data.role as OrgRole) : null;
-    return role ? { kind: "role_changed", subject, role } : null;
+    return role ? { kind: "role_changed", subject, role, version } : null;
   }
   return null;
 }
@@ -176,12 +184,16 @@ function isUniqueViolation(e: unknown): boolean {
   return Boolean(e && typeof e === "object" && (e as { code?: unknown }).code === "P2002");
 }
 
-/** Apply one verified member event to the workspace mapped to its org. */
+/**
+ * Apply one verified member event to the workspace mapped to its org. With no
+ * workspace mapped (null), a change to a person's membership still moves the
+ * membership mark, so it outranks an older sign-in that would create one.
+ */
 export async function applyMemberEvent(
   db: PrismaClient,
   issuer: string,
   e: InboundEnvelope,
-  workspaceId: string,
+  workspaceId: string | null,
   now: () => Date = () => new Date(),
 ): Promise<MemberResult> {
   const action = readMemberAction(e);
@@ -195,6 +207,21 @@ export async function applyMemberEvent(
 
       if (!action) {
         await record({ applied: false, reason: "not_applicable" });
+        return { status: "ignored" } as const;
+      }
+      if (action.kind === "removed" || action.kind === "role_changed" || action.kind === "erased") {
+        // Before any lookup, so the mark moves even with no workspace or
+        // person here yet. A change older than one already applied (or
+        // unstamped after a stamped one) is ignored; an erasure applies
+        // whatever its version.
+        const admitted = await admitMembershipChange(tx, { issuer, orgId: e.orgid, subject: action.subject }, action.version, now());
+        if (!admitted && action.kind !== "erased") {
+          await record({ applied: false, reason: "stale_membership" });
+          return { status: "ignored" } as const;
+        }
+      }
+      if (workspaceId === null) {
+        await record({ applied: false, reason: "no_workspace" });
         return { status: "ignored" } as const;
       }
       if (action.kind === "org_ended" || action.kind === "agent_stopped" || action.kind === "agent_active") {

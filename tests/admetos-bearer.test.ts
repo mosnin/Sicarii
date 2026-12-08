@@ -142,6 +142,7 @@ function fakeDb(o: {
       findUnique: async () => (o.identity === false ? null : { userId: "user_alice", erasedAt: o.erased ? new Date() : null }),
     },
     admetosAgentBlock: { findUnique: async () => (o.agentBlocked ? { reason: "revoked" } : null) },
+    admetosMembershipMark: { findUnique: async () => null },
     teamMember: { findUnique: async () => (o.membership === null ? null : { role: o.membership ?? "member" }) },
     user: { findUnique: async () => ({ firstName: "Alice", lastName: "Ng", email: "alice@acme.test" }) },
   } as unknown as Parameters<typeof principalFor>[0];

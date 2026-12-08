@@ -678,6 +678,18 @@ CREATE TABLE IF NOT EXISTS "admetos_workspaces" (
 );
 
 -- CreateTable
+CREATE TABLE IF NOT EXISTS "admetos_membership_marks" (
+    "id" TEXT NOT NULL,
+    "issuer" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "subject" TEXT NOT NULL,
+    "version" INTEGER NOT NULL,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "admetos_membership_marks_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "admetos_agent_blocks" (
     "id" TEXT NOT NULL,
     "workspaceId" TEXT NOT NULL,
@@ -986,6 +998,7 @@ ALTER TABLE "admetos_identities" ADD COLUMN IF NOT EXISTS "erasedAt" TIMESTAMP(3
 ALTER TABLE "admetos_identities" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "admetos_workspaces" ADD COLUMN IF NOT EXISTS "endedAt" TIMESTAMP(3);
 ALTER TABLE "admetos_workspaces" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "admetos_membership_marks" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "admetos_agent_blocks" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "admetos_sessions" ADD COLUMN IF NOT EXISTS "sid" TEXT;
 ALTER TABLE "admetos_sessions" ADD COLUMN IF NOT EXISTS "revokedAt" TIMESTAMP(3);
@@ -1245,6 +1258,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "admetos_workspaces_workspaceId_key" ON "admet
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "admetos_workspaces_issuer_orgId_key" ON "admetos_workspaces"("issuer", "orgId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "admetos_membership_marks_issuer_orgId_subject_key" ON "admetos_membership_marks"("issuer", "orgId", "subject");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "admetos_agent_blocks_workspaceId_agentId_key" ON "admetos_agent_blocks"("workspaceId", "agentId");
