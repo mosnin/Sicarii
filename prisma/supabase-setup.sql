@@ -893,6 +893,8 @@ CREATE TABLE IF NOT EXISTS "outreach_settings" (
     "formSenders" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "agentAccessEnabled" BOOLEAN NOT NULL DEFAULT true,
     "agentMayBuy" BOOLEAN NOT NULL DEFAULT true,
+    "twilioCredentials" TEXT,
+    "twilioWebhookKey" TEXT,
     "trainedFromUrl" TEXT,
     "trainedAt" TIMESTAMP(3),
     "confirmedSignals" TEXT[] DEFAULT ARRAY[]::TEXT[],
@@ -1487,6 +1489,8 @@ ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "handoffUrl" TEXT;
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "formSenders" TEXT[] DEFAULT ARRAY[]::TEXT[];
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "agentAccessEnabled" BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "agentMayBuy" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "twilioCredentials" TEXT;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "twilioWebhookKey" TEXT;
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "trainedFromUrl" TEXT;
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "trainedAt" TIMESTAMP(3);
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "confirmedSignals" TEXT[] DEFAULT ARRAY[]::TEXT[];
@@ -1897,6 +1901,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "mailboxes_userId_email_key" ON "mailboxes"("u
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "outreach_settings_userId_key" ON "outreach_settings"("userId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "outreach_settings_twilioWebhookKey_key" ON "outreach_settings"("twilioWebhookKey");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "campaigns_userId_status_idx" ON "campaigns"("userId", "status");
