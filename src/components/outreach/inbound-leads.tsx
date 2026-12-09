@@ -158,7 +158,7 @@ function LeadRow({ lead, onChanged }: { lead: LeadItem; onChanged: (l: { id: str
         <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
           {lead.draftId ? (
             <Button size="sm" variant="outline" asChild>
-              <Link href={`/outbox?id=${lead.draftId}`}>
+              <Link href={`/outbox?focus=${lead.draftId}`}>
                 Drafted answer <ArrowUpRight className="size-4" />
               </Link>
             </Button>

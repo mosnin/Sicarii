@@ -479,7 +479,7 @@ function SendChip({ s, compact }: { s: ScheduledSend; compact?: boolean }) {
   );
   if (s.type === "email") {
     return (
-      <a href={`/outbox?id=${s.id}`} title={label} className={cn(cls, "hover:bg-hover hover:text-foreground")}>
+      <a href={`/outbox?focus=${s.id}`} title={label} className={cn(cls, "hover:bg-hover hover:text-foreground")}>
         {inner}
       </a>
     );
