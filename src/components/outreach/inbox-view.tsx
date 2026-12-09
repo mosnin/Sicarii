@@ -191,7 +191,7 @@ export function InboxView({
                     </Button>
                   ) : tab === "all" ? (
                     <Button size="sm" variant="outline" asChild>
-                      <Link href="/settings">Go to Settings</Link>
+                      <Link href="/settings?tab=inboxes">Go to Settings</Link>
                     </Button>
                   ) : undefined
                 }

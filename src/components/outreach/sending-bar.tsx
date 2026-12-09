@@ -89,7 +89,7 @@ export function SendingBar({ snapshot, className }: { snapshot: SendingSnapshot;
             one of your inboxes.
           </p>
           <Button size="sm" variant="outline" asChild>
-            <Link href="/settings">Connect an inbox</Link>
+            <Link href="/settings?tab=inboxes">Connect an inbox</Link>
           </Button>
         </div>
       ) : (
@@ -164,7 +164,7 @@ export function SendingBar({ snapshot, className }: { snapshot: SendingSnapshot;
         <p className="border-t border-border px-3 py-2 text-xs text-fg-secondary">
           {s.inboxProblems.length === s.inboxes ? "No inbox is sending. " : ""}
           {s.inboxProblems.map((p) => `${p.email}: ${p.reason}`).join(" · ")}.{" "}
-          <Link href="/settings" className="text-primary underline-offset-4 hover:underline">
+          <Link href="/settings?tab=inboxes" className="text-primary underline-offset-4 hover:underline">
             Fix in Settings
           </Link>
         </p>

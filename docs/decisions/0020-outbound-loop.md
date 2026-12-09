@@ -67,6 +67,18 @@ call, allowed or refused.
   that never auto-post; meetings and a calendar feed; the Numbers API (series,
   found-to-won funnel, by campaign and inbox, credit usage); the connect
   handshake status with config snippets.
+- **Screens (DESIGN.md, the inset-card shell):** a new Outreach nav section with
+  Outbox (grouped queue, why-this-person first, approve/edit/reject, J/K/A/E/R
+  keys, approve-all-that-pass), Conversations (needs you, replies, awaiting,
+  intent and what Scalar read), Campaigns (list, detail, enrollments), Inbound
+  (form leads, texts with consent, mentions, social drafts), Calendar (week and
+  month) and Numbers (funnel, per-metric charts, by campaign and inbox, credits).
+  The sending bar (pause, resume, autopilot behind a typed word, daily cap,
+  office hours) sits on Outbox and a card on Home. Settings is now tabbed:
+  general, inboxes, sending, offer, never-email, agent, webhooks, texting,
+  signals, connections. Plus `/connect`, `/field/cohorts`, email and compliance
+  on the contact page, fit, signals and find-people on the company page, and
+  Import CSV and Export ready to send in the CRM menu.
 - **Agent surface:** 55 new MCP tools (declared in the Admetos manifest and the
   MCP surface snapshot), 5 new Inngest functions, server instructions updated.
 
@@ -94,6 +106,9 @@ call, allowed or refused.
 4. **Counsel:** the per-recipient legal table (`src/lib/prospecting/compliance-rules.ts`)
    and the footer are guidance, not legal advice; they need a lawyer's read before
    marketing claims rest on them.
-5. **Not built:** warmup-provider status (no reliable API spec, not guessed);
+5. **Observed, owed:** every new screen has been seen only on a preview with
+   mocked data (screenshots at 1280 and 390, light and dark); none has been
+   opened signed in against a real database.
+6. **Not built:** warmup-provider status (no reliable API spec, not guessed);
    SMTP sends are not appended to the IMAP Sent folder; `SERP_RANK` and the
    other paid discovery-rank signals are cataloged but not collected.

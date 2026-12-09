@@ -37,7 +37,7 @@ import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { AccountControl, AccountControlsProvider, WorkspaceControl } from "@/components/dashboard/account-controls";
 import { AsciiField } from "@/components/dashboard/ascii-field";
-import { Binoculars, BookOpen, ChevronRight, Dismiss, Gauge, Grid, Home, CalendarClock, DataBarVertical, MailInbox, MailMultiple, News, PanelLeft, PanelLeftContract, People, Radar, Send, Settings, Target } from "@/components/jiggicons";
+import { Binoculars, PlugConnected, BookOpen, ChevronRight, Dismiss, Gauge, Grid, Home, CalendarClock, DataBarVertical, MailInbox, MailMultiple, News, PanelLeft, PanelLeftContract, People, Radar, Send, Settings, Target } from "@/components/jiggicons";
 import type { JiggiconAnimate, JiggiconVariant } from "jiggicons-react";
 
 // ── MobileNavContext ──────────────────────────────────────────────────────────
@@ -83,6 +83,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Autopilot", href: "/autopilot", icon: Gauge, section: "workspace" },
   { label: "Scalar", href: "/agent", icon: ScalarLogoIcon, section: "agent" },
   { label: "Context", href: "/product-context", icon: BookOpen, section: "agent" },
+  { label: "Connect", href: "/connect", icon: PlugConnected, section: "agent" },
   { label: "Settings", href: "/settings", icon: Settings, section: "system" },
 ];
 
@@ -220,7 +221,8 @@ const VIEW_SUBTITLES: Record<string, string> = {
   "/agent": "Talk to Scalar",
   "/product-context": "What you sell, read before every action",
   "/skills": "Playbooks for operating Scalar",
-  "/settings": "Your account, agent access and connections",
+  "/settings": "Your account, sending, agent access and connections",
+  "/connect": "Point your agent at Scalar and watch its first call land",
 };
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -235,6 +237,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   new: "New",
   map: "Map",
   entity: "Company",
+  cohorts: "Cohorts",
 };
 
 /** Breadcrumb for the page top bar: the owning nav item plus one sub-level. */
@@ -255,6 +258,7 @@ function useBreadcrumb(pathname: string) {
     if (rest.includes("new")) leaf = named.join(" / ") || "New";
     else if (rest[0] === "entity") leaf = "Company";
     else if (rest[0] === "map") leaf = "Map";
+    else if (rest[0] === "cohorts") leaf = "Cohorts";
     else leaf = "Record";
   }
   return { root, leaf };

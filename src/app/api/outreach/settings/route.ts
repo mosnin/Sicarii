@@ -3,9 +3,16 @@ import { humanRoute, parseBody } from "@/lib/outreach/send-routes";
 import { getOutreachSettings, updateOutreachSettings } from "@/lib/outreach/settings";
 import { isValidZone } from "@/lib/outreach/send-window";
 
+// The row holds the sealed Twilio credentials and the hashed webhook key.
+// Neither ever leaves the server; the texting endpoints say whether it is set.
+function forBrowser<T extends { twilioCredentials?: unknown; twilioWebhookKey?: unknown }>(s: T) {
+  const { twilioCredentials, twilioWebhookKey, ...rest } = s;
+  return { ...rest, twilioConnected: Boolean(twilioCredentials && twilioWebhookKey) };
+}
+
 // GET /api/outreach/settings - every knob of the outbound loop.
 export async function GET() {
-  return humanRoute("GET /api/outreach/settings", "settings-read", 60, async ({ userId }) => ({ settings: await getOutreachSettings(userId) }));
+  return humanRoute("GET /api/outreach/settings", "settings-read", 60, async ({ userId }) => ({ settings: forBrowser(await getOutreachSettings(userId)) }));
 }
 
 const hour = z.number().int().min(0).max(24);
@@ -58,6 +65,6 @@ export async function PATCH(req: Request) {
   return humanRoute("PATCH /api/outreach/settings", "settings-write", 30, async ({ userId }) => {
     const patch = await parseBody(req, patchSchema);
     if (patch.sendWindowDays) patch.sendWindowDays = [...new Set(patch.sendWindowDays)].sort();
-    return { settings: await updateOutreachSettings(userId, patch) };
+    return { settings: forBrowser(await updateOutreachSettings(userId, patch)) };
   });
 }
