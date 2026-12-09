@@ -1431,6 +1431,11 @@ model OutreachSettings {
   // Agent governance: the kill switch and whether agent keys may buy credits.
   agentAccessEnabled Boolean  @default(true)
   agentMayBuy        Boolean  @default(true)
+  // Texting over the operator's own Twilio: sealed JSON
+  // { accountSid, authToken, fromNumber, webhookToken } (secret-box).
+  twilioCredentials  String?  @db.Text
+  // sha256 hex of webhookToken: routes /api/webhooks/twilio?t=<token> to the tenant.
+  twilioWebhookKey   String?  @unique
   // Product trained from a website (crawl summary), confirmed signal codes.
   trainedFromUrl    String?
   trainedAt         DateTime?
