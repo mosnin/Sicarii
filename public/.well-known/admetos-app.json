@@ -321,6 +321,178 @@
         "effect": "external"
       },
       {
+        "name": "list_mailboxes",
+        "effect": "read"
+      },
+      {
+        "name": "sending_status",
+        "effect": "read"
+      },
+      {
+        "name": "pause_sending",
+        "effect": "write"
+      },
+      {
+        "name": "list_outbox",
+        "effect": "read"
+      },
+      {
+        "name": "get_outbound_email",
+        "effect": "read"
+      },
+      {
+        "name": "queue_email",
+        "effect": "write"
+      },
+      {
+        "name": "review_email",
+        "effect": "read"
+      },
+      {
+        "name": "check_domain",
+        "effect": "external"
+      },
+      {
+        "name": "list_conversations",
+        "effect": "read"
+      },
+      {
+        "name": "get_conversation",
+        "effect": "read"
+      },
+      {
+        "name": "list_needs_you",
+        "effect": "read"
+      },
+      {
+        "name": "list_awaiting_reply",
+        "effect": "read"
+      },
+      {
+        "name": "never_email_list",
+        "effect": "read"
+      },
+      {
+        "name": "add_suppression",
+        "effect": "write"
+      },
+      {
+        "name": "list_leads",
+        "effect": "read"
+      },
+      {
+        "name": "add_lead",
+        "effect": "write"
+      },
+      {
+        "name": "draft_reply",
+        "effect": "write"
+      },
+      {
+        "name": "list_campaigns",
+        "effect": "read"
+      },
+      {
+        "name": "get_campaign",
+        "effect": "read"
+      },
+      {
+        "name": "lint_email",
+        "effect": "read"
+      },
+      {
+        "name": "list_playbooks",
+        "effect": "read"
+      },
+      {
+        "name": "get_playbook",
+        "effect": "read"
+      },
+      {
+        "name": "create_campaign",
+        "effect": "write"
+      },
+      {
+        "name": "enroll_contacts",
+        "effect": "write"
+      },
+      {
+        "name": "unenroll_contact",
+        "effect": "write"
+      },
+      {
+        "name": "pause_campaign",
+        "effect": "write"
+      },
+      {
+        "name": "write_email",
+        "effect": "external"
+      },
+      {
+        "name": "suggest_offers",
+        "effect": "external"
+      },
+      {
+        "name": "preview_email",
+        "effect": "external"
+      },
+      {
+        "name": "list_meetings",
+        "effect": "read"
+      },
+      {
+        "name": "list_mentions",
+        "effect": "read"
+      },
+      {
+        "name": "list_social_playbooks",
+        "effect": "read"
+      },
+      {
+        "name": "list_texts",
+        "effect": "read"
+      },
+      {
+        "name": "consent_check",
+        "effect": "read"
+      },
+      {
+        "name": "numbers_summary",
+        "effect": "read"
+      },
+      {
+        "name": "list_webhook_events",
+        "effect": "read"
+      },
+      {
+        "name": "record_meeting",
+        "effect": "write"
+      },
+      {
+        "name": "add_mention_watch",
+        "effect": "write"
+      },
+      {
+        "name": "mention_to_lead",
+        "effect": "write"
+      },
+      {
+        "name": "draft_social_post",
+        "effect": "write"
+      },
+      {
+        "name": "mark_social_posted",
+        "effect": "write"
+      },
+      {
+        "name": "draft_text",
+        "effect": "write"
+      },
+      {
+        "name": "draft_mention_reply",
+        "effect": "external"
+      },
+      {
         "name": "buy_credits",
         "effect": "external",
         "areas": [
