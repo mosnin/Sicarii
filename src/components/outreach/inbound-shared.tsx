@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export const selectClass =
-  "h-8 rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground hover:border-border-strong focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15 disabled:opacity-50";
+  "h-8 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground hover:border-border-strong focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15 disabled:opacity-50";
 
 /** fetch + JSON, throwing the server's error text so the UI can show it as is. */
 export async function api<T = unknown>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
@@ -54,7 +54,7 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={cn("rounded-[8px] border border-border bg-background", className)}>
+    <section className={cn("rounded-2xl border border-border bg-background", className)}>
       <header className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1.5">
         <h2 className="text-sm font-medium text-foreground">{title}</h2>
         {meta ? <div className="flex flex-wrap items-center gap-2">{meta}</div> : null}
@@ -94,7 +94,7 @@ export function FilterChips<T extends string>({
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "inline-flex h-7 items-center gap-1.5 rounded-[4px] border px-2 text-sm transition-colors focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/15",
+            "inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-sm transition-colors focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/15",
             o.value === value
               ? "border-border-strong bg-pressed font-medium text-foreground"
               : "border-border text-fg-secondary hover:bg-hover",

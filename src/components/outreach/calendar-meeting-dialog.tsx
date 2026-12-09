@@ -205,7 +205,7 @@ function MeetingForm({
             {isNew ? (
               <Field label="Contact (optional)" hint={contact ? "Their running sequences stop and their deals move forward to Replying." : undefined}>
                 {contact ? (
-                  <span className="flex h-8 items-center justify-between gap-2 rounded-[4px] border border-border px-2.5 text-sm">
+                  <span className="flex h-8 items-center justify-between gap-2 rounded-lg border border-border px-2.5 text-sm">
                     <span className="truncate">
                       {contact.name || contact.email || "Unnamed"}
                       {contact.company ? <span className="text-fg-tertiary"> · {contact.company}</span> : null}
@@ -218,7 +218,7 @@ function MeetingForm({
                   <span className="relative block">
                     <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name, email or company" role="combobox" aria-expanded={hits.length > 0} aria-controls="meeting-contact-hits" aria-autocomplete="list" />
                     {hits.length > 0 ? (
-                      <ul id="meeting-contact-hits" role="listbox" className="absolute inset-x-0 top-9 z-10 max-h-56 overflow-auto rounded-[8px] border border-border bg-popover p-1 shadow-lg">
+                      <ul id="meeting-contact-hits" role="listbox" className="absolute inset-x-0 top-9 z-10 max-h-56 overflow-auto rounded-2xl border border-border bg-popover p-1 shadow-lg">
                         {hits.map((h) => (
                           <li key={h.id} role="option" aria-selected={false}>
                             <button
@@ -227,7 +227,7 @@ function MeetingForm({
                                 setContact(h);
                                 setQuery("");
                               }}
-                              className="block w-full truncate rounded-[4px] px-2 py-1.5 text-left text-sm hover:bg-hover focus-visible:bg-hover focus-visible:outline-none"
+                              className="block w-full truncate rounded-lg px-2 py-1.5 text-left text-sm hover:bg-hover focus-visible:bg-hover focus-visible:outline-none"
                             >
                               {h.name || h.email || "Unnamed"}
                               <span className="text-fg-tertiary">{[h.company, h.name ? h.email : null].filter(Boolean).map((x) => ` · ${x}`).join("")}</span>

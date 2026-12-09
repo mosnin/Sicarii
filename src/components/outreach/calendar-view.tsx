@@ -165,7 +165,7 @@ export function CalendarView({ initialView, initialDate }: { initialView: View; 
           {loading ? <SpinnerArc animate="none" className="ml-1 size-4 animate-spin text-fg-tertiary" aria-label="Loading" /> : null}
         </div>
         <div className="flex items-center gap-2">
-          <div role="group" aria-label="Calendar view" className="flex rounded-[4px] border border-border p-0.5">
+          <div role="group" aria-label="Calendar view" className="flex rounded-lg border border-border p-0.5">
             {(["week", "month"] as const).map((v) => (
               <button
                 key={v}
@@ -173,7 +173,7 @@ export function CalendarView({ initialView, initialDate }: { initialView: View; 
                 aria-pressed={view === v}
                 onClick={() => setView(v)}
                 className={cn(
-                  "h-6 rounded-[3px] px-2.5 text-sm capitalize transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/15",
+                  "h-6 rounded-md px-2.5 text-sm capitalize transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/15",
                   view === v ? "bg-pressed font-medium text-foreground" : "text-fg-tertiary hover:text-foreground",
                 )}
               >
@@ -189,10 +189,10 @@ export function CalendarView({ initialView, initialDate }: { initialView: View; 
 
       <div className="flex flex-wrap items-center gap-3 text-xs text-fg-tertiary">
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" className="h-3 w-3 rounded-[2px] border-l-2 border-primary bg-primary-soft" /> Meetings
+          <span aria-hidden="true" className="size-3 rounded-sm border-l-2 border-primary bg-primary-soft" /> Meetings
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" className="h-3 w-3 rounded-[2px] border border-dashed border-border-strong" /> Scheduled sends
+          <span aria-hidden="true" className="size-3 rounded-sm border border-dashed border-border-strong" /> Scheduled sends
         </span>
         {empty ? <span>Nothing booked or scheduled in this range.</span> : null}
       </div>
@@ -269,7 +269,7 @@ function WeekGrid({
             ...(b?.sends ?? []).map((s) => ({ at: new Date(s.at), node: <SendChip key={`${s.type}-${s.id}`} s={s} /> })),
           ].sort((x, y) => +x.at - +y.at);
           return (
-            <section key={ymd(d)} className="rounded-[8px] border border-border">
+            <section key={ymd(d)} className="rounded-2xl border border-border">
               <header className="flex h-9 items-center justify-between border-b border-border px-3">
                 <h3 className={cn("text-sm font-medium", today && sameDay(d, today) ? "text-primary" : "text-foreground")}>
                   {d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}
@@ -287,7 +287,7 @@ function WeekGrid({
       </div>
 
       {/* From 640px: an hour grid. */}
-      <div className="hidden overflow-hidden rounded-[8px] border border-border sm:block">
+      <div className="hidden overflow-hidden rounded-2xl border border-border sm:block">
         <div className="grid grid-cols-[48px_repeat(7,minmax(0,1fr))] border-b border-border">
           <div />
           {days.map((d) => {
@@ -297,16 +297,16 @@ function WeekGrid({
               <div key={ymd(d)} className="border-l border-border px-2 py-1.5">
                 <p className={cn("text-xs", isToday ? "font-medium text-primary" : "text-fg-tertiary")}>{WEEKDAYS[(d.getDay() + 6) % 7]}</p>
                 <p className={cn("text-sm font-semibold tabular-nums", isToday ? "text-primary" : "text-foreground")}>{d.getDate()}</p>
-                {b && b.sends.length > 0 ? <p className="truncate text-[11px] text-fg-light">{b.sends.length} scheduled</p> : null}
+                {b && b.sends.length > 0 ? <p className="truncate text-xs text-fg-light">{b.sends.length} scheduled</p> : null}
               </div>
             );
           })}
         </div>
-        <div ref={scroller} className="max-h-[600px] overflow-y-auto">
+        <div ref={scroller} className="max-h-150 overflow-y-auto">
           <div className="relative grid grid-cols-[48px_repeat(7,minmax(0,1fr))]" style={{ height: HOUR_PX * 24 }}>
             <div className="relative">
               {hours.map((h) => (
-                <span key={h} className="absolute right-1.5 -translate-y-1/2 text-[11px] tabular-nums text-fg-light" style={{ top: h * HOUR_PX }}>
+                <span key={h} className="absolute right-1.5 -translate-y-1/2 text-xs tabular-nums text-fg-light" style={{ top: h * HOUR_PX }}>
                   {h === 0 ? "" : new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: "numeric" })}
                 </span>
               ))}
@@ -348,7 +348,7 @@ function WeekGrid({
                         key={m.id}
                         type="button"
                         onClick={() => onOpen(m)}
-                        className="absolute z-20 overflow-hidden rounded-[4px] border-l-2 border-primary bg-primary-soft px-1.5 py-0.5 text-left text-xs text-foreground ring-2 ring-background hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-primary"
+                        className="absolute z-20 overflow-hidden rounded-lg border-l-2 border-primary bg-primary-soft px-1.5 py-0.5 text-left text-xs text-foreground ring-2 ring-background hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-primary"
                         style={{ top: top + 1, height, left: `calc(${(l.lane / l.of) * 100}% + 2px)`, width: `calc(${100 / l.of}% - 4px)` }}
                         title={`${m.title}, ${fmtTime(s)}`}
                       >
@@ -386,7 +386,7 @@ function MonthGrid({
   onDay: (d: Date) => void;
 }) {
   return (
-    <div className="overflow-hidden rounded-[8px] border border-border">
+    <div className="overflow-hidden rounded-2xl border border-border">
       <div className="grid grid-cols-7 border-b border-border">
         {WEEKDAYS.map((w) => (
           <div key={w} className="px-1.5 py-1 text-xs text-fg-tertiary sm:px-2">
@@ -411,7 +411,7 @@ function MonthGrid({
                 onClick={() => onDay(d)}
                 aria-label={`Open the week of ${d.toLocaleDateString(undefined, { month: "long", day: "numeric" })}`}
                 className={cn(
-                  "mb-1 inline-flex h-5 min-w-5 items-center justify-center rounded-[4px] px-1 text-xs tabular-nums hover:bg-hover focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/15",
+                  "mb-1 inline-flex h-5 min-w-5 items-center justify-center rounded-lg px-1 text-xs tabular-nums hover:bg-hover focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/15",
                   isToday ? "bg-primary font-semibold text-primary-foreground" : inMonth ? "text-foreground" : "text-fg-light",
                 )}
               >
@@ -422,7 +422,7 @@ function MonthGrid({
                   <MeetingChip key={m.id} m={m} onOpen={onOpen} dense />
                 ))}
                 {more > 0 ? (
-                  <button type="button" onClick={() => onDay(d)} className="block text-[11px] text-fg-tertiary hover:text-foreground">
+                  <button type="button" onClick={() => onDay(d)} className="block text-xs text-fg-tertiary hover:text-foreground">
                     {more} more
                   </button>
                 ) : null}
@@ -431,7 +431,7 @@ function MonthGrid({
                     type="button"
                     onClick={() => onDay(d)}
                     title={b.sends.map(sendLabel).join("\n")}
-                    className="block w-full truncate rounded-[4px] border border-dashed border-border-strong px-1 text-left text-[11px] text-fg-tertiary hover:bg-hover"
+                    className="block w-full truncate rounded-lg border border-dashed border-border-strong px-1 text-left text-xs text-fg-tertiary hover:bg-hover"
                   >
                     {b.sends.length} <span className="max-sm:hidden">scheduled</span>
                   </button>
@@ -453,8 +453,8 @@ function MeetingChip({ m, onOpen, dense }: { m: MeetingItem; onOpen: (m: Meeting
       onClick={() => onOpen(m)}
       title={`${m.title}, ${fmtTime(s)}`}
       className={cn(
-        "block w-full truncate rounded-[4px] border-l-2 border-primary bg-primary-soft text-left text-foreground hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/20",
-        dense ? "px-1 text-[11px] leading-[18px]" : "px-2 py-1 text-sm",
+        "block w-full truncate rounded-lg border-l-2 border-primary bg-primary-soft text-left text-foreground hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/20",
+        dense ? "px-1 text-xs leading-4.5" : "px-2 py-1 text-sm",
       )}
     >
       <span className={cn("tabular-nums text-fg-tertiary", dense && "max-sm:hidden")}>{fmtTime(s)} </span>
@@ -474,8 +474,8 @@ function SendChip({ s, compact }: { s: ScheduledSend; compact?: boolean }) {
     </>
   );
   const cls = cn(
-    "block w-full truncate rounded-[4px] border border-dashed border-border-strong bg-background/80 text-left text-fg-tertiary",
-    compact ? "px-1 text-[10px] leading-4" : "px-2 py-1 text-xs",
+    "block w-full truncate rounded-lg border border-dashed border-border-strong bg-background/80 text-left text-fg-tertiary",
+    compact ? "px-1 text-xs leading-4" : "px-2 py-1 text-xs",
   );
   if (s.type === "email") {
     return (

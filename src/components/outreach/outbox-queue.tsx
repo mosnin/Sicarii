@@ -223,7 +223,7 @@ export function OutboxQueue({ rows, focusId, autopilot }: { rows: OutboxRow[]; f
 
   if (visible.length === 0) {
     return (
-      <div className="rounded-[8px] border border-dashed border-border">
+      <div className="rounded-2xl border border-dashed border-border">
         <EmptyState
           icon={Mail}
           title="Nothing waiting for you"
@@ -273,7 +273,7 @@ export function OutboxQueue({ rows, focusId, autopilot }: { rows: OutboxRow[]; f
       </div>
 
       {(notice || allResult) && (
-        <div role="status" className="mb-3 rounded-[8px] border border-border bg-surface px-3 py-2 text-sm text-fg-secondary">
+        <div role="status" className="mb-3 rounded-2xl border border-border bg-surface px-3 py-2 text-sm text-fg-secondary">
           {allResult ? (
             <>
               <p>
@@ -465,7 +465,7 @@ function OutboxItem({
           {editing ? (
             <EmailEditor row={row} busy={busy === "save"} onCancel={() => onEdit(false)} onSave={onSave} />
           ) : (
-            <section className="max-w-3xl rounded-[8px] border border-border bg-background">
+            <section className="max-w-3xl rounded-2xl border border-border bg-background">
               <dl className="divide-y divide-border text-sm">
                 <div className="flex gap-2 px-3 py-1.5">
                   <dt className="w-14 shrink-0 text-fg-tertiary">To</dt>

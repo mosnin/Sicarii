@@ -58,7 +58,7 @@ export function CampaignsList({
     <div className="space-y-3">
       {header}
       {campaigns.length === 0 ? (
-        <div className="rounded-[8px] border border-dashed border-border">
+        <div className="rounded-2xl border border-dashed border-border">
           <EmptyState
             icon={Send}
             title="No campaigns yet"
@@ -71,7 +71,7 @@ export function CampaignsList({
           />
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-[8px] border border-border">
+        <div className="overflow-x-auto rounded-2xl border border-border">
           <table className="twenty-table">
             <thead>
               <tr>

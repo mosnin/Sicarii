@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { api, ErrorLine, Field, FilterChips, Panel, selectClass, timeAgo } from "./inbound-shared";
 
 export type WatchItem = { id: string; term: string; kind: string; active: boolean; lastCheckedAt: string | null; createdAt: string };
@@ -231,7 +232,7 @@ function Watches({
             <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
               <div className="flex min-w-0 items-center gap-1.5">
                 <span className="truncate text-sm font-medium text-foreground">{w.term}</span>
-                <Badge variant="outline" className="capitalize">{w.kind}</Badge>
+                <Badge variant="outline">{w.kind.charAt(0).toUpperCase() + w.kind.slice(1)}</Badge>
                 {!w.active ? <Badge variant="secondary">Paused</Badge> : null}
                 <span className="truncate text-xs text-fg-light">{w.lastCheckedAt ? `checked ${timeAgo(w.lastCheckedAt)}` : "not checked yet"}</span>
               </div>
@@ -305,7 +306,7 @@ function MentionRow({ mention: m, onChange }: { mention: MentionItem; onChange: 
       {m.snippet ? <p className="mt-0.5 line-clamp-2 text-sm text-fg-secondary">{m.snippet}</p> : null}
 
       {m.replyDraft ? (
-        <div className="mt-2 rounded-[8px] border border-border bg-surface p-2.5">
+        <div className="mt-2 rounded-2xl border border-border bg-surface p-2.5">
           <div className="mb-1 flex items-center justify-between gap-2">
             <span className="twenty-label">Reply draft, to post yourself</span>
             <Button size="sm" variant="ghost" onClick={copy}>
@@ -389,7 +390,7 @@ function ToLeadDialog({
           />
           <DialogBody className="space-y-3">
             <Field label="Save as">
-              <select value={as} onChange={(e) => setAs(e.target.value as "contact" | "entity")} className={`${selectClass} w-full`}>
+              <select value={as} onChange={(e) => setAs(e.target.value as "contact" | "entity")} className={cn(selectClass, "w-full")}>
                 <option value="contact">A person</option>
                 <option value="entity">A company</option>
               </select>

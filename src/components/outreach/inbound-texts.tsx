@@ -147,7 +147,7 @@ export function InboundTexts({
           }
         />
       ) : (
-        <div className="grid md:min-h-[420px] md:grid-cols-[minmax(200px,260px)_1fr]">
+        <div className="grid md:min-h-105 md:grid-cols-[minmax(200px,260px)_1fr]">
           <ul className={cn("divide-y divide-border md:border-r md:border-border", thread && "max-md:hidden")}>
             {threads.map((t) => (
               <li key={t.phone}>
@@ -420,7 +420,7 @@ function Message({ text, onChange, sendBlocked }: { text: TextItem; onChange: ()
     <li className={cn("flex flex-col", outbound ? "items-end" : "items-start")}>
       <div
         className={cn(
-          "max-w-[85%] rounded-[8px] border px-3 py-2 text-sm",
+          "max-w-[85%] rounded-2xl border px-3 py-2 text-sm",
           outbound ? "border-border bg-surface-2 text-foreground" : "border-border bg-background text-foreground",
           isDraft && "border-dashed border-border-strong bg-background",
         )}

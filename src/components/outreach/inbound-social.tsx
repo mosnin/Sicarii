@@ -122,7 +122,7 @@ export function InboundSocial({
             <ErrorLine message={error} />
           </div>
           {playbook ? (
-            <aside className="space-y-2 rounded-[8px] border border-border bg-surface p-3 text-sm">
+            <aside className="space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
               <p className="font-medium text-foreground">{playbook.name}</p>
               <p className="text-fg-secondary">{playbook.when}</p>
               <ol className="list-decimal space-y-0.5 pl-4 text-fg-secondary">

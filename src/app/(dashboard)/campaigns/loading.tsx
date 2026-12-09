@@ -7,7 +7,7 @@ export default function CampaignsLoading() {
       <div className="flex justify-end">
         <Skeleton className="h-7 w-32" />
       </div>
-      <div className="divide-y divide-border rounded-[8px] border border-border">
+      <div className="divide-y divide-border rounded-2xl border border-border">
         {Array.from({ length: 5 }, (_, i) => (
           <div key={i} className="flex h-8 items-center gap-3 px-2">
             <Skeleton className="h-3.5 w-48" />

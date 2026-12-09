@@ -249,7 +249,7 @@ function AddLeadDialog({
             <Field label="What they asked">
               <Textarea value={form.message} onChange={set("message")} rows={3} maxLength={5000} />
             </Field>
-            <div className="flex items-start justify-between gap-3 rounded-[4px] border border-border px-3 py-2">
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-border px-3 py-2">
               <div>
                 <p className="text-sm font-medium text-foreground">Draft a first answer</p>
                 <p className="text-xs text-fg-tertiary">Needs an email. The draft waits in the Outbox; nothing sends until you approve it.</p>

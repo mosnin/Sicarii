@@ -15,7 +15,7 @@ import { ArrowSync, Checkmark, Edit, PersonAdd, People, Search, SpinnerArc } fro
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CrmAvatar } from "@/components/dashboard/crm-avatar";
@@ -126,7 +126,7 @@ export function CampaignsEnrollments({
   const active = enrollments.filter((e) => e.status === "ACTIVE").length;
 
   return (
-    <section className="rounded-[8px] border border-border bg-card">
+    <section className="rounded-2xl border border-border bg-card">
       <header className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1.5">
         <h2 className="text-sm font-medium text-foreground">
           People <span className="font-normal tabular-nums text-fg-tertiary">{enrollments.length}</span>
@@ -318,13 +318,14 @@ function ContactPicker({
           <DialogDescription>Pick people to enroll. Scalar skips anyone without an email, on the never-email list, or already in.</DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <div className="relative">
-            <Search animate="none" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-fg-light" />
-            <Input
+          <InputGroup>
+            <InputGroupAddon>
+              <Search animate="none" className="size-4 text-fg-light" />
+            </InputGroupAddon>
+            <InputGroupInput
               value={query}
               placeholder="Search by name, email or company"
               aria-label="Search contacts"
-              className="pl-8"
               autoFocus
               onChange={(e) => {
                 const q = e.target.value;
@@ -333,8 +334,8 @@ function ContactPicker({
                 timer.current = setTimeout(() => void search(q.trim()), 250);
               }}
             />
-          </div>
-          <div className="mt-2 max-h-[45svh] overflow-y-auto rounded-[8px] border border-border">
+          </InputGroup>
+          <div className="mt-2 max-h-[45svh] overflow-y-auto rounded-2xl border border-border">
             {error ? (
               <p className="px-3 py-4 text-sm text-destructive">{error}</p>
             ) : results === null || (loading && results.length === 0) ? (
@@ -358,7 +359,7 @@ function ContactPicker({
                       >
                         <span
                           className={cn(
-                            "flex size-4 shrink-0 items-center justify-center rounded-[3px] border transition-colors",
+                            "flex size-4 shrink-0 items-center justify-center rounded-md border transition-colors",
                             on ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background",
                           )}
                           aria-hidden

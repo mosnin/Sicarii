@@ -19,7 +19,7 @@ import { api } from "@/components/outreach/outbox-format";
 export type SegmentOption = { id: string; name: string; members: number };
 
 export const SELECT_CLASS =
-  "h-8 rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15";
+  "h-8 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15";
 
 export const MAX_STEPS = 6;
 

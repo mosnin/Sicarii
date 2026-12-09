@@ -374,7 +374,7 @@ function ThreadPane({
       </header>
 
       {waitingDraft && (
-        <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-border bg-surface px-3 py-2 sm:mx-6">
+        <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface px-3 py-2 sm:mx-6">
           <p className="text-sm text-fg-secondary">
             Scalar drafted a {waitingDraft.kind === "REPLY" ? "reply" : "next email"}.{" "}
             {waitingDraft.status === "HELD" ? "It was held and needs a look." : "It waits for your approval."}
@@ -405,7 +405,7 @@ function Message({ item: m, contactLabel }: { item: InboxThreadItem; contactLabe
   const intent = inbound ? intentMeta(m.intent) : null;
   const status = m.source === "outbox" && m.status ? OUTBOX_STATUS[m.status] : null;
   return (
-    <div className={cn("max-w-3xl rounded-[8px] border border-border", inbound ? "bg-background" : "bg-surface lg:ml-8")}>
+    <div className={cn("max-w-3xl rounded-2xl border border-border", inbound ? "bg-background" : "bg-surface lg:ml-8")}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3 py-1.5">
         <span className="text-sm font-medium text-foreground">{inbound ? m.from || contactLabel : "You"}</span>
         {!inbound && m.kind && <span className="text-xs text-fg-tertiary">{KIND_LABEL[m.kind] ?? m.kind}</span>}

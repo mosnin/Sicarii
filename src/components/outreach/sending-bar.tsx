@@ -81,7 +81,7 @@ export function SendingBar({ snapshot, className }: { snapshot: SendingSnapshot;
   }
 
   return (
-    <section aria-label="Sending status" className={cn("overflow-hidden rounded-[8px] border border-border bg-card", className)}>
+    <section aria-label="Sending status" className={cn("overflow-hidden rounded-2xl border border-border bg-card", className)}>
       {noInbox ? (
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
           <p className="text-sm text-fg-secondary">

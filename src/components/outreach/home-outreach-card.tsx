@@ -38,7 +38,7 @@ export async function HomeOutreachCard({ userId, className }: { userId: string; 
   ];
 
   return (
-    <section aria-label="Outreach" className={cn("flex h-full flex-col rounded-[8px] border border-border bg-card", className)}>
+    <section aria-label="Outreach" className={cn("flex h-full flex-col rounded-2xl border border-border bg-card", className)}>
       <header className="flex h-10 items-center justify-between border-b border-border px-3">
         <h2 className="text-sm font-medium text-foreground">Outreach</h2>
         <Link href={s.inboxes === 0 ? "/settings" : "/outbox"} className="flex min-w-0 items-center gap-1.5 text-xs text-fg-tertiary hover:text-foreground">

@@ -15,6 +15,7 @@ import { SpinnerArc } from "@/components/jiggicons";
 import { Badge } from "@/components/ui/badge";
 import { ChartContainer } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
 import { api, ErrorLine, FilterChips, Panel, selectClass } from "./inbound-shared";
 
 type DayPoint = { day: string; found: number; emailed: number; replied: number; meetings: number };
@@ -121,9 +122,9 @@ export function NumbersView({ campaigns, mailboxes }: { campaigns: { id: string;
         />
         {preset === "custom" ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            <input type="date" value={customFrom} max={customTo} onChange={(e) => setCustomFrom(e.target.value)} className={selectClass} aria-label="From" />
+            <Input type="date" value={customFrom} max={customTo} onChange={(e) => setCustomFrom(e.target.value)} className="w-auto" aria-label="From" />
             <span className="text-sm text-fg-tertiary">to</span>
-            <input type="date" value={customTo} min={customFrom} onChange={(e) => setCustomTo(e.target.value)} className={selectClass} aria-label="To" />
+            <Input type="date" value={customTo} min={customFrom} onChange={(e) => setCustomTo(e.target.value)} className="w-auto" aria-label="To" />
           </div>
         ) : null}
         <div className="flex flex-wrap gap-2 sm:ml-auto">
@@ -202,7 +203,7 @@ function Tiles({ data }: { data: Numbers }) {
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
       {tiles.map((t) => (
-        <div key={t.label} className="rounded-[8px] border border-border bg-background px-3 py-2.5">
+        <div key={t.label} className="rounded-2xl border border-border bg-background px-3 py-2.5">
           <p className="twenty-label">{t.label}</p>
           <p className="text-xl font-semibold tabular-nums text-foreground">{t.value}</p>
           {t.sub ? <p className="text-xs text-fg-tertiary">{t.sub}</p> : null}
@@ -221,7 +222,7 @@ function ChartTip({ active, payload, label, unit, extra }: { active?: boolean; p
   if (!active || !payload?.length) return null;
   const v = Number(payload[0].value ?? 0);
   return (
-    <div className="rounded-[8px] border border-border bg-popover px-2.5 py-1.5 text-xs shadow-lg">
+    <div className="rounded-2xl border border-border bg-popover px-2.5 py-1.5 text-xs shadow-lg">
       <p className="text-fg-tertiary">{dayLabel(String(label))}</p>
       <p className="font-medium tabular-nums text-foreground">
         {num(v)} {unit}
@@ -302,8 +303,8 @@ function FunnelPanel({ funnel }: { funnel: FunnelStep[] }) {
         {funnel.map((f, i) => (
           <li key={f.stage} className="grid grid-cols-[92px_1fr_84px] items-center gap-2 sm:grid-cols-[120px_1fr_120px]">
             <span className="truncate text-sm text-fg-secondary">{STAGE_LABEL[f.stage] ?? f.stage}</span>
-            <span className="relative h-5 rounded-[4px] bg-surface-2" title={`${STAGE_LABEL[f.stage] ?? f.stage}: ${num(f.count)}`}>
-              <span className="absolute inset-y-0 left-0 rounded-[4px] bg-chart-1" style={{ width: f.count > 0 ? `max(${(f.count / max) * 100}%, 4px)` : 0 }} />
+            <span className="relative h-5 rounded-lg bg-surface-2" title={`${STAGE_LABEL[f.stage] ?? f.stage}: ${num(f.count)}`}>
+              <span className="absolute inset-y-0 left-0 rounded-lg bg-chart-1" style={{ width: f.count > 0 ? `max(${(f.count / max) * 100}%, 4px)` : 0 }} />
             </span>
             <span className="text-right text-sm tabular-nums">
               <span className="font-medium text-foreground">{num(f.count)}</span>

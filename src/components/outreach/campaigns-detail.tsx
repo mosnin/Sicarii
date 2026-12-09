@@ -116,7 +116,7 @@ export function CampaignsDetail({ campaign, segments }: { campaign: CampaignDeta
         </p>
       )}
 
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-border bg-border sm:grid-cols-4 lg:grid-cols-7">
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-4 lg:grid-cols-7">
         {STAT_LABELS.map((s) => (
           <div key={s.key} className="bg-card px-3 py-2.5 last:max-lg:col-span-2 last:max-sm:col-span-2">
             <dt className="twenty-label">{s.label}</dt>
@@ -125,7 +125,7 @@ export function CampaignsDetail({ campaign, segments }: { campaign: CampaignDeta
         ))}
       </dl>
 
-      <section className="rounded-[8px] border border-border bg-card">
+      <section className="rounded-2xl border border-border bg-card">
         <header className="flex h-10 items-center justify-between border-b border-border px-3">
           <h2 className="text-sm font-medium text-foreground">Brief and steps</h2>
           {!editing && !archived && (
