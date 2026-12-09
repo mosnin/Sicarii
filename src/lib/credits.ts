@@ -98,6 +98,10 @@ export const CREDIT_COSTS = {
   // (or a preview). Covers the writer call, its single style rewrite and the
   // optional humanizer pass; charged only when a usable draft comes out.
   email_draft: 4,
+  // email_verify: one definite answer from the address verifier (Bouncer).
+  email_verify: 2,
+  // mention_reply: one drafted reply to a brand mention (single model call).
+  mention_reply: 4,
   // offer_suggest: one generateObject call over productContext, 4 offers out.
   offer_suggest: 4,
   // train_from_site: up to 9 page fetches (Firecrawl when configured) plus one

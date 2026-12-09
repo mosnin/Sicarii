@@ -4,6 +4,7 @@
 // Returns a list of problems; an empty list means the email may go.
 
 import type { OutboundKind } from "@/generated/prisma/client";
+import { complianceVerdict } from "@/lib/prospecting/compliance";
 import { isSuppressed, normalizeEmail } from "@/lib/outreach/suppression";
 
 export interface GateIssue {
@@ -184,10 +185,26 @@ export function gateEmail(i: GateInput): GateIssue[] {
 /** Gate with the suppression lookup done for you. */
 export async function runGate(
   userId: string,
-  email: { kind: OutboundKind; subject: string; body: string; toAddr: string },
+  email: { kind: OutboundKind; subject: string; body: string; toAddr: string; contactId?: string },
   contact: { email: string | null; emailStatus: string | null },
   settings: { sendToRisky: boolean },
 ): Promise<GateIssue[]> {
   const s = await isSuppressed(userId, email.toAddr);
-  return gateEmail({ ...email, contact, sendToRisky: settings.sendToRisky, suppressed: s.suppressed, suppressedReason: s.reason ?? null });
+  const issues = gateEmail({ ...email, contact, sendToRisky: settings.sendToRisky, suppressed: s.suppressed, suppressedReason: s.reason ?? null });
+  // Per-recipient legal check for unsolicited email (src/lib/prospecting/
+  // compliance.ts). People who wrote to us (REPLY, LEAD_ANSWER) are exempt.
+  // "unknown" passes: most records carry no country, and the opt-out footer
+  // still applies; "blocked" and "consent_needed" hold the email.
+  const contactId = (email as { contactId?: string }).contactId;
+  if (contactId && email.kind !== "REPLY" && email.kind !== "LEAD_ANSWER") {
+    try {
+      const c = await complianceVerdict(userId, contactId);
+      if (c.verdict === "blocked" || c.verdict === "consent_needed") {
+        issues.push({ code: `compliance_${c.verdict}`, message: `Legal check: ${c.reason ?? c.verdict} (guidance, not legal advice).` });
+      }
+    } catch {
+      // A failed lookup never blocks on its own; the other checks still ran.
+    }
+  }
+  return issues;
 }

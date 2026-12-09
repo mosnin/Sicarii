@@ -3,6 +3,7 @@
 // the same behavior as the app.
 
 import { prisma } from "@/lib/prisma";
+import { emitStageChanged } from "@/lib/channels/stage-events";
 import { queueDealEvent, withEvents } from "@/lib/admetos/outbox";
 import { OpError } from "@/lib/crm-operations";
 import { buildSegmentMatches } from "@/lib/segment-build";
@@ -204,7 +205,13 @@ export async function updatePipelineEntry(
       if (patch.stage) await queueDealEvent(tx, cfg, updated.id, entry.stage);
     },
     prisma,
-  );
+  ).then(async (updated) => {
+    // Signed webhook for the operator's own systems (Card 0020).
+    if (patch.stage && patch.stage !== entry.stage) {
+      await emitStageChanged(userId, { id: entryId, pipelineId, contactId: entry.contactId, stage: patch.stage, previousStage: entry.stage });
+    }
+    return updated;
+  });
 }
 
 // Progress metrics across a pipeline.

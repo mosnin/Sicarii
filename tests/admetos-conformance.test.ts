@@ -182,6 +182,21 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
 
 const accountsUrn = (userId: string) => `urn:admetos:accounts:person:${userId}`;
 
+/** Models the in-memory fake does not hold (the outbound loop's tables) answer as empty, as for a new workspace. */
+function withEmptyTables(base: Record<string, unknown>): object {
+  const empty = {
+    findMany: async () => [],
+    findFirst: async () => null,
+    findUnique: async () => null,
+    count: async () => 0,
+    aggregate: async () => ({ _sum: {}, _count: 0, _avg: {}, _max: {}, _min: {} }),
+    groupBy: async () => [],
+    upsert: async (args: { create?: object }) => ({ ...(args?.create ?? {}) }),
+    create: async (args: { data?: object }) => ({ ...(args?.data ?? {}) }),
+  };
+  return new Proxy(base, { get: (t, key) => (key in t ? t[key as string] : typeof key !== "string" || key.startsWith("$") ? undefined : empty) });
+}
+
 /**
  * Runs the suite against Scalar. With `personRowOldest`, the first reaction's drain finds a person's MCP contact
  * as its oldest due row, so it mints its token on a trace no delivery started.
@@ -191,7 +206,7 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
   resetKeyCaches();
   const db = new FakeDb();
   const client = db.client();
-  live.db = client;
+  live.db = withEmptyTables(client as unknown as Record<string, unknown>);
   const cfg = consumerConfig()!;
   const store = prismaAdmetosStore(client);
 

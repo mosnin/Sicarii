@@ -28,7 +28,7 @@ export type EmailStatus = (typeof EMAIL_STATUSES)[number];
 // There is no dedicated verification price in CREDIT_COSTS yet. A single
 // Bouncer check is priced like a web search (2 credits, about 3x Bouncer's
 // per-check cost). Swap to a dedicated "email_verify" action when one exists.
-export const VERIFY_CREDIT_ACTION: CreditAction = "web_search";
+export const VERIFY_CREDIT_ACTION: CreditAction = "email_verify";
 
 /** Map a verifier verdict to a status. A verdict of "unknown" maps to null (no change). */
 export function statusFromVerdict(verdict: EmailVerdict): EmailStatus | null {

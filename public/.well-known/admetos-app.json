@@ -493,6 +493,54 @@
         "effect": "external"
       },
       {
+        "name": "verify_email",
+        "effect": "external"
+      },
+      {
+        "name": "guess_email",
+        "effect": "write"
+      },
+      {
+        "name": "find_team",
+        "effect": "external"
+      },
+      {
+        "name": "profile_entity",
+        "effect": "external"
+      },
+      {
+        "name": "list_signals",
+        "effect": "read"
+      },
+      {
+        "name": "get_entity_signals",
+        "effect": "read"
+      },
+      {
+        "name": "build_cohort",
+        "effect": "read"
+      },
+      {
+        "name": "save_cohort_as_segment",
+        "effect": "write"
+      },
+      {
+        "name": "fit_score",
+        "effect": "write"
+      },
+      {
+        "name": "import_contacts",
+        "effect": "write"
+      },
+      {
+        "name": "compliance_check",
+        "effect": "read"
+      },
+      {
+        "name": "estimate_discovery",
+        "effect": "read"
+      },
+      {
         "name": "buy_credits",
         "effect": "external",
         "areas": [

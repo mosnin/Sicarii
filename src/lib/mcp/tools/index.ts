@@ -8,16 +8,18 @@ import { registerSendingTools, SENDING_TOOL_DECLARATIONS } from "./sending";
 import { registerRepliesTools, REPLIES_TOOL_DECLARATIONS } from "./replies";
 import { registerCampaignTools, CAMPAIGNS_TOOL_DECLARATIONS } from "./campaigns";
 import { registerChannelsTools, CHANNELS_TOOL_DECLARATIONS } from "./channels";
+import { registerProspectingTools, PROSPECTING_TOOL_DECLARATIONS } from "./prospecting";
 
 type Register = (server: McpServer) => void;
 
-const groups: Register[] = [registerSendingTools, registerRepliesTools, registerCampaignTools, registerChannelsTools];
+const groups: Register[] = [registerSendingTools, registerRepliesTools, registerCampaignTools, registerChannelsTools, registerProspectingTools];
 
 export const EXTRA_TOOL_DECLARATIONS: readonly ToolDeclaration[] = [
   ...SENDING_TOOL_DECLARATIONS,
   ...REPLIES_TOOL_DECLARATIONS,
   ...CAMPAIGNS_TOOL_DECLARATIONS,
   ...CHANNELS_TOOL_DECLARATIONS,
+  ...PROSPECTING_TOOL_DECLARATIONS,
 ];
 
 export function registerExtraTools(server: McpServer): void {

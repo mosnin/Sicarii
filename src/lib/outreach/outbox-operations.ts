@@ -4,12 +4,16 @@
 // from REST routes behind a signed-in session, never from MCP tools.
 
 import { prisma } from "@/lib/prisma";
+import { BUILT_IN_PLAYBOOKS } from "@/lib/outreach/playbooks";
 import type { OutboundEmail, OutboundKind, OutboundStatus } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
 import { clampListLimit } from "@/lib/crm-operations";
 import { getOutreachSettings, updateOutreachSettings } from "@/lib/outreach/settings";
 import { gateEmail, runGate, type GateIssue } from "@/lib/outreach/gate";
-import { autopilotReview, reviewCorpus } from "@/lib/outreach/autopilot-review";
+import { autopilotReview, registerReviewCorpus, reviewCorpus } from "@/lib/outreach/autopilot-review";
+
+// Autopilot holds any email quoting 12+ words of Scalar's own playbooks.
+registerReviewCorpus(BUILT_IN_PLAYBOOKS.map((p) => p.body));
 import { isSuppressed, normalizeEmail, suppress } from "@/lib/outreach/suppression";
 import { emitEvent } from "@/lib/outreach/events";
 import { recordSent } from "@/lib/outreach/sender";
@@ -182,7 +186,7 @@ export async function queueOutboundEmail(userId: string, input: QueueEmailInput)
   if (!subject || !body) throw new OpError("Subject and body are required", 400);
   const kind = input.kind ?? "MANUAL";
   const settings = await getOutreachSettings(userId);
-  const preview = await runGate(userId, { kind, subject, body, toAddr: contact.email }, contact, settings);
+  const preview = await runGate(userId, { kind, subject, body, toAddr: contact.email, contactId: contact.id }, contact, settings);
   const email = await prisma.outboundEmail.create({
     data: {
       userId,

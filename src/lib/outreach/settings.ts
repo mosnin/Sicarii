@@ -6,10 +6,51 @@ import type { OutreachSettings } from "@/generated/prisma/client";
 
 export type { OutreachSettings };
 
+/** The schema defaults, in code too, so a row that came back partial (or a fresh tenant read before the row lands) still has every knob. Keep in step with prisma/schema.prisma. */
+export const OUTREACH_DEFAULTS: Omit<OutreachSettings, "id" | "userId" | "createdAt" | "updatedAt"> = {
+  sendingPaused: false,
+  sendingPausedReason: null,
+  sendingPausedAt: null,
+  maxBounceRate: 0.05,
+  autopilot: false,
+  autopilotSince: null,
+  maxDailySends: 50,
+  sendWindowStart: 8,
+  sendWindowEnd: 17,
+  sendWindowDays: [1, 2, 3, 4, 5],
+  defaultTimezone: "America/New_York",
+  sendToRisky: false,
+  postalAddress: null,
+  optOutLine: "If this isn't relevant, reply \"stop\" and I won't write again.",
+  senderCountry: "US",
+  allowedLinkDomains: [],
+  allowedPhones: [],
+  sequenceLength: 3,
+  followUpDays: [3, 5],
+  followUps: true,
+  requireTip: true,
+  minFitScore: 0,
+  emailRules: null,
+  humanizer: false,
+  signatureHtml: null,
+  offer: null,
+  handoffUrl: null,
+  formSenders: [],
+  agentAccessEnabled: true,
+  agentMayBuy: true,
+  twilioCredentials: null,
+  twilioWebhookKey: null,
+  trainedFromUrl: null,
+  trainedAt: null,
+  confirmedSignals: [],
+  customPlaybooks: null,
+};
+
 export async function getOutreachSettings(userId: string): Promise<OutreachSettings> {
   const found = await prisma.outreachSettings.findUnique({ where: { userId } });
-  if (found) return found;
-  return prisma.outreachSettings.upsert({ where: { userId }, create: { userId }, update: {} });
+  const row = found ?? (await prisma.outreachSettings.upsert({ where: { userId }, create: { userId }, update: {} }));
+  const base = { id: "", userId, createdAt: new Date(0), updatedAt: new Date(0), ...OUTREACH_DEFAULTS };
+  return { ...base, ...row };
 }
 
 export type OutreachSettingsPatch = Partial<

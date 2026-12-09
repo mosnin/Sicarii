@@ -30,7 +30,7 @@ const PER_SOURCE = 20;
 const MODEL = process.env.OPENAI_MENTION_MODEL ?? "gpt-5-mini";
 // One grounded generateObject call, priced like the breakup draft (the same
 // shape of work). The integrator may add a dedicated "mention_reply" cost.
-const REPLY_CREDIT_ACTION: CreditAction = "breakup_draft";
+const REPLY_CREDIT_ACTION: CreditAction = "mention_reply";
 const USER_AGENT = "Scalar-Mentions/1.0 (brand mention monitoring for Scalar CRM; +https://www.tryscalar.xyz)";
 
 export interface FoundMention {
