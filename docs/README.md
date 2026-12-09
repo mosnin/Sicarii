@@ -64,6 +64,7 @@
 | [`engineering/world-class-plan-2026-07-02.md`](engineering/world-class-plan-2026-07-02.md) | Synthesis of 4 parallel audits (OWASP, structure, perf, Playwright): waves 1+2 shipped, founder actions, next cycles |
 | [`engineering/mcp-audit-2026-07-11.md`](engineering/mcp-audit-2026-07-11.md) | Deep MCP re-audit (45 tools): isolation + metering clean; 3 P1s found and fixed same-cycle; open items + agent coverage gaps |
 | [`engineering/teams-plan-2026-07-11.md`](engineering/teams-plan-2026-07-11.md) | Teams/workspaces architecture plan: Clerk Orgs + synthetic workspace account, lead sharing semantics, v1 cut (designed, not built) |
+| [`product/sellbird-gap-analysis-2026-12-09.md`](product/sellbird-gap-analysis-2026-12-09.md) | Sellbird (AGPL, reference only) vs Scalar: 61 features we lack, led by the whole outbound loop (send, replies, opt-outs, gate); founder calls owed |
 
 ---
 
