@@ -7,6 +7,7 @@ import { DashboardPreloader } from "@/components/dashboard/dashboard-preloader";
 import { hasCompletedFirstRun } from "@/lib/welcome-orchestrator";
 import { computePulse } from "@/lib/pulse";
 import { listPendingDrafts } from "@/lib/breakup-operations";
+import { HomeOutreachCard } from "@/components/outreach/home-outreach-card";
 import type { PendingDraftItem } from "@/components/dashboard/breakup-queue";
 
 // New radar signals over the last 7 days. Kept out of the component body so the
@@ -134,6 +135,7 @@ export default async function DashboardPage() {
         isEmpty={totalContacts === 0 && totalCompanies === 0}
         needs={{ replied, dueFollowup, toEnrich, radarSignals }}
         breakupDrafts={breakupDrafts}
+        outreach={<HomeOutreachCard userId={user.id} />}
       />
     </>
   );
