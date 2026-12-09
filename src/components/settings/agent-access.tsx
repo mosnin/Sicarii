@@ -1,0 +1,146 @@
+"use client";
+
+// Settings > Agent: the kill switch (off refuses every agent call, keys are
+// kept), whether agents may buy credits, and the agent call log. Human
+// session REST only; no agent can reach these switches.
+
+import { useState } from "react";
+import Link from "next/link";
+import { Bot } from "@/components/jiggicons";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ConfirmDialog, LoadError, Loading, Note, Row, Section, ago, api, useLoad } from "./kit";
+
+type Call = { id: string; actorId: string | null; actorLabel: string | null; tool: string; allowed: boolean; reason: string | null; createdAt: string };
+type Access = { enabled: boolean; mayBuy: boolean; calls: Call[]; nextBefore: string | null; refusedCount: number; totalCount: number };
+
+const PAGE = 25;
+
+export function AgentAccessSection() {
+  // A stack of cursors: [] is the newest page.
+  const [cursors, setCursors] = useState<string[]>([]);
+  const before = cursors[cursors.length - 1];
+  const access = useLoad<Access>(`/api/agent-access?limit=${PAGE}${before ? `&before=${encodeURIComponent(before)}` : ""}`);
+  const [offOpen, setOffOpen] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const d = access.data;
+
+  async function set(body: { enabled?: boolean; mayBuy?: boolean }, label: string) {
+    setBusy(label);
+    setErr(null);
+    const r = await api<{ enabled: boolean; mayBuy: boolean }>("/api/agent-access", { method: "POST", json: body });
+    setBusy(null);
+    if (!r.ok) {
+      setErr(r.error);
+      return r.error;
+    }
+    if (d) access.setData({ ...d, ...r.data });
+  }
+
+  return (
+    <div className="space-y-8">
+      <Section title="Agent access" description="Every agent reaches Scalar through MCP with a key or a sign-in. These switches are yours alone." flush>
+        {!d && access.loading ? (
+          <Loading />
+        ) : !d && access.error ? (
+          <LoadError message={access.error} onRetry={access.reload} />
+        ) : d ? (
+          <div className="divide-y divide-border">
+            <Row label="Agents may use Scalar" hint={d.enabled ? "On" : "Off: every agent call is refused"}>
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-sm text-fg-secondary">
+                  The kill switch. Off, Scalar refuses every agent call at once. Keys and sign-ins are kept, so turning it back on needs no reconnecting.
+                </p>
+                <Switch
+                  checked={d.enabled}
+                  aria-label="Agents may use Scalar"
+                  aria-busy={busy === "enabled"}
+                  onCheckedChange={(next) => (next ? void set({ enabled: true }, "enabled") : setOffOpen(true))}
+                />
+              </div>
+            </Row>
+            <Row label="Agents may buy credits" hint={d.mayBuy ? "On" : "Off"}>
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-sm text-fg-secondary">Lets an agent top up credits or buy a plan on its own (USDC over x402). Off, it has to ask you.</p>
+                <Switch checked={d.mayBuy} aria-label="Agents may buy credits" aria-busy={busy === "mayBuy"} onCheckedChange={(next) => void set({ mayBuy: next }, "mayBuy")} />
+              </div>
+            </Row>
+            {err && (
+              <div className="px-3 py-2">
+                <Note tone="error">{err}</Note>
+              </div>
+            )}
+          </div>
+        ) : null}
+      </Section>
+
+      <Section
+        title="Agent calls"
+        description={d ? `${d.totalCount.toLocaleString()} calls, ${d.refusedCount.toLocaleString()} refused.` : "Every call an agent made, allowed or refused."}
+        flush
+      >
+        {!d && access.loading ? (
+          <Loading />
+        ) : !d && access.error ? (
+          <LoadError message={access.error} onRetry={access.reload} />
+        ) : !d || d.calls.length === 0 ? (
+          <EmptyState icon={Bot} title="No agent calls yet" description="Connect an agent and its calls show up here, with who made them and anything Scalar refused." action={<Button variant="outline" asChild><Link href="/connect">Connect an agent</Link></Button>} />
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="twenty-table">
+                <thead>
+                  <tr>
+                    <th>Tool</th>
+                    <th>Result</th>
+                    <th>Agent</th>
+                    <th>When</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.calls.map((c) => (
+                    <tr key={c.id}>
+                      <td className="font-mono text-xs text-foreground">{c.tool}</td>
+                      <td className="max-w-80">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <Badge variant={c.allowed ? "success" : "destructive"}>{c.allowed ? "Allowed" : "Refused"}</Badge>
+                          {c.reason && <span className="truncate text-xs text-fg-tertiary" title={c.reason}>{c.reason}</span>}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap text-fg-secondary">{c.actorLabel ?? "Unknown agent"}</td>
+                      <td className="whitespace-nowrap text-right text-xs tabular-nums text-fg-tertiary" title={new Date(c.createdAt).toLocaleString()}>
+                        {ago(c.createdAt)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-border px-3 py-2">
+              <span className="mr-auto text-xs text-fg-tertiary">Page {cursors.length + 1}</span>
+              <Button variant="outline" size="sm" disabled={cursors.length === 0 || access.loading} onClick={() => setCursors((c) => c.slice(0, -1))}>
+                Newer
+              </Button>
+              <Button variant="outline" size="sm" disabled={!d.nextBefore || access.loading} onClick={() => d.nextBefore && setCursors((c) => [...c, d.nextBefore!])}>
+                Older
+              </Button>
+            </div>
+          </>
+        )}
+      </Section>
+
+      <ConfirmDialog
+        open={offOpen}
+        onOpenChange={setOffOpen}
+        title="Turn off agent access?"
+        description="Every agent call is refused from now on, including running tasks. Keys stay, so you can turn it back on any time."
+        confirmLabel="Turn off"
+        destructive
+        onConfirm={() => set({ enabled: false }, "enabled")}
+      />
+    </div>
+  );
+}
