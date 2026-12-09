@@ -791,8 +791,8 @@
     "transport": "streamable-http"
   },
   "instructions": {
-    "length": 6001,
-    "sha256": "469a8a3aae9ee9a13d430107433fb8c6696f688d2d6573694d5515aeb6f2808f"
+    "length": 7201,
+    "sha256": "40ed095570ba12283c314ff5eb99945e0c26b2de8879b67b7626623f0a18a6cc"
   },
   "kind": "server-snapshot",
   "prompts": [],
