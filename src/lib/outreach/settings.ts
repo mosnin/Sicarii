@@ -13,7 +13,7 @@ export async function getOutreachSettings(userId: string): Promise<OutreachSetti
 }
 
 export type OutreachSettingsPatch = Partial<
-  Omit<OutreachSettings, "id" | "userId" | "createdAt" | "updatedAt" | "offer">
+  Omit<OutreachSettings, "id" | "userId" | "createdAt" | "updatedAt" | "offer" | "customPlaybooks">
 > & { offer?: unknown };
 
 export async function updateOutreachSettings(userId: string, patch: OutreachSettingsPatch): Promise<OutreachSettings> {

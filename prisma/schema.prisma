@@ -1442,6 +1442,8 @@ model OutreachSettings {
   trainedFromUrl    String?
   trainedAt         DateTime?
   confirmedSignals  String[]  @default([])
+  // User-written sales playbooks: [{ id, title, summary, body }] (src/lib/outreach/playbooks.ts).
+  customPlaybooks   Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

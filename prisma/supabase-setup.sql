@@ -898,6 +898,7 @@ CREATE TABLE IF NOT EXISTS "outreach_settings" (
     "trainedFromUrl" TEXT,
     "trainedAt" TIMESTAMP(3),
     "confirmedSignals" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "customPlaybooks" JSONB,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -1494,6 +1495,7 @@ ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "twilioWebhookKey" TEXT
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "trainedFromUrl" TEXT;
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "trainedAt" TIMESTAMP(3);
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "confirmedSignals" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "customPlaybooks" JSONB;
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "campaigns" ADD COLUMN IF NOT EXISTS "status" "CampaignStatus" NOT NULL DEFAULT 'DRAFT';
 ALTER TABLE "campaigns" ADD COLUMN IF NOT EXISTS "segmentId" TEXT;

@@ -93,6 +93,16 @@ export const CREDIT_COSTS = {
   // stored memory - no new external data is created - so it is rate-limited
   // instead of credit-metered, matching "CRM reads are free."
   remember: 1,
+  // --- Outbound writing (Card 0020) ---------------------------------------
+  // email_draft: one grounded cold/follow-up email that reached the Outbox
+  // (or a preview). Covers the writer call, its single style rewrite and the
+  // optional humanizer pass; charged only when a usable draft comes out.
+  email_draft: 4,
+  // offer_suggest: one generateObject call over productContext, 4 offers out.
+  offer_suggest: 4,
+  // train_from_site: up to 9 page fetches (Firecrawl when configured) plus one
+  // long summarizing call; priced like deep_research's multi-source synthesis.
+  train_from_site: 20,
 } as const;
 
 export type CreditAction = keyof typeof CREDIT_COSTS;
