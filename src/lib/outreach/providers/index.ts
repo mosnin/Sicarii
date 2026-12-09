@@ -1,13 +1,23 @@
-// STUB for builder B's worktree only: builder A owns the real providers
-// (gmail, microsoft, smtp) and this file. The integrator keeps A's version.
+// Pick the MailProvider for a connected inbox. The send engine and the inbox
+// sync only ever talk to this interface.
 
 import type { Mailbox } from "@/generated/prisma/client";
 import type { MailProvider } from "./types";
-import { OpError } from "@/lib/op-error";
+import { gmailProvider } from "./gmail";
+import { microsoftProvider } from "./microsoft";
+import { smtpProvider } from "./smtp";
 
 export function providerFor(mailbox: Pick<Mailbox, "provider">): MailProvider {
-  throw new OpError(`Mail provider not available (${mailbox.provider})`, 501);
+  switch (mailbox.provider) {
+    case "GMAIL":
+      return gmailProvider;
+    case "MICROSOFT":
+      return microsoftProvider;
+    case "SMTP":
+      return smtpProvider;
+  }
 }
 
 export { MaybeSentError } from "./types";
 export type { MailProvider, OutgoingMessage, SendResult, FetchedMessage, FetchResult } from "./types";
+export { MailAuthError } from "./shared";
