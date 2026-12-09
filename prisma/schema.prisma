@@ -1428,14 +1428,11 @@ model OutreachSettings {
   offer             Json?
   // Handoff: an accepted offer calls one webhook / MCP tool on another system.
   handoffUrl        String?
+  // Extra form-notification senders (addresses or @domains) parsed as form leads.
+  formSenders       String[]  @default([])
   // Agent governance: the kill switch and whether agent keys may buy credits.
   agentAccessEnabled Boolean  @default(true)
   agentMayBuy        Boolean  @default(true)
-  // Texting over the operator's own Twilio: sealed JSON
-  // { accountSid, authToken, fromNumber, webhookToken } (secret-box).
-  twilioCredentials  String?  @db.Text
-  // sha256 hex of webhookToken: routes /api/webhooks/twilio?t=<token> to the tenant.
-  twilioWebhookKey   String?  @unique
   // Product trained from a website (crawl summary), confirmed signal codes.
   trainedFromUrl    String?
   trainedAt         DateTime?
@@ -1600,6 +1597,8 @@ model MailMessage {
   subject           String?
   body              String?       @db.Text
   receivedAt        DateTime
+  // The classification headers (Auto-Submitted, Content-Type, List-Id...), kept so a retry can re-run the pipeline.
+  headers           Json?
   // accepted_offer | interested | objection | not_interested | ooo |
   // wrong_person | question | unsubscribe | escalate | bounce | auto_reply |
   // form_lead | other

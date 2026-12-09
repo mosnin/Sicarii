@@ -48,6 +48,9 @@ export const CREDIT_COSTS = {
   // synthesis, priced in line with the other single-LLM-call actions
   // (find_socials=4, contact_extract=8).
   breakup_draft: 6,
+  // Outbound replies (Card 0020): one short generateObject call, either
+  // classifying a reply's intent or drafting an answer / lead response.
+  reply_ai: 2,
   // --- Embedding-backed actions (OpenAI text-embedding-3-small, see
   // src/lib/embeddings.ts) -----------------------------------------------
   //
