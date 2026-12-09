@@ -35,6 +35,7 @@
 | `decisions/0019-inset-card-shell.md` | The signed-in shell: sidebar on the window, one inset card, 52px view header, CRM lists grouped by stage (supersedes 0016's drawer and page panel) | Revisiting the shell / lists |
 | `decisions/0017-sign-in-with-admetos.md` | Sign in with Admetos: env-gated OIDC relying party, the only sign-in when on; org = team workspace; back-channel logout | Revisiting auth / identity |
 | `decisions/0018-shared-model-and-events.md` | Admetos shared model: contact = person, company = organization, deal = work, conversation = thread; contact and deal events through an outbox; TellMe responses become contacts under the accuracy rule | Revisiting Admetos events / intake |
+| `decisions/0020-outbound-loop.md` | The outbound loop: sending from the operator's inboxes, the Outbox and gate, replies and opt-outs, campaigns and writing, prospecting signals, channels (webhooks, texting, mentions, calendar, numbers), agent kill switch. Clean-room from Sellbird's feature list | Revisiting sending, replies, campaigns, channels |
 | `decisions/0010-budgeted-autopilot.md` | Budgeted Autopilot: propose a spend plan (draft), human-only approval, atomic per-category budget guard on top of the real credit meter, scheduled execution loop (discovery/enrichment/outreach) over the existing Inngest cron | Revisiting autopilot / scheduled agent budgets |
 
 ## Working knowledge (grows with the product)

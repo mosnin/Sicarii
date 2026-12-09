@@ -1,7 +1,7 @@
 # Sellbird gap analysis (2026-12-09)
 
 > What Sellbird (github.com/ethanplusai/sellbird) does that Scalar does not.
-> Status: research only, nothing built. Owner: vision + the engineer.
+> Status: built in code (Card 0020, 2026-12-09) except row 46 and the paid rank signals; not yet observed live. Owner: vision + the engineer.
 
 ## What was compared
 

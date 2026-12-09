@@ -30,6 +30,17 @@ Founder call, in order of the founder's message. This replaces the previous
 
 Status: 1 shipped in code on `claude/dazzling-gates-83GU4` (Card 0016); founder observation owed. 2-5 not started; 4 and 5 wait on founder calls.
 
+**Shipped in code 2026-12-09: Card 0020, the outbound loop** (founder: "build out" the
+Sellbird gap list). Scalar now sends from the operator's inboxes behind the Outbox
+and a deterministic gate, reads replies, honours opt-outs, runs campaigns, and has
+webhooks, texting, mentions, calendar and numbers. This covers most of goals 2 and 3
+(cold-email logic and Warmbly-style campaigns, inbox, warmup, deliverability) built
+fresh on main rather than on the stale `cursor/agent-mailboxes-*` branches.
+**Next, in order:** (1) founder: `pnpm db:deploy`, `MAILBOX_SECRET_KEY`,
+`MAIL_OAUTH_STATE_SECRET`, Google/Microsoft OAuth apps (Gmail scopes need Google
+verification); (2) observe one real send, reply and opt-out end to end; (3) counsel
+reads the legal table and footer. Card 0020 lists the rest.
+
 ---
 
 **Binding constraint right now:** _The product is correct, honest, billable, and
