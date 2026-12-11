@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 import { checkRateLimit, refusal } from "@/lib/rate-limit";
@@ -24,10 +24,26 @@ const COLUMNS = [
   "createdAt",
 ];
 
+// ?ready=1 adds deliverability and fit so the file can go straight into a
+// sequencer.
+const READY_COLUMNS = [...COLUMNS, "emailStatus", "emailCheckedAt", "fit_score", "fit_reasons"];
+
+function fitReasonsText(reasons: unknown): string {
+  if (!Array.isArray(reasons)) return "";
+  return (reasons as { label?: string; points?: number }[])
+    .filter((r) => (r.points ?? 0) > 0)
+    .map((r) => `${r.label} (+${r.points})`)
+    .join("; ");
+}
+
 // GET /api/contacts/export - download all the user's contacts as CSV.
-export async function GET() {
+// ?ready=1 is the sequencer-ready file: only verified or risky addresses,
+// never suppressed (opted out, bounced, by hand) or archived contacts, never
+// invalid, unknown or guessed addresses; adds emailStatus and fit columns.
+export async function GET(req: NextRequest) {
   try {
     const user = await getAuthenticatedUser();
+    const ready = req.nextUrl.searchParams.get("ready") === "1";
 
     const rate = await checkRateLimit(`export:${user.id}`, 5, 60_000);
     if (!rate.success) {
@@ -35,7 +51,9 @@ export async function GET() {
     }
 
     const contacts = await prisma.contact.findMany({
-      where: { userId: user.id },
+      where: ready
+        ? { userId: user.id, email: { not: null }, emailStatus: { in: ["verified", "risky"] }, status: { not: "ARCHIVED" } }
+        : { userId: user.id },
       orderBy: { createdAt: "asc" },
       select: {
         name: true,
@@ -54,23 +72,44 @@ export async function GET() {
         tags: true,
         notes: true,
         createdAt: true,
-        entity: { select: { name: true } },
+        emailStatus: true,
+        emailCheckedAt: true,
+        entity: { select: { name: true, fitScore: true, fitReasons: true } },
       },
     });
 
-    const rows = contacts.map(({ entity, tags, ...rest }) => ({
+    // Suppressed addresses and domains (opt-outs, bounces, manual) never ship.
+    let kept = contacts;
+    if (ready) {
+      const supp = await prisma.suppression.findMany({
+        where: { userId: user.id, undoneAt: null, kind: { in: ["EMAIL", "DOMAIN"] } },
+        select: { kind: true, value: true },
+      });
+      const emails = new Set(supp.filter((s) => s.kind === "EMAIL").map((s) => s.value));
+      const domains = new Set(supp.filter((s) => s.kind === "DOMAIN").map((s) => s.value));
+      kept = contacts.filter((c) => {
+        const email = (c.email ?? "").trim().toLowerCase();
+        const domain = email.slice(email.lastIndexOf("@") + 1);
+        return Boolean(email) && !emails.has(email) && !domains.has(domain);
+      });
+    }
+
+    const rows = kept.map(({ entity, tags, emailStatus, emailCheckedAt, ...rest }) => ({
       ...rest,
       tags: tags.join(";"),
       entity_name: entity?.name ?? "",
+      ...(ready
+        ? { emailStatus, emailCheckedAt, fit_score: entity?.fitScore ?? "", fit_reasons: fitReasonsText(entity?.fitReasons) }
+        : {}),
     }));
 
-    const csv = toCsv(rows, COLUMNS);
+    const csv = toCsv(rows, ready ? READY_COLUMNS : COLUMNS);
     const date = new Date().toISOString().slice(0, 10);
 
     return new NextResponse(csv, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="scalar-contacts-${date}.csv"`,
+        "Content-Disposition": `attachment; filename="scalar-contacts${ready ? "-ready" : ""}-${date}.csv"`,
       },
     });
   } catch (e) {

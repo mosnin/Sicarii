@@ -16,6 +16,8 @@
  *                provider, a phone call, a payment
  */
 
+import { EXTRA_TOOL_DECLARATIONS } from "@/lib/mcp/tools";
+
 export type ToolEffect = "read" | "write" | "destructive" | "external";
 
 export interface ToolDeclaration {
@@ -109,6 +111,8 @@ export const SCALAR_MCP_TOOLS: readonly ToolDeclaration[] = [
     "catalog_describe",
     "catalog_call",
   ]),
+  // The outbound loop (Card 0020): sending, replies, campaigns, channels.
+  ...EXTRA_TOOL_DECLARATIONS,
   { name: "buy_credits", effect: "external", areas: ["billing"] },
   { name: "buy_plan", effect: "external", areas: ["billing"] },
 ];

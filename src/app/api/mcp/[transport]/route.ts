@@ -4,12 +4,11 @@ import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import { authenticateApiKeyDetailed, bearerFromRequest } from "@/lib/api-auth";
 import { userIdFromAccessToken } from "@/lib/oauth";
 import { authenticateOauthAccessToken } from "@/lib/oauth-server";
-import { bodyTooLarge, cappedRequest, checkRateLimit, gateCredential, MCP_BODY_CAP, rateLimitedResponse } from "@/lib/rate-limit";
+import { bodyTooLarge, cappedRequest, gateCredential, MCP_BODY_CAP, rateLimitedResponse } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { admetosConfig } from "@/lib/admetos/config";
 import { mayCall, resolveAdmetosBearer } from "@/lib/admetos/bearer";
 import { BILLING_TOOLS, READ_TOOLS } from "@/lib/admetos/mcp-tools";
-import { withActingAgent } from "@/lib/admetos/corrections";
 import {
   SCALAR_PROCESSORS,
   catalogCall,
@@ -21,7 +20,6 @@ import {
 } from "@/lib/research-operations";
 import { TRACEPARENT_HEADER, withTraceparent } from "@/lib/admetos/trace";
 import {
-  topUpHint,
   isX402Configured,
   buildRequirements,
   grantAfterSettle,
@@ -118,95 +116,10 @@ import {
 } from "@/lib/autopilot-operations";
 import { draftBreakups, listPendingDrafts } from "@/lib/breakup-operations";
 import { createVariant, selectVariant, listVariantStats } from "@/lib/variant-operations";
-
-type ToolResult = {
-  content: { type: "text"; text: string }[];
-  isError?: boolean;
-};
-
-const ok = (data: unknown): ToolResult => ({
-  content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
-});
-const fail = (message: string): ToolResult => ({
-  content: [{ type: "text", text: message }],
-  isError: true,
-});
-
-// Read the authenticated user id injected by withMcpAuth.
-function userIdFrom(extra: { authInfo?: AuthInfo }): string {
-  const id = (extra.authInfo?.extra as { userId?: string } | undefined)?.userId;
-  if (!id) throw new OpError("Unauthorized", 401);
-  return id;
-}
-
-// The acting agent (API key) behind this session, for Activity attribution in
-// team workspaces. Null on OAuth sessions (the human is the tenant there).
-function actorFrom(extra: { authInfo?: AuthInfo }): { id: string; label: string } | null {
-  const x = extra.authInfo?.extra as { actorId?: string; actorLabel?: string } | undefined;
-  return x?.actorId ? { id: x.actorId, label: x.actorLabel ?? "agent key" } : null;
-}
-
-// Turn an OpError into a tool message, appending the x402 top-up pointer when
-// the failure is "out of credits" (402) and agent payments are configured, so a
-// connected agent can pay its own way and retry instead of stalling.
-function opErrorMessage(e: OpError): string {
-  if (e.status === 402) {
-    // Structured, machine-actionable out-of-credits contract: an autonomous
-    // agent parses this, calls buy_credits (USDC over x402, no human), then
-    // retries the exact call that failed.
-    if (isX402Configured()) {
-      return JSON.stringify({
-        error: "insufficient_credits",
-        message: e.message,
-        code: 402,
-        remedy: {
-          reason: "Buy more usage yourself with USDC over x402, no human needed.",
-          tools: ["buy_credits", "buy_plan", "get_usage"],
-          suggestedCall: { tool: "buy_credits", args: { credits: 1000 } },
-          retryAfterPurchase: true,
-        },
-        paymentsConfigured: true,
-      });
-    }
-    const hint = topUpHint();
-    if (hint) return `${e.message} ${hint}`;
-  }
-  return e.message;
-}
-
-// Wrap a tool body so OpErrors become clean tool errors instead of 500s.
-async function run(fn: () => Promise<unknown>): Promise<ToolResult> {
-  try {
-    return ok(await fn());
-  } catch (e) {
-    if (e instanceof OpError) return fail(opErrorMessage(e));
-    console.error("MCP tool error", e);
-    return fail("Internal error");
-  }
-}
-
-// Like run(), but adds a per-user rate limit for tools that hit paid providers
-// or fan out writes - external agents hold long-lived keys, so an uncapped paid
-// tool is unbounded spend. Durable when Upstash is configured. Passes the
-// authenticated userId into the body.
-async function gated(
-  extra: { authInfo?: AuthInfo },
-  bucket: string,
-  limit: number,
-  fn: (userId: string) => Promise<unknown>,
-): Promise<ToolResult> {
-  try {
-    const userId = userIdFrom(extra);
-    const rate = await checkRateLimit(`mcp:${bucket}:${userId}`, limit, 60_000);
-    if (!rate.success) return fail("Rate limit reached for this tool. Please wait a moment and try again.");
-    // An Admetos agent's call: the provenance it writes names the agent (ADR 0056).
-    return ok(await withActingAgent(actorFrom(extra)?.id, () => fn(userId)));
-  } catch (e) {
-    if (e instanceof OpError) return fail(opErrorMessage(e));
-    console.error("MCP tool error", e);
-    return fail("Internal error");
-  }
-}
+import { fail, run, gated, userIdFrom, actorFrom } from "@/lib/mcp/helpers";
+import { registerExtraTools } from "@/lib/mcp/tools";
+import { checkAgentAccess } from "@/lib/mcp/agent-access";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 // Two-step x402 over MCP. An MCP tool call can't carry the HTTP-402
 // challenge/response, so a buy tool called WITHOUT xPayment returns a quote (the
@@ -329,7 +242,11 @@ function fenceTools<S extends { tool: (...args: never[]) => unknown }>(server: S
     args[args.length - 1] = (...callArgs: unknown[]) => {
       const extra = callArgs[callArgs.length - 1] as { authInfo?: AuthInfo };
       const denial = admetosDenial(name, extra);
-      return denial ? fail(denial) : cb(...callArgs);
+      if (denial) return fail(denial);
+      // The agent kill switch and call log (Card 0020): refused calls never run.
+      const userId = (extra.authInfo?.extra as { userId?: string } | undefined)?.userId;
+      if (!userId) return cb(...callArgs);
+      return checkAgentAccess(userId, name, actorFrom(extra)).then((refused) => (refused ? fail(refused) : cb(...callArgs)));
     };
     return register(...args);
   };
@@ -339,6 +256,7 @@ function fenceTools<S extends { tool: (...args: never[]) => unknown }>(server: S
 const handler = createMcpHandler(
   (rawServer) => {
     const server = fenceTools(rawServer);
+    registerExtraTools(server as unknown as McpServer);
     /* -------------------------- Entities -------------------------- */
     server.tool(
       "list_entities",
@@ -1302,6 +1220,7 @@ THE OPERATING LOOP
 3. Enrich. For a promising entity with a domain, call enrich_entity (firmographics; idempotent, so re-enriching is free). For a contact missing linkedin / email / phone, call enrich_contact. For their social profiles (LinkedIn, X, Instagram, Facebook), call find_socials: it auto-saves only name+company-verified profiles and returns the rest as candidates for you to review. Enrich what you will act on, not the whole database; every enrichment costs credits.
 4. Organize. Group not-yet-contacted prospects with build_smart_segment (costs credits when it matches prospects), then create_pipeline to track them through stages. Clean up as you go: update_segment/delete_segment/remove_segment_member and delete_pipeline/remove_pipeline_entry let you rename, retire, or prune segments and pipelines instead of leaving stale ones behind.
 5. Track outreach. This is the memory that makes you reliable. Before writing your first message to a segment (or in general), call select_variant (kind: subject or opener) to get the bandit's current best pick for that pool - it explores automatically while data is thin and converges on the winner as replies come in, so you never need to run your own A/B test. Use the returned text verbatim, then when you email a contact, call save_email_context, then log_outreach (with variantId set to what select_variant returned) to stamp when you reached out and advance status; use list_emails to reread the email history before you write the next one. When you message a lead on LinkedIn, X, Instagram, or Facebook, call log_social_message the same way (pass variantId on the OUTBOUND message; it advances pipeline state itself and attributes a later reply back to the variant automatically - use list_social_messages to reread a conversation). Check list_variant_stats any time to see reply rates and which variant is winning. If you're not testing variants, log_outreach/log_social_message work exactly the same without variantId. When you source a lead FROM a social platform, set source on create_contact so attribution stays honest. Use list_due_followups to find who to chase next (contacts not touched in N days). For deals gone fully cold, call draft_breakups to write a grounded breakup email per stalled contact - it only drafts (list_pending_drafts to review); a human approves or dismisses in the app, you never send it yourself. Move pipeline entries with update_pipeline_entry, and set conversationStatus to CLOSED when a thread is done so you stop following up. Before acting on an enriched field you're unsure about, call get_provenance to see its source, confidence, and staleness. remember any decision or context worth keeping (costs 1 credit per memory actually saved).
+5b. Run email through Scalar's outbound loop. Scalar can now send from the operator's own inboxes (list_mailboxes, sending_status). You write and queue; a person approves. Draft with write_email (grounded in stored facts, it refuses without a specific finding) or queue_email (your own text), check it first with lint_email and review_email, and organize sequences with create_campaign + enroll_contacts (a person activates a campaign). Everything lands in the Outbox as waiting for approval: you can never approve, send, resume sending or turn on autopilot. Read replies with list_needs_you, list_conversations and get_conversation; draft_reply puts an answer in the Outbox. Scalar handles opt-outs, bounces, auto-replies and company-wide stop on reply itself: never email anyone on never_email_list, and add_suppression whenever someone asks not to be contacted. Before emailing, check the address status (verify_email; only verified addresses are sent to) and compliance_check. If something looks wrong, call pause_sending: stopping is always allowed. Inbound leads (list_leads), meetings (record_meeting, list_meetings), mentions and social drafts work the same way: you draft, a person decides.
 6. Measure and repeat. Use pipeline_metrics and list_variant_stats to see what is working, then loop back to discovery.
 
 ACCURACY IS NON-NEGOTIABLE. Never attach data to the wrong person or company. Enrichment is verified against the contact's name AND their company/domain, so a same-name stranger is never saved; prefer a null over a wrong value. extract_contact_details returns raw site contacts for you to review; save only the ones you can attribute to a real person.

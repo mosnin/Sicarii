@@ -24,6 +24,9 @@ const isPublicRoute = createRouteMatcher([
   "/dpa(.*)",
   "/refund-policy(.*)",
   "/api/webhooks(.*)",
+  // Recipients unsubscribing from a cold email have no Scalar session; the
+  // link carries a signed token (src/lib/outreach/footer.ts).
+  "/api/outreach/unsubscribe(.*)",
   "/api/inngest(.*)",
   // Operator endpoints authenticate themselves with the CRON_SECRET bearer.
   "/api/cron(.*)",

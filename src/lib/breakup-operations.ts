@@ -20,6 +20,7 @@ import { prisma } from "@/lib/prisma";
 import { Prisma, type BreakupDraftStatus, type ContactStatus, type ConversationStatus } from "@/generated/prisma/client";
 import { OpError, logOutreach, clampListLimit } from "@/lib/crm-operations";
 import { ensureCredits, spendCredits } from "@/lib/credits";
+import { isSecretBoxConfigured } from "@/lib/outreach/secret-box";
 
 const MODEL = process.env.OPENAI_BREAKUP_MODEL ?? "gpt-5-mini";
 
@@ -359,6 +360,37 @@ export async function updateBreakupDraft(
 export async function approveBreakupDraft(userId: string, id: string) {
   const draft = await getOwnedDraft(userId, id);
   if (draft.status !== "PENDING") throw new OpError("This draft has already been decided", 409);
+
+  // With a connected inbox (Card 0020), approval queues a real send: an
+  // OutboundEmail (kind BREAKUP, already human-APPROVED) that the send engine
+  // gates and delivers. The draft becomes APPROVED; the CRM is updated when
+  // the email actually goes out. Without an inbox, the honest fallback below.
+  if (isSecretBoxConfigured()) {
+    const contact = await prisma.contact.findUnique({ where: { id: draft.contactId }, select: { email: true } });
+    const inbox = contact?.email
+      ? await prisma.mailbox.findFirst({ where: { userId, status: "ACTIVE" }, select: { id: true } })
+      : null;
+    if (contact?.email && inbox) {
+      const [, updated] = await prisma.$transaction([
+        prisma.outboundEmail.create({
+          data: {
+            userId,
+            contactId: draft.contactId,
+            kind: "BREAKUP",
+            status: "APPROVED",
+            toAddr: contact.email.trim().toLowerCase(),
+            subject: draft.subject,
+            body: draft.body,
+            approvedBy: userId,
+            approvedAt: new Date(),
+            createdBy: "scalar",
+          },
+        }),
+        prisma.breakupDraft.update({ where: { id }, data: { status: "APPROVED", decidedAt: new Date() } }),
+      ]);
+      return updated;
+    }
+  }
 
   // Owed to reality: no AgentMail send capability exists yet (see comment
   // above) - mark it ready and log the outreach honestly rather than

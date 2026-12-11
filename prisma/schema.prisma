@@ -107,6 +107,11 @@ model User {
   admetosWorkspace  AdmetosWorkspace?
   admetosSessions   AdmetosSession[] @relation("AdmetosSessionUser")
   admetosWsSessions AdmetosSession[] @relation("AdmetosSessionWorkspace")
+  // Outbound loop (Card 0020).
+  mailboxes         Mailbox[]
+  outreachSettings  OutreachSettings?
+  campaigns         Campaign[]
+  outboundEmails    OutboundEmail[]
 
   // Plain (non-unique) index for the webhook's findFirst lookup by secret -
   // see the voiceInboundSecret comment above for why this is not @unique.
@@ -255,6 +260,15 @@ model Entity {
   contacts   Contact[]
   activities Activity[]
 
+  // Learned address format for the domain, e.g. "first.last" (free inference).
+  emailPattern String?
+  timezone     String?
+  // Last free website profile (homepage, robots, sitemap, team, careers).
+  profiledAt   DateTime?
+  // Deterministic 0-100 fit score with its reasons ([{ label, points }]).
+  fitScore     Int?
+  fitReasons   Json?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -342,6 +356,15 @@ model Contact {
   activities      Activity[]
   breakupDrafts   BreakupDraft[]
   variantSends    VariantSend[]
+  enrollments     CampaignEnrollment[]
+  outboundEmails  OutboundEmail[]
+
+  // Deliverability of `email`: verified | risky | guess | invalid | unknown.
+  // Only verified (and risky when allowed) is ever sent to.
+  emailStatus     String?
+  emailCheckedAt  DateTime?
+  // IANA zone for office hours; falls back to the entity's, then the default.
+  timezone        String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1307,4 +1330,542 @@ model AdmetosLink {
   @@unique([userId, recordType, rel, urn])
   @@index([recordType, recordId])
   @@map("admetos_links")
+}
+
+// ===========================================================================
+// Outbound loop (docs/decisions/0020-outbound-loop.md). Feature reference:
+// Sellbird (AGPL-3.0), built clean-room: no Sellbird code, prompts or skill
+// text is copied. Everything below is tenant-scoped by userId like the rest.
+// Per-user settings live in their own table (never new columns on `users`).
+// ===========================================================================
+
+enum MailboxProvider {
+  GMAIL
+  MICROSOFT
+  SMTP
+}
+
+enum MailboxStatus {
+  ACTIVE
+  PAUSED
+  ERROR
+}
+
+// A connected sending inbox. Credentials are AES-GCM sealed with
+// MAILBOX_SECRET_KEY (src/lib/outreach/secret-box.ts), never stored in clear.
+model Mailbox {
+  id          String          @id @default(uuid())
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider    MailboxProvider
+  email       String
+  displayName String?
+  // Sealed JSON: OAuth tokens (GMAIL/MICROSOFT) or SMTP/IMAP host+user+pass.
+  credentials String          @db.Text
+  status      MailboxStatus   @default(ACTIVE)
+  // Why the inbox is paused or failing, shown on Today ("can't read inbox").
+  statusReason String?
+  // Per-inbox ceiling and warmup ramp (cold + follow-up sends per local day).
+  dailyCap         Int       @default(30)
+  warmupStartedAt  DateTime?
+  warmupStartSends Int       @default(5)
+  warmupDailyIncrease Int    @default(2)
+  // Empty = any campaign may use it; otherwise only these campaign ids.
+  campaignIds String[]  @default([])
+  // Incremental sync cursor: Gmail historyId, Graph deltaLink, IMAP UID.
+  syncCursor   String?   @db.Text
+  lastSyncedAt DateTime?
+  readFailures Int       @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  outbound OutboundEmail[]
+  messages MailMessage[]
+
+  @@unique([userId, email])
+  @@index([userId, status])
+  @@map("mailboxes")
+}
+
+// One row per tenant: every knob of the outbound loop. Created lazily with
+// defaults by getOutreachSettings().
+model OutreachSettings {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Kill switch for all sending, and the bounce-rate auto pause.
+  sendingPaused     Boolean   @default(false)
+  sendingPausedReason String?
+  sendingPausedAt   DateTime?
+  maxBounceRate     Float     @default(0.05)
+  // Autopilot: emails go out without a human click (still gated + reviewed).
+  autopilot         Boolean   @default(false)
+  autopilotSince    DateTime?
+  // Global ceiling across all inboxes per day.
+  maxDailySends     Int       @default(50)
+  // Office hours in the RECIPIENT's time zone. Days: 0=Sun..6=Sat.
+  sendWindowStart   Int       @default(8)
+  sendWindowEnd     Int       @default(17)
+  sendWindowDays    Int[]     @default([1, 2, 3, 4, 5])
+  defaultTimezone   String    @default("America/New_York")
+  sendToRisky       Boolean   @default(false)
+  // Compliance footer (cold email only).
+  postalAddress     String?
+  optOutLine        String    @default("If this isn't relevant, reply \"stop\" and I won't write again.")
+  senderCountry     String    @default("US")
+  // Autopilot review allowlists (beyond the sender's own domain/phone).
+  allowedLinkDomains String[] @default([])
+  allowedPhones      String[] @default([])
+  // Writing.
+  sequenceLength    Int       @default(3)
+  followUpDays      Int[]     @default([3, 5])
+  followUps         Boolean   @default(true)
+  requireTip        Boolean   @default(true)
+  minFitScore       Int       @default(0)
+  emailRules        String?   @db.Text
+  humanizer         Boolean   @default(false)
+  signatureHtml     String?   @db.Text
+  // Offer: { goal: book_call|start_trial|get_reply, text, bookingMethod, bookingUrl }
+  offer             Json?
+  // Handoff: an accepted offer calls one webhook / MCP tool on another system.
+  handoffUrl        String?
+  // Extra form-notification senders (addresses or @domains) parsed as form leads.
+  formSenders       String[]  @default([])
+  // Agent governance: the kill switch and whether agent keys may buy credits.
+  agentAccessEnabled Boolean  @default(true)
+  agentMayBuy        Boolean  @default(true)
+  // Texting over the operator's own Twilio: sealed JSON
+  // { accountSid, authToken, fromNumber, webhookToken } (secret-box).
+  twilioCredentials  String?  @db.Text
+  // sha256 hex of webhookToken: routes /api/webhooks/twilio?t=<token> to the tenant.
+  twilioWebhookKey   String?  @unique
+  // Product trained from a website (crawl summary), confirmed signal codes.
+  trainedFromUrl    String?
+  trainedAt         DateTime?
+  confirmedSignals  String[]  @default([])
+  // User-written sales playbooks: [{ id, title, summary, body }] (src/lib/outreach/playbooks.ts).
+  customPlaybooks   Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("outreach_settings")
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+model Campaign {
+  id          String         @id @default(uuid())
+  userId      String
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  status      CampaignStatus @default(DRAFT)
+  // Optional audience source; enrollment can also be by hand or by agent.
+  segmentId   String?
+  // Steps: number of emails and the days to wait before each follow-up.
+  sequenceLength Int        @default(3)
+  followUpDays   Int[]      @default([3, 5])
+  // Writer brief for this campaign (angle, offer override).
+  brief       String?        @db.Text
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  enrollments CampaignEnrollment[]
+  outbound    OutboundEmail[]
+
+  @@index([userId, status])
+  @@map("campaigns")
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  STOPPED
+}
+
+model CampaignEnrollment {
+  id         String           @id @default(uuid())
+  userId     String
+  campaignId String
+  campaign   Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contactId  String
+  contact    Contact          @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  status     EnrollmentStatus @default(ACTIVE)
+  // reply | reply_from_company | opt_out | bounce | meeting_booked | manual | no_tip | write_failed
+  stopReason String?
+  // Index of the next step to write/send (0 = first email).
+  nextStep   Int              @default(0)
+  nextDueAt  DateTime?
+  // Why this person was picked: grounded facts shown on every draft.
+  whyPicked  String?          @db.Text
+  writeAttempts Int           @default(0)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  outbound OutboundEmail[]
+
+  @@unique([campaignId, contactId])
+  @@index([userId, status, nextDueAt])
+  @@index([contactId])
+  @@map("campaign_enrollments")
+}
+
+enum OutboundKind {
+  COLD
+  FOLLOW_UP
+  BREAKUP
+  REPLY
+  LEAD_ANSWER
+  MANUAL
+}
+
+enum OutboundStatus {
+  PENDING_APPROVAL
+  APPROVED
+  HELD
+  SENDING
+  SENT
+  MAYBE_SENT
+  FAILED
+  CANCELLED
+  REJECTED
+}
+
+// The Outbox: every email Scalar would send, waiting for a human (or for
+// autopilot) and passing the deterministic gate before it leaves.
+model OutboundEmail {
+  id           String         @id @default(uuid())
+  userId       String
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId    String
+  contact      Contact        @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  campaignId   String?
+  campaign     Campaign?      @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  enrollmentId String?
+  enrollment   CampaignEnrollment? @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+  mailboxId    String?
+  mailbox      Mailbox?       @relation(fields: [mailboxId], references: [id], onDelete: SetNull)
+  kind         OutboundKind
+  step         Int            @default(0)
+  status       OutboundStatus @default(PENDING_APPROVAL)
+  toAddr       String
+  subject      String
+  body         String         @db.Text
+  whyPicked    String?        @db.Text
+  // Gate + autopilot review result: [{ code, message }].
+  holdReasons  Json?
+  // Who let it go: a users.id, or "autopilot".
+  approvedBy   String?
+  approvedAt   DateTime?
+  // Earliest send time (follow-up delay, office hours are applied at send).
+  notBefore    DateTime?
+  // Atomic claim so two workers can never send the same row.
+  claimedAt    DateTime?
+  sentAt       DateTime?
+  providerMessageId String?
+  threadId     String?
+  inReplyTo    String?
+  error        String?
+  // Who drafted it: agent key id / "scalar" / users.id.
+  createdBy    String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([userId, status, createdAt])
+  @@index([status, notBefore])
+  @@index([contactId])
+  @@index([mailboxId, sentAt])
+  @@map("outbound_emails")
+}
+
+enum MailDirection {
+  INBOUND
+  OUTBOUND
+}
+
+// Raw mailbox traffic, synced from the provider. Inbound rows are classified
+// by the reply handler; matched ones are mirrored to ContactEmail.
+model MailMessage {
+  id                String        @id @default(uuid())
+  userId            String
+  mailboxId         String
+  mailbox           Mailbox       @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
+  contactId         String?
+  direction         MailDirection
+  providerMessageId String
+  threadId          String?
+  inReplyTo         String?
+  fromAddr          String
+  toAddr            String?
+  subject           String?
+  body              String?       @db.Text
+  receivedAt        DateTime
+  // The classification headers (Auto-Submitted, Content-Type, List-Id...), kept so a retry can re-run the pipeline.
+  headers           Json?
+  // accepted_offer | interested | objection | not_interested | ooo |
+  // wrong_person | question | unsubscribe | escalate | bounce | auto_reply |
+  // form_lead | other
+  intent            String?
+  intentReason      String?
+  // Rule-based opt-out audit: which rule fired and on which words.
+  optOutRule        String?
+  optOutMatch       String?
+  needsHuman        Boolean       @default(false)
+  // Conversation ownership: open | handed_back | closed
+  conversationState String        @default("open")
+  handledAt         DateTime?
+  createdAt         DateTime      @default(now())
+
+  @@unique([mailboxId, providerMessageId])
+  @@index([userId, direction, receivedAt])
+  @@index([userId, needsHuman])
+  @@index([contactId])
+  @@index([threadId])
+  @@map("mail_messages")
+}
+
+enum SuppressionKind {
+  EMAIL
+  DOMAIN
+  PHONE
+}
+
+// The never-email list. Checked at discovery, enrollment, and the send gate.
+model Suppression {
+  id        String          @id @default(uuid())
+  userId    String
+  kind      SuppressionKind
+  value     String          // lowercased address / domain / E.164 number
+  // opt_out | bounce | complaint | manual | import
+  reason    String
+  rule      String?
+  matched   String?
+  sourceMessageId String?
+  undoneAt  DateTime?
+  createdAt DateTime        @default(now())
+
+  @@unique([userId, kind, value])
+  @@index([userId, createdAt])
+  @@map("suppressions")
+}
+
+model Meeting {
+  id        String   @id @default(uuid())
+  userId    String
+  contactId String?
+  title     String
+  startsAt  DateTime
+  endsAt    DateTime?
+  // reply_detected | manual | agent | booking_link
+  source    String
+  notes     String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([userId, startsAt])
+  @@map("meetings")
+}
+
+// Signed outbound webhooks (lead.created, reply.received, meeting.booked, stage.changed).
+model WebhookEndpoint {
+  id        String   @id @default(uuid())
+  userId    String
+  url       String
+  // HMAC-SHA256 signing secret, sealed with the secret box.
+  secret    String
+  events    String[] @default([])
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  deliveries WebhookDelivery[]
+
+  @@index([userId])
+  @@map("webhook_endpoints")
+}
+
+model WebhookDelivery {
+  id         String          @id @default(uuid())
+  endpointId String
+  endpoint   WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  event      String
+  payload    Json
+  attempts   Int             @default(0)
+  nextAttemptAt DateTime?
+  deliveredAt DateTime?
+  lastStatus Int?
+  lastError  String?
+  createdAt  DateTime        @default(now())
+
+  @@index([deliveredAt, nextAttemptAt])
+  @@index([endpointId, createdAt])
+  @@map("webhook_deliveries")
+}
+
+// Inbound form leads (parsed from form-tool notification emails, or added by hand).
+model InboundLead {
+  id        String   @id @default(uuid())
+  userId    String
+  contactId String?
+  formTool  String?
+  name      String?
+  email     String?
+  phone     String?
+  company   String?
+  message   String?  @db.Text
+  fields    Json?
+  sourceMessageId String?
+  // new | answered | dismissed
+  status    String   @default("new")
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("inbound_leads")
+}
+
+// Brand / competitor / topic watches and what they found.
+model MentionWatch {
+  id        String    @id @default(uuid())
+  userId    String
+  term      String
+  // brand | competitor | topic
+  kind      String    @default("brand")
+  active    Boolean   @default(true)
+  lastCheckedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  mentions Mention[]
+
+  @@unique([userId, term])
+  @@map("mention_watches")
+}
+
+model Mention {
+  id        String       @id @default(uuid())
+  userId    String
+  watchId   String
+  watch     MentionWatch @relation(fields: [watchId], references: [id], onDelete: Cascade)
+  // hackernews | gdelt | reddit | youtube | web
+  source    String
+  url       String
+  title     String?
+  snippet   String?      @db.Text
+  author    String?
+  publishedAt DateTime?
+  // new | lead | replied | noted | skipped
+  status    String       @default("new")
+  replyDraft String?     @db.Text
+  createdAt DateTime     @default(now())
+
+  @@unique([userId, url])
+  @@index([userId, status, createdAt])
+  @@map("mentions")
+}
+
+model SocialDraft {
+  id        String    @id @default(uuid())
+  userId    String
+  // linkedin | x | instagram | facebook
+  platform  String
+  playbook  String?
+  body      String    @db.Text
+  // draft | posted | discarded
+  status    String    @default("draft")
+  postedAt  DateTime?
+  postedUrl String?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, status])
+  @@map("social_drafts")
+}
+
+// Consent-first texting over the operator's own Twilio account.
+model TextMessage {
+  id        String   @id @default(uuid())
+  userId    String
+  contactId String?
+  direction MailDirection
+  phone     String
+  body      String   @db.Text
+  // draft | approved | sent | failed | received
+  status    String   @default("draft")
+  providerSid String?
+  error     String?
+  sentAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, phone])
+  @@map("text_messages")
+}
+
+// Append-only: the latest row per (userId, phone, channel) is the state.
+model ConsentRecord {
+  id        String   @id @default(uuid())
+  userId    String
+  phone     String
+  channel   String   @default("sms")
+  // granted | revoked
+  state     String
+  source    String   // form | reply_stop | manual | import
+  evidence  String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([userId, phone, channel, createdAt])
+  @@map("consent_records")
+}
+
+// Every agent call over MCP, allowed or refused: the Agent screen's log.
+model AgentCallLog {
+  id        String   @id @default(uuid())
+  userId    String
+  actorId   String?
+  actorLabel String?
+  tool      String
+  allowed   Boolean
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("agent_call_logs")
+}
+
+// Free website signals: one row per observation (newest per entity+code wins).
+model EntitySignal {
+  id        String   @id @default(uuid())
+  userId    String
+  entityId  String
+  code      String
+  // Numeric value when the signal is a number (rank, count), else null.
+  num       Float?
+  text      String?
+  evidence  String?  @db.Text
+  source    String
+  observedAt DateTime @default(now())
+
+  @@index([userId, code, num])
+  @@index([entityId, code, observedAt])
+  @@map("entity_signals")
+}
+
+// Per-recipient legal check cache (sender country x recipient country).
+model ComplianceCheck {
+  id        String   @id @default(uuid())
+  userId    String
+  recipient String
+  recipientCountry String?
+  senderCountry    String
+  // ok_to_email | consent_needed | blocked | unknown
+  verdict   String
+  reason    String?
+  checkedAt DateTime @default(now())
+  retryAt   DateTime?
+
+  @@unique([userId, recipient, senderCountry])
+  @@map("compliance_checks")
 }

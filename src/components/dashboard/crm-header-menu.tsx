@@ -3,7 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Delete, Download, Map, MoreVertical, SpinnerArc } from "@/components/jiggicons";
+import { Delete, Download, Map, MoreVertical, SpinnerArc, Upload } from "@/components/jiggicons";
+import { ImportContactsDialog } from "@/components/prospecting/import-contacts-dialog";
+import { Button } from "@/components/ui/button";
 import { playIconSound } from "@/lib/sounds";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -12,6 +14,7 @@ import { motion, AnimatePresence } from "motion/react";
 export function CrmHeaderMenu() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const router = useRouter();
 
   // Navigating to the export endpoint downloads the CSV attachment in place.
@@ -77,6 +80,22 @@ export function CrmHeaderMenu() {
                 <Map className="size-4 text-muted-foreground" />
                 Map view
               </Link>
+              <Button
+                variant="ghost"
+                size="md"
+                onClick={() => {
+                  setOpen(false);
+                  setImportOpen(true);
+                }}
+                className="w-full justify-start"
+              >
+                <Upload className="size-4" />
+                Import CSV
+              </Button>
+              <Button variant="ghost" size="md" onClick={() => exportCsv("/api/contacts/export?ready=1")} className="w-full justify-start">
+                <Download className="size-4" />
+                Export ready to send
+              </Button>
               <button
                 type="button"
                 onClick={() => exportCsv("/api/contacts/export")}
@@ -106,6 +125,7 @@ export function CrmHeaderMenu() {
           </>
         )}
       </AnimatePresence>
+      <ImportContactsDialog open={importOpen} onOpenChange={setImportOpen} />
     </div>
   );
 }
