@@ -7,7 +7,8 @@ import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { AgentOrb } from "@/components/agent-orb/AgentOrb";
+import { AgentColorPicker, AgentFace } from "@/components/agent-orb/agent-face";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { IconSwap } from "@/components/ui/icon-swap";
 import { reducedMotion } from "@/lib/transitions";
 
@@ -19,6 +20,7 @@ type ApiKey = {
   lastUsedAt: string | null;
   revokedAt: string | null;
   createdAt: string;
+  orbColor: string | null;
 };
 
 async function fetchKeys(): Promise<ApiKey[] | null> {
@@ -75,6 +77,17 @@ export function ApiKeysManager({ mcpUrl }: { mcpUrl: string }) {
     playIconSound(Delete);
     await fetch(`/api/keys/${id}`, { method: "DELETE" });
     load();
+  }
+
+  // Shown at once; a refused save puts the stored colour back.
+  async function recolour(id: string, orbColor: string) {
+    setKeys((prev) => prev.map((k) => (k.id === id ? { ...k, orbColor } : k)));
+    const res = await fetch(`/api/keys/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orbColor }),
+    });
+    if (!res.ok) load();
   }
 
   return (
@@ -160,7 +173,25 @@ export function ApiKeysManager({ mcpUrl }: { mcpUrl: string }) {
                   <tr key={k.id}>
                     <td className="font-medium text-foreground">
                       <span className="flex items-center gap-2">
-                        <AgentOrb seed={k.id} size={20} state={k.revokedAt ? "offline" : "idle"} />
+                        {k.revokedAt ? (
+                          <AgentFace seed={k.id} color={k.orbColor} size={20} state="offline" />
+                        ) : (
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <Button variant="ghost" size="icon-xs" aria-label={`Change colour for ${k.name}`}>
+                                <AgentFace seed={k.id} color={k.orbColor} size={20} />
+                              </Button>
+                            </PopoverTrigger>
+                            <PopoverContent align="start" className="w-auto">
+                              <AgentColorPicker
+                                seed={k.id}
+                                value={k.orbColor}
+                                size={28}
+                                onChange={(orbColor) => recolour(k.id, orbColor)}
+                              />
+                            </PopoverContent>
+                          </Popover>
+                        )}
                         {k.name}
                       </span>
                     </td>

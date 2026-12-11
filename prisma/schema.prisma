@@ -207,6 +207,9 @@ model ApiKey {
   lastUsedAt DateTime?
   revokedAt  DateTime?
   createdAt  DateTime  @default(now())
+  // The colour of the agent's face: a name from the shared agent palette
+  // (src/components/agent-orb/palette.ts). Null means the one its id hashes to.
+  orbColor   String?
 
   @@index([userId])
   @@map("api_keys")
