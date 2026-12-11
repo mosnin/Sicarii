@@ -13,6 +13,7 @@ const select = {
   lastUsedAt: true,
   revokedAt: true,
   createdAt: true,
+  orbColor: true,
 } as const;
 
 // GET /api/keys - list the user's API keys (never returns the secret).

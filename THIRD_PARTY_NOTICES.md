@@ -4,6 +4,15 @@ Scalar includes material adapted from the third-party works below. Each entry
 keeps the notice its licence requires. Listing a work here does not mean its
 authors endorse Scalar.
 
+## Smooth UI AI Orb Face
+
+Every agent's face (`src/components/agent-orb/ai-orb-face.tsx`, `orb.tsx` and
+`ai-core.tsx`) is the AI Orb Face from Smooth UI
+(https://github.com/educlopez/smoothui), Copyright (c) 2024 Eduardo Calvo,
+licensed under the MIT License
+(https://github.com/educlopez/smoothui/blob/main/LICENSE). The licence header
+stays in each file, with a note of what was changed.
+
 ## yoji
 
 - Source: https://github.com/firecrawl/yoji

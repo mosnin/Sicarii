@@ -24,7 +24,7 @@ import { listUserWorkspaces } from "@/lib/workspace";
 import { getProvenanceMap } from "@/lib/provenance";
 import { FieldWithProvenance } from "@/components/dashboard/provenance-pill";
 import { VerifiedStrip } from "@/components/dashboard/verified-strip";
-import { AgentOrb } from "@/components/agent-orb/AgentOrb";
+import { AgentFace } from "@/components/agent-orb/agent-face";
 import { agentOrbSeed } from "@/lib/agent-actor";
 
 export default async function ContactDetailPage({
@@ -80,11 +80,12 @@ export default async function ContactDetailPage({
   const agentKeys = actorIds.length
     ? await prisma.apiKey.findMany({
         where: { userId: user.id, id: { in: actorIds } },
-        select: { id: true, revokedAt: true },
+        select: { id: true, revokedAt: true, orbColor: true },
       })
     : [];
   const agentKeyIds = new Set(agentKeys.map((k) => k.id));
   const revokedKeyIds = new Set(agentKeys.filter((k) => k.revokedAt).map((k) => k.id));
+  const keyColors = new Map(agentKeys.map((k) => [k.id, k.orbColor]));
 
   const provenance = await getProvenanceMap("contact", id, user.id);
 
@@ -304,8 +305,9 @@ export default async function ContactDetailPage({
                         {(() => {
                           const seed = agentOrbSeed(a.actorId, agentKeyIds);
                           return seed ? (
-                            <AgentOrb
+                            <AgentFace
                               seed={seed}
+                              color={a.actorId ? keyColors.get(a.actorId) : null}
                               size={16}
                               state={a.actorId && revokedKeyIds.has(a.actorId) ? "offline" : "idle"}
                             />
