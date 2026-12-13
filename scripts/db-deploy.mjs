@@ -6,6 +6,9 @@
 // drops it on every run and agent recall falls back to a sequential scan. This
 // script applies the same diff `db push` would, minus that one drop, then makes
 // sure the index exists (built CONCURRENTLY, so writes are never blocked).
+// Last, it turns on row level security for every table and revokes Supabase's
+// Data API roles (scripts/lockdown-sql.mjs), so a new table is never readable
+// with the anon key.
 //
 // It applies additive changes only. A diff that drops a table, column, type or
 // schema, truncates, or changes a column's type or nullability is printed and
@@ -16,8 +19,10 @@
 //   pnpm db:deploy --dry-run  print what would run, change nothing
 
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { lockdownSql, tablesFromSchema } from "./lockdown-sql.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const INDEX = "memory_chunks_embedding_hnsw_idx";
@@ -41,6 +46,11 @@ export function isDestructive(sql) {
   return DESTRUCTIVE.test(sql);
 }
 
+/** What runs after the schema: RLS on and the Data API roles revoked, for every model's table. */
+export function lockdown() {
+  return lockdownSql(tablesFromSchema(readFileSync(path.join(root, "prisma/schema.prisma"), "utf8")));
+}
+
 function main() {
   const dryRun = process.argv.includes("--dry-run");
   const diff = withoutIndexDrop(prisma(["migrate", "diff", "--from-config-datasource", "--to-schema", "prisma/schema.prisma", "--script"]));
@@ -52,6 +62,7 @@ function main() {
   if (dryRun) {
     process.stdout.write(hasStatements(diff) ? diff : "-- The schema is in sync.\n");
     process.stdout.write(`${CREATE_INDEX}\n`);
+    process.stdout.write(lockdown());
     return;
   }
   if (hasStatements(diff)) {
@@ -62,6 +73,8 @@ function main() {
   }
   prisma(["db", "execute", "--stdin"], CREATE_INDEX);
   console.log(`Index ${INDEX} is in place.`);
+  prisma(["db", "execute", "--stdin"], lockdown());
+  console.log("Row level security is on and the Data API roles hold no grants.");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
