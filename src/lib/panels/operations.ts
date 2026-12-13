@@ -9,14 +9,13 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
 
 import { resolveDeals, resolveSignals, windowStart, type PanelAnswer } from "./resolve";
-import { describePanel, normalizePanel, PRESET_NAMES, PRESETS, type PanelDefinition, type PresetName } from "./vocabulary";
+import { describePanel, MAX_ROWS, normalizePanel, PRESET_NAMES, PRESETS, type PanelDefinition, type PresetName } from "./vocabulary";
 
 async function getPrisma(): Promise<PrismaClient> {
   return (await import("@/lib/prisma")).prisma;
 }
 
 /** Most rows one panel reads. A workspace past this sees the newest, and the answer says it was cut. */
-export const MAX_ROWS = 5000;
 
 export interface AnsweredPanel {
   definition: PanelDefinition;
@@ -52,7 +51,7 @@ export async function answerPanel(userId: string, input: unknown, opts: { db?: P
       rows.slice(0, MAX_ROWS).map(({ pipeline, ...d }) => ({ ...d, pipelineName: pipeline.name })),
       now,
     );
-    if (rows.length > MAX_ROWS) answer.truncated = true;
+    if (rows.length > MAX_ROWS) answer.partial = true;
   } else {
     const since = windowStart(definition.filter.window, now);
     const where: Prisma.SignalWhereInput = { userId, ...(since ? { observedAt: { gte: since } } : {}) };
@@ -63,7 +62,7 @@ export async function answerPanel(userId: string, input: unknown, opts: { db?: P
       select: { kind: true, detector: true, score: true, observedAt: true },
     });
     answer = resolveSignals(definition, rows.slice(0, MAX_ROWS), now);
-    if (rows.length > MAX_ROWS) answer.truncated = true;
+    if (rows.length > MAX_ROWS) answer.partial = true;
   }
   return { definition, describes: describePanel(definition), answer };
 }

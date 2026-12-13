@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { PanelAnswer } from "@/lib/panels/resolve";
-import { dimensionName, measureName, type PanelDefinition } from "@/lib/panels/vocabulary";
+import { DATE_DIMENSIONS, dimensionName, MAX_ROWS, measureName, type PanelDefinition } from "@/lib/panels/vocabulary";
 
 /**
  * The one renderer for BI panels: any definition's answer, drawn as a metric,
@@ -33,6 +33,19 @@ export function formatValue(answer: PanelAnswer, value: number, compact = false)
   }
   if (answer.unit === "days") return `${value.toLocaleString("en-US", { maximumFractionDigits: 1 })} days`;
   return compact ? compactNumber(value) : value.toLocaleString("en-US", { maximumFractionDigits: 1 });
+}
+
+/**
+ * What a panel leaves out, in a few words, or null when it shows everything.
+ * Partial totals come first: they change what every number means.
+ */
+export function limitNote(definition: PanelDefinition, answer: PanelAnswer): string | null {
+  if (answer.partial) return `Newest ${MAX_ROWS.toLocaleString("en-US")} records only`;
+  if (!answer.truncated) return null;
+  const n = answer.points.length;
+  if (DATE_DIMENSIONS.has(definition.dimension)) return `Latest ${n} shown`;
+  if (definition.dimension === "stage") return `First ${n} shown`;
+  return `Top ${n} shown`;
 }
 
 function Metric({ answer }: { answer: PanelAnswer }) {
@@ -106,6 +119,7 @@ export function InsightPanel({
 }) {
   const grouped = definition.dimension !== "none" && definition.shape !== "metric";
   const empty = grouped ? answer.points.length === 0 : false;
+  const note = limitNote(definition, answer);
   return (
     <section className="flex flex-col rounded-[8px] border border-border bg-background">
       <header className="flex h-10 items-center justify-between gap-2 border-b border-border px-3">
@@ -125,9 +139,10 @@ export function InsightPanel({
       </div>
       <footer className="flex min-h-8 items-center justify-between gap-2 border-t border-border px-3 text-xs text-fg-tertiary">
         <span className="truncate">{describes}</span>
-        {grouped && !empty && answer.unit !== "days" && answer.unit !== "score" && (
-          <span className="shrink-0 tabular-nums">{formatValue(answer, answer.scalar, true)} total</span>
-        )}
+        <span className="flex shrink-0 gap-3 tabular-nums">
+          {note && <span className="text-fg-secondary">{note}</span>}
+          {grouped && !empty && answer.unit !== "days" && answer.unit !== "score" && <span>{formatValue(answer, answer.scalar, true)} total</span>}
+        </span>
       </footer>
     </section>
   );

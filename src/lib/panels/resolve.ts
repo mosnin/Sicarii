@@ -42,8 +42,10 @@ export interface PanelAnswer {
   unit: "count" | "currency" | "days" | "score";
   /** The ISO 4217 code a `value` is in (minor units). */
   currency?: string;
-  /** True when more buckets matched than `limit` shows. */
+  /** True when more buckets matched than `limit` shows. The totals still cover every record read. */
   truncated: boolean;
+  /** True when there were more records than the resolver reads, so the totals are partial too. */
+  partial: boolean;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -192,6 +194,7 @@ export function resolveDeals(def: PanelDefinition, all: readonly DealRow[], now:
     unit: def.measure === "value" ? "currency" : def.measure === "avg_days_to_close" ? "days" : "count",
     ...(currency ? { currency } : {}),
     truncated,
+    partial: false,
   };
 }
 
@@ -212,5 +215,5 @@ export function resolveSignals(def: PanelDefinition, all: readonly SignalRow[], 
     }
   };
   const { points, truncated } = group(def, rows, bucketOf, (rs) => reduce(rs, def.measure, read));
-  return { points, scalar: reduce(rows, def.measure, read), total: rows.length, unit: def.measure === "avg_score" ? "score" : "count", truncated };
+  return { points, scalar: reduce(rows, def.measure, read), total: rows.length, unit: def.measure === "avg_score" ? "score" : "count", truncated, partial: false };
 }

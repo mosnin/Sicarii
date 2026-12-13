@@ -78,6 +78,8 @@ export const DATE_DIMENSIONS: ReadonlySet<Dimension> = new Set(["closed_week", "
 export const CLOSED_ONLY: ReadonlySet<string> = new Set(["closed_week", "closed_month", "closed_quarter", "avg_days_to_close"]);
 
 export const MAX_LIMIT = 24;
+/** Records a panel reads at most; past it the answer says its totals are partial. */
+export const MAX_ROWS = 5000;
 
 export const DEFAULT_PANEL: PanelDefinition = {
   source: "deals",

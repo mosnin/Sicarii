@@ -11,7 +11,8 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { closedAtFor } from "@/lib/field-operations";
 import { answerPanel, definitionFrom, deletePanel, getPanel, listPanels, savePanel } from "@/lib/panels/operations";
 import { closeDate, resolveDeals, resolveSignals, windowStart, type DealRow, type SignalRow } from "@/lib/panels/resolve";
-import { describePanel, LEGAL, MAX_LIMIT, normalizePanel, PRESETS, PRESET_NAMES, vocabularyText } from "@/lib/panels/vocabulary";
+import { limitNote } from "@/components/dashboard/insight-panel";
+import { describePanel, LEGAL, MAX_LIMIT, MAX_ROWS, normalizePanel, PRESETS, PRESET_NAMES, vocabularyText } from "@/lib/panels/vocabulary";
 
 import { FakeDb } from "./admetos-fakes";
 
@@ -148,6 +149,44 @@ describe("the resolver over signals", () => {
       ["Enrichment", 60],
     ]);
     expect(a.scalar).toBe(75);
+  });
+});
+
+describe("saying what a panel leaves out", () => {
+  const ans = (p: Partial<{ truncated: boolean; partial: boolean }>, n = 3) => ({
+    points: Array.from({ length: n }, (_, i) => ({ key: String(i), label: String(i), value: i })),
+    scalar: 0,
+    total: 0,
+    unit: "count" as const,
+    truncated: false,
+    partial: false,
+    ...p,
+  });
+
+  it("says nothing when the panel shows everything", () => {
+    expect(limitNote(normalizePanel(PRESETS.pipeline_by_stage.definition), ans({}))).toBeNull();
+  });
+
+  it("names which buckets it kept", () => {
+    expect(limitNote(normalizePanel(PRESETS.revenue_won_by_month.definition), ans({ truncated: true }))).toBe("Latest 3 shown");
+    expect(limitNote(normalizePanel(PRESETS.pipeline_by_stage.definition), ans({ truncated: true }))).toBe("First 3 shown");
+    expect(limitNote(normalizePanel(PRESETS.signals_by_kind.definition), ans({ truncated: true }))).toBe("Top 3 shown");
+  });
+
+  it("says the totals are partial past the read cap, metrics included, before anything else", () => {
+    expect(limitNote(normalizePanel(PRESETS.deal_velocity.definition), ans({ partial: true }, 0))).toBe("Newest 5,000 records only");
+    expect(limitNote(normalizePanel(PRESETS.revenue_won_by_month.definition), ans({ partial: true, truncated: true }))).toBe("Newest 5,000 records only");
+  });
+
+  it("marks an answer partial when there are more records than it reads", async () => {
+    const fake = new FakeDb();
+    const db = fake.client() as unknown as PrismaClient;
+    const ws = randomUUID();
+    for (let i = 0; i <= MAX_ROWS; i++) fake.t.signals.push({ id: `s${i}`, userId: ws, kind: "REPLY", detector: "scalar", score: 50, observedAt: at("2026-12-01"), dedupeKey: `k${i}` });
+    const a = (await answerPanel(ws, { source: "signals", dimension: "none", measure: "count" }, { db, now: NOW })).answer;
+    expect(a).toMatchObject({ partial: true, total: MAX_ROWS });
+    fake.t.signals.pop();
+    expect((await answerPanel(ws, { source: "signals", dimension: "none", measure: "count" }, { db, now: NOW })).answer.partial).toBe(false);
   });
 });
 
