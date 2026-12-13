@@ -385,12 +385,13 @@ offline fake in `tests/signals.test.ts`:
 
 - **Scalar's own data:** inbound email and social messages, completed calls
   of a minute or more, and deals in Engaging or Replying.
-- **The Admetos Graph** (Admetos ADR 0067): `GET /v1/graph/nodes/:urn`,
-  `/v1/graph/neighbours` and `/v1/graph/search`, with a per-org machine token
-  for `scope=events:read`. A job change is a record joined to the contact by
-  `same_as` with the same full name and another organization; a record found
-  by search is used only when it carries the same name AND the same company
-  (people) or the same domain (companies). Off unless the bus is configured
+- **The Admetos Graph** (Admetos ADR 0067): `GET /v1/graph/nodes/:urn` and
+  `/v1/graph/neighbours`, keyed by the record's own URN, with a per-org
+  machine token for `scope=events:read`. A job change is a record joined to
+  the contact by `same_as` with the same full name and another organization;
+  meetings and intent come from the record's neighbours. `/v1/graph/search`
+  is not used: it matches card titles only, which would be a lookup by
+  display name. Off unless the bus is configured
   and the workspace is linked to an org; an org that installed Scalar before
   `events:read` was requested has to grant it.
 - **The enrichment provider** (Explorium, `EXPLORIUM_API_KEY`): funding and

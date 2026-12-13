@@ -114,11 +114,15 @@ export interface Neighbourhood {
   truncated: boolean;
 }
 
-/** The three Graph reads, bound to one org. Each throws when the Graph cannot answer. */
+/**
+ * The Graph reads the detector uses, bound to one org. Each throws when the
+ * Graph cannot answer. Search is left out on purpose: it matches card titles
+ * only, so it could look a person up by display name alone, which the
+ * accuracy rule forbids. The record's own URN is the key.
+ */
 export interface GraphReader {
   node(urn: string): Promise<GraphNode | null>;
   neighbours(urn: string, depth: number): Promise<Neighbourhood>;
-  search(q: { is: "person" | "organization"; q: string; limit: number }): Promise<GraphNode[]>;
 }
 
 const APP_WORDS: Record<string, string> = { tellme: "TellMe", marketer: "Marketer", podium: "Podium", operate: "Operate", glove: "Glove" };
@@ -135,32 +139,19 @@ function newest(records: readonly GraphRecord[]): Date | null {
   return best === null ? null : new Date(best);
 }
 
-/** Whether a Graph record from another product is the contact, by name AND company (or the exact email). */
-export function personMatches(card: GraphCard, t: Extract<SignalTarget, { type: "contact" }>): boolean {
-  if (card.is !== "person" || !sameName(card.title, t.name)) return false;
-  const email = t.email?.trim().toLowerCase();
-  if (email && card.email && card.email.trim().toLowerCase() === email) return true;
-  return sameCompany(card.org, t.company);
-}
-
-/** Whether a Graph record from another product is the company, by name AND domain. */
-export function companyMatches(card: GraphCard, t: Extract<SignalTarget, { type: "company" }>): boolean {
-  return card.is === "organization" && sameCompany(card.title, t.name) && t.domain !== null && sameDomain(card.domain, t.domain);
-}
-
 /**
- * Signals from what other products hold about the record. Graph failures
- * propagate: the caller reports the Graph as unavailable rather than as
- * having found nothing.
+ * Signals from what other products hold about the record, keyed by its own
+ * URN: its node (the records Admetos joined to it with same_as) and that
+ * node's neighbours. Nothing is looked up by name. Graph failures propagate:
+ * the caller reports the Graph as unavailable rather than as having found
+ * nothing.
  */
 export async function detectFromGraph(target: SignalTarget, graph: GraphReader): Promise<SignalCandidate[]> {
   const own = targetUrn(target);
   const out: SignalCandidate[] = [];
-  const identities = new Set<string>([own]);
 
   // The record's own node: whatever other products joined to it with same_as.
   const node = await graph.node(own);
-  if (node) for (const u of node.urns) identities.add(u);
 
   if (target.type === "contact" && node && target.company) {
     for (const r of node.records) {
@@ -179,34 +170,21 @@ export async function detectFromGraph(target: SignalTarget, graph: GraphReader):
     }
   }
 
-  // Records no product joined, matched by name AND company, or name AND domain.
-  if (target.type === "contact" && target.name) {
-    for (const n of await graph.search({ is: "person", q: target.name, limit: 10 })) {
-      if (n.records.some((r) => r.app !== "scalar" && personMatches(r.card, target))) identities.add(n.id);
-    }
-  }
-  if (target.type === "company" && normalizeDomain(target.domain)) {
-    for (const n of await graph.search({ is: "organization", q: target.name, limit: 10 })) {
-      if (n.records.some((r) => r.app !== "scalar" && companyMatches(r.card, target))) identities.add(n.id);
-    }
-  }
-
+  // The node is the joined identity, so its neighbourhood covers every record joined to it.
   const seen = new Set<string>();
-  for (const urn of identities) {
-    const hood = await graph.neighbours(urn, 1);
-    for (const n of hood.nodes) {
-      if (n.depth === 0 || seen.has(n.id)) continue;
-      seen.add(n.id);
-      const foreign = n.records.filter((r) => r.app !== "scalar");
-      const at = newest(foreign);
-      if (!at || foreign.length === 0) continue;
-      const is = n.card?.is ?? foreign[0]!.card.is;
-      if (is === "meeting") {
-        out.push({ kind: "MEETING", title: `Met in ${appWord(foreign[0]!.app)}`, source: n.id, detector: "graph", observedAt: at, ref: n.id });
-      } else if (is !== "person" && is !== "organization" && is !== "agent") {
-        const app = foreign.find((r) => INTENT_APPS.has(r.app))?.app;
-        if (app) out.push({ kind: "INTENT", title: `Engaged in ${appWord(app)}`, source: n.id, detector: "graph", observedAt: at, ref: n.id });
-      }
+  const hood = await graph.neighbours(own, 1);
+  for (const n of hood.nodes) {
+    if (n.depth === 0 || seen.has(n.id)) continue;
+    seen.add(n.id);
+    const foreign = n.records.filter((r) => r.app !== "scalar");
+    const at = newest(foreign);
+    if (!at || foreign.length === 0) continue;
+    const is = n.card?.is ?? foreign[0]!.card.is;
+    if (is === "meeting") {
+      out.push({ kind: "MEETING", title: `Met in ${appWord(foreign[0]!.app)}`, source: n.id, detector: "graph", observedAt: at, ref: n.id });
+    } else if (is !== "person" && is !== "organization" && is !== "agent") {
+      const app = foreign.find((r) => INTENT_APPS.has(r.app))?.app;
+      if (app) out.push({ kind: "INTENT", title: `Engaged in ${appWord(app)}`, source: n.id, detector: "graph", observedAt: at, ref: n.id });
     }
   }
   return out;

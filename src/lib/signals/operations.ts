@@ -229,25 +229,27 @@ export async function detectSignals(userId: string, urn: string, ports: DetectPo
     verifiedAt: now,
   }));
 
-  await withEvents(
+  // A detection racing this one may attach the same signal first; skipDuplicates
+  // leaves it out here, and only what this call actually wrote is published,
+  // charged for and reported.
+  const attached = await withEvents(
     async (tx) => {
-      // skipDuplicates: a detection racing this one may have attached the same signal a moment ago.
-      if (rows.length) await tx.signal.createMany({ data: rows.map((r, i) => ({ ...r, userId, dedupeKey: fresh[i]!.dedupeKey })), skipDuplicates: true });
+      if (!rows.length) return [];
+      await tx.signal.createMany({ data: rows.map((r, i) => ({ ...r, userId, dedupeKey: fresh[i]!.dedupeKey })), skipDuplicates: true });
+      const written = new Set((await tx.signal.findMany({ where: { userId, id: { in: rows.map((r) => r.id) } }, select: { id: true } })).map((r) => r.id));
+      return rows.filter((r) => written.has(r.id));
     },
-    async (tx, _r, cfgNow) => {
-      const written = rows.length
-        ? new Set((await tx.signal.findMany({ where: { userId, id: { in: rows.map((r) => r.id) } }, select: { id: true } })).map((r) => r.id))
-        : new Set<string>();
-      await writeOutboxMany(tx, await signalEnvelopes(tx, cfgNow, userId, target, rows.filter((r) => written.has(r.id))));
+    async (tx, written, cfgNow) => {
+      await writeOutboxMany(tx, await signalEnvelopes(tx, cfgNow, userId, target, written));
     },
     db,
   );
 
-  if (enrichmentRan && rows.some((r) => r.detector === "enrichment")) {
+  if (enrichmentRan && attached.some((r) => r.detector === "enrichment")) {
     await (ports.credits ?? (await defaultCredits())).spend(userId, `signals:${target.id}:${now.toISOString()}`);
   }
 
-  return { urn: formatUrn(target.type, target.id), attached: rows.map(signalView), detectors, notes };
+  return { urn: formatUrn(target.type, target.id), attached: attached.map(signalView), detectors, notes };
 }
 
 /** A record's signals, or the tenant's newest, highest first within a day. */

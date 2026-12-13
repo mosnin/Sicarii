@@ -33,11 +33,12 @@ any the workspace saved. Agents ask and save panels over MCP
 
 ## The accuracy rule, applied to signals
 
-A Graph record joins a contact only through `same_as` with the same full
-name, or through search with the same name AND company. A company joins only
-by name AND domain. A provider fact is kept only when the provider names the
-same company at the same domain. A same-name stranger at another company is
-tested and refused. No signal beats a wrong one.
+The Graph is read by the record's own URN only: what Admetos joined to it
+with `same_as` (and, for a job change, the same full name) and that node's
+neighbours. The Graph's search matches card titles, so it is not used; a
+same-name record nobody joined is never read. A provider fact is kept only
+when the provider's own payload names the same company at the same domain;
+the queried domain is never filled in for it. No signal beats a wrong one.
 
 ## Gates
 

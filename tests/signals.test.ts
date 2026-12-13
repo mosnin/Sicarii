@@ -112,7 +112,7 @@ describe("the Scalar detector", () => {
 });
 
 /** A fake Graph holding nodes by URN, with neighbours by URN. */
-function fakeGraph(opts: { nodes?: Record<string, GraphNode>; neighbours?: Record<string, GraphNode[]>; search?: GraphNode[] }): GraphReader & { asked: string[] } {
+function fakeGraph(opts: { nodes?: Record<string, GraphNode>; neighbours?: Record<string, GraphNode[]> }): GraphReader & { asked: string[] } {
   const asked: string[] = [];
   return {
     asked,
@@ -123,10 +123,6 @@ function fakeGraph(opts: { nodes?: Record<string, GraphNode>; neighbours?: Recor
     async neighbours(urn): Promise<Neighbourhood> {
       asked.push(`neighbours ${urn}`);
       return { root: urn, nodes: (opts.neighbours?.[urn] ?? []).map((n) => ({ ...n, depth: 1 })), truncated: false };
-    },
-    async search(q) {
-      asked.push(`search ${q.is} ${q.q}`);
-      return opts.search ?? [];
     },
   };
 }
@@ -153,36 +149,26 @@ describe("the Graph detector", () => {
     expect(out.map((c) => [c.kind, c.title, c.source])).toEqual([["JOB_CHANGE", "Now at Globex", podiumAda.urn]]);
   });
 
-  it("joins a record from search only by name AND company, never a same-name stranger", async () => {
+  it("reads meetings and intent from the record's own neighbourhood only, never a same-name record nobody joined", async () => {
+    const meeting = node("urn:admetos:podium:meeting:m9", { is: "meeting", title: "Intro" });
+    const response = node("urn:admetos:tellme:response:x2", { is: "document", title: "Response" });
     const stranger = node("urn:admetos:tellme:respondent:r1", { is: "person", title: "Ada Lovelace", org: "Initech" });
-    const her = node("urn:admetos:tellme:respondent:r2", { is: "person", title: "Ada Lovelace", org: "ACME LLC" });
     const graph = fakeGraph({
-      search: [stranger, her],
-      neighbours: {
-        [stranger.id]: [node("urn:admetos:tellme:response:x1", { is: "document", title: "Response" })],
-        [her.id]: [node("urn:admetos:tellme:response:x2", { is: "document", title: "Response" }), node("urn:admetos:podium:meeting:m9", { is: "meeting", title: "Intro" })],
-      },
+      neighbours: { [own]: [meeting, response], [stranger.id]: [node("urn:admetos:tellme:response:x1", { is: "document", title: "Response" })] },
     });
     const out = await detectFromGraph(ada, graph);
     expect(out.map((c) => [c.kind, c.source])).toEqual([
-      ["INTENT", "urn:admetos:tellme:response:x2"],
       ["MEETING", "urn:admetos:podium:meeting:m9"],
+      ["INTENT", "urn:admetos:tellme:response:x2"],
     ]);
-    expect(graph.asked).not.toContain(`neighbours ${stranger.id}`);
+    expect(graph.asked).toEqual([`node ${own}`, `neighbours ${own}`]);
   });
 
-  it("joins a company only by name AND domain, and only when it has a domain", async () => {
-    const wrongDomain = node("urn:admetos:marketer:account:a1", { is: "organization", title: "Acme", domain: "acme.other" });
-    const right = node("urn:admetos:marketer:account:a2", { is: "organization", title: "Acme", domain: "acme.example" });
-    const graph = fakeGraph({
-      search: [wrongDomain, right],
-      neighbours: { [right.id]: [node("urn:admetos:marketer:touch:t1", { is: "message", title: "Opened the launch email" })] },
-    });
+  it("reads a company by its own URN too", async () => {
+    const company = "urn:admetos:scalar:company:e1";
+    const graph = fakeGraph({ neighbours: { [company]: [node("urn:admetos:marketer:touch:t1", { is: "message", title: "Opened the launch email" })] } });
     expect((await detectFromGraph(acme, graph)).map((c) => [c.kind, c.source])).toEqual([["INTENT", "urn:admetos:marketer:touch:t1"]]);
-    expect(graph.asked).not.toContain(`neighbours ${wrongDomain.id}`);
-    const noDomain = fakeGraph({ search: [right] });
-    await detectFromGraph({ ...acme, domain: null }, noDomain);
-    expect(noDomain.asked.some((a) => a.startsWith("search"))).toBe(false);
+    expect(graph.asked).toEqual([`node ${company}`, `neighbours ${company}`]);
   });
 
   it("lets a Graph outage through, so it is reported rather than read as nothing found", async () => {
@@ -191,7 +177,6 @@ describe("the Graph detector", () => {
         throw new GraphUnavailable("HTTP 503");
       },
       neighbours: async () => ({ root: "", nodes: [], truncated: false }),
-      search: async () => [],
     };
     await expect(detectFromGraph(ada, down)).rejects.toBeInstanceOf(GraphUnavailable);
   });
@@ -208,6 +193,7 @@ describe("the enrichment detector", () => {
         { kind: "HIRING", title: "Hiring 12 engineers", observedAt: days(2), ref: "h", subject: { name: "Acme Labs", domain: "acme.example" } },
         { kind: "TECH_STACK", title: "Runs postgres", observedAt: days(1), ref: "t", subject: { name: "Acme", domain: "acme.other" } },
         { kind: "HIRING", title: "Hiring 3 sellers", observedAt: days(2), ref: "n", subject: { domain: "acme.example" } },
+        { kind: "FUNDING", title: "Raised a seed round", observedAt: days(2), ref: "s", subject: { name: "Acme", domain: null } },
       ]),
     );
     expect(out.map((c) => [c.kind, c.source, c.ref])).toEqual([["FUNDING", "https://news.example/acme-b", "fake:b"]]);
@@ -271,6 +257,30 @@ describe("detectSignals end to end", () => {
     expect((await listSignals(ws, { urn: "urn:admetos:scalar:company:e1" }, db)).signals).toHaveLength(1);
   });
 
+  it("charges and reports only what it wrote when a racing detection attached the same signal first", async () => {
+    const { fake, db, ws } = setup();
+    await detectSignals(ws, "urn:admetos:scalar:company:e1", { db, graph: null, enrichment: funding, credits: credits(), now: NOW });
+    // The racing call checked for known signals before the first one committed, so it saw none.
+    const raced = new Proxy(db, {
+      get(target, prop, recv) {
+        if (prop !== "signal") return Reflect.get(target, prop, recv);
+        const signal = target.signal;
+        return new Proxy(signal, {
+          get(t, k, r) {
+            if (k !== "findMany") return Reflect.get(t, k, r);
+            return async (args: { where?: { dedupeKey?: unknown } }) => (args?.where?.dedupeKey ? [] : t.findMany(args as never));
+          },
+        });
+      },
+    }) as PrismaClient;
+    const c = credits();
+    const second = await detectSignals(ws, "urn:admetos:scalar:company:e1", { db: raced, graph: null, enrichment: funding, credits: c, now: NOW });
+    expect(second.attached).toEqual([]);
+    expect(c.spend).not.toHaveBeenCalled();
+    expect(fake.t.outbox).toHaveLength(1);
+    expect(fake.t.signals).toHaveLength(1);
+  });
+
   it("never reads or writes another tenant's company, and says when the Graph is down", async () => {
     const { db, ws, other } = setup();
     await expect(detectSignals(ws, "urn:admetos:scalar:company:e2", { db, graph: null, enrichment: funding, credits: credits(), now: NOW })).rejects.toThrow("Company not found");
@@ -279,7 +289,6 @@ describe("detectSignals end to end", () => {
         throw new GraphUnavailable("HTTP 503");
       },
       neighbours: async () => ({ root: "", nodes: [], truncated: false }),
-      search: async () => [],
     };
     const r = await detectSignals(other, "urn:admetos:scalar:company:e2", { db, graph: down, enrichment: null, now: NOW });
     expect(r.detectors.graph).toBe("unavailable");

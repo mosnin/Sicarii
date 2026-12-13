@@ -55,10 +55,6 @@ export function httpGraphReader(cfg: BusConfig, orgId: string, deps: BusDeps): G
     async neighbours(urn, depth) {
       return (await get(`/v1/graph/neighbours?${q({ urn, depth, limit: 50 })}`)) as Neighbourhood;
     },
-    async search({ is, q: text, limit }) {
-      const body = (await get(`/v1/graph/search?${q({ is, q: text.slice(0, 200), limit })}`)) as { nodes?: GraphNode[] };
-      return body.nodes ?? [];
-    },
   };
 }
 
@@ -104,10 +100,11 @@ const NAME_KEYS = ["name", "business_name", "company_name"];
 const DOMAIN_KEYS = ["domain", "website", "business_domain"];
 
 /**
- * Explorium's funding and technographics for a company, as facts. Explorium
- * matches by domain; the fact names the company only when its payload does, so
- * a payload without a name produces nothing (the detector needs name AND
- * domain). Nothing here is dated by Explorium except funding, so a tech stack
+ * Explorium's funding and technographics for a company, as facts. The lookup
+ * is keyed by domain, but the fact names a company and a domain only when the
+ * payload does: the queried domain is never filled in for a payload that left
+ * it out, so a payload without both produces nothing (the detector needs the
+ * provider's own name AND domain to match). Nothing here is dated by Explorium except funding, so a tech stack
  * is observed when it was read, and is one fact per distinct stack.
  */
 export function exploriumEnrichmentSource(now: () => Date = () => new Date()): EnrichmentSource | null {
@@ -127,7 +124,7 @@ export function exploriumEnrichmentSource(now: () => Date = () => new Date()): E
             title: round ? `Raised a ${round.slice(0, 60)} round` : "Raised a funding round",
             observedAt: new Date(at),
             ref: `funding:${new Date(at).toISOString().slice(0, 10)}`,
-            subject: { name: pickString(funding, NAME_KEYS) ?? null, domain: pickString(funding, DOMAIN_KEYS) ?? domain },
+            subject: { name: pickString(funding, NAME_KEYS) ?? null, domain: pickString(funding, DOMAIN_KEYS) ?? null },
           });
         }
       }
@@ -140,7 +137,7 @@ export function exploriumEnrichmentSource(now: () => Date = () => new Date()): E
             title: `Runs ${stack.slice(0, 3).join(", ")}${stack.length > 3 ? ` and ${stack.length - 3} more` : ""}`.slice(0, 200),
             observedAt: now(),
             ref: `tech:${stack.join(",").slice(0, 300)}`,
-            subject: { name: pickString(tech, NAME_KEYS) ?? null, domain: pickString(tech, DOMAIN_KEYS) ?? domain },
+            subject: { name: pickString(tech, NAME_KEYS) ?? null, domain: pickString(tech, DOMAIN_KEYS) ?? null },
           });
         }
       }
