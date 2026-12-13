@@ -210,6 +210,9 @@ interface Tables {
   messages: Row[];
   memoryChunks: Row[];
   provenance: Row[];
+  signals: Row[];
+  panels: Row[];
+  pipelineEntries: Row[];
 }
 
 function uniqueViolation(): Error {
@@ -292,6 +295,9 @@ export class FakeDb {
     messages: [],
     memoryChunks: [],
     provenance: [],
+    signals: [],
+    panels: [],
+    pipelineEntries: [],
   };
 
   addUser(row: Partial<Row> & { email: string }): Row {
@@ -345,6 +351,7 @@ export class FakeDb {
         }
         return hit.slice(0, take ?? Infinity).map((r) => pick(r, select));
       },
+      count: async ({ where = {} }: { where?: Row } = {}) => rows().filter((r) => matches(r, where)).length,
       create: async ({ data, select }: { data: Row; select?: Row }) => pick(create(data), select),
       createMany: async ({ data, skipDuplicates }: { data: Row[]; skipDuplicates?: boolean }) => {
         let count = 0;
@@ -416,6 +423,10 @@ export class FakeDb {
       conversation: this.table("conversations", [["id"]]),
       message: this.table("messages", [["id"]]),
       memoryChunk: this.table("memoryChunks", [["id"]]),
+      signal: this.table("signals", [["id"], ["userId", "dedupeKey"]]),
+      // Read by the BI panels; no conformance rule writes a deal, so it stays empty.
+      pipelineEntry: this.table("pipelineEntries", [["id"]]),
+      panel: this.table("panels", [["id"]], () => ({ updatedAt: new Date(), authorId: null, authorLabel: null })),
       fieldProvenance: this.table("provenance", [["recordType", "recordId", "field"]], { agentId: null }),
       admetosOutbox: this.table("outbox", [["id"]], () => ({
         attempts: 0,

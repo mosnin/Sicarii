@@ -218,6 +218,44 @@ export function dealEventData(d: DealLike): Record<string, unknown> {
   };
 }
 
+export interface SignalLike {
+  id: string;
+  kind: string;
+  title: string;
+  source: string;
+  score: number;
+  observedAt: Date;
+  verifiedAt: Date;
+}
+
+/**
+ * signal.detected: the record's own card and links, as contact.updated
+ * carries them (or the company's card), plus the signal beside them: its kind,
+ * a generated title, where it was seen, its score and when it was observed and
+ * verified. The record is the subject; the signal is not an object of its own.
+ */
+export function signalEventData(
+  record: { contact: ContactLike; stored?: readonly StoredLink[] } | { company: { id: string; name: string; domain: string | null } },
+  signal: SignalLike,
+): Record<string, unknown> {
+  const base =
+    "contact" in record
+      ? contactEventData(record.contact, record.stored ?? [])
+      : { object: companyCard(record.company), links: [] as Link[] };
+  return {
+    ...base,
+    signal: {
+      id: signal.id,
+      kind: signal.kind.toLowerCase(),
+      title: clip(signal.title, 200),
+      source: signal.source,
+      score: signal.score,
+      observedAt: signal.observedAt.toISOString(),
+      verifiedAt: signal.verifiedAt.toISOString(),
+    },
+  };
+}
+
 // ── Envelope ────────────────────────────────────────────────────────────
 
 const B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -269,7 +307,7 @@ export interface Envelope {
   traceparent?: string;
 }
 
-export type ScalarEventName = "contact.created" | "contact.updated" | "deal.won" | "deal.lost" | "claim.graded";
+export type ScalarEventName = "contact.created" | "contact.updated" | "deal.won" | "deal.lost" | "claim.graded" | "signal.detected";
 
 export const SCALAR_EVENT_TYPES: Record<ScalarEventName, string> = {
   "contact.created": `com.admetos.${SCALAR_APP_ID}.contact.created`,
@@ -277,6 +315,7 @@ export const SCALAR_EVENT_TYPES: Record<ScalarEventName, string> = {
   "deal.won": `com.admetos.${SCALAR_APP_ID}.deal.won`,
   "deal.lost": `com.admetos.${SCALAR_APP_ID}.deal.lost`,
   "claim.graded": `com.admetos.${SCALAR_APP_ID}.claim.graded`,
+  "signal.detected": `com.admetos.${SCALAR_APP_ID}.signal.detected`,
 };
 
 /** The bus stores one event per (org, app, key). Same type, record and id, same key. */
@@ -304,9 +343,11 @@ export function buildEnvelope(input: {
   orgId: string;
   data: Record<string, unknown>;
   cause?: Cause;
+  /** What makes this change unique for the record, when two can share a moment (a signal's id). Default: the time. */
+  change?: string;
 }): Envelope {
   const type = SCALAR_EVENT_TYPES[input.name];
-  const id = busEventId(input.at, type, input.recordId, input.at.toISOString());
+  const id = busEventId(input.at, type, input.recordId, input.change ?? input.at.toISOString());
   const subject = formatUrn(input.kind, input.recordId);
   return {
     specversion: "1.0",

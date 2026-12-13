@@ -171,6 +171,17 @@ export async function removePipelineEntry(userId: string, pipelineId: string, en
   return { ok: true };
 }
 
+/**
+ * The closedAt a stage move leaves: stamped when a deal moves into WON or LOST,
+ * cleared when it moves back out, unchanged otherwise (no move, or won to lost).
+ */
+export function closedAtFor(previous: string, next: string | undefined, now: Date): { closedAt?: Date | null } {
+  if (!next || next === previous) return {};
+  const isClosed = (s: string) => s === "WON" || s === "LOST";
+  if (isClosed(next)) return { closedAt: now };
+  return isClosed(previous) ? { closedAt: null } : {};
+}
+
 export async function updatePipelineEntry(
   userId: string,
   pipelineId: string,
@@ -199,7 +210,10 @@ export async function updatePipelineEntry(
 
   // The move and its deal event commit together (Admetos ADR 0060).
   return withEvents(
-    (tx) => tx.pipelineEntry.update({ where: { id: entryId }, data: { ...patch, lastActivityAt: new Date() } }),
+    (tx) => {
+      const now = new Date();
+      return tx.pipelineEntry.update({ where: { id: entryId }, data: { ...patch, ...closedAtFor(entry.stage, patch.stage, now), lastActivityAt: now } });
+    },
     async (tx, updated, cfg) => {
       if (patch.stage) await queueDealEvent(tx, cfg, updated.id, entry.stage);
     },

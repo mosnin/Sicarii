@@ -24,6 +24,7 @@
       "org:read",
       "events:publish",
       "events:subscribe",
+      "events:read",
       "context:read",
       "context:write",
       "research:read",
@@ -321,6 +322,57 @@
         "effect": "external"
       },
       {
+        "name": "list_signals",
+        "effect": "read"
+      },
+      {
+        "name": "query_panel",
+        "effect": "read"
+      },
+      {
+        "name": "get_panel",
+        "effect": "read"
+      },
+      {
+        "name": "list_panels",
+        "effect": "read"
+      },
+      {
+        "name": "detect_signals",
+        "effect": "external",
+        "target": {
+          "argument": "urn"
+        },
+        "compensation": "none",
+        "observe": {
+          "tool": "list_signals",
+          "arguments": {
+            "urn": "/arguments/urn"
+          }
+        }
+      },
+      {
+        "name": "save_panel",
+        "effect": "write",
+        "compensation": {
+          "tool": "delete_panel",
+          "arguments": {
+            "id": "/result/id"
+          }
+        },
+        "observe": {
+          "tool": "get_panel",
+          "arguments": {
+            "id": "/result/id"
+          }
+        }
+      },
+      {
+        "name": "delete_panel",
+        "effect": "destructive",
+        "compensation": "none"
+      },
+      {
         "name": "buy_credits",
         "effect": "external",
         "areas": [
@@ -357,6 +409,10 @@
       {
         "type": "com.admetos.scalar.claim.graded",
         "description": "A person corrected a field an agent enriched."
+      },
+      {
+        "type": "com.admetos.scalar.signal.detected",
+        "description": "A verified signal was attached to a contact or company. Carries its kind, score, source and when it was observed."
       }
     ],
     "subscribes": [

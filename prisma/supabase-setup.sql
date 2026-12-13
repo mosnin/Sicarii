@@ -80,6 +80,11 @@ DO $$ BEGIN
   CREATE TYPE "AutopilotCategory" AS ENUM ('discovery', 'enrichment', 'outreach', 'other');
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- CreateEnum
+DO $$ BEGIN
+  CREATE TYPE "SignalKind" AS ENUM ('JOB_CHANGE', 'FUNDING', 'HIRING', 'TECH_STACK', 'INTENT', 'REPLY', 'MEETING');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
 -- CreateTable
 CREATE TABLE IF NOT EXISTS "users" (
     "id" TEXT NOT NULL,
@@ -473,6 +478,7 @@ CREATE TABLE IF NOT EXISTS "pipeline_entries" (
     "amount" INTEGER,
     "currency" TEXT,
     "lastActivityAt" TIMESTAMP(3),
+    "closedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -790,6 +796,39 @@ CREATE TABLE IF NOT EXISTS "admetos_links" (
     CONSTRAINT "admetos_links_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "signals" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "contactId" TEXT,
+    "entityId" TEXT,
+    "kind" "SignalKind" NOT NULL,
+    "title" TEXT NOT NULL,
+    "source" TEXT NOT NULL,
+    "detector" TEXT NOT NULL,
+    "score" INTEGER NOT NULL,
+    "observedAt" TIMESTAMP(3) NOT NULL,
+    "verifiedAt" TIMESTAMP(3) NOT NULL,
+    "dedupeKey" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "signals_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "panels" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "definition" JSONB NOT NULL,
+    "authorId" TEXT,
+    "authorLabel" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "panels_pkey" PRIMARY KEY ("id")
+);
+
 -- Columns added to tables after they were first created: a no-op on a fresh
 -- database, the catch-up on an older one.
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "firstName" TEXT;
@@ -949,6 +988,7 @@ ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "conversationStatus" "Co
 ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "amount" INTEGER;
 ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "currency" TEXT;
 ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "lastActivityAt" TIMESTAMP(3);
+ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "closedAt" TIMESTAMP(3);
 ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "breakup_drafts" ADD COLUMN IF NOT EXISTS "status" "BreakupDraftStatus" NOT NULL DEFAULT 'PENDING';
 ALTER TABLE "breakup_drafts" ADD COLUMN IF NOT EXISTS "generatedFrom" JSONB;
@@ -1032,6 +1072,12 @@ ALTER TABLE "admetos_inbound_events" ADD COLUMN IF NOT EXISTS "createdAt" TIMEST
 ALTER TABLE "admetos_links" ADD COLUMN IF NOT EXISTS "is" TEXT;
 ALTER TABLE "admetos_links" ADD COLUMN IF NOT EXISTS "title" TEXT;
 ALTER TABLE "admetos_links" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "signals" ADD COLUMN IF NOT EXISTS "contactId" TEXT;
+ALTER TABLE "signals" ADD COLUMN IF NOT EXISTS "entityId" TEXT;
+ALTER TABLE "signals" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "panels" ADD COLUMN IF NOT EXISTS "authorId" TEXT;
+ALTER TABLE "panels" ADD COLUMN IF NOT EXISTS "authorLabel" TEXT;
+ALTER TABLE "panels" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "users_clerkId_key" ON "users"("clerkId");
@@ -1318,6 +1364,24 @@ CREATE INDEX IF NOT EXISTS "admetos_links_recordType_recordId_idx" ON "admetos_l
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "admetos_links_userId_recordType_rel_urn_key" ON "admetos_links"("userId", "recordType", "rel", "urn");
 
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "signals_userId_observedAt_idx" ON "signals"("userId", "observedAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "signals_userId_kind_observedAt_idx" ON "signals"("userId", "kind", "observedAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "signals_contactId_observedAt_idx" ON "signals"("contactId", "observedAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "signals_entityId_observedAt_idx" ON "signals"("entityId", "observedAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "signals_userId_dedupeKey_key" ON "signals"("userId", "dedupeKey");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "panels_userId_createdAt_idx" ON "panels"("userId", "createdAt");
+
 -- AddForeignKey
 DO $$ BEGIN
   ALTER TABLE "team_members" ADD CONSTRAINT "team_members_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -1538,6 +1602,26 @@ DO $$ BEGIN
   ALTER TABLE "admetos_sessions" ADD CONSTRAINT "admetos_sessions_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "signals" ADD CONSTRAINT "signals_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "signals" ADD CONSTRAINT "signals_contactId_fkey" FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "signals" ADD CONSTRAINT "signals_entityId_fkey" FOREIGN KEY ("entityId") REFERENCES "entities"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "panels" ADD CONSTRAINT "panels_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
 -- Vector similarity index for memory recall. Without it every agent turn scans
 -- the user's memory_chunks sequentially. Raw pgvector SQL, not in schema.prisma:
 -- a plain `prisma db push` drops it, `pnpm db:deploy` keeps it. HNSW over
@@ -1595,6 +1679,8 @@ ALTER TABLE "admetos_outbox" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "admetos_subscriptions" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "admetos_inbound_events" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "admetos_links" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "signals" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "panels" ENABLE ROW LEVEL SECURITY;
 
 -- Any other table this role owns in public, so none is ever left open.
 DO $$
