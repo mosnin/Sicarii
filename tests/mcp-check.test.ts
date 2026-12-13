@@ -130,6 +130,7 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
     const entityId = entity.entity?.id ?? entity.id!;
     const contact = (await make(token, "create_contact", { name: "Ada Prospect", email: "ada@prospect.example.invalid", entityId })) as { contact?: { id: string }; id?: string };
     const contactId = contact.contact?.id ?? contact.id!;
+    const panel = (await make(token, "save_panel", { title: "Pipeline by stage", definition: { source: "deals", dimension: "stage" } })) as { id: string };
 
     const report = await runMcpCheck({
       name: "scalar",
@@ -145,6 +146,8 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
         search_crm: { query: "Ada" },
         recall: { query: "Ada" },
         get_provenance: { recordType: "contact", recordId: contactId },
+        get_panel: { id: panel.id },
+        list_signals: { urn: `urn:admetos:scalar:contact:${contactId}` },
         get_swarm_run: { id: "run_none" },
         get_segment: { id: "seg_none" },
         get_pipeline: { id: "pipe_none" },

@@ -37,7 +37,7 @@ import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { AccountControl, AccountControlsProvider, WorkspaceControl } from "@/components/dashboard/account-controls";
 import { AsciiField } from "@/components/dashboard/ascii-field";
-import { Binoculars, BookOpen, ChevronRight, Dismiss, Gauge, Grid, Home, PanelLeft, PanelLeftContract, People, Radar, Settings, Target } from "@/components/jiggicons";
+import { Binoculars, BookOpen, ChevronRight, DataBarVertical, Dismiss, Gauge, Grid, Home, PanelLeft, PanelLeftContract, People, Radar, Settings, Target } from "@/components/jiggicons";
 import type { JiggiconAnimate, JiggiconVariant } from "jiggicons-react";
 
 // ── MobileNavContext ──────────────────────────────────────────────────────────
@@ -75,6 +75,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "CRM", href: "/crm", icon: People, section: "workspace" },
   { label: "Field", href: "/field", icon: Target, section: "workspace" },
   { label: "Autopilot", href: "/autopilot", icon: Gauge, section: "workspace" },
+  { label: "Insights", href: "/insights", icon: DataBarVertical, section: "workspace" },
   { label: "Scalar", href: "/agent", icon: ScalarLogoIcon, section: "agent" },
   { label: "Context", href: "/product-context", icon: BookOpen, section: "agent" },
   { label: "Settings", href: "/settings", icon: Settings, section: "system" },
@@ -168,6 +169,7 @@ const VIEW_SUBTITLES: Record<string, string> = {
   "/crm": "Businesses and the people inside them, owned and enriched",
   "/field": "Segments from a prompt, worked as pipelines",
   "/autopilot": "A budget you approve once, run on a schedule",
+  "/insights": "Pipeline, revenue and signals over time",
   "/agent": "Talk to Scalar",
   "/product-context": "What you sell, read before every action",
   "/skills": "Playbooks for operating Scalar",

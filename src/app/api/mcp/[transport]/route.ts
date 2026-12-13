@@ -118,11 +118,24 @@ import {
 } from "@/lib/autopilot-operations";
 import { draftBreakups, listPendingDrafts } from "@/lib/breakup-operations";
 import { createVariant, selectVariant, listVariantStats } from "@/lib/variant-operations";
+import { detectSignals, listSignals } from "@/lib/signals/operations";
+import { SIGNAL_KIND_NAMES } from "@/lib/signals/core";
+import { answerPanel, definitionFrom, deletePanel, getPanel, listPanels, savePanel } from "@/lib/panels/operations";
+import { DIMENSIONS, MAX_LIMIT, MEASURES, PRESET_NAMES, SHAPES, SOURCES, STAGE_FILTERS, vocabularyText, WINDOWS } from "@/lib/panels/vocabulary";
 
 type ToolResult = {
   content: { type: "text"; text: string }[];
   isError?: boolean;
+  structuredContent?: Record<string, unknown>;
 };
+
+/** A result that also carries its JSON as structuredContent, so the gateway can observe and take back the call (ADR 0032). */
+async function structured(result: Promise<ToolResult>): Promise<ToolResult> {
+  const r = await result;
+  if (r.isError) return r;
+  const data = JSON.parse(r.content[0]!.text) as unknown;
+  return data && typeof data === "object" && !Array.isArray(data) ? { ...r, structuredContent: data as Record<string, unknown> } : r;
+}
 
 const ok = (data: unknown): ToolResult => ({
   content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
@@ -1021,6 +1034,81 @@ const handler = createMcpHandler(
             ? { remembered: true }
             : { remembered: false, reason: "Memory is unavailable right now (embeddings not configured or storage failed). Keep critical context in the CRM record instead." };
         }),
+    );
+
+    /* ----------------------- Signals (wave 2) --------------------- */
+    server.tool(
+      "list_signals",
+      "List signals: scored, verified facts about a contact or company (job_change, funding, hiring, tech_stack, intent, reply, meeting), newest first. Pass urn (urn:admetos:scalar:contact:<id> or urn:admetos:scalar:company:<id>) for one record, or leave it out for the whole workspace. Each signal names its source (an Admetos URN or a URL), its score (1-100) and when it was observed and verified.",
+      {
+        urn: z.string().max(256).optional(),
+        kind: z.enum(Object.values(SIGNAL_KIND_NAMES) as [string, ...string[]]).optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+      },
+      { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      async ({ urn, kind, limit }, extra) => structured(run(() => listSignals(userIdFrom(extra), { urn, kind, limit }))),
+    );
+    server.tool(
+      "detect_signals",
+      "Look for new signals on one contact or company and attach the ones that pass the accuracy rule: Scalar's own replies, calls and deals; what other Admetos products hold about the same person or company on the Admetos Graph (joined only by an identity link, or by name AND company); and, for a company with a domain, the enrichment provider's funding and tech stack (costs company_aspect credits only when something is attached). Never attaches a same-name stranger. Returns what was attached and which detectors ran.",
+      { urn: z.string().max(256).describe("urn:admetos:scalar:contact:<id> or urn:admetos:scalar:company:<id>") },
+      { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      async ({ urn }, extra) => structured(gated(extra, "detect_signals", 20, (userId) => detectSignals(userId, urn))),
+    );
+
+    /* ---------------------- BI panels (wave 2) -------------------- */
+    const panelDefinition = z
+      .object({
+        source: z.enum(SOURCES).optional(),
+        dimension: z.enum(DIMENSIONS).optional(),
+        measure: z.enum(MEASURES).optional(),
+        filter: z
+          .object({
+            window: z.enum(WINDOWS).optional(),
+            stage: z.enum(STAGE_FILTERS).optional(),
+            currency: z.string().max(3).optional(),
+          })
+          .optional(),
+        shape: z.enum(SHAPES).optional(),
+        limit: z.number().int().min(1).max(MAX_LIMIT).optional(),
+      })
+      .describe(`A panel in Scalar's closed vocabulary. ${vocabularyText()}. Anything outside it is replaced by the source's default.`);
+    server.tool(
+      "query_panel",
+      `Answer a business question over the workspace's deals and signals and return the points to draw: pipeline by stage, revenue won by period, signals by kind, deal velocity, or any definition in the closed vocabulary. Pass preset (${PRESET_NAMES.join(", ")}) or definition; with neither it answers pipeline_by_stage. Money is in integer minor units with its currency.`,
+      { preset: z.enum(PRESET_NAMES as [string, ...string[]]).optional(), definition: panelDefinition.optional() },
+      { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      async ({ preset, definition }, extra) =>
+        structured(run(() => answerPanel(userIdFrom(extra), definitionFrom({ preset, definition })))),
+    );
+    server.tool(
+      "save_panel",
+      "Save a panel to the workspace's Insights page, where people see it beside the defaults. The definition is normalized to the closed vocabulary before it is stored. Take it back with delete_panel.",
+      { title: z.string().min(1).max(120), definition: panelDefinition },
+      { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      async ({ title, definition }, extra) =>
+        structured(gated(extra, "save_panel", 30, (userId) => savePanel(userId, { title, definition, author: actorFrom(extra) }))),
+    );
+    server.tool(
+      "get_panel",
+      "Get one saved panel by id, with its answer.",
+      { id: z.string().max(64) },
+      { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      async ({ id }, extra) => structured(run(() => getPanel(userIdFrom(extra), id))),
+    );
+    server.tool(
+      "list_panels",
+      "List the panels saved to the workspace's Insights page.",
+      {},
+      { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      async (_args, extra) => structured(run(() => listPanels(userIdFrom(extra)))),
+    );
+    server.tool(
+      "delete_panel",
+      "Delete a saved panel from the Insights page for good.",
+      { id: z.string().max(64) },
+      { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      async ({ id }, extra) => structured(gated(extra, "delete_panel", 30, (userId) => deletePanel(userId, id))),
     );
 
     /* --------------------------- Billing -------------------------- */

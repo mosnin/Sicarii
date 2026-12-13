@@ -18,10 +18,22 @@
 
 export type ToolEffect = "read" | "write" | "destructive" | "external";
 
+/** Another of Scalar's tools, called with arguments pointed at the original call (`/arguments/...`, `/result/...`). */
+export interface ToolCallTemplate {
+  tool: string;
+  arguments: Record<string, string>;
+}
+
 export interface ToolDeclaration {
   name: string;
   effect: ToolEffect;
   areas?: "billing"[];
+  /** The argument naming the one record the call acts on (ADR 0031). */
+  target?: { argument: string };
+  /** How a call is taken back (ADR 0032): an inverse tool, `manual`, or `none`. */
+  compensation?: "none" | "manual" | ToolCallTemplate;
+  /** A read tool that shows the record after the call. */
+  observe?: ToolCallTemplate;
 }
 
 const tools = (effect: ToolEffect, names: string[]): ToolDeclaration[] => names.map((name) => ({ name, effect }));
@@ -109,6 +121,23 @@ export const SCALAR_MCP_TOOLS: readonly ToolDeclaration[] = [
     "catalog_describe",
     "catalog_call",
   ]),
+  // Signals and BI panels (Goal 2, wave 2).
+  ...tools("read", ["list_signals", "query_panel", "get_panel", "list_panels"]),
+  {
+    // Reaches the Admetos Graph and the paid enrichment provider; attaches signals it cannot take back on its own.
+    name: "detect_signals",
+    effect: "external",
+    target: { argument: "urn" },
+    compensation: "none",
+    observe: { tool: "list_signals", arguments: { urn: "/arguments/urn" } },
+  },
+  {
+    name: "save_panel",
+    effect: "write",
+    compensation: { tool: "delete_panel", arguments: { id: "/result/id" } },
+    observe: { tool: "get_panel", arguments: { id: "/result/id" } },
+  },
+  { name: "delete_panel", effect: "destructive", compensation: "none" },
   { name: "buy_credits", effect: "external", areas: ["billing"] },
   { name: "buy_plan", effect: "external", areas: ["billing"] },
 ];

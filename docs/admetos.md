@@ -137,6 +137,8 @@ accounts never publish), Scalar publishes:
 | `com.admetos.scalar.contact.updated` | its name, email, company or company link changed | same |
 | `com.admetos.scalar.deal.won` / `deal.lost` | a pipeline entry moves into WON or LOST | `object` (work card), `links` (`about` the contact and its company), `amount` (integer minor units) and `currency` (ISO 4217), both null when no value is recorded |
 
+| `com.admetos.scalar.signal.detected` | a signal is attached to a contact or company (see Signals below) | `object` and `links` of the record it is about (the subject is that record's URN), `signal` (`id`, `kind`, `title`, `source`, `score`, `observedAt`, `verifiedAt`) |
+
 A deal's value is set with `amount` and `currency` together on
 `PATCH /api/pipelines/<id>/entries` or the `update_pipeline_entry` MCP tool.
 
@@ -370,6 +372,37 @@ provider, a call, a payment), and `buy_credits` and `buy_plan` also name the
 the Admetos gateway can apply its policy (ADR 0025) without trusting the
 caller, and the MCP route takes its read list and its admin only billing
 tools from the same declaration.
+
+## Signals
+
+A signal is a dated fact about a contact or company that says now is a good
+time: a job change, funding, hiring, tech stack, intent, a reply or a meeting
+(`Signal` in `prisma/schema.prisma`; `src/lib/signals/`). Each one names
+where it came from (an Admetos URN or an https URL), a score (the kind's
+weight halved every 30 days), when it happened and when Scalar checked it.
+`detect_signals` (MCP) runs three detectors, each behind a port with an
+offline fake in `tests/signals.test.ts`:
+
+- **Scalar's own data:** inbound email and social messages, completed calls
+  of a minute or more, and deals in Engaging or Replying.
+- **The Admetos Graph** (Admetos ADR 0067): `GET /v1/graph/nodes/:urn` and
+  `/v1/graph/neighbours`, keyed by the record's own URN, with a per-org
+  machine token for `scope=events:read`. A job change is a record joined to
+  the contact by `same_as` with the same full name and another organization;
+  meetings and intent come from the record's neighbours. `/v1/graph/search`
+  is not used: it matches card titles only, which would be a lookup by
+  display name. Off unless the bus is configured
+  and the workspace is linked to an org; an org that installed Scalar before
+  `events:read` was requested has to grant it.
+- **The enrichment provider** (Explorium, `EXPLORIUM_API_KEY`): funding and
+  tech stack for a company with a domain, kept only when the provider names
+  the same company at the same domain. Charged as one company aspect, and only
+  when a signal was attached.
+
+The accuracy rule holds throughout: a candidate that cannot be tied to the
+record by name AND company or domain is dropped, never attached. Signals are
+deduplicated per detector and source, so running detection twice attaches
+nothing new and publishes nothing new.
 
 ## Research and the tool catalog
 

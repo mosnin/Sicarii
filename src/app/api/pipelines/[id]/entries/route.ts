@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { queueDealEvent, withEvents } from "@/lib/admetos/outbox";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
+import { closedAtFor } from "@/lib/field-operations";
 
 const STAGES = ["NEW", "ENRICHED", "PROSPECTING", "ENGAGING", "REPLYING", "WON", "LOST"] as const;
 const CONVO = ["OPEN", "AWAITING_REPLY", "STALLED", "CLOSED"] as const;
@@ -81,7 +82,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     // The move and its deal event commit together (Admetos ADR 0060).
     const updated = await withEvents(
-      (tx) => tx.pipelineEntry.update({ where: { id: entryId }, data: { ...rest, lastActivityAt: new Date() } }),
+      (tx) => {
+        const now = new Date();
+        return tx.pipelineEntry.update({ where: { id: entryId }, data: { ...rest, ...closedAtFor(entry.stage, rest.stage, now), lastActivityAt: now } });
+      },
       async (tx, moved, cfg) => {
         if (rest.stage) await queueDealEvent(tx, cfg, moved.id, entry.stage);
       },

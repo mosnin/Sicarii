@@ -90,6 +90,8 @@ model User {
   activities        Activity[]
   segments          Segment[]
   pipelines         Pipeline[]
+  signals           Signal[]
+  panels            Panel[]
   outreachVariants  OutreachVariant[]
   // Teams: workspaces this human belongs to / humans in this workspace.
   memberships       TeamMember[] @relation("MemberOf")
@@ -254,6 +256,7 @@ model Entity {
 
   contacts   Contact[]
   activities Activity[]
+  signals    Signal[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -342,6 +345,7 @@ model Contact {
   activities      Activity[]
   breakupDrafts   BreakupDraft[]
   variantSends    VariantSend[]
+  signals         Signal[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -732,6 +736,10 @@ model PipelineEntry {
   amount             Int?
   currency           String?
   lastActivityAt     DateTime?
+  // When the deal last moved into WON or LOST; cleared when it reopens. Read by
+  // the BI panels for revenue by period and deal velocity. Null on deals closed
+  // before it existed: the panels fall back to updatedAt for those.
+  closedAt           DateTime?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
@@ -1307,4 +1315,80 @@ model AdmetosLink {
   @@unique([userId, recordType, rel, urn])
   @@index([recordType, recordId])
   @@map("admetos_links")
+}
+
+// ── Signals: scored, verified facts about a contact or a company ─────────────
+//
+// Written only by the detectors in src/lib/signals (Scalar's own activity, the
+// Admetos Graph, the enrichment provider), and only after the accuracy rule
+// passes: a signal from outside Scalar is attached only when the name AND the
+// company (or an identity link the owning product stated) match. Never edited:
+// a detector that sees the same thing again finds its dedupeKey and writes
+// nothing. One of contactId and entityId is set.
+
+enum SignalKind {
+  JOB_CHANGE
+  FUNDING
+  HIRING
+  TECH_STACK
+  INTENT
+  REPLY
+  MEETING
+}
+
+model Signal {
+  id     String @id @default(uuid())
+  userId String // tenant: the account the contact or company belongs to
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  entityId  String?
+  entity    Entity?  @relation(fields: [entityId], references: [id], onDelete: Cascade)
+
+  kind     SignalKind
+  // A short line Scalar writes ("Replied by email", "Now at Globex"): at most a name from the source, never its prose.
+  title    String
+  // Where it was seen: an Admetos URN (urn:admetos:<app>:<kind>:<id>) or an https URL.
+  source   String
+  // Which detector found it: "scalar" | "graph" | "enrichment".
+  detector String
+  // 1-100, the kind's weight decayed by age at the time it was detected.
+  score    Int
+
+  observedAt DateTime
+  verifiedAt DateTime
+  // detector:kind:source-ref, unique per tenant, so a rerun attaches nothing twice.
+  dedupeKey  String
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, observedAt])
+  @@index([userId, kind, observedAt])
+  @@index([contactId, observedAt])
+  @@index([entityId, observedAt])
+  @@map("signals")
+}
+
+// ── BI panels: a saved question in the closed vocabulary of src/lib/panels ───
+//
+// `definition` is stored as written and normalized on every read, so a panel
+// written by an older build or a careless agent can only ever draw something
+// the vocabulary allows.
+model Panel {
+  id         String  @id @default(uuid())
+  userId     String // tenant
+  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title      String
+  definition Json
+  // Who wrote it: an agent key's id and label, or null for a person in the app.
+  authorId    String?
+  authorLabel String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@map("panels")
 }

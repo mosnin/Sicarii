@@ -158,7 +158,7 @@ export const RESEARCH_AUDIENCE = "urn:admetos:research";
 /** RESEARCH_SCOPES in @admetos/contracts, as one token asks for them. */
 export const RESEARCH_TOKEN_SCOPE = "research:read research:run catalog:call";
 
-export type Scope = "events:publish" | "events:subscribe" | typeof RESEARCH_TOKEN_SCOPE;
+export type Scope = "events:publish" | "events:subscribe" | "events:read" | typeof RESEARCH_TOKEN_SCOPE;
 /** The audience a machine token is for: the bus, or research. */
 export type Resource = typeof EVENTS_AUDIENCE | typeof RESEARCH_AUDIENCE;
 export const tokenKey = (cfg: BusConfig, orgId: string, scope: Scope, resource: Resource = EVENTS_AUDIENCE) =>

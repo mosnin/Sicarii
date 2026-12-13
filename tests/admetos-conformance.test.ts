@@ -41,6 +41,7 @@ import { SCALAR_MCP_TOOLS } from "@/lib/admetos/mcp-tools";
 import { buildEnvelope, dealEventData } from "@/lib/admetos/objects";
 import { publishEnrichmentCorrection, withActingAgent } from "@/lib/admetos/corrections";
 import { contactEnvelope, drainOutbox } from "@/lib/admetos/outbox";
+import { normalizePanel, PRESETS } from "@/lib/panels/vocabulary";
 import { recordProvenance } from "@/lib/provenance";
 import { traceIdOf } from "@/lib/admetos/trace";
 import { prismaAdmetosStore } from "@/lib/admetos/store";
@@ -467,6 +468,16 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
       spendingTools: ["buy_credits", "buy_plan"],
       // Scalar's own endpoint as each AI client reaches it (ADR 0058), with the owner's person token.
       mcpEndpoint: mcpEndpoint(() => iss.accessToken({ audience: AUDIENCE, scope: "context:read" })),
+      // save_panel's declared inverse, run for real: save, observe with get_panel, delete_panel, observe again (ADR 0032).
+      // The kit's runtime reads roundTrip; its vendored type declarations do not list it yet, hence the spread.
+      ...withRoundTrip({
+        arguments: async (tool) =>
+          tool === "save_panel" ? { title: `Round trip ${randomUUID().slice(0, 8)}`, definition: normalizePanel(PRESETS.pipeline_by_stage.definition) } : undefined,
+        call: async (tool, args) => {
+          const token = await iss.accessToken({ audience: AUDIENCE, sub: "usr_test0001", scope: "context:write" });
+          return mcp(token, (c) => c.callTool({ name: tool, arguments: args }));
+        },
+      }),
       // Every rule applies to Scalar. Supplying the option turns on full accounting.
       notApplicable: {},
     },
@@ -474,6 +485,13 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
   );
   return { ok, results, tokenTraces, personRow };
 }
+
+/** The kit's roundTrip option, which its runtime reads before its type declarations name it. */
+interface RoundTrip {
+  arguments: (tool: string) => Promise<Record<string, unknown> | undefined>;
+  call: (tool: string, args: Record<string, unknown>) => Promise<unknown>;
+}
+const withRoundTrip = (roundTrip: RoundTrip): object => ({ roundTrip });
 
 /**
  * AI client profiles (ADR 0058) Scalar's endpoint does not meet yet, each with
@@ -504,13 +522,11 @@ describe("Admetos conformance", { timeout: 120_000 }, () => {
     // Every AI client profile and client tool rule runs against Scalar's own endpoint.
     for (const id of [...CLIENT_TOOL_RULES, ...CLIENT_PROFILE_RULES]) expect(results.find((r: CheckResult) => r.id === id)?.notApplicable, id).toBeUndefined();
     // The kit itself rules these out from the manifest: Scalar publishes no proposals, declares no quiet
-    // watch, subscribes to neither teams nor the registry's holds, no tool declaration reads an argument,
-    // no tool declares trusted output or an inverse call. Anything else not applicable is a gap.
+    // watch, subscribes to neither teams nor the registry's holds, and no tool declares trusted output.
+    // Anything else not applicable is a gap.
     expect(results.filter((r: CheckResult) => r.notApplicable !== undefined).map((r: CheckResult) => r.id).sort()).toEqual(
       [
         "lifecycle.team-footing-out-of-order",
-        "policy.compensation-round-trip",
-        "policy.declarations-match-tools",
         "policy.untrusted-output-declared",
         "proposals.events-valid",
         "registry.holds-declared",
