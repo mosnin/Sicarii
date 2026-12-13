@@ -82,7 +82,10 @@ Deep context and all decisions are indexed in `@docs/README.md`.
   `prisma.config.ts`. The Drizzle + Neon layer is gone.
   `prisma/supabase-setup.sql` is generated from the schema
   (`node scripts/supabase-sql.mjs`; a test fails when it drifts). Apply schema
-  changes with `pnpm db:deploy`.
+  changes with `pnpm db:deploy`. Both lock every table away from Supabase's
+  Data API: row level security on with no policies, and `anon`/`authenticated`
+  hold no grants (`scripts/lockdown-sql.mjs`, `tests/rls-postgres.test.ts`).
+  Prisma connects as the tables' owner, so never FORCE row level security.
 - **Package manager:** pnpm (`pnpm-lock.yaml`).
 - **Setup:** copy `.env.local.example` → `.env.local` and fill keys; `pnpm install`.
 - **Run (dev):** `pnpm dev` · **Build:** `pnpm build` · **Start:** `pnpm start`
