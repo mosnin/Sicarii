@@ -153,19 +153,25 @@ export async function detectFromGraph(target: SignalTarget, graph: GraphReader):
   // The record's own node: whatever other products joined to it with same_as.
   const node = await graph.node(own);
 
+  // Only the newest outside observation of where they work counts: an older
+  // record naming a previous employer is superseded, not a job change.
   if (target.type === "contact" && node && target.company) {
+    let latest: { urn: string; org: string; at: number } | null = null;
     for (const r of node.records) {
       if (r.app === "scalar" || r.card.is !== "person" || !sameName(r.card.title, target.name)) continue;
       const org = r.card.org?.trim();
       const at = Date.parse(r.time);
-      if (!org || sameCompany(org, target.company) || !Number.isFinite(at)) continue;
+      if (!org || !Number.isFinite(at)) continue;
+      if (!latest || at > latest.at) latest = { urn: r.urn, org, at };
+    }
+    if (latest && !sameCompany(latest.org, target.company)) {
       out.push({
         kind: "JOB_CHANGE",
-        title: clip(`Now at ${org}`, 200),
-        source: r.urn,
+        title: clip(`Now at ${latest.org}`, 200),
+        source: latest.urn,
         detector: "graph",
-        observedAt: new Date(at),
-        ref: `${r.urn}:${org.toLowerCase()}`,
+        observedAt: new Date(latest.at),
+        ref: `${latest.urn}:${latest.org.toLowerCase()}`,
       });
     }
   }

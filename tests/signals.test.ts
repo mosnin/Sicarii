@@ -149,6 +149,16 @@ describe("the Graph detector", () => {
     expect(out.map((c) => [c.kind, c.title, c.source])).toEqual([["JOB_CHANGE", "Now at Globex", podiumAda.urn]]);
   });
 
+  it("counts only the newest outside record of where they work, so an older employer is not a job change", async () => {
+    const older = rec("urn:admetos:podium:member:p1", { is: "person", title: "Ada Lovelace", org: "Globex" }, "2026-11-01T09:00:00Z");
+    const newer = rec("urn:admetos:tellme:respondent:r2", { is: "person", title: "Ada Lovelace", org: "ACME LLC" }, "2026-12-13T09:00:00Z");
+    const joined = (records: GraphNode["records"]) => fakeGraph({ nodes: { [own]: { id: own, urns: records.map((r) => r.urn), records } } });
+    expect(await detectFromGraph(ada, joined([older, newer]))).toEqual([]);
+    expect(await detectFromGraph(ada, joined([newer, older]))).toEqual([]);
+    const moved = rec("urn:admetos:tellme:respondent:r3", { is: "person", title: "Ada Lovelace", org: "Initech" }, "2026-12-20T09:00:00Z");
+    expect((await detectFromGraph(ada, joined([older, newer, moved]))).map((c) => [c.title, c.source])).toEqual([["Now at Initech", moved.urn]]);
+  });
+
   it("reads meetings and intent from the record's own neighbourhood only, never a same-name record nobody joined", async () => {
     const meeting = node("urn:admetos:podium:meeting:m9", { is: "meeting", title: "Intro" });
     const response = node("urn:admetos:tellme:response:x2", { is: "document", title: "Response" });
