@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { Delete } from "@/components/jiggicons";
+import { Button } from "@/components/ui/button";
 import { InsightPanel } from "@/components/dashboard/insight-panel";
 import { playIconSound } from "@/lib/sounds";
 import type { PanelAnswer } from "@/lib/panels/resolve";
@@ -64,14 +65,15 @@ export function InsightsView({ builtIn, saved }: { builtIn: InsightItem[]; saved
                 definition={p.definition}
                 answer={p.answer}
                 action={
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
                     onClick={() => remove(p)}
                     aria-label={`Remove ${p.title}`}
-                    className="flex size-7 shrink-0 items-center justify-center rounded-[4px] text-fg-tertiary transition-colors hover:bg-hover hover:text-foreground"
+                    className="shrink-0"
                   >
                     <Delete className="size-4" />
-                  </button>
+                  </Button>
                 }
               />
             ))}
