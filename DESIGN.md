@@ -292,7 +292,7 @@ drawer and page panel). Geometry is the `.shell-*` block in globals.css. Root
   12px/500 tertiary, padded `20px 8px 6px`. Nav rows (`.nav-row`) 30px, 4px
   radius, 10px gap, `0 8px` padding, 13px/500 `fg-secondary`, 16px icons;
   hover `bg-hover`, current `bg-pressed` + `text-foreground` + the solid icon.
-  Footer: Apps (launchpad), Settings, then the 44px account row (`.side-me`,
+  Footer: Settings, then the 44px account row (`.side-me`,
   8px radius: account control + `ThemeToggle`).
 - **Hiding the sidebar** slides it out (`margin-left: -width`) over 0.25s on
   Scalar's curve and the card takes its width; the choice persists in
@@ -310,12 +310,12 @@ drawer and page panel). Geometry is the `.shell-*` block in globals.css. Root
 - **Phone (< 768px):** no sidebar. The card is full-bleed with window scroll;
   the view header is sticky and carries the logo, workspace switcher, theme
   toggle and account menu; a flat bottom tab bar (`bg-surface/95 border-t`)
-  carries every nav item + Apps. Sticky group headers sit under the view
+  carries every nav item. Sticky group headers sit under the view
   header (`--sticky-top`). `MobileNavContext` is still exported for the agent
   composer.
-- **Launchpad ("Apps"):** a command-menu style modal (max-w-2xl, 8px radius,
-  `shadow-2xl`, `bg-black/30` overlay): a numbered list of every area with its
-  one-line description. Escape / overlay click closes it.
+- **No second nav.** The sidebar (and the phone tab bar) is the only list of
+  places. Pages reached from inside another page (Skills, from Context) are
+  named in the view header through `SUB_PAGES`.
 
 
 ## 9. Engineering spine (so design survives reality)

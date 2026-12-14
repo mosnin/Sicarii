@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { FloatIn } from "@/components/ui/float-in";
 import { AsciiField } from "@/components/dashboard/ascii-field";
 import { getDbUser } from "@/lib/server-user";
@@ -29,6 +30,9 @@ export default async function ProductContextPage() {
               so outreach is informed instead of generic. The better this is, the
               sharper every agent touch becomes.
             </p>
+            <Link href="/skills" className="mt-3 inline-flex text-sm font-medium text-primary hover:underline">
+              Skills: playbooks for operating Scalar
+            </Link>
           </div>
         </div>
       </FloatIn>

@@ -75,7 +75,7 @@ const CATEGORIES: Category[] = [
         id: "web-search",
         icon: Search,
         title: "Web search",
-        body: "Search the web with Tavily - fast, clean results with source links.",
+        body: "Search the web: fast, clean results with source links.",
         saveAs: "link",
         badge: "Default",
         fields: [
@@ -86,7 +86,7 @@ const CATEGORIES: Category[] = [
         id: "google-serp",
         icon: Globe,
         title: "Google SERP",
-        body: "Pull structured Google search results via Bright Data.",
+        body: "Pull structured Google search results.",
         saveAs: "link",
         fields: [
           { key: "query", label: "Query", placeholder: "CRM software alternatives" },
@@ -117,9 +117,8 @@ const CATEGORIES: Category[] = [
         id: "analyze-site",
         icon: DocumentSearch,
         title: "Analyze website",
-        body: "Firecrawl deep-reads a company site and pulls the people on it as contacts.",
+        body: "Deep-reads a company site and pulls the people on it as contacts.",
         saveAs: "contact",
-        badge: "Firecrawl",
         fields: [
           { key: "url", label: "Company website", placeholder: "https://acme.com" },
         ],
@@ -128,9 +127,8 @@ const CATEGORIES: Category[] = [
         id: "apify-serp",
         icon: Globe,
         title: "Google search",
-        body: "Pull organic Google results via Apify and refine them into companies.",
+        body: "Pull organic Google results and refine them into companies.",
         saveAs: "link",
-        badge: "Apify",
         fields: [
           { key: "query", label: "Query", placeholder: "boutique marketing agencies in Chicago" },
         ],
@@ -145,9 +143,8 @@ const CATEGORIES: Category[] = [
         id: "maps-leads",
         icon: Location,
         title: "Local business leads",
-        body: "Find local businesses on Google Maps via Apify - name, website, phone, and address, straight into your CRM.",
+        body: "Find local businesses on Google Maps: name, website, phone, and address, straight into your CRM.",
         saveAs: "entity",
-        badge: "Apify",
         fields: [
           { key: "query", label: "What to find", placeholder: "dentists" },
           { key: "location", label: "Location", placeholder: "Austin, TX" },
@@ -168,7 +165,7 @@ const CATEGORIES: Category[] = [
         id: "search-companies",
         icon: Building,
         title: "Search companies",
-        body: "Filter Explorium's database by country, industry, and size.",
+        body: "Filter a company database by country, industry, and size.",
         saveAs: "entity",
         fields: [
           { key: "country", label: "Country code", placeholder: "us", optional: true },
@@ -180,7 +177,7 @@ const CATEGORIES: Category[] = [
         id: "enrich-domain",
         icon: DataBarVertical,
         title: "Enrich by domain",
-        body: "Give a company domain, get a full firmographic profile from Explorium.",
+        body: "Give a company domain, get a full firmographic profile.",
         saveAs: "entity",
         fields: [
           { key: "domain", label: "Company domain", placeholder: "acme.com" },
@@ -200,7 +197,7 @@ const CATEGORIES: Category[] = [
         id: "tech-stack",
         icon: Cpu,
         title: "Tech stack",
-        body: "Discover the technologies a company runs, sourced by Explorium.",
+        body: "Discover the technologies a company runs.",
         saveAs: "entity",
         fields: [
           { key: "domain", label: "Company domain", placeholder: "acme.com" },
@@ -210,7 +207,7 @@ const CATEGORIES: Category[] = [
         id: "company-news",
         icon: News,
         title: "Company news",
-        body: "Recent news and signals for a company via Pipe0.",
+        body: "Recent news and signals for a company.",
         saveAs: "link",
         fields: [
           { key: "domain", label: "Company domain", placeholder: "acme.com" },
@@ -221,7 +218,7 @@ const CATEGORIES: Category[] = [
         id: "company-lookalikes",
         icon: DocumentSearch,
         title: "Similar companies",
-        body: "Find companies that look like your best customers, via Explorium.",
+        body: "Find companies that look like your best customers.",
         saveAs: "entity",
         fields: [
           { key: "domain", label: "Company domain", placeholder: "acme.com" },
@@ -237,9 +234,8 @@ const CATEGORIES: Category[] = [
         id: "contact-info",
         icon: Mail,
         title: "Extract contact details",
-        body: "Apify scrapes a company site for emails, phones, and socials, deduped and saved as contacts.",
+        body: "Scrapes a company site for emails, phones, and socials, deduped and saved as contacts.",
         saveAs: "contact",
-        badge: "Apify",
         fields: [
           { key: "url", label: "Company website", placeholder: "https://acme.com" },
         ],
@@ -248,7 +244,7 @@ const CATEGORIES: Category[] = [
         id: "find-people",
         icon: PersonSearch,
         title: "Find people at company",
-        body: "Explorium prospect search - filter by title, department, or seniority.",
+        body: "Prospect search: filter by title, department, or seniority.",
         saveAs: "contact",
         fields: [
           { key: "domain", label: "Company domain", placeholder: "acme.com" },
@@ -261,7 +257,7 @@ const CATEGORIES: Category[] = [
         id: "find-email",
         icon: Mail,
         title: "Find work email",
-        body: "Pipe0's 50-provider waterfall - give a name and domain, get a verified email.",
+        body: "Give a name and domain, get a verified email.",
         saveAs: "contact",
         fields: [
           { key: "firstName", label: "First name", placeholder: "Jane" },
@@ -274,7 +270,7 @@ const CATEGORIES: Category[] = [
         id: "find-mobile",
         icon: Call,
         title: "Find mobile number",
-        body: "Look up a direct mobile number for any professional via Pipe0.",
+        body: "Look up a direct mobile number for any professional.",
         saveAs: "contact",
         fields: [
           { key: "firstName", label: "First name", placeholder: "Jane" },
@@ -293,9 +289,8 @@ const CATEGORIES: Category[] = [
         id: "find-entities",
         icon: Radar,
         title: "Find companies",
-        body: "Describe your ideal customer; Exa deep-researches a list of matching companies with full details. Add them one-by-one or all at once.",
+        body: "Describe your ideal customer and get a researched list of matching companies with full details. Add them one-by-one or all at once.",
         saveAs: "entity",
-        badge: "Exa",
         fields: [
           { key: "query", label: "Describe the companies you want", placeholder: "Series A fintech startups in NYC using Stripe" },
           {
@@ -322,9 +317,8 @@ const CATEGORIES: Category[] = [
         id: "intent-scan",
         icon: Radar,
         title: "Intent scanner",
-        body: "Exa neural search - find companies and people actively looking for a product like yours.",
+        body: "Find companies and people actively looking for a product like yours.",
         saveAs: "entity",
-        badge: "Exa",
         fields: [
           { key: "query", label: "What are you selling?", placeholder: "CRM software for sales teams" },
           {
@@ -353,9 +347,8 @@ const CATEGORIES: Category[] = [
         id: "deep-research",
         icon: BookOpen,
         title: "Deep research",
-        body: "Linkup exhaustive research - get a sourced answer on any topic, person, or company.",
+        body: "Exhaustive research: a sourced answer on any topic, person, or company.",
         saveAs: "link",
-        badge: "Linkup",
         fields: [
           { key: "query", label: "Research query", placeholder: "Who are the key decision makers at Stripe?" },
         ],
@@ -364,7 +357,7 @@ const CATEGORIES: Category[] = [
         id: "quick-research",
         icon: Search,
         title: "Quick research",
-        body: "Fast Linkup search - standard depth, good for recent news or overview.",
+        body: "Standard depth, good for recent news or an overview.",
         saveAs: "link",
         fields: [
           { key: "query", label: "Search query", placeholder: "Latest funding news at OpenAI" },
@@ -707,8 +700,8 @@ function ScheduleMonitorPanel({ query, toolId, onClose }: { query: string; toolI
       <div className="p-3">
       <p className="mb-3 text-sm text-muted-foreground">
         {isIntent
-          ? "Exa will run this search on a schedule and add new results to your CRM automatically."
-          : "Linkup will run deep research on a schedule and update your CRM."}
+          ? "Scalar will run this search on a schedule and add new results to your CRM automatically."
+          : "Scalar will run deep research on a schedule and update your CRM."}
       </p>
 
       {done ? (
