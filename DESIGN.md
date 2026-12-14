@@ -12,7 +12,7 @@ pattern here, change it everywhere it's used, and update this file.
 > Twenty's finish (hairline borders over shadows, 4/8px radii, 13px app body,
 > tags) but keeps **its own colors (baby blue `#5AB0E8` + white /
 > charcoal), Space Grotesk headings, and the ASCII signature** (founder call,
-> 2026-10-09). The Home dashboard keeps its bento layout. Do not reintroduce
+> 2026-10-09). Home keeps its bento hero; no stat or capability tiles. Do not reintroduce
 > orange/charcoal as the brand, and do not swap in Twenty's gray/blue palette.
 
 ---

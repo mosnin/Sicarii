@@ -84,15 +84,15 @@ const NAV_SECTIONS: { key: NavItem["section"]; label: string | null }[] = [
   { key: "agent", label: "Agent" },
 ];
 
-// Pages reached from inside another page rather than from the sidebar; the
-// view header still names them.
-const SUB_PAGES: { label: string; href: string }[] = [
-  { label: "Skills", href: "/skills" },
+// Pages reached from inside another page rather than from the sidebar. Their
+// parent's row stays active and the view header reads "Parent / Page".
+const SUB_PAGES: { label: string; href: string; parent: string }[] = [
+  { label: "Skills", href: "/skills", parent: "/product-context" },
 ];
 
 // The one line under each view's title in the view header.
 const VIEW_SUBTITLES: Record<string, string> = {
-  "/dashboard": "Your pipeline at a glance",
+  "/dashboard": "What needs you",
   "/discover": "Pull real companies and people into your CRM",
   "/radar": "Standing scans for in-market signals",
   "/crm": "Businesses and the people inside them, owned and enriched",
@@ -101,7 +101,6 @@ const VIEW_SUBTITLES: Record<string, string> = {
   "/insights": "Pipeline, revenue and signals over time",
   "/agent": "Talk to Scalar",
   "/product-context": "What you sell, read before every action",
-  "/skills": "Playbooks for operating Scalar",
   "/settings": "Your account, agent access and connections",
 };
 
@@ -110,6 +109,14 @@ const VIEW_SUBTITLES: Record<string, string> = {
 function isActivePath(pathname: string, href: string) {
   if (href === "/dashboard") return pathname === "/dashboard";
   return pathname === href || pathname.startsWith(href + "/");
+}
+
+/** A nav row is active on its own pages and on the sub-pages it owns. */
+function isActiveItem(pathname: string, href: string) {
+  return (
+    isActivePath(pathname, href) ||
+    SUB_PAGES.some((p) => p.parent === href && isActivePath(pathname, p.href))
+  );
 }
 
 // Readable names for the sub-routes that show up in the top bar breadcrumb.
@@ -121,13 +128,20 @@ const SEGMENT_LABELS: Record<string, string> = {
 
 /** Breadcrumb for the page top bar: the owning nav item plus one sub-level. */
 function useBreadcrumb(pathname: string) {
+  const sub = SUB_PAGES.find((p) => isActivePath(pathname, p.href));
+  if (sub) {
+    const parent = NAV_ITEMS.find((i) => i.href === sub.parent);
+    if (parent) {
+      return {
+        root: { label: parent.label, href: parent.href, icon: parent.icon as NavIcon | null },
+        leaf: sub.label as string | null,
+      };
+    }
+  }
   const item = NAV_ITEMS.find((i) => isActivePath(pathname, i.href));
-  const extra = SUB_PAGES.find((t) => isActivePath(pathname, t.href));
   const root = item
     ? { label: item.label, href: item.href, icon: item.icon as NavIcon | null }
-    : extra
-      ? { label: extra.label, href: extra.href, icon: null }
-      : null;
+    : null;
   if (!root) return { root: null, leaf: null as string | null };
 
   const rest = pathname.slice(root.href.length).split("/").filter(Boolean);
@@ -213,15 +227,15 @@ function Sidebar({ onCollapse }: { onCollapse: () => void }) {
               </p>
             )}
             {NAV_ITEMS.filter((i) => i.section === section.key).map((item) => (
-              <NavRow key={item.href} item={item} active={isActivePath(pathname, item.href)} />
+              <NavRow key={item.href} item={item} active={isActiveItem(pathname, item.href)} />
             ))}
           </div>
         ))}
 
         {/* ── Footer ── */}
         <div className="side-foot relative flex flex-col gap-px">
-{settings && (
-            <NavRow item={settings} active={isActivePath(pathname, settings.href)} />
+          {settings && (
+            <NavRow item={settings} active={isActiveItem(pathname, settings.href)} />
           )}
           <div className="side-me">
             <AccountControl />
@@ -246,7 +260,7 @@ function MobileBottomNav() {
       <div className="mx-auto flex max-w-xl items-center justify-around px-1 py-1">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
-          const active = isActivePath(pathname, item.href);
+          const active = isActiveItem(pathname, item.href);
           return (
             <Link
               key={item.href}
