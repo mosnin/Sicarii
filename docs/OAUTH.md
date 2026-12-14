@@ -176,7 +176,10 @@ revoked token gets 401 with a `WWW-Authenticate` header.
   omits both, which such a client reads as "choose a workspace".
 
 Scalar does not issue `id_token`s, so there is no `jwks_uri` and this is not a
-full OpenID Connect provider. `openid` here means "may call userinfo".
+full OpenID Connect provider. `openid` here means "may call userinfo". The
+authorization server metadata is also served at
+`/.well-known/openid-configuration`, because MCP clients read either discovery
+path (Admetos ADR 0058); it is the same document.
 
 ---
 
@@ -203,6 +206,10 @@ issue time.
 - **PKCE S256 is mandatory.** `plain` is refused at the authorize endpoint. The
   verifier is checked with a constant-time compare over the raw digests, so a
   wrong verifier leaks nothing through response timing.
+- **Every authorization response names the issuer** in `iss` (RFC 9207),
+  codes and errors alike, and the metadata advertises
+  `authorization_response_iss_parameter_supported`. ChatGPT uses its stable
+  callback only when both hold.
 - **Redirect URIs match byte for byte** at authorize and again at token. No
   prefix matching, no trailing slash tolerance, no default fallback.
 - **Codes are single use for ten minutes**, consumed by a guarded update, so two

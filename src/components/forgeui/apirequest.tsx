@@ -71,7 +71,7 @@ const FIELDS: { k: string; v: string; green?: boolean }[] = [
 const ApiRequest = () => {
   return (
     <FitScale width={540} height={352}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div className="mx-auto w-115 pt-9">
           <div
             className={`flex items-center gap-3 rounded-xl px-4 py-3 ${CARD}`}

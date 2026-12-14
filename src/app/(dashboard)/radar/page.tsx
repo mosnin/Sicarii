@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Loader2, ChevronDown, Trash2, ExternalLink } from "lucide-react";
+import { ChevronDown, Delete, Open, SpinnerArc } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +18,10 @@ type Monitor = {
 
 const FREQ = ["hourly", "daily", "weekly"] as const;
 
+function fetchMonitors(): Promise<{ monitors?: Monitor[] }> {
+  return fetch("/api/intent-monitors").then((r) => r.json()).catch(() => ({}));
+}
+
 export default function RadarPage() {
   const [items, setItems] = useState<Monitor[]>([]);
   const [loading, setLoading] = useState(true);
@@ -28,12 +33,16 @@ export default function RadarPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    const d = await fetch("/api/intent-monitors").then((r) => r.json()).catch(() => ({}));
+  const apply = useCallback((d: { monitors?: Monitor[] }) => {
     setItems(d.monitors ?? []);
     setLoading(false);
   }, []);
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(async () => apply(await fetchMonitors()), [apply]);
+  useEffect(() => {
+    let live = true;
+    fetchMonitors().then((d) => { if (live) apply(d); });
+    return () => { live = false; };
+  }, [apply]);
 
   async function create() {
     if (!query.trim()) return;
@@ -50,6 +59,7 @@ export default function RadarPage() {
 
   async function remove(id: string) {
     if (!confirm("Delete this radar and its history?")) return;
+    playIconSound(Delete);
     await fetch(`/api/intent-monitors?id=${id}`, { method: "DELETE" });
     load();
   }
@@ -58,7 +68,7 @@ export default function RadarPage() {
     <div className="space-y-5">
       <FloatIn>
         <div className="relative overflow-hidden rounded-[8px] border border-border bg-card">
-          <AsciiField className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.12] dark:opacity-30" />
+          <AsciiField className="pointer-events-none absolute inset-0 size-full opacity-[0.12] dark:opacity-30" />
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_30%_0%,rgba(90,176,232,0.10),transparent_60%)]" />
         <div className="relative z-10 flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-5">
           <div>
@@ -92,7 +102,7 @@ export default function RadarPage() {
                   <textarea
                     value={query} onChange={(e) => setQuery(e.target.value)} rows={3}
                     placeholder="e.g. companies hiring SDRs and raising a Series A in climate tech"
-                    className="w-full resize-y rounded-[4px] border border-input bg-background px-2.5 py-1.5 text-sm placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                    className="w-full resize-y rounded-[4px] border border-input bg-background px-2.5 py-1.5 text-sm placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
                   />
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -103,21 +113,21 @@ export default function RadarPage() {
                   <div>
                     <label className="mb-1 block text-xs font-medium text-muted-foreground">How often</label>
                     <select value={frequency} onChange={(e) => setFrequency(e.target.value)}
-                      className="h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15">
+                      className="h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15">
                       {FREQ.map((f) => <option key={f} value={f}>{f}</option>)}
                     </select>
                   </div>
                 </div>
                 <button type="button" onClick={() => setAutoAdd((a) => !a)} className="flex items-center gap-2 text-sm">
                   <span className={cn("flex h-4 w-7 items-center rounded-full p-0.5 transition-colors", autoAdd ? "bg-primary" : "bg-muted-foreground/30")}>
-                    <span className={cn("h-3 w-3 rounded-full bg-white transition-transform", autoAdd && "translate-x-3")} />
+                    <span className={cn("size-3 rounded-full bg-white transition-transform", autoAdd && "translate-x-3")} />
                   </span>
                   <span className="text-muted-foreground">Automatically add new records to the CRM</span>
                 </button>
                 {err && <p className="text-xs text-destructive">{err}</p>}
                 <div className="flex justify-end">
                   <Button size="sm" onClick={create} disabled={busy || !query.trim()}>
-                    {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" strokeWidth={1.6} /> : null} Create radar
+                    {busy ? <SpinnerArc animate="none" className="mr-1.5 size-4 animate-spin" /> : null} Create radar
                   </Button>
                 </div>
               </div>
@@ -173,8 +183,8 @@ function RadarCard({ monitor, delay, onDelete }: { monitor: Monitor; delay: numb
     <li>
       <FloatIn delay={delay}>
         <div className="flex items-center justify-between gap-3 px-3 py-2">
-          <button type="button" onClick={toggle} aria-label="History" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-foreground">
-            <ChevronDown className={cn("h-4 w-4 transition-transform", !expanded && "-rotate-90")} strokeWidth={1.6} />
+          <button type="button" onClick={toggle} aria-label="History" className="flex size-6 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-foreground">
+            <ChevronDown className={cn("size-4 transition-transform", !expanded && "-rotate-90")} />
           </button>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
@@ -192,10 +202,10 @@ function RadarCard({ monitor, delay, onDelete }: { monitor: Monitor; delay: numb
           </p>
           <div className="flex shrink-0 items-center gap-1">
             <Button size="sm" variant="outline" onClick={runNow} disabled={running}>
-              {running ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" strokeWidth={1.6} /> : null} Run now
+              {running ? <SpinnerArc animate="none" className="mr-1.5 size-4 animate-spin" /> : null} Run now
             </Button>
             <Button size="icon-sm" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={onDelete}>
-              <Trash2 className="h-4 w-4" strokeWidth={1.6} />
+              <Delete className="size-4" />
             </Button>
           </div>
         </div>
@@ -254,7 +264,7 @@ function RunRow({ run, onChanged }: { run: Run; onChanged: () => void }) {
       <tr>
         <td>
           <button type="button" onClick={() => setShow((s) => !s)} className="flex items-center gap-1.5 text-left text-sm">
-            <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", !show && "-rotate-90")} strokeWidth={1.6} />
+            <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", !show && "-rotate-90")} />
             <span className="whitespace-nowrap text-foreground">{new Date(run.createdAt).toLocaleString()}</span>
           </button>
         </td>
@@ -263,7 +273,7 @@ function RunRow({ run, onChanged }: { run: Run; onChanged: () => void }) {
         <td>
           {!run.addedToCrm && items.length > 0 && (
             <Button size="sm" variant="outline" className="h-6" onClick={addToCrm} disabled={adding}>
-              {adding ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" strokeWidth={1.6} /> : null} Add to CRM
+              {adding ? <SpinnerArc animate="none" className="mr-1.5 size-4 animate-spin" /> : null} Add to CRM
             </Button>
           )}
           {run.addedToCrm && <Badge variant="success">in CRM</Badge>}
@@ -282,7 +292,7 @@ function RunRow({ run, onChanged }: { run: Run; onChanged: () => void }) {
                 {items.length === 0 ? <li className="text-xs text-muted-foreground">Nothing pulled.</li> : items.map((it, i) => (
                   <li key={i} className="text-sm">
                     <a href={it.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
-                      {it.title || it.url} <ExternalLink className="h-3 w-3" strokeWidth={1.6} />
+                      {it.title || it.url} <Open className="size-3" />
                     </a>
                     {it.summary && <p className="line-clamp-2 text-xs text-muted-foreground">{it.summary}</p>}
                   </li>

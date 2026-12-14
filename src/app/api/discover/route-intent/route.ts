@@ -3,7 +3,7 @@ import { z } from "zod";
 import { generateObject } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { VALID_TOOL_IDS, heuristicRoute, filterParams, toolMenu } from "@/lib/intent-router";
 
 const MODEL = process.env.OPENAI_REFINER_MODEL ?? "gpt-5-mini";
@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
     // Tight limit: a human can't meaningfully type more than a few distinct
     // intents a minute, and this call hits a paid vendor (OpenAI) uncredited.
     const rate = await checkRateLimit(`route-intent:${user.id}`, 12, 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many requests" });
 
     const parsed = schema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "Say what you want to find." }, { status: 400 });

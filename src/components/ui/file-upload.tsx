@@ -5,7 +5,7 @@ import {
   FileUpload as ArkFileUpload,
   useFileUploadContext as useArkFileUploadContext,
 } from "@ark-ui/react/file-upload";
-import { UploadIcon, XIcon } from "lucide-react";
+import { Dismiss, Upload } from "@/components/jiggicons";
 import type React from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -83,7 +83,7 @@ export const FileUploadDropzoneIcon = (
       data-slot="file-upload-dropzone-icon"
       {...rest}
     >
-      {children || <UploadIcon />}
+      {children || <Upload />}
     </ark.div>
   );
 };
@@ -201,7 +201,7 @@ export const FileUploadList = (props: FileUploadListProps) => {
                 size="icon-xs"
                 variant="ghost"
               >
-                <XIcon />
+                <Dismiss />
               </Button>
             </FileUploadItemDeleteTrigger>
           </FileUploadItem>

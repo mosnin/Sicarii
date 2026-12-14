@@ -55,7 +55,7 @@ export function ProductDemo() {
             className="bg-card"
             closeButtonClassName="text-foreground bg-background/80 hover:bg-background border border-border"
           >
-            <div className="flex h-full w-full flex-col p-4 pt-16 sm:p-8 sm:pt-16">
+            <div className="flex size-full flex-col p-4 pt-16 sm:p-8 sm:pt-16">
               <div className="mx-auto w-full max-w-6xl flex-1 overflow-hidden rounded-[8px] border border-border">
                 <div style={{ position: "relative", paddingBottom: "calc(49.26605504587156% + 41px)", height: 0, width: "100%" }}>
                   <iframe

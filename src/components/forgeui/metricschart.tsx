@@ -79,7 +79,7 @@ const AX = 230;
 const SERIES = [
   {
     key: "green",
-    color: "#10b981",
+    color: "var(--success)",
     fill: "url(#mc-green)",
     pts: [
       [0, 196],
@@ -99,7 +99,7 @@ const SERIES = [
   },
   {
     key: "red",
-    color: "#ef4444",
+    color: "var(--destructive)",
     fill: "url(#mc-red)",
     pts: [
       [0, 214],
@@ -119,7 +119,7 @@ const SERIES = [
   },
   {
     key: "gray",
-    color: "#8b909a",
+    color: "var(--muted-foreground)",
     fill: "url(#mc-gray)",
     pts: [
       [0, 230],
@@ -140,9 +140,9 @@ const SERIES = [
 ];
 
 const ROWS = [
-  { color: "#10b981", label: "Active users", value: "2,480" },
-  { color: "#ef4444", label: "New signups", value: "1,320" },
-  { color: "#8b909a", label: "Upgrades", value: "640" },
+  { color: "var(--success)", label: "Active users", value: "2,480" },
+  { color: "var(--destructive)", label: "New signups", value: "1,320" },
+  { color: "var(--muted-foreground)", label: "Upgrades", value: "640" },
 ];
 
 const CARD =
@@ -151,27 +151,26 @@ const CARD =
 const MetricsChart = () => {
   return (
     <FitScale width={460} height={260}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <svg
           viewBox="0 0 460 260"
-          className="absolute inset-0 h-full w-full"
+          className="absolute inset-0 size-full"
           fill="none"
         >
           <defs>
             <linearGradient id="mc-green" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#10b981" stopOpacity="0.12" />
-              <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+              <stop offset="0%" stopColor="var(--success)" stopOpacity="0.12" />
+              <stop offset="100%" stopColor="var(--success)" stopOpacity="0" />
             </linearGradient>
             <linearGradient id="mc-red" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#ef4444" stopOpacity="0.12" />
-              <stop offset="100%" stopColor="#ef4444" stopOpacity="0" />
+              <stop offset="0%" stopColor="var(--destructive)" stopOpacity="0.12" />
+              <stop offset="100%" stopColor="var(--destructive)" stopOpacity="0" />
             </linearGradient>
             <linearGradient id="mc-gray" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#8b909a" stopOpacity="0.1" />
-              <stop offset="100%" stopColor="#8b909a" stopOpacity="0" />
+              <stop offset="0%" stopColor="var(--muted-foreground)" stopOpacity="0.1" />
+              <stop offset="100%" stopColor="var(--muted-foreground)" stopOpacity="0" />
             </linearGradient>
           </defs>
-
           {[...SERIES].reverse().map((s) => (
             <path
               key={`area-${s.key}`}
@@ -200,7 +199,6 @@ const MetricsChart = () => {
             strokeWidth="1"
             strokeDasharray="3 3"
           />
-
           {SERIES.map((s) => {
             const y = s.pts.find((p) => p[0] === AX)![1];
             return (
@@ -216,12 +214,10 @@ const MetricsChart = () => {
             );
           })}
         </svg>
-
         <div className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-[linear-gradient(to_right,var(--color-white),transparent)] dark:bg-[linear-gradient(to_right,var(--color-black),transparent)]" />
         <div className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-[linear-gradient(to_left,var(--color-white),transparent)] dark:bg-[linear-gradient(to_left,var(--color-black),transparent)]" />
         <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-[linear-gradient(to_bottom,var(--color-white),transparent)] dark:bg-[linear-gradient(to_bottom,var(--color-black),transparent)]" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-[linear-gradient(to_top,var(--color-white),transparent)] dark:bg-[linear-gradient(to_top,var(--color-black),transparent)]" />
-
         <div
           className={`absolute top-14 left-10 w-44 rounded-xl px-3.5 py-3 ${CARD}`}
         >
@@ -229,7 +225,7 @@ const MetricsChart = () => {
             {ROWS.map((r) => (
               <div key={r.label} className="flex items-center gap-2">
                 <span
-                  className="size-2 shrink-0 rounded-full"
+                  className="size-2 shrink-0 rounded-xs"
                   style={{ backgroundColor: r.color }}
                 />
                 <span className="text-[12px] text-neutral-500 dark:text-neutral-400">

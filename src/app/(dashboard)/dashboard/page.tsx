@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { getDbUser } from "@/lib/server-user";
 import { prisma } from "@/lib/prisma";
-import { Prisma } from "@prisma/client";
 import { DashboardOverview } from "@/components/dashboard/dashboard-overview";
 import { DashboardPreloader } from "@/components/dashboard/dashboard-preloader";
 import { hasCompletedFirstRun } from "@/lib/welcome-orchestrator";
@@ -55,28 +54,13 @@ export default async function DashboardPage() {
     redirect("/welcome");
   }
 
-  const [totalContacts, totalCompanies, enriched, inConversation, radarActive] = user
-    ? await Promise.all([
-        prisma.contact.count({ where: { userId: user.id } }),
-        prisma.entity.count({ where: { userId: user.id } }),
-        prisma.contact.count({
-          where: {
-            userId: user.id,
-            enrichment: { not: Prisma.AnyNull },
-          },
-        }),
-        prisma.contact.count({
-          where: {
-            userId: user.id,
-            status: { in: ["CONTACTED", "REPLIED", "QUALIFIED"] },
-          },
-        }),
-        prisma.intentMonitor.count({ where: { userId: user.id, active: true } }),
-      ])
-    : [0, 0, 0, 0, 0];
+  const [totalContacts, totalCompanies] = await Promise.all([
+    prisma.contact.count({ where: { userId: user.id } }),
+    prisma.entity.count({ where: { userId: user.id } }),
+  ]);
 
-  // The living-state number on the dashboard's Radar line.
-  const radarSignals = user ? await recentRadarSignals(user.id) : 0;
+  // New radar signals, one of the "Needs you" lines.
+  const radarSignals = await recentRadarSignals(user.id);
 
   // "Needs you": the everyday worklist. Cheap counts that answer "what should I
   // do now" the moment a returning user lands - replies waiting, follow-ups due,
@@ -124,12 +108,6 @@ export default async function DashboardPage() {
       <DashboardPreloader name={user?.firstName ?? ""} />
       <DashboardOverview
         firstName={user?.firstName}
-        totalContacts={totalContacts}
-        totalCompanies={totalCompanies}
-        enriched={enriched}
-        inConversation={inConversation}
-        radarActive={radarActive}
-        radarSignals={radarSignals}
         pulse={pulse}
         isEmpty={totalContacts === 0 && totalCompanies === 0}
         needs={{ replied, dueFollowup, toEnrich, radarSignals }}

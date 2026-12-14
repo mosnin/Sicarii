@@ -112,6 +112,12 @@ export function runEnvDoctor(env: Env = process.env): DoctorReport {
           env,
           "Verifies /api/webhooks/clerk (user + org sync)."
         ),
+        allOrNothing(
+          "Sign in with Admetos",
+          ["ADMETOS_ISSUER", "ADMETOS_CLIENT_ID", "ADMETOS_CLIENT_SECRET"],
+          env,
+          "Optional. All three set makes Admetos the only sign-in (docs/admetos.md); partial means it stays off."
+        ),
       ],
     },
     {
@@ -297,7 +303,7 @@ export function runEnvDoctor(env: Env = process.env): DoctorReport {
           env,
           "Required so the public /api/inngest route rejects forged invocations."
         ),
-        optionalKey("Cron secret", "CRON_SECRET", env, "Bearer token protecting the provenance re-verify cron route."),
+        optionalKey("Cron secret", "CRON_SECRET", env, "Bearer token protecting the provenance re-verify cron route and the Admetos dead letters route."),
       ],
     },
   ];

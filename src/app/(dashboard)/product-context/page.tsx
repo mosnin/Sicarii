@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { FloatIn } from "@/components/ui/float-in";
 import { AsciiField } from "@/components/dashboard/ascii-field";
 import { getDbUser } from "@/lib/server-user";
@@ -19,7 +20,7 @@ export default async function ProductContextPage() {
       {/* Header */}
       <FloatIn delay={0}>
         <div className="relative overflow-hidden rounded-[8px] border border-border bg-card">
-          <AsciiField className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.12] dark:opacity-30" />
+          <AsciiField className="pointer-events-none absolute inset-0 size-full opacity-[0.12] dark:opacity-30" />
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_30%_0%,rgba(90,176,232,0.10),transparent_60%)]" />
           <div className="relative z-10 px-4 py-6 sm:px-6 sm:py-8">
             <p className="text-xs font-medium text-primary/80">Scalar // Context</p>
@@ -29,6 +30,9 @@ export default async function ProductContextPage() {
               so outreach is informed instead of generic. The better this is, the
               sharper every agent touch becomes.
             </p>
+            <Link href="/skills" className="mt-3 inline-flex text-sm font-medium text-primary hover:underline">
+              Skills: playbooks for operating Scalar
+            </Link>
           </div>
         </div>
       </FloatIn>

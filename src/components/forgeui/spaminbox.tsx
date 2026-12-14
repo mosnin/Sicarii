@@ -63,13 +63,12 @@ const AREA = `${LINE} L504,260 L0,260 Z`;
 const SpamInbox = () => {
   return (
     <FitScale width={460} height={300}>
-      <div className="relative h-full w-full overflow-hidden">
+      <div className="relative size-full overflow-hidden">
         <div className="absolute" style={{ left: 96, top: 58 }}>
           <div
             className="absolute rounded-3xl bg-neutral-100 shadow-[0_18px_50px_-24px_rgba(0,0,0,0.22)] ring-1 ring-neutral-200 dark:bg-[#0f0f0f] dark:ring-[#242424]"
             style={{ left: -48, top: 30, width: 490, height: 300 }}
           />
-
           <div
             className="relative rounded-3xl bg-neutral-100 p-2 shadow-[0_26px_64px_-26px_rgba(0,0,0,0.28)] ring-1 ring-neutral-200 dark:bg-[#0f0f0f] dark:shadow-[0_30px_70px_-26px_rgba(0,0,0,0.8)] dark:ring-[#242424]"
             style={{ width: 520 }}
@@ -80,18 +79,14 @@ const SpamInbox = () => {
             >
               <div className="flex h-12 items-center border-b border-neutral-200/70 px-5 dark:border-white/10">
                 <div className="flex gap-2">
-                  <span className="size-2.5 rounded-full bg-neutral-300 dark:bg-neutral-700" />
-                  <span className="size-2.5 rounded-full bg-neutral-300 dark:bg-neutral-700" />
-                  <span className="size-2.5 rounded-full bg-neutral-300 dark:bg-neutral-700" />
                 </div>
               </div>
-
               <div className="relative" style={{ height: 260 }}>
                 <svg
                   viewBox="0 0 504 260"
                   fill="none"
                   preserveAspectRatio="none"
-                  className="h-full w-full text-emerald-500 dark:text-emerald-400"
+                  className="size-full text-emerald-500 dark:text-emerald-400"
                 >
                   <defs>
                     <linearGradient id="sbArea" x1="0" y1="0" x2="0" y2="1">
@@ -107,7 +102,6 @@ const SpamInbox = () => {
                       />
                     </linearGradient>
                   </defs>
-
                   <path d={AREA} fill="url(#sbArea)" />
                   <path
                     d={LINE}
@@ -117,7 +111,6 @@ const SpamInbox = () => {
                     vectorEffect="non-scaling-stroke"
                   />
                 </svg>
-
                 <div className="absolute top-2 left-3 flex items-baseline gap-2">
                   <p className="text-lg font-medium tracking-tight text-neutral-700 tabular-nums dark:text-neutral-300">
                     $12,480
@@ -130,7 +123,6 @@ const SpamInbox = () => {
             </div>
           </div>
         </div>
-
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 right-0 z-10 w-28 bg-linear-to-l from-white to-transparent dark:from-black"

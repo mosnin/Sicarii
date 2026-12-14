@@ -41,7 +41,7 @@ export const SidePanel = forwardRef<HTMLDivElement, PanelContainerProps>(
       <ResizablePanel>
         <motion.div
           className={cn(
-            "rounded-r-[44px] border border-l-0 border-border bg-card w-[160px] md:w-[260px]",
+            "rounded-r-[44px] border border-l-0 border-border bg-card w-40 md:w-65",
             className
           )}
           animate={panelOpen ? "open" : "closed"}

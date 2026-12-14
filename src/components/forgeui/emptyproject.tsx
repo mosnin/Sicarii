@@ -60,8 +60,8 @@ function FitScale({
 const EmptyProject = () => {
   return (
     <FitScale width={460} height={300}>
-      <div className="relative h-full w-full overflow-hidden">
-        <div className="flex h-full w-full flex-col items-center justify-center gap-7 px-6">
+      <div className="relative size-full overflow-hidden">
+        <div className="flex size-full flex-col items-center justify-center gap-7 px-6">
           <div className="relative h-40 w-96">
             <div
               aria-hidden="true"

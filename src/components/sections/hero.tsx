@@ -5,8 +5,9 @@ import Link from "next/link";
 import { motion, useScroll, useTransform, useReducedMotion } from "motion/react";
 import { AsciiField } from "@/components/dashboard/ascii-field";
 import { RotatingWord } from "@/components/ui/rotating-word";
+import { Reveal06 } from "@/components/reveal-06/Reveal06";
 import { LiveDemo } from "@/components/marketing/live-demo";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/jiggicons";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -36,7 +37,7 @@ export function HeroSection() {
       className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background px-4 pb-24 pt-28 sm:px-6 sm:pt-32 lg:px-8"
     >
       <motion.div style={reduce ? undefined : { y: asciiY }} className="absolute inset-0">
-        <AsciiField className="absolute inset-0 h-full w-full opacity-30 dark:opacity-25" cell={14} speed={0.09} gradient />
+        <AsciiField className="absolute inset-0 size-full opacity-30 dark:opacity-25" cell={14} speed={0.09} gradient />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(90,176,232,0.12),transparent_55%)]" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom,rgba(90,176,232,0.05),transparent_55%)]" />
         {/* fade the field into the page so the demo below sits on clean ground */}
@@ -60,7 +61,9 @@ export function HeroSection() {
           <span className="block">
             <RotatingWord words={["Lead", "Company", "People", "Intent"]} className="text-gradient-orange" />
           </span>
-          <span className="block">intelligence at agent speed</span>
+          <span className="block">
+            <Reveal06>intelligence at agent speed</Reveal06>
+          </span>
         </motion.h1>
 
         <motion.p variants={item} className="max-w-2xl text-lg text-fg-secondary sm:text-xl">
@@ -75,7 +78,7 @@ export function HeroSection() {
             className="inline-flex h-10 items-center gap-2 rounded-[8px] bg-primary px-5 text-base font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
             Get started
-            <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
+            <ArrowRight className="size-4" />
           </Link>
           <Link
             href="/#how-it-works"

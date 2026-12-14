@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { OpError } from "@/lib/crm-operations";
 import { shareContactToWorkspace } from "@/lib/share";
 
@@ -24,7 +24,7 @@ export async function POST(
     const { id } = await params;
     const rate = await checkRateLimit(`share:${ctx.actor.id}`, 30, 60_000);
     if (!rate.success) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+      return refusal(rate, { message: "Too many requests" });
     }
     const parsed = shareSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) {

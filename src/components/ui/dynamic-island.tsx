@@ -293,7 +293,7 @@ const useScheduledAnimations = (
 
 const DynamicIslandContainer = ({ children }: { children: ReactNode }) => {
   return (
-    <div className="z-10 flex h-full w-full items-end justify-center bg-transparent">
+    <div className="z-10 flex size-full items-end justify-center bg-transparent">
       {children}
     </div>
   )
@@ -387,7 +387,7 @@ const DynamicIslandContent = ({
     <motion.div
       id={id}
       className={cn(
-        "mx-auto h-0 w-0 items-center justify-center overflow-hidden rounded-[8px] border border-border bg-background text-center text-[13px] text-foreground shadow-lg",
+        "mx-auto size-0 items-center justify-center overflow-hidden rounded-[8px] border border-border bg-background text-center text-[13px] text-foreground shadow-lg",
         className,
       )}
       animate={{

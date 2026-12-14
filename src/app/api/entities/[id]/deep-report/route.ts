@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { generateObject } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { analyzeSite, firecrawlSearch, isFirecrawlConfigured } from "@/lib/firecrawl";
 import { isMeaningful } from "@/lib/exa";
 import { OpError } from "@/lib/crm-operations";
@@ -70,7 +71,7 @@ export async function POST(
     const { id } = await params;
 
     const rate = await checkRateLimit(`deep-report:${user.id}`, 4, 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many requests" });
 
     if (!process.env.OPENAI_API_KEY) {
       return NextResponse.json({ error: "Deep report needs OPENAI_API_KEY." }, { status: 501 });
@@ -161,21 +162,28 @@ For keyDecisionMakers, include only real named people (executives/leaders) with 
       const email = emailRaw && emailRaw.includes("@") &&
         (!entityDomain || sameCompany(emailRaw.split("@")[1], entityDomain)) ? emailRaw : undefined;
       if (email && existingEmails.has(email)) continue;
-      await prisma.contact.create({
-        data: {
-          userId: user.id,
-          entityId: id,
-          name,
-          email: email ?? null,
-          title: isMeaningful(p.title) ? p.title : null,
-          linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
-          company: entity.name,
-          website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
-          status: "NEW",
-          source: "deep-report",
-          tags: ["report"],
-        },
-      });
+      await withEvents(
+        // The contact and its event commit together (Admetos ADR 0060).
+        (tx) =>
+          tx.contact.create({
+            select: { id: true },
+            data: {
+              userId: user.id,
+              entityId: id,
+              name,
+              email: email ?? null,
+              title: isMeaningful(p.title) ? p.title : null,
+              linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
+              company: entity.name,
+              website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
+              status: "NEW",
+              source: "deep-report",
+              tags: ["report"],
+            },
+          }),
+        (tx, made, cfg) => queueContactEvent(tx, cfg, made.id, "contact.created"),
+        prisma,
+      );
       created++;
     }
 

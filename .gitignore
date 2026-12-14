@@ -43,3 +43,9 @@ next-env.d.ts
 
 # Agent worktrees (ephemeral, created by Claude Code background agents)
 .claude/worktrees/
+
+# Prisma client, generated on install (prisma generate)
+/src/generated/
+
+# Jiggicons drawings are licensed to the key holder: rebuilt by scripts/sync-jiggicons.mjs
+/src/components/jiggicons/

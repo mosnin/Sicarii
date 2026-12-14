@@ -10,7 +10,6 @@ const ChatThread = () => {
         }
         .ct-dot { animation: ct-blink 1.3s ease-in-out infinite; }
       `}</style>
-
       <div className="w-full max-w-xs">
         <div className="mb-2 flex items-baseline gap-2">
           <span className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
@@ -26,7 +25,6 @@ const ChatThread = () => {
           </p>
         </div>
       </div>
-
       <div className="w-full max-w-xs">
         <div className="mb-2 flex items-baseline gap-2">
           <span className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
@@ -40,18 +38,6 @@ const ChatThread = () => {
           <div className="flex items-center gap-2">
             <span className="text-sm text-white/95">Working</span>
             <div className="flex gap-1">
-              <span
-                className="ct-dot size-1.5 rounded-full bg-white/90"
-                style={{ animationDelay: "0ms" }}
-              />
-              <span
-                className="ct-dot size-1.5 rounded-full bg-white/90"
-                style={{ animationDelay: "160ms" }}
-              />
-              <span
-                className="ct-dot size-1.5 rounded-full bg-white/90"
-                style={{ animationDelay: "320ms" }}
-              />
             </div>
           </div>
         </div>

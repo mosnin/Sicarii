@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "motion/react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/jiggicons";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { AsciiField } from "@/components/dashboard/ascii-field";
@@ -56,7 +56,7 @@ export default function IntegrationsPage() {
         {/* Hero */}
         <section className="relative overflow-hidden py-24 sm:py-32">
           <AsciiField
-            className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.10] dark:opacity-[0.20]"
+            className="pointer-events-none absolute inset-0 size-full opacity-[0.10] dark:opacity-[0.20]"
             cell={14}
             speed={0.06}
             gradient
@@ -78,7 +78,7 @@ export default function IntegrationsPage() {
                 className="inline-flex h-10 items-center gap-2 rounded-[8px] bg-primary px-5 text-base font-medium text-primary-foreground transition-colors hover:bg-primary/90"
               >
                 Get started
-                <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
+                <ArrowRight className="size-4" />
               </Link>
               <Link
                 href="/security"
@@ -89,7 +89,6 @@ export default function IntegrationsPage() {
             </div>
           </div>
         </section>
-
         {/* Interactive connection demo */}
         <section className="py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -108,7 +107,6 @@ export default function IntegrationsPage() {
             </div>
           </div>
         </section>
-
         {/* Agents */}
         <section className="bg-surface py-24 sm:py-32">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -137,7 +135,6 @@ export default function IntegrationsPage() {
             </div>
           </div>
         </section>
-
         {/* Capabilities */}
         <section className="py-24 sm:py-32">
           <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
@@ -157,14 +154,12 @@ export default function IntegrationsPage() {
                   transition={{ duration: 0.25, delay: index * 0.06, ease: easeOut }}
                   className="flex items-start gap-3 rounded-[8px] border border-border bg-background p-4"
                 >
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
                   <span className="text-sm text-foreground/80">{cap}</span>
                 </motion.div>
               ))}
             </div>
           </div>
         </section>
-
         {/* Steps */}
         <section className="bg-surface py-24 sm:py-32">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

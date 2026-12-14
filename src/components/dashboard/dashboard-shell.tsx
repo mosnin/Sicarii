@@ -1,16 +1,19 @@
 "use client";
 
 /**
- * DashboardShell - the signed-in app frame, laid out the way Twenty lays out
- * its CRM, in Scalar's colors and with its ASCII signature: a persistent gray navigation drawer on the left and the page in a
- * white, hairline-bordered panel with a slim top bar.
+ * DashboardShell - the signed-in app frame. Adapted from yoji (Apache-2.0):
+ * the window holds a sidebar that sits on the window colour with nothing
+ * behind it, and the page is ONE inset card with a lit top edge and a 52px
+ * view header (title, then one line under it). Scalar keeps its own tokens,
+ * the baby-blue accent, the 4/8px radii, its motion curve and the ASCII
+ * whisper behind the sidebar. Geometry lives in globals.css (`.shell-*`).
  *
- * - Desktop (>= lg): the drawer is open by default and can be collapsed; the
- *   choice persists in localStorage. Collapsed, the top bar shows an expand
- *   button. The page panel scrolls on its own, like Twenty's record views.
- * - Mobile (< lg): no drawer. A flat bottom tab bar carries the nav, and the
- *   top bar keeps the workspace switcher, theme toggle and account menu.
- * - "Apps" opens the launchpad: a command-menu style overlay of every area.
+ * - From 1240px the sidebar is 236px, 200px under it, and an 84px icon rail
+ *   from 768 to 980px. It can be hidden: it slides out to the left over
+ *   0.25s and the card takes its width; the choice persists in localStorage.
+ * - Under 768px (the phone): no sidebar. The card is full-bleed, the view
+ *   header carries the logo and account controls, and a flat bottom tab bar
+ *   carries the nav (DESIGN.md section 8).
  * - Respects `prefers-reduced-motion` (instant, no slides).
  *
  * MobileNavContext: exposes `navOpen: boolean` to descendants so the agent
@@ -28,26 +31,12 @@ import {
 import Link from "next/link";
 import { LogoMark } from "@/components/brand/logo-mark";
 import { usePathname } from "next/navigation";
-import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { UserButton, OrganizationSwitcher } from "@clerk/nextjs";
+import { AccountControl, AccountControlsProvider, WorkspaceControl } from "@/components/dashboard/account-controls";
 import { AsciiField } from "@/components/dashboard/ascii-field";
-import {
-  Home,
-  Radar,
-  Telescope,
-  Users,
-  Crosshair,
-  BookOpen,
-  LayoutGrid,
-  X,
-  ChevronRight,
-  PanelLeft,
-  PanelLeftClose,
-  Settings,
-  Gauge,
-} from "lucide-react";
+import { Binoculars, BookOpen, DataBarVertical, Gauge, Home, PanelLeft, PanelLeftContract, People, Radar, Settings, Target } from "@/components/jiggicons";
+import type { JiggiconAnimate, JiggiconVariant } from "jiggicons-react";
 
 // ── MobileNavContext ──────────────────────────────────────────────────────────
 
@@ -61,8 +50,9 @@ export function useMobileNav() {
 
 // ── Shared nav data ──────────────────────────────────────────────────────────
 
-// Icons may be lucide icons or our own brand mark; both accept className.
-type NavIcon = ComponentType<{ className?: string; strokeWidth?: number }>;
+// Icons are Jiggicons or our own brand mark; both accept className. The
+// active row draws its Jiggicon solid; the mark ignores the variant.
+type NavIcon = ComponentType<{ className?: string; variant?: JiggiconVariant; animate?: JiggiconAnimate }>;
 
 type NavItem = {
   label: string;
@@ -78,11 +68,12 @@ const ScalarLogoIcon: NavIcon = ({ className }) => <LogoMark className={classNam
 
 export const NAV_ITEMS: NavItem[] = [
   { label: "Home", href: "/dashboard", icon: Home, section: "workspace" },
-  { label: "Discover", href: "/discover", icon: Telescope, section: "workspace" },
+  { label: "Discover", href: "/discover", icon: Binoculars, section: "workspace" },
   { label: "Radar", href: "/radar", icon: Radar, section: "workspace" },
-  { label: "CRM", href: "/crm", icon: Users, section: "workspace" },
-  { label: "Field", href: "/field", icon: Crosshair, section: "workspace" },
+  { label: "CRM", href: "/crm", icon: People, section: "workspace" },
+  { label: "Field", href: "/field", icon: Target, section: "workspace" },
   { label: "Autopilot", href: "/autopilot", icon: Gauge, section: "workspace" },
+  { label: "Insights", href: "/insights", icon: DataBarVertical, section: "workspace" },
   { label: "Scalar", href: "/agent", icon: ScalarLogoIcon, section: "agent" },
   { label: "Context", href: "/product-context", icon: BookOpen, section: "agent" },
   { label: "Settings", href: "/settings", icon: Settings, section: "system" },
@@ -93,86 +84,39 @@ const NAV_SECTIONS: { key: NavItem["section"]; label: string | null }[] = [
   { key: "agent", label: "Agent" },
 ];
 
-// ── Launchpad data ───────────────────────────────────────────────────────────
-
-type Tile = {
-  label: string;
-  href: string;
-  description: string;
-  highlight?: boolean;
-};
-
-const LAUNCHPAD_TILES: Tile[] = [
-  {
-    label: "Dashboard",
-    href: "/dashboard",
-    description:
-      "Your CRM at a glance - pipeline health, recent activity, and agent status.",
-  },
-  {
-    label: "Discover",
-    href: "/discover",
-    description:
-      "AI-powered lead discovery - find the right people before they find you.",
-  },
-  {
-    label: "CRM",
-    href: "/crm",
-    description:
-      "Your contact and entity database - enriched, organised, and always current.",
-  },
-  {
-    label: "Scalar",
-    href: "/agent",
-    description:
-      "Talk to Scalar, your agent. Search, enrich, and orchestrate your pipeline in plain language.",
-    highlight: true,
-  },
-  {
-    label: "Product Context",
-    href: "/product-context",
-    description:
-      "Ground your agents in your product - positioning, ICP, and message fit.",
-  },
-  {
-    label: "Radar",
-    href: "/radar",
-    description:
-      "Scheduled scans for in-market signals. Auto-add new records, or review run history.",
-  },
-  {
-    label: "Field",
-    href: "/field",
-    description:
-      "Customer segments + agentic pipelines. Build a segment from a prompt, then work the deals.",
-  },
-  {
-    label: "Autopilot",
-    href: "/autopilot",
-    description:
-      "Approve a budgeted spend plan once, then let Scalar run discovery, enrichment, and outreach unsupervised within the cap.",
-  },
-  {
-    label: "Skills",
-    href: "/skills",
-    description:
-      "Ready-made playbooks for operating Scalar. Copy or download as .md for your agent.",
-  },
-  {
-    label: "Settings",
-    href: "/settings",
-    description:
-      "Account, API keys, workspace, and integration preferences.",
-  },
+// Pages reached from inside another page rather than from the sidebar. Their
+// parent's row stays active and the view header reads "Parent / Page".
+const SUB_PAGES: { label: string; href: string; parent: string }[] = [
+  { label: "Skills", href: "/skills", parent: "/product-context" },
 ];
 
-const CAPABILITIES = ["Discover", "Enrich", "Converse", "Close"];
+// The one line under each view's title in the view header.
+const VIEW_SUBTITLES: Record<string, string> = {
+  "/dashboard": "What needs you",
+  "/discover": "Pull real companies and people into your CRM",
+  "/radar": "Standing scans for in-market signals",
+  "/crm": "Businesses and the people inside them, owned and enriched",
+  "/field": "Segments from a prompt, worked as pipelines",
+  "/autopilot": "A budget you approve once, run on a schedule",
+  "/insights": "Pipeline, revenue and signals over time",
+  "/agent": "Talk to Scalar",
+  "/product-context": "What you sell, read before every action",
+  "/settings": "Your account, agent access and connections",
+};
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 function isActivePath(pathname: string, href: string) {
   if (href === "/dashboard") return pathname === "/dashboard";
   return pathname === href || pathname.startsWith(href + "/");
+}
+
+/** A nav row is active on its own pages and on the sub-pages it owns. */
+function isActiveItem(pathname: string, href: string) {
+  return (
+    isActivePath(pathname, href) ||
+    SUB_PAGES.some((p) => p.parent === href && isActivePath(pathname, p.href))
+  );
 }
 
 // Readable names for the sub-routes that show up in the top bar breadcrumb.
@@ -184,13 +128,20 @@ const SEGMENT_LABELS: Record<string, string> = {
 
 /** Breadcrumb for the page top bar: the owning nav item plus one sub-level. */
 function useBreadcrumb(pathname: string) {
+  const sub = SUB_PAGES.find((p) => isActivePath(pathname, p.href));
+  if (sub) {
+    const parent = NAV_ITEMS.find((i) => i.href === sub.parent);
+    if (parent) {
+      return {
+        root: { label: parent.label, href: parent.href, icon: parent.icon as NavIcon | null },
+        leaf: sub.label as string | null,
+      };
+    }
+  }
   const item = NAV_ITEMS.find((i) => isActivePath(pathname, i.href));
-  const extra = LAUNCHPAD_TILES.find((t) => isActivePath(pathname, t.href));
   const root = item
     ? { label: item.label, href: item.href, icon: item.icon as NavIcon | null }
-    : extra
-      ? { label: extra.label, href: extra.href, icon: null }
-      : null;
+    : null;
   if (!root) return { root: null, leaf: null as string | null };
 
   const rest = pathname.slice(root.href.length).split("/").filter(Boolean);
@@ -205,9 +156,7 @@ function useBreadcrumb(pathname: string) {
   return { root, leaf };
 }
 
-const SIDEBAR_WIDTH = 220; // px - Twenty's navigation drawer width
 const STORAGE_KEY = "scalar-sidebar";
-const DRAWER_EASE = [0.16, 1, 0.3, 1] as const;
 
 // ── NavRow ───────────────────────────────────────────────────────────────────
 
@@ -223,148 +172,95 @@ function NavRow({
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
-      className={cn(
-        "group flex h-7 items-center gap-2 rounded-[4px] px-1.5 text-sm transition-colors duration-100",
-        active
-          ? "bg-pressed font-medium text-foreground"
-          : "text-fg-secondary hover:bg-hover hover:text-foreground"
-      )}
+      aria-label={item.label}
+      title={item.label}
+      className="nav-row"
     >
-      <Icon
-        className={cn(
-          "h-4 w-4 shrink-0",
-          active ? "text-foreground" : "text-fg-secondary group-hover:text-foreground"
-        )}
-        strokeWidth={active ? 2 : 1.6}
-      />
-      <span className="truncate">{item.label}</span>
+      <Icon variant={active ? "solid" : "outline"} className="size-4 shrink-0" />
+      <span className="nav-label">{item.label}</span>
     </Link>
   );
 }
 
-// ── Sidebar (desktop navigation drawer) ──────────────────────────────────────
+// ── Sidebar (on the window, from 768px) ──────────────────────────────────────
 
-function Sidebar({
-  onCollapse,
-  onOpenLaunchpad,
-  launchpadOpen,
-}: {
-  onCollapse: () => void;
-  onOpenLaunchpad: () => void;
-  launchpadOpen: boolean;
-}) {
+function Sidebar({ onCollapse }: { onCollapse: () => void }) {
   const pathname = usePathname();
   const settings = NAV_ITEMS.find((i) => i.section === "system");
 
   return (
-    <nav
-      className="relative flex h-full flex-col gap-3 px-2 pb-2 pt-3"
-      style={{ width: SIDEBAR_WIDTH }}
-      aria-label="Primary sidebar"
-    >
-      {/* The ASCII signature, a whisper behind the drawer. */}
-      <AsciiField className="pointer-events-none absolute inset-0 -z-0 h-full w-full opacity-[0.14] dark:opacity-30" />
-      {/* ── Workspace header ── */}
-      <div className="group/ws relative flex h-7 items-center justify-between gap-1 pl-1">
-        <Link
-          href="/dashboard"
-          className="flex min-w-0 items-center gap-2 rounded-[4px] px-0.5 py-0.5 transition-colors hover:bg-hover"
-        >
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border border-border bg-background">
-            <LogoMark className="h-3.5 w-3.5" />
+    <>
+      {/* The ASCII signature, a whisper behind the sidebar. */}
+      <AsciiField className="pointer-events-none absolute inset-0 -z-0 size-full opacity-[0.14] dark:opacity-30" />
+
+      {/* ── Head: aligned with the card's view header ── */}
+      <div className="side-head group/ws relative">
+        <Link href="/dashboard" className="side-brand" aria-label="Scalar home">
+          <span className="flex size-5 shrink-0 items-center justify-center rounded-[4px] border border-border bg-background">
+            <LogoMark className="size-3.5" />
           </span>
-          <span className="truncate text-sm font-semibold text-foreground">Scalar</span>
+          <span className="side-brand-name truncate text-foreground">Scalar</span>
         </Link>
         <button
           type="button"
           onClick={onCollapse}
-          aria-label="Collapse sidebar"
-          className="flex h-6 w-6 items-center justify-center rounded-[4px] text-fg-tertiary opacity-0 transition-[opacity,background-color] duration-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100 group-hover/ws:opacity-100"
+          aria-label="Hide sidebar"
+          className="side-collapse ml-auto flex size-6 items-center justify-center rounded-[4px] text-fg-tertiary opacity-0 transition-opacity hover:bg-hover hover:text-foreground focus-visible:opacity-100 group-hover/ws:opacity-100"
         >
-          <PanelLeftClose className="h-4 w-4" strokeWidth={1.6} />
+          <PanelLeftContract className="size-4" />
         </button>
       </div>
 
       {/* Personal vs team context: switching orgs re-scopes every page to the
           shared workspace CRM. */}
-      <div className="relative px-0.5">
-        <OrganizationSwitcher
-          afterSelectOrganizationUrl="/dashboard"
-          afterSelectPersonalUrl="/dashboard"
-          appearance={{
-            elements: {
-              rootBox: "w-full",
-              organizationSwitcherTrigger:
-                "w-full justify-between rounded-[4px] px-1.5 py-1 text-sm hover:bg-hover focus:shadow-none",
-            },
-          }}
-        />
+      <div className="side-ws relative">
+        <WorkspaceControl />
       </div>
 
       {/* ── Nav sections ── */}
-      <div className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+      <nav aria-label="Primary sidebar" className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
         {NAV_SECTIONS.map((section) => (
           <div key={section.key} className="flex flex-col gap-px">
             {section.label && (
-              <p className="twenty-label flex h-6 items-center px-1.5">{section.label}</p>
+              <p className="side-sec">
+                <span className="side-sec-label">{section.label}</span>
+              </p>
             )}
             {NAV_ITEMS.filter((i) => i.section === section.key).map((item) => (
-              <NavRow key={item.href} item={item} active={isActivePath(pathname, item.href)} />
+              <NavRow key={item.href} item={item} active={isActiveItem(pathname, item.href)} />
             ))}
           </div>
         ))}
-      </div>
 
-      {/* ── Footer ── */}
-      <div className="relative flex flex-col gap-px">
-        <button
-          type="button"
-          onClick={onOpenLaunchpad}
-          aria-label="Open apps menu"
-          aria-haspopup="dialog"
-          aria-expanded={launchpadOpen}
-          className={cn(
-            "group flex h-7 w-full items-center gap-2 rounded-[4px] px-1.5 text-sm transition-colors duration-100",
-            launchpadOpen
-              ? "bg-pressed font-medium text-foreground"
-              : "text-fg-secondary hover:bg-hover hover:text-foreground"
+        {/* ── Footer ── */}
+        <div className="side-foot relative flex flex-col gap-px">
+          {settings && (
+            <NavRow item={settings} active={isActiveItem(pathname, settings.href)} />
           )}
-        >
-          <LayoutGrid className="h-4 w-4 shrink-0" strokeWidth={1.6} />
-          <span>Apps</span>
-        </button>
-        {settings && (
-          <NavRow item={settings} active={isActivePath(pathname, settings.href)} />
-        )}
-        <div className="mt-2 flex h-8 items-center justify-between border-t border-border pl-1 pt-2">
-          <UserButton showName appearance={{ elements: { userButtonBox: "flex-row-reverse gap-2 text-sm text-foreground", avatarBox: "h-5 w-5" } }} />
-          <ThemeToggle />
+          <div className="side-me">
+            <AccountControl />
+            <ThemeToggle />
+          </div>
         </div>
-      </div>
-    </nav>
+      </nav>
+    </>
   );
 }
 
 // ── MobileBottomNav - persistent bottom tab bar (mobile only) ─────────────────
 
-function MobileBottomNav({
-  onOpenLaunchpad,
-  launchpadOpen,
-}: {
-  onOpenLaunchpad: () => void;
-  launchpadOpen: boolean;
-}) {
+function MobileBottomNav() {
   const pathname = usePathname();
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       aria-label="Primary"
     >
       <div className="mx-auto flex max-w-xl items-center justify-around px-1 py-1">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
-          const active = isActivePath(pathname, item.href);
+          const active = isActiveItem(pathname, item.href);
           return (
             <Link
               key={item.href}
@@ -375,226 +271,80 @@ function MobileBottomNav({
             >
               <span
                 className={cn(
-                  "flex h-9 w-9 items-center justify-center rounded-[4px] transition-colors",
+                  "flex size-9 items-center justify-center rounded-[4px] transition-colors",
                   active ? "bg-pressed text-foreground" : "text-fg-tertiary"
                 )}
               >
-                <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 2 : 1.6} />
+                <Icon variant={active ? "solid" : "outline"} className="h-4.5 w-4.5" />
               </span>
             </Link>
           );
         })}
 
-        {/* Apps launcher */}
-        <button
-          type="button"
-          onClick={onOpenLaunchpad}
-          aria-label="Open apps menu"
-          aria-haspopup="dialog"
-          aria-expanded={launchpadOpen}
-          className="flex flex-1 items-center justify-center py-0.5"
-        >
-          <span
-            className={cn(
-              "flex h-9 w-9 items-center justify-center rounded-[4px] transition-colors",
-              launchpadOpen ? "bg-pressed text-foreground" : "text-fg-tertiary"
-            )}
-          >
-            <LayoutGrid className="h-[18px] w-[18px]" strokeWidth={1.6} />
-          </span>
-        </button>
       </div>
     </nav>
   );
 }
 
-// ── Launchpad ────────────────────────────────────────────────────────────────
+// ── ViewHeader ───────────────────────────────────────────────────────────────
 
-function Launchpad({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
-  const pathname = usePathname();
-
-  useEffect(() => {
-    document.body.style.overflow = open ? "hidden" : "";
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Apps menu"
-          className="fixed inset-0 z-[100] flex items-start justify-center px-3 pt-[10vh]"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
-        >
-          <button
-            type="button"
-            aria-label="Close apps menu"
-            onClick={onClose}
-            className="absolute inset-0 cursor-default bg-black/30"
-          />
-
-          <motion.div
-            initial={{ opacity: 0, y: 8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.98 }}
-            transition={{ duration: 0.18, ease: DRAWER_EASE }}
-            className="relative flex max-h-[80vh] w-full max-w-2xl flex-col overflow-hidden rounded-[8px] border border-border bg-background shadow-2xl"
-          >
-            <div className="flex h-10 shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5">
-              <div className="flex items-center gap-2 text-sm">
-                <LayoutGrid className="h-4 w-4 text-fg-tertiary" strokeWidth={1.6} />
-                <span className="font-medium text-foreground">Apps</span>
-                <span className="text-fg-tertiary">Everything in Scalar</span>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close"
-                className="flex h-7 w-7 items-center justify-center rounded-[4px] text-fg-tertiary transition-colors hover:bg-hover hover:text-foreground"
-              >
-                <X className="h-4 w-4" strokeWidth={1.6} />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-1.5">
-              <p className="twenty-label px-2 pb-1 pt-1.5">Navigate</p>
-              <ul className="flex flex-col gap-px">
-                {LAUNCHPAD_TILES.map((tile, i) => {
-                  const active = isActivePath(pathname, tile.href);
-                  return (
-                    <li key={tile.href}>
-                      <Link
-                        href={tile.href}
-                        onClick={onClose}
-                        className={cn(
-                          "group flex items-center gap-3 rounded-[4px] px-2 py-2 transition-colors",
-                          active ? "bg-pressed" : "hover:bg-hover"
-                        )}
-                      >
-                        <span className="w-5 shrink-0 font-mono text-xs tabular-nums text-fg-light">
-                          {String(i + 1).padStart(2, "0")}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span
-                            className={cn(
-                              "block text-sm font-medium",
-                              tile.highlight ? "text-primary" : "text-foreground"
-                            )}
-                          >
-                            {tile.label}
-                          </span>
-                          <span className="block truncate text-xs text-fg-tertiary">
-                            {tile.description}
-                          </span>
-                        </span>
-                        <ChevronRight
-                          className="h-4 w-4 shrink-0 text-fg-light opacity-0 transition-opacity group-hover:opacity-100"
-                          strokeWidth={1.6}
-                        />
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-
-            <div className="flex h-9 shrink-0 items-center gap-3 border-t border-border bg-surface px-3 text-xs text-fg-tertiary">
-              <span>What we do</span>
-              {CAPABILITIES.map((c) => (
-                <span key={c} className="text-fg-secondary">
-                  {c}
-                </span>
-              ))}
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
-}
-
-// ── PageTopBar ───────────────────────────────────────────────────────────────
-
-function PageTopBar({
+function ViewHeader({
   sidebarOpen,
   onExpand,
+  status,
 }: {
   sidebarOpen: boolean;
   onExpand: () => void;
+  status?: React.ReactNode;
 }) {
   const pathname = usePathname();
   const { root, leaf } = useBreadcrumb(pathname);
-  const Icon = root?.icon ?? null;
+  const subtitle = root ? VIEW_SUBTITLES[root.href] : undefined;
 
   return (
-    <header className="sticky top-0 z-30 flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/95 px-2 backdrop-blur-md sm:px-3">
-      <div className="flex min-w-0 items-center gap-1">
-        {!sidebarOpen && (
-          <button
-            type="button"
-            onClick={onExpand}
-            aria-label="Expand sidebar"
-            className="mr-1 hidden h-7 w-7 items-center justify-center rounded-[4px] text-fg-tertiary transition-colors hover:bg-hover hover:text-foreground lg:flex"
-          >
-            <PanelLeft className="h-4 w-4" strokeWidth={1.6} />
-          </button>
-        )}
-        {/* Mobile: the wordmark stands in for the drawer header. */}
-        <Link href="/dashboard" className="mr-1 flex items-center lg:hidden" aria-label="Scalar home">
-          <span className="flex h-6 w-6 items-center justify-center rounded-[4px] border border-border">
-            <LogoMark className="h-3.5 w-3.5" />
-          </span>
-        </Link>
-        {root && (
-          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1 text-sm">
-            <Link
-              href={root.href}
-              className={cn(
-                "flex min-w-0 items-center gap-1.5 rounded-[4px] px-1 py-0.5 transition-colors hover:bg-hover",
-                leaf ? "text-fg-tertiary" : "font-medium text-foreground"
-              )}
-            >
-              {Icon && <Icon className="h-4 w-4 shrink-0" strokeWidth={1.6} />}
-              <span className="truncate">{root.label}</span>
-            </Link>
-            {leaf && (
+    <header className="view-head">
+      {!sidebarOpen && (
+        <button
+          type="button"
+          onClick={onExpand}
+          aria-label="Show sidebar"
+          className="hidden size-7 shrink-0 items-center justify-center rounded-[4px] text-fg-tertiary transition-colors hover:bg-hover hover:text-foreground md:flex"
+        >
+          <PanelLeft className="size-4" />
+        </button>
+      )}
+      {/* Phone: the mark stands in for the sidebar head. */}
+      <Link href="/dashboard" className="flex shrink-0 items-center md:hidden" aria-label="Scalar home">
+        <span className="flex size-6 items-center justify-center rounded-[4px] border border-border">
+          <LogoMark className="size-3.5" />
+        </span>
+      </Link>
+      {root && (
+        <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span className="flex min-w-0 shrink-0 items-baseline gap-1.5">
+            {leaf ? (
               <>
+                <Link href={root.href} className="view-title text-fg-tertiary transition-colors hover:text-foreground">
+                  {root.label}
+                </Link>
                 <span className="text-fg-light">/</span>
-                <span className="truncate px-1 font-medium text-foreground">{leaf}</span>
+                <span className="view-title truncate">{leaf}</span>
               </>
+            ) : (
+              <span className="view-title">{root.label}</span>
             )}
-          </nav>
-        )}
-      </div>
+          </span>
+          {subtitle && !leaf && <span className="view-sub hidden sm:block">{subtitle}</span>}
+        </nav>
+      )}
 
-      {/* Mobile keeps account controls in the top bar (no drawer below lg). */}
-      <div className="flex items-center gap-1 lg:hidden">
-        <OrganizationSwitcher
-          afterSelectOrganizationUrl="/dashboard"
-          afterSelectPersonalUrl="/dashboard"
-        />
+      {status && <div className="ml-auto hidden md:flex">{status}</div>}
+
+      {/* Phone keeps the account controls in the view header (no sidebar). */}
+      <div className="ml-auto flex items-center gap-1 md:hidden">
+        <WorkspaceControl compact />
         <ThemeToggle />
-        <UserButton />
+        <AccountControl compact />
       </div>
     </header>
   );
@@ -604,17 +354,21 @@ function PageTopBar({
 
 export function DashboardShell({
   isStaff,
+  admetos = null,
+  status,
   children,
 }: {
   isStaff: boolean;
+  /** Ambient status drawn at the right of the view header (from 768px). */
+  status?: React.ReactNode;
+  /** Set when the session came from Sign in with Admetos. */
+  admetos?: { workspaceName: string } | null;
   children: React.ReactNode;
 }) {
   void isStaff;
-  const prefersReduced = useReducedMotion();
 
-  // ── Drawer state - open by default on desktop, persisted ────────────────
+  // ── Sidebar state - shown by default from 768px, persisted ──────────────
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [launchpadOpen, setLaunchpadOpen] = useState(false);
 
   // Read the persisted choice after mount (browser API, post-SSR).
   useEffect(() => {
@@ -630,57 +384,30 @@ export function DashboardShell({
 
   const collapse = useCallback(() => setDrawer(false), [setDrawer]);
   const expand = useCallback(() => setDrawer(true), [setDrawer]);
-  const openLaunchpad = useCallback(() => setLaunchpadOpen(true), []);
-  const closeLaunchpad = useCallback(() => setLaunchpadOpen(false), []);
-
-  const drawerTransition = prefersReduced
-    ? { duration: 0 }
-    : { duration: 0.22, ease: DRAWER_EASE };
 
   return (
-    <MobileNavContext.Provider value={{ navOpen: false }}>
-      <div className="app-shell flex min-h-dvh bg-surface text-foreground lg:h-dvh lg:overflow-hidden">
-        {/* ── Navigation drawer (desktop) ── */}
-        <AnimatePresence initial={false}>
-          {sidebarOpen && (
-            <motion.aside
-              key="drawer"
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: SIDEBAR_WIDTH, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={drawerTransition}
-              className="hidden shrink-0 overflow-hidden lg:block"
-            >
-              <Sidebar
-                onCollapse={collapse}
-                onOpenLaunchpad={openLaunchpad}
-                launchpadOpen={launchpadOpen}
-              />
-            </motion.aside>
-          )}
-        </AnimatePresence>
+    <AccountControlsProvider admetos={admetos}>
+      <MobileNavContext.Provider value={{ navOpen: false }}>
+        <div className="app-shell shell-win" data-side={sidebarOpen ? "shown" : "hidden"}>
+          {/* ── Sidebar, on the window (from 768px) ── */}
+          <aside className="shell-side" aria-hidden={!sidebarOpen} inert={!sidebarOpen}>
+            <Sidebar onCollapse={collapse} />
+          </aside>
 
-        {/* ── Page panel ── */}
-        <div
-          className={cn(
-            "flex min-w-0 flex-1 flex-col lg:py-2 lg:pr-2",
-            !sidebarOpen && "lg:pl-2"
-          )}
-        >
-          <div className="flex min-h-0 flex-1 flex-col bg-background lg:overflow-hidden lg:rounded-[8px] lg:border lg:border-border">
-            <PageTopBar sidebarOpen={sidebarOpen} onExpand={expand} />
-            <main className="flex-1 pb-24 lg:overflow-y-auto lg:pb-10">
-              <div className="mx-auto max-w-7xl px-3 pt-5 sm:px-6 lg:px-8">{children}</div>
-            </main>
+          {/* ── The one inset card ── */}
+          <div className="shell-frame">
+            <div className="shell-card">
+              <ViewHeader sidebarOpen={sidebarOpen} onExpand={expand} status={status} />
+              <main className="shell-scroll pb-24 md:pb-10">
+                <div className="mx-auto max-w-7xl px-3 pt-5 sm:px-6 lg:px-8">{children}</div>
+              </main>
+            </div>
           </div>
+
+          {/* ── Bottom tab bar - phone only ── */}
+          <MobileBottomNav />
         </div>
-
-        {/* ── Mobile bottom nav - mobile only ── */}
-        <MobileBottomNav onOpenLaunchpad={openLaunchpad} launchpadOpen={launchpadOpen} />
-
-        {/* ── Launchpad overlay ── */}
-        <Launchpad open={launchpadOpen} onClose={closeLaunchpad} />
-      </div>
-    </MobileNavContext.Provider>
+      </MobileNavContext.Provider>
+    </AccountControlsProvider>
   );
 }

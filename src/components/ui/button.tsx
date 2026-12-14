@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 const buttonVariants = cva(
   // Twenty button: 4px radius, 13px medium label, hairline border, quick
   // background-only transitions, a soft blue focus halo.
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[4px] border border-transparent text-sm font-medium transition-[background-color,border-color,color] duration-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/20 focus-visible:border-primary disabled:pointer-events-none disabled:opacity-50 cursor-pointer select-none",
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[4px] border border-transparent text-sm font-medium transition-[background-color,border-color,color] duration-100 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/20 focus-visible:border-primary disabled:pointer-events-none disabled:opacity-50 cursor-pointer select-none",
   {
     variants: {
       variant: {
@@ -24,7 +24,14 @@ const buttonVariants = cva(
         // Twenty "tertiary": text-only until hover.
         ghost: "text-fg-secondary hover:bg-hover hover:text-foreground",
         link: "text-primary underline-offset-4 hover:underline",
-        glow: "glow-button text-white",
+        glow: "glow-button text-primary-foreground",
+        // A grouped list's header toggle, its hover-only actions, the "show
+        // more" line and the chips that bring a hidden group back
+        // (`.glist-*` in globals.css).
+        group: "glist-toggle",
+        "group-action": "glist-act",
+        "group-more": "glist-more",
+        "group-chip": "glist-chip",
       },
       size: {
         default: "h-8 px-3",
@@ -32,10 +39,11 @@ const buttonVariants = cva(
         md: "h-8 px-3 text-sm",
         lg: "h-9 px-4 text-sm",
         xl: "h-10 px-5 text-base",
-        icon: "h-8 w-8",
-        "icon-xs": "h-6 w-6",
-        "icon-sm": "h-7 w-7",
-        "icon-md": "h-8 w-8",
+        icon: "size-8",
+        "icon-xs": "size-6",
+        "icon-sm": "size-7",
+        "icon-md": "size-8",
+        bare: "",
       },
       // Press feedback used by composed registry components (sidebar,
       // editable). Off by default so existing buttons are unchanged.

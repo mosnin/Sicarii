@@ -7,37 +7,12 @@ import {
   AnimatePresence,
   useReducedMotion,
 } from "motion/react";
-import {
-  Globe,
-  Building2,
-  UserSearch,
-  Plus,
-  ArrowLeft,
-  Check,
-  AlertCircle,
-  RefreshCw,
-  ChevronDown,
-  Clock,
-  ExternalLink,
-  Search,
-  BarChart2,
-  Zap,
-  Network,
-  Mail,
-  Phone,
-  Cpu,
-  TrendingUp,
-  Radar,
-  BookOpen,
-  ScanSearch,
-  CalendarClock,
-  MapPin,
-  X,
-} from "lucide-react";
+import { Add, ArrowLeft, ArrowSync, ArrowTrending, BookOpen, Building, CalendarClock, Call, Checkmark, ChevronDown, Clock, Cpu, DataBarVertical, Dismiss, DocumentSearch, ErrorCircle, Globe, Location, Mail, Network, News, Open, PersonSearch, Radar, Search } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { FloatIn } from "@/components/ui/float-in";
+import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { DiscoverWorking } from "@/components/dashboard/discover-working";
 import { cn } from "@/lib/utils";
 
@@ -55,7 +30,7 @@ type Field = {
 
 type Tool = {
   id: string;
-  icon: typeof Building2;
+  icon: typeof Building;
   title: string;
   body: string;
   saveAs: SaveAs;
@@ -100,7 +75,7 @@ const CATEGORIES: Category[] = [
         id: "web-search",
         icon: Search,
         title: "Web search",
-        body: "Search the web with Tavily - fast, clean results with source links.",
+        body: "Search the web: fast, clean results with source links.",
         saveAs: "link",
         badge: "Default",
         fields: [
@@ -111,7 +86,7 @@ const CATEGORIES: Category[] = [
         id: "google-serp",
         icon: Globe,
         title: "Google SERP",
-        body: "Pull structured Google search results via Bright Data.",
+        body: "Pull structured Google search results.",
         saveAs: "link",
         fields: [
           { key: "query", label: "Query", placeholder: "CRM software alternatives" },
@@ -140,11 +115,10 @@ const CATEGORIES: Category[] = [
       },
       {
         id: "analyze-site",
-        icon: ScanSearch,
+        icon: DocumentSearch,
         title: "Analyze website",
-        body: "Firecrawl deep-reads a company site and pulls the people on it as contacts.",
+        body: "Deep-reads a company site and pulls the people on it as contacts.",
         saveAs: "contact",
-        badge: "Firecrawl",
         fields: [
           { key: "url", label: "Company website", placeholder: "https://acme.com" },
         ],
@@ -153,9 +127,8 @@ const CATEGORIES: Category[] = [
         id: "apify-serp",
         icon: Globe,
         title: "Google search",
-        body: "Pull organic Google results via Apify and refine them into companies.",
+        body: "Pull organic Google results and refine them into companies.",
         saveAs: "link",
-        badge: "Apify",
         fields: [
           { key: "query", label: "Query", placeholder: "boutique marketing agencies in Chicago" },
         ],
@@ -168,11 +141,10 @@ const CATEGORIES: Category[] = [
     tools: [
       {
         id: "maps-leads",
-        icon: MapPin,
+        icon: Location,
         title: "Local business leads",
-        body: "Find local businesses on Google Maps via Apify - name, website, phone, and address, straight into your CRM.",
+        body: "Find local businesses on Google Maps: name, website, phone, and address, straight into your CRM.",
         saveAs: "entity",
-        badge: "Apify",
         fields: [
           { key: "query", label: "What to find", placeholder: "dentists" },
           { key: "location", label: "Location", placeholder: "Austin, TX" },
@@ -191,9 +163,9 @@ const CATEGORIES: Category[] = [
       },
       {
         id: "search-companies",
-        icon: Building2,
+        icon: Building,
         title: "Search companies",
-        body: "Filter Explorium's database by country, industry, and size.",
+        body: "Filter a company database by country, industry, and size.",
         saveAs: "entity",
         fields: [
           { key: "country", label: "Country code", placeholder: "us", optional: true },
@@ -203,9 +175,9 @@ const CATEGORIES: Category[] = [
       },
       {
         id: "enrich-domain",
-        icon: BarChart2,
+        icon: DataBarVertical,
         title: "Enrich by domain",
-        body: "Give a company domain, get a full firmographic profile from Explorium.",
+        body: "Give a company domain, get a full firmographic profile.",
         saveAs: "entity",
         fields: [
           { key: "domain", label: "Company domain", placeholder: "acme.com" },
@@ -213,7 +185,7 @@ const CATEGORIES: Category[] = [
       },
       {
         id: "company-funding",
-        icon: TrendingUp,
+        icon: ArrowTrending,
         title: "Funding & acquisition",
         body: "Funding rounds, investors, and acquisition history for any company.",
         saveAs: "entity",
@@ -225,7 +197,7 @@ const CATEGORIES: Category[] = [
         id: "tech-stack",
         icon: Cpu,
         title: "Tech stack",
-        body: "Discover the technologies a company runs, sourced by Explorium.",
+        body: "Discover the technologies a company runs.",
         saveAs: "entity",
         fields: [
           { key: "domain", label: "Company domain", placeholder: "acme.com" },
@@ -233,9 +205,9 @@ const CATEGORIES: Category[] = [
       },
       {
         id: "company-news",
-        icon: Zap,
+        icon: News,
         title: "Company news",
-        body: "Recent news and signals for a company via Pipe0.",
+        body: "Recent news and signals for a company.",
         saveAs: "link",
         fields: [
           { key: "domain", label: "Company domain", placeholder: "acme.com" },
@@ -244,9 +216,9 @@ const CATEGORIES: Category[] = [
       },
       {
         id: "company-lookalikes",
-        icon: ScanSearch,
+        icon: DocumentSearch,
         title: "Similar companies",
-        body: "Find companies that look like your best customers, via Explorium.",
+        body: "Find companies that look like your best customers.",
         saveAs: "entity",
         fields: [
           { key: "domain", label: "Company domain", placeholder: "acme.com" },
@@ -262,18 +234,17 @@ const CATEGORIES: Category[] = [
         id: "contact-info",
         icon: Mail,
         title: "Extract contact details",
-        body: "Apify scrapes a company site for emails, phones, and socials, deduped and saved as contacts.",
+        body: "Scrapes a company site for emails, phones, and socials, deduped and saved as contacts.",
         saveAs: "contact",
-        badge: "Apify",
         fields: [
           { key: "url", label: "Company website", placeholder: "https://acme.com" },
         ],
       },
       {
         id: "find-people",
-        icon: UserSearch,
+        icon: PersonSearch,
         title: "Find people at company",
-        body: "Explorium prospect search - filter by title, department, or seniority.",
+        body: "Prospect search: filter by title, department, or seniority.",
         saveAs: "contact",
         fields: [
           { key: "domain", label: "Company domain", placeholder: "acme.com" },
@@ -286,7 +257,7 @@ const CATEGORIES: Category[] = [
         id: "find-email",
         icon: Mail,
         title: "Find work email",
-        body: "Pipe0's 50-provider waterfall - give a name and domain, get a verified email.",
+        body: "Give a name and domain, get a verified email.",
         saveAs: "contact",
         fields: [
           { key: "firstName", label: "First name", placeholder: "Jane" },
@@ -297,9 +268,9 @@ const CATEGORIES: Category[] = [
       },
       {
         id: "find-mobile",
-        icon: Phone,
+        icon: Call,
         title: "Find mobile number",
-        body: "Look up a direct mobile number for any professional via Pipe0.",
+        body: "Look up a direct mobile number for any professional.",
         saveAs: "contact",
         fields: [
           { key: "firstName", label: "First name", placeholder: "Jane" },
@@ -318,9 +289,8 @@ const CATEGORIES: Category[] = [
         id: "find-entities",
         icon: Radar,
         title: "Find companies",
-        body: "Describe your ideal customer; Exa deep-researches a list of matching companies with full details. Add them one-by-one or all at once.",
+        body: "Describe your ideal customer and get a researched list of matching companies with full details. Add them one-by-one or all at once.",
         saveAs: "entity",
-        badge: "Exa",
         fields: [
           { key: "query", label: "Describe the companies you want", placeholder: "Series A fintech startups in NYC using Stripe" },
           {
@@ -347,9 +317,8 @@ const CATEGORIES: Category[] = [
         id: "intent-scan",
         icon: Radar,
         title: "Intent scanner",
-        body: "Exa neural search - find companies and people actively looking for a product like yours.",
+        body: "Find companies and people actively looking for a product like yours.",
         saveAs: "entity",
-        badge: "Exa",
         fields: [
           { key: "query", label: "What are you selling?", placeholder: "CRM software for sales teams" },
           {
@@ -378,9 +347,8 @@ const CATEGORIES: Category[] = [
         id: "deep-research",
         icon: BookOpen,
         title: "Deep research",
-        body: "Linkup exhaustive research - get a sourced answer on any topic, person, or company.",
+        body: "Exhaustive research: a sourced answer on any topic, person, or company.",
         saveAs: "link",
-        badge: "Linkup",
         fields: [
           { key: "query", label: "Research query", placeholder: "Who are the key decision makers at Stripe?" },
         ],
@@ -389,7 +357,7 @@ const CATEGORIES: Category[] = [
         id: "quick-research",
         icon: Search,
         title: "Quick research",
-        body: "Fast Linkup search - standard depth, good for recent news or overview.",
+        body: "Standard depth, good for recent news or an overview.",
         saveAs: "link",
         fields: [
           { key: "query", label: "Search query", placeholder: "Latest funding news at OpenAI" },
@@ -671,8 +639,8 @@ function RecentResults() {
                 <p className="truncate text-sm font-medium text-foreground">{label}</p>
                 {sub && <p className="truncate text-sm text-muted-foreground">{sub}</p>}
               </div>
-              <Link href={href} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                <ExternalLink className="h-4 w-4" strokeWidth={1.6} />
+              <Link href={href} className="flex size-6 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+                <Open className="size-4" />
               </Link>
             </motion.div>
           );
@@ -721,24 +689,24 @@ function ScheduleMonitorPanel({ query, toolId, onClose }: { query: string; toolI
     >
       <div className="flex h-10 items-center justify-between gap-3 border-b border-primary/15 px-3">
         <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-          <CalendarClock className="h-4 w-4 text-primary" strokeWidth={1.6} />
+          <CalendarClock animate="none" className="size-4 text-primary" />
           {isIntent ? "Schedule intent monitor" : "Schedule research"}
         </p>
-        <button type="button" onClick={onClose} className="flex h-6 w-6 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-foreground">
-          <X className="h-4 w-4" strokeWidth={1.6} />
+        <button type="button" onClick={onClose} className="flex size-6 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-foreground">
+          <Dismiss className="size-4" />
         </button>
       </div>
 
       <div className="p-3">
       <p className="mb-3 text-sm text-muted-foreground">
         {isIntent
-          ? "Exa will run this search on a schedule and add new results to your CRM automatically."
-          : "Linkup will run deep research on a schedule and update your CRM."}
+          ? "Scalar will run this search on a schedule and add new results to your CRM automatically."
+          : "Scalar will run deep research on a schedule and update your CRM."}
       </p>
 
       {done ? (
         <p className="flex items-center gap-1.5 text-sm text-primary">
-          <Check className="h-4 w-4" strokeWidth={1.6} /> Scheduled - results will appear in your CRM automatically.
+          <Checkmark animate="none" className="size-4" /> Scheduled - results will appear in your CRM automatically.
         </p>
       ) : (
         <div className="space-y-3">
@@ -751,7 +719,7 @@ function ScheduleMonitorPanel({ query, toolId, onClose }: { query: string; toolI
             <select
               value={frequency}
               onChange={(e) => setFrequency(e.target.value)}
-              className="h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+              className="h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
             >
               <option value="daily">Daily</option>
               <option value="weekly">Weekly</option>
@@ -826,9 +794,9 @@ function CrmPicker({
         onClick={toggle}
         className="inline-flex h-7 items-center gap-1.5 rounded-[4px] border border-border bg-background px-2 text-sm text-foreground transition-colors hover:bg-muted"
       >
-        <Building2 className="h-4 w-4 text-primary" strokeWidth={1.6} />
+        <Building className="size-4 text-primary" />
         {type === "entity" ? "Select a company from your CRM" : "Select a contact from your CRM"}
-        <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", open && "rotate-180")} strokeWidth={1.6} />
+        <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
 
       <AnimatePresence>
@@ -997,39 +965,34 @@ export default function DiscoverPage() {
       {/* Header */}
       <FloatIn>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
+          {/* The view header shows the title; kept here for assistive tech. */}
+          <div className="sr-only">
             <h1 className="text-2xl font-semibold text-foreground">Discover</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Pull real company &amp; contact data, then drop it straight into your CRM.
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setView("tools")}
-                className={cn(
-                  "inline-flex h-7 items-center rounded-[4px] border border-border px-2 text-sm transition-colors",
-                  view === "tools" ? "bg-muted text-foreground" : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
-              >
-                Tools
-              </button>
-              <button
-                type="button"
-                onClick={() => setView("swarm")}
-                className={cn(
-                  "inline-flex h-7 items-center gap-1 rounded-[4px] border border-border px-2 text-sm transition-colors",
-                  view === "swarm" ? "bg-muted text-foreground" : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
-              >
-                <Network className="h-4 w-4" strokeWidth={1.6} />
-                Swarm
-              </button>
-            </div>
+            <SlidingTabs
+              label="Discover view"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "tools", label: "Tools" },
+                {
+                  value: "swarm",
+                  label: (
+                    <>
+                      <Network className="size-4" />
+                      Swarm
+                    </>
+                  ),
+                },
+              ]}
+            />
             <Button variant="outline" size="sm" asChild>
               <Link href="/crm/new">
-                <Plus className="mr-1 h-4 w-4" strokeWidth={1.6} />
+                <Add className="mr-1 size-4" />
                 Add manually
               </Link>
             </Button>
@@ -1068,7 +1031,7 @@ export default function DiscoverPage() {
                           onClick={() => dispatch({ type: "OPEN_TOOL", tool: t })}
                           className="group flex min-h-10 w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-muted/40"
                         >
-                          <t.icon className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.6} />
+                          <t.icon className="size-4 shrink-0 text-muted-foreground" />
                           <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
                             <h3 className="shrink-0 text-sm font-medium text-foreground sm:w-48">{t.title}</h3>
                             <p className="truncate text-sm text-muted-foreground">{t.body}</p>
@@ -1106,12 +1069,12 @@ export default function DiscoverPage() {
               onClick={() => dispatch({ type: "BACK" })}
               className="inline-flex h-7 items-center gap-1 rounded-[4px] px-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <ArrowLeft className="h-4 w-4" strokeWidth={1.6} /> All tools
+              <ArrowLeft className="size-4" /> All tools
             </button>
 
             <div className="rounded-[8px] border border-border bg-background transition-colors focus-within:border-primary">
               <div className="flex h-10 items-center gap-2 border-b border-border px-3">
-                <active.icon className="h-4 w-4 text-muted-foreground" strokeWidth={1.6} />
+                <active.icon animate="none" className="size-4 text-muted-foreground" />
                 <h2 className="text-sm font-medium text-foreground">{active.title}</h2>
                 {active.badge && <Badge variant="primary">{active.badge}</Badge>}
               </div>
@@ -1143,7 +1106,7 @@ export default function DiscoverPage() {
                       <select
                         value={values[f.key] || f.options?.[0]?.value || ""}
                         onChange={(e) => dispatch({ type: "SET_VALUE", key: f.key, value: e.target.value })}
-                        className="h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                        className="h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
                       >
                         {f.options?.map((o) => (
                           <option key={o.value} value={o.value}>{o.label}</option>
@@ -1175,7 +1138,7 @@ export default function DiscoverPage() {
                   transition={{ duration: 0.2 }}
                   className="flex items-start gap-2 rounded-[8px] border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm"
                 >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" strokeWidth={1.6} />
+                  <ErrorCircle animate="none" className="mt-0.5 size-4 shrink-0 text-destructive" />
                   <span className="text-foreground">{error}</span>
                 </motion.div>
               )}
@@ -1215,11 +1178,11 @@ export default function DiscoverPage() {
               onClick={() => dispatch({ type: "BACK" })}
               className="inline-flex h-7 items-center gap-1 rounded-[4px] px-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <ArrowLeft className="h-4 w-4" strokeWidth={1.6} /> All tools
+              <ArrowLeft className="size-4" /> All tools
             </button>
             <div className="rounded-[8px] border border-border bg-background p-6 text-center">
               <p className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
-                <Clock className="h-4 w-4 text-muted-foreground" strokeWidth={1.6} />
+                <Clock animate="none" className="size-4 text-muted-foreground" />
                 Processing
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1250,7 +1213,7 @@ export default function DiscoverPage() {
                 onClick={() => dispatch({ type: "OPEN_TOOL", tool: active })}
                 className="inline-flex h-7 items-center gap-1 rounded-[4px] px-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
-                <ArrowLeft className="h-4 w-4" strokeWidth={1.6} /> Back to tool
+                <ArrowLeft className="size-4" /> Back to tool
               </button>
               <div className="flex items-center gap-1">
                 {canSchedule && !showSchedule && (
@@ -1259,7 +1222,7 @@ export default function DiscoverPage() {
                     onClick={() => setShowSchedule(true)}
                     className="inline-flex h-7 items-center gap-1.5 rounded-[4px] border border-border bg-background px-2 text-sm text-foreground transition-colors hover:bg-muted"
                   >
-                    <CalendarClock className="h-4 w-4 text-primary" strokeWidth={1.6} />
+                    <CalendarClock className="size-4 text-primary" />
                     Schedule recurring
                   </button>
                 )}
@@ -1365,6 +1328,18 @@ function normalizeSwarmResult(raw: Record<string, unknown>): SwarmSummary {
   };
 }
 
+// Recent swarm runs. History is a nice-to-have: a failed load is null and the
+// list simply stays as it was.
+async function fetchSwarmHistory(): Promise<SwarmSummary[] | null> {
+  try {
+    const res = await fetch("/api/discover/swarm?limit=10");
+    const data = await res.json().catch(() => ({}));
+    return Array.isArray(data.runs) ? (data.runs as Record<string, unknown>[]).map(normalizeSwarmResult) : null;
+  } catch {
+    return null;
+  }
+}
+
 function SwarmPanel() {
   const [goal, setGoal] = useState("");
   const [mode, setMode] = useState<"auto" | "custom">("auto");
@@ -1379,23 +1354,21 @@ function SwarmPanel() {
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const loadHistory = useCallback(async () => {
-    try {
-      const res = await fetch("/api/discover/swarm?limit=10");
-      const data = await res.json().catch(() => ({}));
-      if (Array.isArray(data.runs)) {
-        setHistory((data.runs as Record<string, unknown>[]).map(normalizeSwarmResult));
-      }
-    } catch {
-      /* history is a nice-to-have; a failed load just leaves the list empty */
-    } finally {
-      setHistoryLoaded(true);
-    }
+  const applyHistory = useCallback((runs: SwarmSummary[] | null) => {
+    if (runs) setHistory(runs);
+    setHistoryLoaded(true);
   }, []);
+  const loadHistory = useCallback(async () => applyHistory(await fetchSwarmHistory()), [applyHistory]);
 
   useEffect(() => {
-    loadHistory();
-  }, [loadHistory]);
+    let live = true;
+    fetchSwarmHistory().then((runs) => {
+      if (live) applyHistory(runs);
+    });
+    return () => {
+      live = false;
+    };
+  }, [applyHistory]);
 
   async function run() {
     if (!goal.trim() || running) return;
@@ -1444,7 +1417,7 @@ function SwarmPanel() {
     >
       <div className="rounded-[8px] border border-border bg-background transition-colors focus-within:border-primary">
         <div className="flex h-10 items-center gap-2 border-b border-border px-3">
-          <Network className="h-4 w-4 text-muted-foreground" strokeWidth={1.6} />
+          <Network animate="none" className="size-4 text-muted-foreground" />
           <h2 className="text-sm font-medium text-foreground">Swarm discovery</h2>
         </div>
         <div className="p-3">
@@ -1497,7 +1470,7 @@ function SwarmPanel() {
                 <select
                   value={anglesN}
                   onChange={(e) => setAnglesN(Number(e.target.value))}
-                  className="h-8 rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                  className="h-8 rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
                 >
                   {[2, 3, 4, 5, 6].map((n) => (
                     <option key={n} value={n}>{n}</option>
@@ -1511,7 +1484,7 @@ function SwarmPanel() {
               <select
                 value={count}
                 onChange={(e) => setCount(Number(e.target.value))}
-                className="h-8 rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="h-8 rounded-[4px] border border-input bg-background px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
               >
                 {[5, 10, 15, 20].map((n) => (
                   <option key={n} value={n}>{n}</option>
@@ -1530,7 +1503,7 @@ function SwarmPanel() {
                 onChange={(e) => setCustomAngles(e.target.value)}
                 placeholder={"Series A devtools startups in NYC\nSeries A devtools startups hiring platform engineers\nOpen-core infra companies with recent funding"}
                 rows={3}
-                className="w-full rounded-[4px] border border-input bg-background px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="w-full rounded-[4px] border border-input bg-background px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
               />
             </div>
           )}
@@ -1555,7 +1528,7 @@ function SwarmPanel() {
               transition={{ duration: 0.2 }}
               className="mt-3 flex items-start gap-2 rounded-[8px] border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" strokeWidth={1.6} />
+              <ErrorCircle animate="none" className="mt-0.5 size-4 shrink-0 text-destructive" />
               <span className="text-foreground">{error}</span>
             </motion.div>
           )}
@@ -1587,7 +1560,7 @@ function SwarmPanel() {
                     onClick={() => setExpandedId(isOpen ? null : (h.id ?? null))}
                     className="flex min-h-10 w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-muted/40"
                   >
-                    <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", !isOpen && "-rotate-90")} strokeWidth={1.6} />
+                    <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !isOpen && "-rotate-90")} />
                     <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
                       <p className="min-w-0 truncate text-sm font-medium text-foreground sm:flex-1">{h.goal}</p>
                       <p className="shrink-0 text-xs tabular-nums text-muted-foreground">
@@ -1675,7 +1648,7 @@ function SwarmResultView({ result }: { result: SwarmSummary }) {
                 {result.companies.map((c, i) => (
                   <tr key={i}>
                     <td className="whitespace-nowrap">
-                      <span className="inline-flex h-5 max-w-[16rem] items-center rounded-[4px] bg-muted px-1.5 text-sm text-foreground">
+                      <span className="inline-flex h-5 max-w-64 items-center rounded-[4px] bg-muted px-1.5 text-sm text-foreground">
                         <span className="truncate">{c.companyName}</span>
                       </span>
                     </td>
@@ -1683,7 +1656,7 @@ function SwarmResultView({ result }: { result: SwarmSummary }) {
                     <td className="py-1">
                       <div className="flex flex-wrap gap-1">
                         {c.angles.map((a, j) => (
-                          <Badge key={j} variant="primary" className="max-w-[14rem]">
+                          <Badge key={j} variant="primary" className="max-w-56">
                             <span className="truncate">{a}</span>
                           </Badge>
                         ))}
@@ -1692,7 +1665,7 @@ function SwarmResultView({ result }: { result: SwarmSummary }) {
                     <td className="whitespace-nowrap">
                       {c.status === "added" && c.entityId ? (
                         <Link href={`/crm/entity/${c.entityId}`} className="hover:opacity-80">
-                          <Badge variant="success"><Check className="h-3 w-3" strokeWidth={1.6} /> Added</Badge>
+                          <Badge variant="success"><Checkmark animate="none" className="size-3" /> Added</Badge>
                         </Link>
                       ) : (
                         <Badge variant="secondary">Already in CRM</Badge>
@@ -1813,7 +1786,7 @@ function EnrichmentResult({ env }: { env: Record<string, unknown> }) {
         {domain && (
           state === "done" ? (
             <Button size="sm" variant="outline" disabled>
-              <Check className="mr-1 h-4 w-4 text-primary" strokeWidth={1.6} />
+              <Checkmark className="mr-1 size-4 text-primary" />
               {msg}
             </Button>
           ) : (
@@ -1821,13 +1794,13 @@ function EnrichmentResult({ env }: { env: Record<string, unknown> }) {
               {state === "saving" ? (
                 <>
                   <motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="mr-1 inline-flex">
-                    <RefreshCw className="h-4 w-4" strokeWidth={1.6} />
+                    <ArrowSync className="size-4" />
                   </motion.span>
                   Saving…
                 </>
               ) : (
                 <>
-                  <Plus className="mr-1 h-4 w-4" strokeWidth={1.6} />
+                  <Add className="mr-1 size-4" />
                   Add &amp; enrich entity
                 </>
               )}
@@ -1836,7 +1809,7 @@ function EnrichmentResult({ env }: { env: Record<string, unknown> }) {
         )}
       </header>
 
-      <div className="max-h-[28rem] overflow-auto p-3">
+      <div className="max-h-112 overflow-auto p-3">
         <DataView value={cleanForView(data)} />
       </div>
 
@@ -1955,18 +1928,18 @@ function EntityFinderResults({ companies }: { companies: Record<string, unknown>
             {bulk === "saving" ? (
               <>
                 <motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="mr-1 inline-flex">
-                  <RefreshCw className="h-4 w-4" strokeWidth={1.6} />
+                  <ArrowSync className="size-4" />
                 </motion.span>
                 Adding…
               </>
             ) : bulk === "done" && addableIdx.length === 0 ? (
               <>
-                <Check className="mr-1 h-4 w-4" strokeWidth={1.6} />
+                <Checkmark className="mr-1 size-4" />
                 All added
               </>
             ) : (
               <>
-                <Plus className="mr-1 h-4 w-4" strokeWidth={1.6} />
+                <Add className="mr-1 size-4" />
                 Add all ({addableIdx.length})
               </>
             )}
@@ -1999,45 +1972,45 @@ function EntityFinderResults({ companies }: { companies: Record<string, unknown>
                 >
                   <td className="whitespace-nowrap">
                     {c.website ? (
-                      <a href={c.website} target="_blank" rel="noopener noreferrer" className="inline-flex h-5 max-w-[14rem] items-center rounded-[4px] bg-muted px-1.5 text-sm font-medium text-foreground hover:text-primary">
+                      <a href={c.website} target="_blank" rel="noopener noreferrer" className="inline-flex h-5 max-w-56 items-center rounded-[4px] bg-muted px-1.5 text-sm font-medium text-foreground hover:text-primary">
                         <span className="truncate">{c.companyName}</span>
                       </a>
                     ) : (
-                      <span className="inline-flex h-5 max-w-[14rem] items-center rounded-[4px] bg-muted px-1.5 text-sm font-medium text-foreground">
+                      <span className="inline-flex h-5 max-w-56 items-center rounded-[4px] bg-muted px-1.5 text-sm font-medium text-foreground">
                         <span className="truncate">{c.companyName}</span>
                       </span>
                     )}
                   </td>
                   <td className="whitespace-nowrap text-muted-foreground">{c.domain ?? ""}</td>
-                  <td className="max-w-[14rem] truncate whitespace-nowrap text-muted-foreground">
+                  <td className="max-w-56 truncate whitespace-nowrap text-muted-foreground">
                     {[c.industry, c.address].filter(Boolean).join(" · ")}
                   </td>
                   <td className="py-1">
                     <div className="flex flex-wrap gap-1">
                       {c.keyDecisionMakers?.slice(0, 3).map((d, j) => (
-                        <Badge key={j} variant="primary" className="max-w-[14rem]">
+                        <Badge key={j} variant="primary" className="max-w-56">
                           <span className="truncate">{d.name}{d.title ? ` · ${d.title}` : ""}</span>
                         </Badge>
                       ))}
                     </div>
                   </td>
                   <td className="whitespace-nowrap tabular-nums text-muted-foreground">{c.phone ?? ""}</td>
-                  <td className="max-w-[18rem] truncate whitespace-nowrap text-muted-foreground" title={c.description}>
+                  <td className="max-w-72 truncate whitespace-nowrap text-muted-foreground" title={c.description}>
                     {c.description ?? ""}
                   </td>
                   <td className="whitespace-nowrap text-right">
                     {state === "incrm" ? (
                       <Badge variant="secondary">In CRM</Badge>
                     ) : state === "added" ? (
-                      <Badge variant="success"><Check className="h-3 w-3" strokeWidth={1.6} />Added</Badge>
+                      <Badge variant="success"><Checkmark animate="none" className="size-3" />Added</Badge>
                     ) : (
                       <Button size="sm" variant="outline" className="h-6" onClick={() => addOne(i)} disabled={state === "saving"}>
                         {state === "saving" ? (
                           <motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="inline-flex">
-                            <RefreshCw className="h-4 w-4" strokeWidth={1.6} />
+                            <ArrowSync className="size-4" />
                           </motion.span>
                         ) : (
-                          <><Plus className="mr-1 h-4 w-4" strokeWidth={1.6} />Add</>
+                          <><Add className="mr-1 size-4" />Add</>
                         )}
                       </Button>
                     )}
@@ -2138,7 +2111,7 @@ function ResultCard({ rec, saveAs }: { rec: Record<string, unknown>; saveAs: Sav
             )}
             {x.website && (
               <a href={x.website} target="_blank" rel="noopener noreferrer" className="shrink-0 text-muted-foreground hover:text-foreground">
-                <ExternalLink className="h-4 w-4" strokeWidth={1.6} />
+                <Open className="size-4" />
               </a>
             )}
             {sub && <p className="hidden min-w-0 truncate text-sm text-muted-foreground sm:block">{sub}</p>}
@@ -2163,7 +2136,7 @@ function ResultCard({ rec, saveAs }: { rec: Record<string, unknown>; saveAs: Sav
 
       <details className="group mt-1.5">
         <summary className="flex cursor-pointer select-none list-none items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-          <ChevronDown className="h-3 w-3 -rotate-90 transition-transform group-open:rotate-0" strokeWidth={1.6} />
+          <ChevronDown className="size-3 -rotate-90 transition-transform group-open:rotate-0" />
           View raw data
         </summary>
         <pre className="mt-1.5 max-h-64 overflow-auto rounded-[4px] border border-border bg-muted/40 p-2 font-mono text-xs">
@@ -2182,39 +2155,35 @@ type MatchResult = { contact: CrmContact | null; entity: CrmEntity | null };
 type MatchState = { status: "loading" } | { status: "ready"; match: MatchResult } | { status: "error" };
 
 function CrmAction({ rec, extracted, saveAs }: { rec: Record<string, unknown>; extracted: Extracted; saveAs: SaveAs }) {
-  const matchRef = useRef<MatchState>({ status: "loading" });
-  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  const email = extracted.email?.trim().toLowerCase() || "";
+  const domain = (extracted.domain?.trim().toLowerCase() || hostOf(extracted.website) || "").replace(/^www\./, "");
+  const key = `${email}|${domain}`;
+  // The answer and the lookup it answers; anything else is still loading.
+  const [answer, setAnswer] = useState<{ key: string; state: MatchState } | null>(null);
 
   useEffect(() => {
-    const email = extracted.email?.trim().toLowerCase() || "";
-    const domain = (extracted.domain?.trim().toLowerCase() || hostOf(extracted.website) || "").replace(/^www\./, "");
-    if (!email && !domain) {
-      matchRef.current = { status: "ready", match: { contact: null, entity: null } };
-      rerender();
-      return;
-    }
+    if (!email && !domain) return;
+    let live = true;
     const params = new URLSearchParams();
     if (email) params.set("email", email);
     if (domain) params.set("domain", domain);
     fetch(`/api/discover/match?${params.toString()}`)
       .then((r) => r.json())
-      .then((data: MatchResult) => { matchRef.current = { status: "ready", match: data }; rerender(); })
-      .catch(() => { matchRef.current = { status: "error" }; rerender(); });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+      .then((data: MatchResult) => { if (live) setAnswer({ key, state: { status: "ready", match: data } }); })
+      .catch(() => { if (live) setAnswer({ key, state: { status: "error" } }); });
+    return () => { live = false; };
+  }, [email, domain, key]);
 
-  const ms = matchRef.current;
+  const ms: MatchState =
+    !email && !domain
+      ? { status: "ready", match: { contact: null, entity: null } }
+      : answer?.key === key
+        ? answer.state
+        : { status: "loading" };
   if (ms.status === "loading") {
     return (
       <div className="flex h-7 w-24 shrink-0 items-center justify-center">
-        <span className="flex gap-1">
-          {[0, 1, 2].map((i) => (
-            <motion.span key={i} className="block h-1 w-1 rounded-full bg-muted-foreground"
-              animate={{ opacity: [0.3, 1, 0.3] }}
-              transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.2 }}
-            />
-          ))}
-        </span>
+        <span className="text-xs text-muted-foreground">Checking</span>
       </div>
     );
   }
@@ -2295,13 +2264,13 @@ function AddAction({
       <AnimatePresence mode="wait">
         {actionState === "done-added" && (
           <motion.div key="done-added" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, ease: SPRING }}>
-            <Badge variant="success"><Check className="h-3 w-3" strokeWidth={1.6} />Added</Badge>
+            <Badge variant="success"><Checkmark animate="none" className="size-3" />Added</Badge>
           </motion.div>
         )}
         {actionState === "done-updated" && (
           <motion.div key="done-updated" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, ease: SPRING }} className="flex flex-col items-end gap-1">
-            <Badge variant="success"><Check className="h-3 w-3" strokeWidth={1.6} />Updated</Badge>
-            {addedFields.length > 0 && <p className="max-w-[140px] text-right text-xs leading-tight text-muted-foreground">added {addedFields.join(", ")}</p>}
+            <Badge variant="success"><Checkmark animate="none" className="size-3" />Updated</Badge>
+            {addedFields.length > 0 && <p className="max-w-35 text-right text-xs leading-tight text-muted-foreground">added {addedFields.join(", ")}</p>}
           </motion.div>
         )}
         {!isDone && (
@@ -2311,17 +2280,17 @@ function AddAction({
               className={cn(isSaving && "opacity-70", isUpdate && "text-primary")}
             >
               {isSaving ? (
-                <><motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="mr-1 inline-flex"><RefreshCw className="h-4 w-4" strokeWidth={1.6} /></motion.span>Saving…</>
+                <><motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="mr-1 inline-flex"><ArrowSync className="size-4" /></motion.span>Saving…</>
               ) : isUpdate ? (
-                <><RefreshCw className="mr-1 h-4 w-4" strokeWidth={1.6} />Update</>
+                <><ArrowSync className="mr-1 size-4" />Update</>
               ) : (
-                <><Plus className="mr-1 h-4 w-4" strokeWidth={1.6} />Add to CRM</>
+                <><Add className="mr-1 size-4" />Add to CRM</>
               )}
             </Button>
           </motion.div>
         )}
       </AnimatePresence>
-      {errMsg && actionState === "error" && <p className="max-w-[140px] text-right text-xs text-destructive">{errMsg}</p>}
+      {errMsg && actionState === "error" && <p className="max-w-35 text-right text-xs text-destructive">{errMsg}</p>}
     </div>
   );
 }

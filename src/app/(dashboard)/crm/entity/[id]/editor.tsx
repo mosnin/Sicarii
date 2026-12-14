@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Loader2 } from "lucide-react";
+import { Edit, SpinnerArc } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -62,7 +62,7 @@ export function EntityEditor({ entityId, initial }: { entityId: string; initial:
     return (
       <div className="border-t border-border pt-3">
         <Button variant="ghost" size="sm" className="-ml-2 text-muted-foreground" onClick={() => { setV(initial); setEditing(true); }}>
-          <Pencil className="h-3.5 w-3.5" strokeWidth={1.6} />
+          <Edit className="size-3.5" />
           Edit details
         </Button>
       </div>
@@ -95,13 +95,13 @@ export function EntityEditor({ entityId, initial }: { entityId: string; initial:
           value={v.description}
           onChange={(e) => set("description", e.target.value)}
           rows={4}
-          className="w-full resize-y rounded-[4px] border border-input bg-background px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+          className="w-full resize-y rounded-[4px] border border-input bg-background px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
         />
       </div>
       {err && <p className="text-xs text-destructive">{err}</p>}
       <div className="flex items-center gap-2">
         <Button size="sm" onClick={save} disabled={saving}>
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+          {saving ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : null}
           Save
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={saving}>Cancel</Button>

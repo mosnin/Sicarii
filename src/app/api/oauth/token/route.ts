@@ -1,3 +1,4 @@
+import { bodyTooLarge, cappedRequest, checkRateLimit, clientAddress, OAUTH_BODY_CAP, refusal } from "@/lib/rate-limit";
 import {
   verifyToken,
   verifyPkceS256,
@@ -20,7 +21,12 @@ function err(code: string, status = 400, desc?: string) {
 }
 
 // OAuth 2.1 token endpoint. Supports authorization_code (PKCE) and refresh_token.
-export async function POST(req: Request) {
+export async function POST(original: Request) {
+  // Unauthenticated: the same per-address budget as /oauth/token (ADR 0062).
+  const limited = await checkRateLimit(`oauth-token:${clientAddress(original)}`, 120, 60_000);
+  if (!limited.success) return refusal(limited, { headers: cors });
+  const req = await cappedRequest(original, OAUTH_BODY_CAP);
+  if (!req) return bodyTooLarge(cors);
   let form: URLSearchParams;
   try {
     const fd = await req.formData();

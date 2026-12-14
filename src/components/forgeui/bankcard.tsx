@@ -59,7 +59,7 @@ function FitScale({
 const BankCard = () => {
   return (
     <FitScale width={420} height={270}>
-      <div className="relative flex h-full w-full items-center justify-center">
+      <div className="relative flex size-full items-center justify-center">
         <div className="relative h-53.5 w-85 overflow-hidden rounded-[18px] bg-linear-to-br from-neutral-800 via-neutral-950 to-black shadow-[0_0_0_1px_rgba(0,0,0,0.08),0_24px_48px_-20px_rgba(0,0,0,0.15)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.1),0_28px_60px_-22px_rgba(0,0,0,0.9)]">
           <div
             aria-hidden="true"

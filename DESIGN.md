@@ -5,12 +5,14 @@ stays consistent across sessions and contributors. If you change a token or
 pattern here, change it everywhere it's used, and update this file.
 
 > Companion to `AGENTS.md`. The icon rule there is part of this system.
-> **Aesthetic reference: Twenty** (github.com/twentyhq/twenty, `packages/twenty-ui/src/theme`).
-> Scalar takes Twenty's *structure and finish* (navigation drawer + bordered page
-> panel, hairline borders over shadows, 4/8px radii, 13px app body, record
-> tables, tags) but keeps **its own colors (baby blue `#5AB0E8` + white /
+> **Aesthetic reference: Twenty** (github.com/twentyhq/twenty, `packages/twenty-ui/src/theme`)
+> for finish, and **yoji** (github.com/firecrawl/yoji, Apache-2.0) for the
+> signed-in app's structure (Card 0019: a sidebar on the window, one inset
+> card, a 52px view header, grouped lists). Scalar takes that structure and
+> Twenty's finish (hairline borders over shadows, 4/8px radii, 13px app body,
+> tags) but keeps **its own colors (baby blue `#5AB0E8` + white /
 > charcoal), Space Grotesk headings, and the ASCII signature** (founder call,
-> 2026-10-09). The Home dashboard keeps its bento layout. Do not reintroduce
+> 2026-10-09). Home keeps its bento hero; no stat or capability tiles. Do not reintroduce
 > orange/charcoal as the brand, and do not swap in Twenty's gray/blue palette.
 
 ---
@@ -38,12 +40,30 @@ Tokens live in `src/app/globals.css` (`:root` light / `.dark` dark, exposed via 
 | `text-foreground` | `#1C1C1C` | `#F5F5F5` | Primary text |
 | `text-fg-secondary` / `-tertiary` / `-light` | `#525252` / `#737373` / `#A3A3A3` | `#D4D4D4` / `#A3A3A3` / `#737373` | Secondary text, labels, placeholders |
 | `border-border` / `-strong` / `-light` | `#E5E5E5` / `#D4D4D4` / `#F0F0F0` | `#2A2A2A` / `#3A3A3A` / `#1C1C1C` | Hairlines |
-| **`primary`** | **`#5AB0E8`** | **`#5AB0E8`** | The accent |
+| **`bg-primary`** (and `border-` / `ring-primary`) | **`#5AB0E8`** | **`#5AB0E8`** | The accent fill |
+| `text-primary-foreground` | `#1C1C1C` | `#1C1C1C` | Text and icons on the fill (7.2:1) |
+| `text-primary` (reads `--primary-ink`) | `#1F6FA6` | `#5AB0E8` | Blue words and links on surfaces (5.4:1 on white, 4.8:1 on `primary-soft`; 8.3:1 on dark) |
 | `accent` / `bg-primary-soft` | `#E6F3FC` | `#1C1C1C` / `#0F2A3D` | Tints |
 | `tag-{blue,green,red,orange,purple,gray}` (+ `-bg`) | | | Status tags (`Badge`) |
 | `destructive` / `success` / `warning` | `#DC2626` / `#16A34A` / `#EAB308` | same | Status only |
 
 Rules:
+- **Baby blue is a fill, never a text colour on light.** White on `#5AB0E8`
+  measures 2.4:1 and `#5AB0E8` on white measures the same, so both fail WCAG
+  AA. Text and icons on a baby-blue fill are charcoal (`text-primary-foreground`,
+  also Clerk's `colorPrimaryForeground`); blue text on a light surface is the
+  ink (`text-primary`, `.prose a`, `accent-foreground`, `tag-blue`). The ink is
+  wired in the tokens: `@theme` maps `--text-color-primary` to `--primary-ink`,
+  so `text-primary` is the ink while `bg-primary` stays the fill. Never put
+  `text-white` on `bg-primary`, and never restyle a call site to get around
+  this: change the token.
+- **Switches are `Switch` (`components/ui/switch.tsx`), never a hand-built
+  `role="switch"`.** On keeps the baby-blue fill inside a `primary-ink` edge
+  with a charcoal thumb; off is an empty track inside an `fg-tertiary` edge.
+  Measured edges: on 5.4:1 on white and 7.7:1 on the dark card, off 4.7:1 and
+  7.3:1; thumbs 7.2:1 on the fill. A baby-blue track alone is 2.4:1 on white
+  and fails the 3:1 non-text minimum. Keep it focusable while it saves
+  (`aria-busy`, not `disabled`), so a keyboard press never drops focus.
 - **Baby blue is the only accent.** Everything else is neutral; status color comes
   from the tag palette via `Badge`. The sanctioned multi-hue is the ASCII gradient (section 5).
 - **Hairlines over shadows** (Twenty). In-page surfaces get `border border-border`;
@@ -77,8 +97,16 @@ Rules:
 
 **Radius:** `rounded-[4px]` for controls, chips, rows, buttons, inputs;
 `rounded-[8px]` for panels, cards, popovers, modals. `rounded-full` only for
-avatars (people), dots, spinners, progress, switches. (The global radius scale is
+avatars (people), spinners, progress, switches. (The global radius scale is
 also shrunk, so legacy `rounded-2xl` lands near 8px.)
+Every rounded corner is a squircle (the Admetos product standard, section 6):
+`lib/squircles.ts` sets each element's radius to the smaller of 22% of its
+shorter side and its class's radius, up to 12px, and every browser draws the
+Figma squircle at smoothing 0.6 (Chromium natively with `corner-shape`,
+Safari and Firefox through the engine's `border-image` paint). `rounded-full`
+stays a circle. The goo filter in `squircle.md` still runs where it is applied
+(`Card` and opt-ins); on a corner the engine has already drawn it changes
+little.
 
 **Page header**
 ```tsx
@@ -95,6 +123,19 @@ also shrunk, so legacy `rounded-2xl` lands near 8px.)
   <div className="p-3">...</div>
 </section>
 ```
+
+**Grouped list (the CRM lists):** `GroupList` / `Group` / `HiddenGroups` /
+`GroupListSkeleton` (`components/dashboard/group-list.tsx`, `.glist-*` in
+globals.css). One list in named groups, edge to edge in the card: a sticky
+36px group header that is a `<button aria-expanded>` (chevron, title, count;
+the chevron turns -90deg when folded), with add and hide controls that show on
+hover or focus (always on touch). Folding animates the rows' grid track
+1fr to 0fr over 0.2s. Rows: 32px from 640px, 44px with the meta line under
+the title on a phone; avatar, title, one meta line of outlined pills (20px,
+1px hairline, 4px radius), the value right-aligned in tertiary gray. Hover is
+`bg-hover`; picked rows are primary at 10%. Groups past 50 rows end with
+"Show N more". Empty is one inline line; loading is the skeleton in the same
+geometry. No row stagger. Use it for any long list before reaching for a table.
 
 **Record table:** `.twenty-table` (globals.css) inside `rounded-[8px] border
 border-border overflow-x-auto`: 32px rows, hairline grid, tertiary-gray headers,
@@ -121,6 +162,12 @@ darkens on hover, blue border + halo on focus.
 bordered panel. `CountUp` (`ui/count-up.tsx`) still tweens the number.
 
 ---
+
+**No dots (owner rule, checked by the `no-dots` rule in `lint/architecture.mjs`).**
+The only acceptable dot shows whether a human is online, plus when they were last
+online. Status, unread, live, "connected", typing, traffic-light chrome, bullets
+and background dot fields all go: use a word ("Live", "Paused"), a count, the agent
+mark for agents, or nothing. Nothing pings or pulses.
 
 ## 5. The ASCII signature
 
@@ -150,7 +197,7 @@ production use. Removing or downgrading them to static UI is a regression.
 
 | Primitive | File | In production at | Use it for |
 |---|---|---|---|
-| **DynamicIsland** | `ui/dynamic-island.tsx` | `dashboard/agent-island.tsx`, mounted in the dashboard layout | Ambient status HUDs: state that should be one glance away, never a page. Compact by default, expands on tap, auto-tucks after 8s. |
+| **DynamicIsland** | `ui/dynamic-island.tsx` | `dashboard/agent-island.tsx`, at the right of the view header (never floating over the card) | Ambient status HUDs: state that should be one glance away, never a page. Compact by default, expands on tap, auto-tucks after 8s. |
 | **MorphSurface** | `ui/morph-surface.tsx` | `crm/[id]/quick-note.tsx` (contact Activity card) | Inline capture: a one-line dock that morphs into a small form (notes, quick inputs). Submits via `onSubmit(FormData)`, success dot animates. |
 | **ExpandableScreen** | `ui/expandable-screen.tsx` | `sections/product-demo.tsx` (homepage) | A card that morphs to a full-screen immersive layer. Mount heavy content (iframes, players) only inside the expanded state so triggers stay light. Pass `bgClassName` on the trigger matching the content bg for a clean morph. |
 | **SidePanel** | `ui/side-panel.tsx` | `sections/manifesto-rail.tsx` (homepage) | An edge-anchored rail that stretches open across the page for a single held moment (a statement, a highlight). One per page, maximum. |
@@ -171,7 +218,6 @@ system. In production use:
 | Effect | File | Where | Notes |
 |---|---|---|---|
 | **AgentCircuit** | `sections/agent-circuit.tsx` (wraps `ui/circuit-board.tsx`) | Homepage + `/product/how-it-works` | Scalar's real data flow as an animated circuit: agent, discover/radar, verify/enrich, CRM core, email/calls. Pulses in `#5AB0E8`. Scale-to-fit via `react-use-measure`. |
-| **DotGridSpotlight** | `dot-grid-spotlight.tsx` | Problem section background | Cursor-lit dot field in primary blue at whisper opacity. Content stays `z-10`. |
 | **ShimmeringText** | `shimmering-text.tsx` | CTA heading accent | Character shimmer from `--primary` to `--foreground`. Use on ONE phrase per page. |
 | **Footer reveal** | pattern in `app/page.tsx` | Homepage | Content (`z-10`, opaque bg) slides up over the sticky footer (`sticky bottom-0 z-0`). Pure CSS. |
 | **CompoundingSection** | `sections/compounding.tsx` (vendored chart engine) | Homepage | Single-series line chart of record growth + metric tiles, labeled "Illustrative view". Chart colors are the validated tokens: `--chart-1` is `#2E7DB3` light / `#3E96D6` dark (3:1+ contrast on both surfaces, dataviz-validated). One series, crosshair tooltip, recessive grid. |
@@ -198,6 +244,31 @@ MCP-client logos) is the only social-proof band until then.
   headings or beside stats.
 - Icons only as functional affordances **inside** buttons, nav/dock items, and
   compact list rows (send, stop, close, trash, copy, eye, plus, back, theme toggle).
+- **Every icon is a Jiggicon** from `@/components/jiggicons`. The ids live in
+  `jiggicons.icons.json`; `scripts/sync-jiggicons.mjs` builds the folder before
+  dev, build, typecheck and test (`pnpm icons` by hand). The folder is
+  gitignored: the drawings are licensed to the key holder, and without
+  `JIGGICONS_LICENSE_KEY` paid icons build as a neutral placeholder square.
+  Swap a lucide name through the shared Admetos icon map, never by eye
+  (`check` is a bank cheque, use `checkmark`; `phone` is a smartphone, use `call`).
+- **Banned:** sparkle, magic, wand and lightning icons, in any set, and the emoji
+  for them. AI and agent concepts use `agents` (or `bot`); "fast" gets no icon.
+- **Brand marks** (other companies) are `BrandLogo` (`components/brand-logo.tsx`),
+  never an icon library. The `λ` mark is `LogoMark`, not an icon.
+- **Motion:** controls keep the default `animate="hover"` (hover and keyboard
+  focus on the surrounding button or link). Spinners, status glyphs, toasts,
+  input adornments, breadcrumbs and dense rows use `animate="none"`. A copied
+  tick plays once on mount; an empty state's icon plays once on mount.
+- **Variants:** `outline`; `solid` for the active nav row and a stop square.
+  Colour is `currentColor`, size is the usual `size-*` class.
+- **Sound** only where the person caused something that matters: sending a
+  message to Scalar, approving an autopilot plan or a breakup email, copying,
+  confirming a delete, running enrichment. `playIconSound(Icon)` from
+  `lib/sounds.ts`, never the `sound` prop on a hover icon. Settings has one
+  **Sounds** switch (on by default, kept in this browser like the theme); off
+  calls the runtime's `setVolume(0)`.
+- `pnpm lint:arch` fails on another icon set, a banned icon id or name, and the
+  banned emoji (`tests/icon-guard.test.ts` proves it).
 
 ---
 
@@ -208,29 +279,43 @@ MCP-client logos) is the only social-proof band until then.
 - **Horizontal lock:** `html`/`body { overflow-x: clip }`.
 
 ### Dashboard shell - `src/components/dashboard/dashboard-shell.tsx`
-Twenty's frame in Scalar's colors. Root `div.app-shell` on `bg-surface`.
+A sidebar on the window and one inset card (Card 0019, superseding 0016's
+drawer and page panel). Geometry is the `.shell-*` block in globals.css. Root
+`div.app-shell.shell-win` on `bg-surface`.
 
-- **Navigation drawer (desktop, `lg`+):** 220px, no border, on the gray chrome, with a
-  faint `AsciiField` behind it.
-  Header: logo tile + "Scalar" + a collapse button revealed on hover; the Clerk
-  `OrganizationSwitcher` below it. Sections with `twenty-label` headings
-  ("Workspace", "Agent"); rows are `h-7 rounded-[4px] px-1.5 text-sm`, 16px icons
-  at stroke 1.6, `text-fg-secondary`, hover `bg-hover`, active `bg-pressed
-  font-medium text-foreground`. Footer: Apps (launchpad), Settings, then the
-  account row (`UserButton showName` + `ThemeToggle`). Collapsing slides the
-  drawer to 0 width; the choice persists in `localStorage` (`scalar-sidebar`:
-  `open` | `closed`) and the top bar shows an expand button.
-- **Page panel:** `bg-background`, `rounded-[8px] border border-border`, inset
-  8px from the window edges, scrolling on its own (`lg:h-dvh` frame). A 40px top
-  bar shows the breadcrumb (nav icon + section, then `/ Record`, `/ New`, etc.).
-  Content column: `mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 pt-5`.
-- **Mobile (< lg):** no drawer, the panel is full-bleed with window scroll. The
-  top bar carries the logo, workspace switcher, theme toggle and account menu; a
-  flat bottom tab bar (`bg-surface/95 border-t`) carries every nav item + Apps.
-  `MobileNavContext` is still exported for the agent composer.
-- **Launchpad ("Apps"):** a command-menu style modal (max-w-2xl, 8px radius,
-  `shadow-2xl`, `bg-black/30` overlay): a numbered list of every area with its
-  one-line description. Escape / overlay click closes it.
+- **Sidebar (from 768px):** sits on the window colour with no card behind it
+  and a faint `AsciiField` behind it. 236px wide, 200px under 1240px, and an
+  84px icon rail from 768 to 980px (glyphs only, centred; each row keeps its
+  name as `aria-label` and `title`). Padding `8px 10px 10px`. Head: a 52px row
+  aligned with the view header (logo tile + "Scalar" 14px/600, a hide button
+  revealed on hover), then the workspace switcher. Section labels (`.side-sec`)
+  12px/500 tertiary, padded `20px 8px 6px`. Nav rows (`.nav-row`) 30px, 4px
+  radius, 10px gap, `0 8px` padding, 13px/500 `fg-secondary`, 16px icons;
+  hover `bg-hover`, current `bg-pressed` + `text-foreground` + the solid icon.
+  Footer: Settings, then the 44px account row (`.side-me`,
+  8px radius: account control + `ThemeToggle`).
+- **Hiding the sidebar** slides it out (`margin-left: -width`) over 0.25s on
+  Scalar's curve and the card takes its width; the choice persists in
+  `localStorage` (`scalar-sidebar`: `open` | `closed`), and the view header
+  shows a show-sidebar button.
+- **The card:** `bg-background`, 1px `border-border`, 8px radius, 8px from the
+  window on every side it does not share with the sidebar, and a lit top edge
+  (`box-shadow: inset 0 1px 0 var(--shell-highlight)`). Nothing crosses it; it
+  scrolls on its own (`.shell-scroll`). Content column: `mx-auto max-w-7xl
+  px-3 sm:px-6 lg:px-8 pt-5`; grouped lists bleed back to the card's edges.
+- **View header (`.view-head`):** 52px, padded `0 14px 0 24px` (`0 10px 0 16px`
+  under 980px), hairline under it. Title 14px/600 at -0.02em; one subtitle
+  line in 13px tertiary (`VIEW_SUBTITLES`, hidden under 640px); sub-routes
+  read `CRM / Record`. Pages do not repeat the title visually.
+- **Phone (< 768px):** no sidebar. The card is full-bleed with window scroll;
+  the view header is sticky and carries the logo, workspace switcher, theme
+  toggle and account menu; a flat bottom tab bar (`bg-surface/95 border-t`)
+  carries every nav item. Sticky group headers sit under the view
+  header (`--sticky-top`). `MobileNavContext` is still exported for the agent
+  composer.
+- **No second nav.** The sidebar (and the phone tab bar) is the only list of
+  places. Pages reached from inside another page (Skills, from Context) are
+  named in the view header through `SUB_PAGES`.
 
 
 ## 9. Engineering spine (so design survives reality)

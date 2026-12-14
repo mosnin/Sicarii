@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { OpError } from "@/lib/crm-operations";
 import { findContactSocials } from "@/lib/social-find";
 
@@ -16,10 +16,7 @@ export async function POST(
     const { id } = await params;
     const rate = await checkRateLimit(`find-socials:${user.id}`, 20, 60_000);
     if (!rate.success) {
-      return NextResponse.json(
-        { error: "Rate limit reached. Please wait a moment and try again." },
-        { status: 429 },
-      );
+      return refusal(rate, { message: "Rate limit reached. Please wait a moment and try again." });
     }
     const result = await findContactSocials(user.id, id);
     return NextResponse.json(result);

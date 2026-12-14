@@ -1,11 +1,13 @@
 export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
+import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { exaFindLinkedIn, isExaConfigured } from "@/lib/exa";
 import { findWorkEmail, findMobile, isPipe0Configured } from "@/lib/pipe0";
+import { sameCompany } from "@/lib/contact-enrich";
 import { OpError } from "@/lib/crm-operations";
 import { spendCredits, hasCredits, type CreditAction } from "@/lib/credits";
 
@@ -49,25 +51,13 @@ function toDomain(c?: string | null): string | undefined {
   catch { return /^[\w-]+\.[\w.-]+$/.test(c.trim()) ? c.trim().toLowerCase().replace(/^www\./, "") : undefined; }
 }
 
-function registrable(host: string): string {
-  const parts = host.toLowerCase().replace(/^www\./, "").split(".");
-  return parts.length <= 2 ? parts.join(".") : parts.slice(-2).join(".");
-}
-// FORCE company fit: emails must belong to the company's domain.
-function sameCompany(a?: string, b?: string): boolean {
-  if (!a || !b) return false;
-  const x = a.toLowerCase().replace(/^www\./, "");
-  const y = b.toLowerCase().replace(/^www\./, "");
-  return x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`) || registrable(x) === registrable(y);
-}
-
 // POST /api/contacts/bulk-enrich - fill missing linkedin/email/phone for many
 // contacts at once. Sequential + capped.
 export async function POST(req: NextRequest) {
   try {
     const user = await getAuthenticatedUser();
     const rate = await checkRateLimit(`contacts:bulk-enrich:${user.id}`, 5, 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many requests" });
 
     const parsed = schema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "Provide ids: string[]" }, { status: 400 });
@@ -125,10 +115,14 @@ export async function POST(req: NextRequest) {
 
       const keys = Object.keys(update);
       if (keys.length > 0) {
-        await prisma.contact.update({
-          where: { id: c.id },
-          data: { ...update, ...(c.status === "NEW" ? { status: "ENRICHED" } : {}) },
-        });
+        // Each contact's change and its event commit together (Admetos ADR 0060).
+        await withEvents(
+          (tx) => tx.contact.update({ where: { id: c.id }, data: { ...update, ...(c.status === "NEW" ? { status: "ENRICHED" } : {}) } }),
+          async (tx, _updated, cfg) => {
+            if (update.email) await queueContactEvent(tx, cfg, c.id, "contact.updated");
+          },
+          prisma,
+        );
         enriched++;
         fieldsFilled += keys.length;
         // Debit per field actually found (a miss costs nothing); out of

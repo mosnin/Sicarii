@@ -11,9 +11,10 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Check, Copy, Loader2, RefreshCw } from "lucide-react";
+import { ArrowSync, Checkmark, Copy, SpinnerArc } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Switch } from "@/components/ui/switch";
 
 export function VoiceSettingsForm({
   initialEnabled,
@@ -83,6 +84,7 @@ export function VoiceSettingsForm({
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      playIconSound(Copy);
       setTimeout(() => setCopied(false), 1500);
     } catch {
       /* clipboard unavailable */
@@ -100,28 +102,13 @@ export function VoiceSettingsForm({
             while you were away.
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
-          aria-label="Toggle voice-native CRM"
-          onClick={toggle}
-          disabled={saving || !connected}
-          className={cn(
-            "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/20",
-            enabled ? "bg-primary" : "bg-muted",
-            (saving || !connected) && "opacity-50",
-          )}
-        >
-          <motion.span
-            layout
-            transition={{ duration: 0.15, ease: "easeOut" }}
-            className={cn(
-              "inline-block h-3 w-3 rounded-full bg-white",
-              enabled ? "ml-[14px]" : "ml-0.5",
-            )}
-          />
-        </button>
+        <Switch
+          checked={enabled}
+          onCheckedChange={toggle}
+          aria-label="Voice-native CRM"
+          disabled={!connected}
+          aria-busy={saving}
+        />
       </div>
 
       {!connected && (
@@ -148,10 +135,10 @@ export function VoiceSettingsForm({
             <div className="flex h-8 items-center gap-1 rounded-[4px] border border-border bg-muted/40 pl-2.5 pr-0.5">
               <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{url}</code>
               <Button variant="ghost" size="icon-xs" onClick={copy} aria-label="Copy voice webhook URL">
-                {copied ? <Check className="h-4 w-4 text-success" strokeWidth={1.6} /> : <Copy className="h-4 w-4" strokeWidth={1.6} />}
+                {copied ? <Checkmark animate="mount" className="size-4 text-success" /> : <Copy className="size-4" />}
               </Button>
               <Button variant="ghost" size="icon-xs" onClick={rotate} disabled={rotating} aria-label="Generate a new link">
-                {rotating ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.6} /> : <RefreshCw className="h-4 w-4" strokeWidth={1.6} />}
+                {rotating ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : <ArrowSync className="size-4" />}
               </Button>
             </div>
           </motion.div>

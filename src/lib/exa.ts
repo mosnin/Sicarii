@@ -422,8 +422,9 @@ export async function exaResearchContacts(
 
 // Find a single person's LinkedIn profile URL, verified against their company/
 // title so a same-name stranger is not returned. When the company is known we
-// REQUIRE it to appear in the candidate, and return null otherwise (accuracy
-// over coverage) - a wrong profile is worse than none.
+// REQUIRE it to appear in the candidate; without one we require the title; and
+// we return null otherwise (accuracy over coverage) - a wrong profile is worse
+// than none.
 export async function exaFindLinkedIn(
   name: string,
   opts: { company?: string; title?: string; location?: string } = {}
@@ -443,27 +444,51 @@ export async function exaFindLinkedIn(
   const candidates = results.filter((r) => /linkedin\.com\/in\//i.test(r.url));
   if (candidates.length === 0) return null;
 
-  const nameTokens = name.toLowerCase().split(/\s+/).filter((t) => t.length > 1);
+  // Whole-word matching on normalized text: "Apple" must not match "Pineapple"
+  // and "Anne Lee" must not match "Joanne Leeds".
+  const nameTokens = wordsOf(name);
   const lastName = nameTokens[nameTokens.length - 1];
-  const comp = company?.trim().toLowerCase();
-  const titleWords = (title ?? "").toLowerCase().split(/\s+/).filter((w) => w.length > 3);
+  const companyKnown = Boolean(company?.trim());
+  const comp = companyKnown ? wordsOf(company!).join(" ") : "";
+  const titleWords = wordsOf(title ?? "").filter((w) => w.length > 3);
 
-  let best: { c: ExaResult; companyHit: boolean; nameHit: boolean; score: number } | null = null;
+  let best: { c: ExaResult; score: number } | null = null;
   for (const c of candidates) {
-    const hay = `${c.title ?? ""} ${c.text ?? ""} ${(c.highlights ?? []).join(" ")} ${decodeURIComponent(c.url)}`.toLowerCase();
-    const nameHits = nameTokens.filter((t) => hay.includes(t)).length;
+    const hay = ` ${wordsOf(
+      `${c.title ?? ""} ${c.text ?? ""} ${(c.highlights ?? []).join(" ")} ${safeDecode(c.url)}`,
+    ).join(" ")} `;
+    const has = (phrase: string) => Boolean(phrase) && hay.includes(` ${phrase} `);
+    const nameHits = nameTokens.filter(has).length;
     // Name must plausibly match: most tokens present AND the surname present.
-    const nameHit = nameHits >= Math.max(1, nameTokens.length - 1) && (!lastName || hay.includes(lastName));
-    const companyHit = !!comp && hay.includes(comp);
-    const score = (companyHit ? 3 : 0) + (titleWords.some((w) => hay.includes(w)) ? 1 : 0) + (nameHit ? 1 : 0);
-    if (!best || score > best.score) best = { c, companyHit, nameHit, score };
+    const nameHit = nameHits >= Math.max(1, nameTokens.length - 1) && (!lastName || has(lastName));
+    const companyHit = has(comp);
+    const titleHit = titleWords.some(has);
+    // ACCURACY RULE: only a candidate that matches the person's name AND their
+    // company may be accepted. With no company known, the title is the only
+    // other anchor allowed; with neither, nothing is accepted, because a name
+    // alone matches too many strangers. See AGENTS.md / product.md.
+    const verified = nameHit && (companyKnown ? companyHit : titleHit);
+    if (!verified) continue;
+    const score = (companyHit ? 3 : 0) + (titleHit ? 1 : 0);
+    if (!best || score > best.score) best = { c, score };
   }
-  if (!best) return null;
+  return best ? best.c.url : null;
+}
 
-  // ACCURACY RULE: when the company is known, only accept a profile that matches
-  // BOTH the person's name AND their company. A wrong profile is never acceptable
-  // (same-name strangers) - return null instead. See AGENTS.md / product.md.
-  if (comp) return best.companyHit && best.nameHit ? best.c.url : null;
-  // No company context: require at least a name match before returning anything.
-  return best.nameHit ? best.c.url : null;
+// Lowercase words with diacritics and punctuation stripped.
+function wordsOf(s: string): string[] {
+  return s
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length > 1);
+}
+
+function safeDecode(url: string): string {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    return url;
+  }
 }

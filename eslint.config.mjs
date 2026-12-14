@@ -12,8 +12,15 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Prisma client, written by `prisma generate`.
+    "src/generated/**",
+    // Jiggicons components, written by scripts/sync-jiggicons.mjs (gitignored).
+    "src/components/jiggicons/**",
     // Vendored static assets for the ritual framework site, not app code.
     ".ritual/**",
+    // The Admetos conformance kit, a generated build copied verbatim by
+    // scripts/vendor-admetos-conformance.mjs; its hash is checked in tests.
+    "tests/support/admetos-conformance/**",
     // Vendored chart engine from the metrics-01 registry component. Registry
     // code, not authored here; kept intact so upstream updates stay diffable.
     "src/components/charts/**",
@@ -37,7 +44,7 @@ const eslintConfig = defineConfig([
     // source library for the logged-out site's illustrations. Unreachable from
     // any page; the adapted, token-correct versions actually rendered live in
     // src/components/marketing/illustrations/ and are NOT ignored. Kept intact
-    // so upstream stays diffable — see illustration.md for the catalog and the
+    // so upstream stays diffable - see illustration.md for the catalog and the
     // adaptation contract. Prune deliberately when a wave lands or is dropped.
     "src/components/forgeui/**",
   ]),

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { generateObject } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 
 const MODEL = process.env.OPENAI_REFINER_MODEL ?? "gpt-5-mini";
 
@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getAuthenticatedUser();
     const rate = await checkRateLimit(`semantic-sort:${user.id}`, 20, 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many requests" });
     if (!process.env.OPENAI_API_KEY) {
       return NextResponse.json({ error: "Smart sort needs OPENAI_API_KEY." }, { status: 501 });
     }

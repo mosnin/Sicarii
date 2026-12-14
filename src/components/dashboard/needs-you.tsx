@@ -12,7 +12,7 @@
 
 import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/jiggicons";
 
 export type NeedsData = {
   replied: number;
@@ -49,13 +49,8 @@ export function NeedsYou({ needs }: { needs: NeedsData }) {
           <span className="text-sm tabular-nums text-fg-tertiary">{total} {total === 1 ? "thing" : "things"}</span>
         )}
       </header>
-
       {items.length === 0 ? (
         <div className="flex items-start gap-2.5 px-3 py-4">
-          <span className="relative mt-1.5 flex h-2 w-2 shrink-0">
-            {!reduce && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-40" />}
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
-          </span>
           <div>
             <h3 className="text-sm font-medium text-foreground">You&apos;re all caught up.</h3>
             <p className="mt-0.5 text-sm text-fg-tertiary">Your agent is still watching. Check back after your next radar run.</p>
@@ -86,9 +81,8 @@ export function NeedsYou({ needs }: { needs: NeedsData }) {
                   {item.count} {item.title}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-fg-tertiary">{item.body}</span>
-                <ArrowRight
-                  className="h-4 w-4 shrink-0 text-fg-tertiary opacity-0 transition-opacity group-hover:opacity-100"
-                  strokeWidth={1.6}
+                <ArrowRight animate="none"
+                  className="size-4 shrink-0 text-fg-tertiary opacity-0 transition-opacity group-hover:opacity-100"
                 />
               </Link>
             </motion.li>

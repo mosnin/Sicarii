@@ -77,7 +77,7 @@ function Spinner() {
 const PageScan = () => {
   return (
     <FitScale width={460} height={330}>
-      <div className="relative h-full w-full overflow-hidden">
+      <div className="relative size-full overflow-hidden">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
@@ -85,7 +85,6 @@ const PageScan = () => {
           <div className="absolute top-4 -left-10 size-52 rounded-full bg-red-400/25 blur-3xl dark:bg-red-500/15" />
           <div className="absolute -right-10 bottom-6 size-52 rounded-full bg-amber-400/25 blur-3xl dark:bg-amber-500/12" />
         </div>
-
         <div
           aria-hidden="true"
           className="pointer-events-none absolute top-1/2 left-1/2 grid -translate-x-1/2 -translate-y-1/2"
@@ -108,7 +107,6 @@ const PageScan = () => {
             ),
           )}
         </div>
-
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
@@ -118,17 +116,12 @@ const PageScan = () => {
           <div className="absolute inset-y-0 left-0 w-16 bg-[linear-gradient(to_right,var(--color-white),transparent)] dark:bg-[linear-gradient(to_right,var(--color-black),transparent)]" />
           <div className="absolute inset-y-0 right-0 w-16 bg-[linear-gradient(to_left,var(--color-white),transparent)] dark:bg-[linear-gradient(to_left,var(--color-black),transparent)]" />
         </div>
-
         <div
           className="absolute flex flex-col overflow-hidden rounded-xl border border-neutral-200/80 bg-white shadow-[0_14px_34px_-26px_rgba(0,0,0,0.22)] dark:border-neutral-800 dark:bg-[#0b0b0b]"
           style={{ top: 62, right: 80, bottom: 62, left: 80 }}
         >
           <div className="flex items-center gap-1.5 border-b border-neutral-100 px-4 py-2.5 dark:border-neutral-800/80">
-            <span className="size-2 rounded-full bg-neutral-200 dark:bg-neutral-700" />
-            <span className="size-2 rounded-full bg-neutral-200 dark:bg-neutral-700" />
-            <span className="size-2 rounded-full bg-neutral-200 dark:bg-neutral-700" />
           </div>
-
           <div className="relative flex-1 overflow-hidden px-6 py-4">
             <div className="flex flex-col gap-2">
               <div className="h-3 w-24 rounded-xs bg-neutral-300 dark:bg-neutral-700" />
@@ -140,18 +133,15 @@ const PageScan = () => {
               <div className="h-2 w-5/6 rounded-xs bg-neutral-200 dark:bg-neutral-800" />
               <div className="h-2 w-2/3 rounded-xs bg-neutral-200 dark:bg-neutral-800" />
             </div>
-
             <div className="ps-scan pointer-events-none absolute inset-x-0 h-8 bg-[linear-gradient(to_bottom,transparent,rgba(0,0,0,0.07),transparent)] dark:bg-[linear-gradient(to_bottom,transparent,rgba(255,255,255,0.08),transparent)]" />
           </div>
         </div>
-
         <div className="absolute bottom-11 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-neutral-200/80 bg-white px-3.5 py-2 shadow-[0_5px_14px_-8px_rgba(0,0,0,0.16)] dark:border-neutral-800 dark:bg-[#0b0b0b]">
           <Spinner />
           <span className="text-xs font-medium text-neutral-600 dark:text-neutral-300">
             Scanning page…
           </span>
         </div>
-
         <style>{`
 .ps-scan {
   top: 0;

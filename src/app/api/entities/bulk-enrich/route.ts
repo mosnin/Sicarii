@@ -1,10 +1,10 @@
 export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { enrichDomain, isExploriumConfigured } from "@/lib/explorium";
 import { OpError } from "@/lib/crm-operations";
 import { spendCredits, hasCredits } from "@/lib/credits";
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getAuthenticatedUser();
     const rate = await checkRateLimit(`entities:bulk-enrich:${user.id}`, 5, 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many requests" });
     if (!isExploriumConfigured()) {
       return NextResponse.json({ error: "Explorium is not configured." }, { status: 501 });
     }

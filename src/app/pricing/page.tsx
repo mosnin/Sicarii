@@ -6,7 +6,7 @@ import { Footer } from "@/components/layout/footer";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Check, ArrowRight } from "lucide-react";
+import { ArrowRight, Checkmark } from "@/components/jiggicons";
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { UsageEstimator } from "@/components/marketing/usage-estimator";
@@ -196,7 +196,7 @@ export default function PricingPage() {
                       <ul className="flex-1 space-y-3">
                         {plan.features.map((f) => (
                           <li key={f} className="flex items-start gap-2.5 text-sm">
-                            <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                            <Checkmark animate="none" className="mt-0.5 size-4 shrink-0 text-primary" />
                             <span>{f}</span>
                           </li>
                         ))}
@@ -208,7 +208,7 @@ export default function PricingPage() {
                       >
                         <Link href={plan.href}>
                           {plan.cta}
-                          <ArrowRight className="ml-1 h-4 w-4" />
+                          <ArrowRight className="ml-1 size-4" />
                         </Link>
                       </Button>
                     </CardContent>
@@ -227,7 +227,7 @@ export default function PricingPage() {
                 </p>
               </div>
               <Button variant="outline" className="mt-4 sm:mt-0" asChild>
-                <Link href="/contact">Talk to us <ArrowRight className="ml-1 h-4 w-4" /></Link>
+                <Link href="/contact">Talk to us <ArrowRight className="ml-1 size-4" /></Link>
               </Button>
             </div>
           </div>

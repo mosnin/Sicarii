@@ -1,13 +1,7 @@
 "use client";
 
+import { brandMark } from "@/components/brand-logo";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BsOpenai } from "react-icons/bs";
-import {
-  SiClaude,
-  SiCursor,
-  SiOpencode,
-  SiZedindustries,
-} from "react-icons/si";
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -73,17 +67,17 @@ type Tool = {
 };
 
 const TOOLS: Tool[] = [
-  { label: "Run in Opencode", Icon: SiOpencode },
-  { label: "Open in Cursor", Icon: SiCursor },
-  { label: "Build in Claude", Icon: SiClaude, color: "#d97757" },
-  { label: "Continue in Codex", Icon: BsOpenai },
-  { label: "Open in Zed", Icon: SiZedindustries },
+  { label: "Run in Opencode", Icon: brandMark("opencode") },
+  { label: "Open in Cursor", Icon: brandMark("cursor") },
+  { label: "Build in Claude", Icon: brandMark("claude"), color: "#d97757" },
+  { label: "Continue in Codex", Icon: brandMark("openai") },
+  { label: "Open in Zed", Icon: brandMark("zedindustries") },
 ];
 
 const HandoffMenu = () => {
   return (
     <FitScale width={380} height={290}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div className="absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-2.5">
           {TOOLS.map((t) => (
             <div

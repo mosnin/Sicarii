@@ -3,8 +3,9 @@
 // server, the in-app agent) goes through here so behavior and ownership checks
 // stay identical everywhere. All functions are scoped to a userId.
 
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { cardChanged, queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { enrichDomain, isExploriumConfigured } from "@/lib/explorium";
 import { exaFindCompanies, isExaConfigured } from "@/lib/exa";
 import { googleMapsLeads, scrapeSiteContacts, apifyGoogleSearch, isApifyConfigured } from "@/lib/apify";
@@ -627,15 +628,21 @@ async function assertEntityOwned(userId: string, entityId: string) {
 export async function createContact(userId: string, input: ContactInput) {
   const { enrichment, tags, entityId, ...rest } = input;
   if (entityId) await assertEntityOwned(userId, entityId);
-  return prisma.contact.create({
-    data: {
-      ...rest,
-      tags: tags ?? [],
-      ...(asJson(enrichment) ? { enrichment: asJson(enrichment) } : {}),
-      entityId: entityId ?? undefined,
-      userId,
-    },
-  });
+  // The contact and its event commit together (Admetos ADR 0060).
+  return withEvents(
+    (tx) =>
+      tx.contact.create({
+        data: {
+          ...rest,
+          tags: tags ?? [],
+          ...(asJson(enrichment) ? { enrichment: asJson(enrichment) } : {}),
+          entityId: entityId ?? undefined,
+          userId,
+        },
+      }),
+    (tx, contact, cfg) => queueContactEvent(tx, cfg, contact.id, "contact.created"),
+    prisma,
+  );
 }
 
 export async function updateContact(
@@ -654,7 +661,13 @@ export async function updateContact(
     data.enrichment =
       enrichment === null ? Prisma.DbNull : (enrichment as Prisma.InputJsonValue);
   }
-  return prisma.contact.update({ where: { id }, data });
+  return withEvents(
+    (tx) => tx.contact.update({ where: { id }, data }),
+    async (tx, contact, cfg) => {
+      if (cardChanged(existing, contact)) await queueContactEvent(tx, cfg, contact.id, "contact.updated");
+    },
+    prisma,
+  );
 }
 
 export async function deleteContact(userId: string, id: string) {

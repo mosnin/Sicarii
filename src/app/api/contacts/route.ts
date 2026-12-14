@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 
 const CONTACT_STATUSES = [
   "NEW",
@@ -87,7 +88,7 @@ export async function POST(req: NextRequest) {
 
     const rate = await checkRateLimit(`contacts:create:${user.id}`, 60, 60_000);
     if (!rate.success) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+      return refusal(rate, { message: "Too many requests" });
     }
 
     const json = await req.json().catch(() => null);
@@ -109,17 +110,23 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const contact = await prisma.contact.create({
-      data: {
-        ...rest,
-        tags: tags ?? [],
-        ...(enrichment
-          ? { enrichment: enrichment as Prisma.InputJsonValue }
-          : {}),
-        entityId: entityId ?? undefined,
-        userId: user.id,
-      },
-    });
+    // The contact and its event commit together (Admetos ADR 0060).
+    const contact = await withEvents(
+      (tx) =>
+        tx.contact.create({
+          data: {
+            ...rest,
+            tags: tags ?? [],
+            ...(enrichment
+              ? { enrichment: enrichment as Prisma.InputJsonValue }
+              : {}),
+            entityId: entityId ?? undefined,
+            userId: user.id,
+          },
+        }),
+      (tx, made, cfg) => queueContactEvent(tx, cfg, made.id, "contact.created"),
+      prisma,
+    );
 
     return NextResponse.json({ contact }, { status: 201 });
   } catch (e) {

@@ -10,6 +10,7 @@ import React, {
   type RefObject,
 } from "react"
 import { AnimatePresence, motion } from "motion/react"
+import { Checkmark } from "@/components/jiggicons"
 
 import { cn } from "@/lib/utils"
 
@@ -391,10 +392,10 @@ function MorphSurfaceDock() {
   const defaultIndicator = (
     <>
       {showFeedback ? (
-        <div className="w-5 h-5" style={{ opacity: 0 }} />
+        <div className="size-5" style={{ opacity: 0 }} />
       ) : (
         <motion.div
-          className="w-5 h-5 bg-primary rounded-full"
+          className="size-5 bg-primary rounded-full"
           layoutId={`morph-surface-dot-${triggerLabel}`}
           transition={logoSpring}
         >
@@ -409,9 +410,9 @@ function MorphSurfaceDock() {
                   ...checkSpring,
                   delay: success ? 0.3 : 0,
                 }}
-                className="m-[2px]"
+                className="m-0.5"
               >
-                <IconCheck />
+                <Checkmark className="size-4 text-white" animate="mount" />
               </motion.div>
             )}
           </AnimatePresence>
@@ -427,7 +428,7 @@ function MorphSurfaceDock() {
         "m-[-8px] flex justify-end rounded-[4px] p-2 flex-1 gap-1 text-sm",
         "text-muted-foreground hover:text-foreground",
         "transition-colors duration-150",
-        "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/20",
+        "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/20",
         triggerClassName
       )}
       onClick={handleTriggerClick}
@@ -453,7 +454,7 @@ function MorphSurfaceDock() {
     : defaultTrigger
 
   return (
-    <footer className="flex items-center justify-center select-none whitespace-nowrap mt-auto h-[44px]">
+    <footer className="flex items-center justify-center select-none whitespace-nowrap mt-auto h-11">
       <div className="flex items-center justify-center gap-6 px-3">
         <div className="flex items-center gap-2 w-fit">
           {indicatorElement}
@@ -526,14 +527,14 @@ const MorphSurfaceFeedback = React.forwardRef<
   const defaultContent = (
     <>
       <div className="flex justify-between py-1">
-        <p className="flex gap-[6px] text-sm items-center text-muted-foreground select-none z-[2] ml-[25px]">
+        <p className="flex gap-1.5 text-sm items-center text-muted-foreground select-none z-[2] ml-6.25">
           {triggerLabel}
         </p>
         <button
           type="submit"
           ref={submitRef}
           className={cn(
-            "mt-1 flex items-center justify-center gap-1 text-sm -translate-y-[3px]",
+            "mt-1 flex items-center justify-center gap-1 text-sm -translate-y-0.75",
             "text-muted-foreground right-4 text-center bg-transparent select-none",
             "rounded-[4px] cursor-pointer pr-1",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -548,7 +549,7 @@ const MorphSurfaceFeedback = React.forwardRef<
         placeholder={placeholder}
         name="message"
         className={cn(
-          "resize-none w-full h-full scroll-py-2 text-sm outline-none p-3",
+          "resize-none size-full scroll-py-2 text-sm outline-none p-3",
           "bg-muted/50 rounded-[4px]",
           "caret-primary",
           "placeholder:text-muted-foreground",
@@ -606,13 +607,6 @@ const MorphSurfaceFeedback = React.forwardRef<
           </motion.div>
         )}
       </AnimatePresence>
-      {showFeedback && (
-        <motion.div
-          layoutId={`morph-surface-dot-${triggerLabel}`}
-          className="w-2 h-2 bg-primary rounded-full absolute top-[18.5px] left-4"
-          transition={logoSpring}
-        />
-      )}
     </form>
   )
 })
@@ -620,28 +614,6 @@ const MorphSurfaceFeedback = React.forwardRef<
 MorphSurfaceFeedback.displayName = "MorphSurfaceFeedback"
 
 // Utility components
-function IconCheck() {
-  return (
-    <svg
-      width="16px"
-      height="16px"
-      viewBox="0 0 24 24"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      color="white"
-    >
-      <title>Icon Check</title>
-      <path
-        d="M5 13L9 17L19 7"
-        stroke="currentColor"
-        strokeWidth="2px"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
 function Kbd({
   children,
   className,
@@ -652,7 +624,7 @@ function Kbd({
   return (
     <kbd
       className={cn(
-        "h-5 min-w-5 bg-muted text-muted-foreground rounded-[4px] flex items-center justify-center font-sans px-[5px] text-xs border border-border",
+        "h-5 min-w-5 bg-muted text-muted-foreground rounded-[4px] flex items-center justify-center font-sans px-1.25 text-xs border border-border",
         className
       )}
     >

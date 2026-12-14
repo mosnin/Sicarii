@@ -4,7 +4,7 @@ import {
   Splitter as ArkSplitter,
   useSplitterContext,
 } from "@ark-ui/react/splitter";
-import { GripVertical } from "lucide-react";
+import { ReOrderDotsVertical } from "@/components/jiggicons";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
@@ -69,7 +69,7 @@ export const ResizableResizeTrigger = (props: ResizableResizeTriggerProps) => {
             "rounded-xs border"
           )}
         >
-          <GripVertical className="size-2.5" />
+          <ReOrderDotsVertical className="size-2.5" />
         </div>
       )}
     </ArkSplitter.ResizeTrigger>

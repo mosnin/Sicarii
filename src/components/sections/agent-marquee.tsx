@@ -25,8 +25,8 @@ export function AgentMarquee() {
         </p>
       </div>
 
-      <div className="relative mt-8 h-[72px] w-full overflow-hidden">
-        <InfiniteSlider className="flex h-full w-full items-center" duration={40} gap={64}>
+      <div className="relative mt-8 h-18 w-full overflow-hidden">
+        <InfiniteSlider className="flex size-full items-center" duration={40} gap={64}>
           {agents.map((agent) => (
             <div key={agent.id} className="flex w-32 items-center justify-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -41,12 +41,12 @@ export function AgentMarquee() {
         </InfiniteSlider>
 
         <ProgressiveBlur
-          className="pointer-events-none absolute left-0 top-0 h-full w-[120px] sm:w-[200px]"
+          className="pointer-events-none absolute left-0 top-0 h-full w-30 sm:w-50"
           direction="left"
           blurIntensity={1}
         />
         <ProgressiveBlur
-          className="pointer-events-none absolute right-0 top-0 h-full w-[120px] sm:w-[200px]"
+          className="pointer-events-none absolute right-0 top-0 h-full w-30 sm:w-50"
           direction="right"
           blurIntensity={1}
         />

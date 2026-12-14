@@ -2,8 +2,8 @@
 
 /**
  * AgentIsland - the ambient status HUD, built on the DynamicIsland motion
- * surface (see DESIGN.md, Motion Surfaces). Floats top-center over the
- * dashboard like a hardware status island: collapsed it whispers the credit
+ * surface (see DESIGN.md, Motion Surfaces). Sits at the right of the view
+ * header like a hardware status island: collapsed it whispers the credit
  * meter; tapped, it springs open to the plan, meter, and live radar count.
  * Quiet leverage: the product state is always one glance away, never a page.
  */
@@ -16,10 +16,7 @@ import {
   DynamicContainer,
   useDynamicIslandSize,
 } from "@/components/ui/dynamic-island";
-
-function formatCredits(n: number): string {
-  return n.toLocaleString("en-US");
-}
+import { LiveNumber } from "@/components/number-flow/LiveNumber";
 
 function IslandBody({
   credits,
@@ -72,34 +69,26 @@ function IslandBody({
       }}
       aria-label={open ? "Collapse status" : "Expand status"}
       aria-expanded={open}
-      className="block h-full w-full cursor-pointer select-none focus-visible:outline-none"
+      className="block size-full cursor-pointer select-none focus-visible:outline-none"
     >
       {state.size === "compact" ? (
-        <DynamicContainer className="flex h-full w-full items-center justify-center gap-2 px-3">
-          <span className="relative flex h-1.5 w-1.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-40" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary" />
-          </span>
+        <DynamicContainer className="flex size-full items-center justify-center gap-2 px-3">
           <span className="text-sm font-medium tabular-nums text-foreground">
-            {formatCredits(credits)} credits
+            <LiveNumber value={credits} locales="en-US" /> credits
           </span>
         </DynamicContainer>
       ) : (
-        <DynamicContainer className="flex h-full w-full items-center justify-between gap-4 px-3">
+        <DynamicContainer className="flex size-full items-center justify-between gap-4 px-3">
           <div className="flex flex-col items-start">
             <span className="twenty-label">
               {plan} plan
             </span>
             <span className="text-sm font-semibold tabular-nums text-foreground">
-              {formatCredits(credits)} credits
+              <LiveNumber value={credits} locales="en-US" /> credits
             </span>
           </div>
           <div className="flex flex-col items-end gap-0.5">
             <span className="flex items-center gap-1.5 text-xs text-fg-tertiary">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-40" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary" />
-              </span>
               {radarActive} radar{radarActive === 1 ? "" : "s"} live
             </span>
             <Link
@@ -126,11 +115,11 @@ export function AgentIsland({
   radarActive: number;
 }) {
   return (
-    // Tucked into the bottom-right corner, out of the way of the top bar and,
-    // below lg, clear of the bottom tab bar. A compact floating chip/panel so it
-    // reads as ambient chrome, never an obstruction.
-    <div className="pointer-events-none fixed bottom-[72px] right-4 z-40 hidden md:block lg:bottom-4">
-      <div className="pointer-events-auto">
+    // Sits at the right of the 52px view header (from 768px), so it never
+    // floats over the card's content. The compact chip holds a fixed 200x32
+    // slot; opened, it grows down and to the left from that corner.
+    <div className="relative hidden h-8 w-50 shrink-0 md:block">
+      <div className="absolute right-0 top-0 z-40">
         <DynamicIslandProvider initialSize="compact">
           <DynamicIsland
             id="agent-island"

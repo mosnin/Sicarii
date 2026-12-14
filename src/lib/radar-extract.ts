@@ -8,6 +8,7 @@ import { z } from "zod";
 import { generateObject } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { prisma } from "@/lib/prisma";
+import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { checkCreationBudget } from "@/lib/creation-guard";
 
 const MODEL = process.env.OPENAI_REFINER_MODEL ?? "gpt-5-mini";
@@ -182,19 +183,26 @@ ${items.map((i) => `- ${i.title ?? ""} (${i.url ?? ""}) ${i.summary ?? ""}`).joi
     });
     if (dupe) continue;
 
-    await prisma.contact.create({
-      data: {
-        userId,
-        name: c.name.trim(),
-        title: real(c.title) ? c.title : null,
-        email: real(c.email) ? c.email : null,
-        linkedin: real(c.linkedin) ? c.linkedin : null,
-        company: real(c.company) ? c.company : null,
-        entityId: entityId ?? null,
-        source: "radar",
-        tags: ["intent"],
-      },
-    });
+    await withEvents(
+      // The contact and its event commit together (Admetos ADR 0060).
+      (tx) =>
+        tx.contact.create({
+          select: { id: true },
+          data: {
+            userId,
+            name: c.name.trim(),
+            title: real(c.title) ? c.title : null,
+            email: real(c.email) ? c.email : null,
+            linkedin: real(c.linkedin) ? c.linkedin : null,
+            company: real(c.company) ? c.company : null,
+            entityId: entityId ?? null,
+            source: "radar",
+            tags: ["intent"],
+          },
+        }),
+      (tx, made, cfg) => queueContactEvent(tx, cfg, made.id, "contact.created"),
+      prisma,
+    );
     contactsAdded++;
   }
 

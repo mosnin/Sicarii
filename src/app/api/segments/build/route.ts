@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { OpError } from "@/lib/crm-operations";
 import { buildSmartSegment } from "@/lib/field-operations";
 
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getAuthenticatedUser();
     const rate = await checkRateLimit(`segment-build:${user.id}`, 8, 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many requests" });
 
     const parsed = schema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "Describe the segment goal." }, { status: 400 });

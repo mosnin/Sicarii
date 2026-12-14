@@ -127,7 +127,7 @@ const ModelMeshScene = () => {
           <div
             key={i}
             className={cn(
-              "absolute -mt-5 flex h-10 w-10 items-center justify-center rounded-full border border-neutral-100 bg-linear-to-b from-neutral-300 to-neutral-200/60 dark:border-neutral-800 dark:from-neutral-800 dark:to-neutral-950",
+              "absolute -mt-5 flex size-10 items-center justify-center rounded-full border border-neutral-100 bg-linear-to-b from-neutral-300 to-neutral-200/60 dark:border-neutral-800 dark:from-neutral-800 dark:to-neutral-950",
               pos,
             )}
           >
@@ -146,7 +146,7 @@ const ModelMeshScene = () => {
           transition={{ duration: 1.8, delay: 0.5, ease: "easeInOut" }}
           className={cn(
             "absolute top-1/2",
-            "inset-x-0 mx-auto -mt-8.75 flex h-17.5 w-17.5 items-center justify-center rounded-full border border-neutral-100 bg-linear-to-br from-neutral-300 to-neutral-50 dark:border-neutral-800 dark:from-neutral-700 dark:to-neutral-950",
+            "inset-x-0 mx-auto -mt-8.75 flex size-17.5 items-center justify-center rounded-full border border-neutral-100 bg-linear-to-br from-neutral-300 to-neutral-50 dark:border-neutral-800 dark:from-neutral-700 dark:to-neutral-950",
           )}
         >
           <T3Icon className="text-primary size-8" />
@@ -199,7 +199,7 @@ const ModelMeshScene = () => {
 const AnimatedLeftPaths = () => {
   return (
     <svg
-      className="h-full w-full text-[#d4d4d4] dark:text-neutral-800"
+      className="size-full text-[#d4d4d4] dark:text-neutral-800"
       width="100%"
       height="100%"
       viewBox="0 0 70 90"
@@ -269,7 +269,7 @@ const AnimatedLeftPaths = () => {
 const AnimatedRightPaths = () => {
   return (
     <svg
-      className="h-full w-full text-[#d4d4d4] dark:text-neutral-800"
+      className="size-full text-[#d4d4d4] dark:text-neutral-800"
       width="100%"
       height="100%"
       viewBox="0 0 70 90"

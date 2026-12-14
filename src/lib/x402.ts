@@ -13,19 +13,19 @@
 // the public facilitator and test USDC, so nothing moves real money until the
 // founder sets X402_NETWORK=base and the CDP keys.
 
-// Imported under a non-"use" alias: useFacilitator is an x402 factory, not a
-// React hook, and the react-hooks lint rule keys off the name prefix.
-import { useFacilitator as createFacilitatorClient } from "x402/verify";
-import {
-  PaymentPayloadSchema,
-  settleResponseHeader,
-  type FacilitatorConfig,
-  type Network,
-  type PaymentPayload,
-  type PaymentRequirements,
-  type Resource,
-} from "x402/types";
-import { processPriceToAtomicAmount, safeBase64Decode } from "x402/shared";
+// The wire protocol stays x402 v1 (what deployed agent clients speak). The
+// types, schemas and facilitator client come from @x402/core, which carries v1
+// alongside v2; USDC per network comes from @x402/evm.
+import { HTTPFacilitatorClient, encodePaymentResponseHeader, type FacilitatorConfig } from "@x402/core/http";
+import type { PaymentPayload as PaymentPayloadV2, PaymentRequirements as PaymentRequirementsV2 } from "@x402/core/types";
+import { PaymentPayloadV1Schema, type PaymentPayloadV1, type PaymentRequirementsV1 } from "@x402/core/schemas";
+import { safeBase64Decode } from "@x402/core/utils";
+import { getDefaultAsset } from "@x402/evm";
+import { getEvmChainIdV1 } from "@x402/evm/v1";
+
+export type PaymentPayload = PaymentPayloadV1;
+export type PaymentRequirements = PaymentRequirementsV1;
+type Network = string;
 
 // 1 credit = $0.01. Keep this in lockstep with src/lib/credits.ts.
 export const USD_PER_CREDIT = 0.01;
@@ -64,16 +64,53 @@ export function topUpHint(): string | null {
   return "You can pay to continue: POST /api/x402/topup with an x402 payment client (USDC over HTTP 402).";
 }
 
-// Build the facilitator config. Testnet uses the public facilitator (undefined
-// config); mainnet uses the Coinbase CDP facilitator, loaded lazily so the CDP
-// SDK is only pulled in when real settlement is actually configured.
-async function facilitatorConfig(): Promise<FacilitatorConfig | undefined> {
-  if (!isMainnet()) return undefined;
-  const { createFacilitatorConfig } = await import("@coinbase/x402");
-  return createFacilitatorConfig(
-    process.env.CDP_API_KEY_ID,
-    process.env.CDP_API_KEY_SECRET,
+// The Coinbase CDP facilitator. Every call carries a short-lived JWT signed
+// with the CDP API key, scoped to the one method and path it authorizes.
+const CDP_HOST = "api.cdp.coinbase.com";
+const CDP_ROUTE = "/platform/v2/x402";
+
+/** Builds the CDP facilitator config; exported for tests. */
+export function cdpFacilitatorConfig(apiKeyId: string, apiKeySecret: string): FacilitatorConfig {
+  const bearer = async (method: "GET" | "POST", path: string) => {
+    const { generateJwt } = await import("@coinbase/cdp-sdk/auth");
+    const jwt = await generateJwt({ apiKeyId, apiKeySecret, requestMethod: method, requestHost: CDP_HOST, requestPath: `${CDP_ROUTE}/${path}` });
+    return { Authorization: `Bearer ${jwt}` };
+  };
+  return {
+    url: `https://${CDP_HOST}${CDP_ROUTE}`,
+    createAuthHeaders: async () => ({
+      verify: await bearer("POST", "verify"),
+      settle: await bearer("POST", "settle"),
+      supported: await bearer("GET", "supported"),
+    }),
+  };
+}
+
+// Testnet uses the public facilitator (default config); mainnet uses the
+// Coinbase CDP facilitator, whose SDK is only loaded when settlement is real.
+function facilitator(): HTTPFacilitatorClient {
+  if (!isMainnet()) return new HTTPFacilitatorClient();
+  return new HTTPFacilitatorClient(
+    cdpFacilitatorConfig(process.env.CDP_API_KEY_ID ?? "", process.env.CDP_API_KEY_SECRET ?? ""),
   );
+}
+
+// The facilitator answers a refused verify or settle with a non-2xx status;
+// @x402/core raises that as VerifyError / SettleError carrying the reason.
+function refusal(e: unknown, field: "invalidReason" | "errorReason"): string | null {
+  const reason = (e as Record<string, unknown> | null)?.[field];
+  return typeof reason === "string" && reason ? reason : null;
+}
+
+/** USDC on the configured network, as v1 requirements name it. */
+function usdc(network: Network) {
+  let asset;
+  try {
+    asset = getDefaultAsset(`eip155:${getEvmChainIdV1(network as Parameters<typeof getEvmChainIdV1>[0])}`);
+  } catch {
+    throw new Error(`x402 price error: unsupported network ${network}`);
+  }
+  return { address: asset.asset, decimals: asset.decimals, eip712: { name: asset.name, version: asset.version } };
 }
 
 /**
@@ -87,20 +124,19 @@ export function buildRequirements(opts: {
   description: string;
 }): PaymentRequirements {
   const network = x402Network();
-  const price = `$${opts.priceUsd.toFixed(2)}`;
-  const atomic = processPriceToAtomicAmount(price, network);
-  if ("error" in atomic) {
-    throw new Error(`x402 price error: ${atomic.error}`);
+  const asset = usdc(network);
+  // Whole cents in, atomic units out, in integers: no float rounding near money.
+  const cents = Math.round(opts.priceUsd * 100);
+  if (!Number.isSafeInteger(cents) || cents <= 0) {
+    throw new Error(`x402 price error: invalid price ${opts.priceUsd}`);
   }
-  const asset = atomic.asset as {
-    address: string;
-    eip712?: { name: string; version: string };
-  };
+  // Exact while cents * 10^(decimals - 2) stays under 2^53 (above $900 billion for USDC).
+  const maxAmountRequired = String(cents * 10 ** (asset.decimals - 2));
   return {
     scheme: "exact",
     network,
-    maxAmountRequired: atomic.maxAmountRequired,
-    resource: opts.resource as Resource,
+    maxAmountRequired,
+    resource: opts.resource,
     description: opts.description,
     mimeType: "application/json",
     payTo: payTo()!,
@@ -129,7 +165,7 @@ export function readPayment(req: Request): PaymentPayload | null {
 export function decodePaymentHeader(header: string): PaymentPayload | null {
   if (!header) return null;
   try {
-    return PaymentPayloadSchema.parse(JSON.parse(safeBase64Decode(header)));
+    return PaymentPayloadV1Schema.parse(JSON.parse(safeBase64Decode(header)));
   } catch {
     return null;
   }
@@ -167,9 +203,14 @@ export async function verifyPayment(
   payload: PaymentPayload,
   requirements: PaymentRequirements,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
-  const { verify } = createFacilitatorClient(await facilitatorConfig());
-  const res = await verify(payload, requirements);
-  return res.isValid ? { ok: true } : { ok: false, reason: res.invalidReason ?? "invalid_payment" };
+  try {
+    const res = await facilitator().verify(payload as unknown as PaymentPayloadV2, requirements as unknown as PaymentRequirementsV2);
+    return res.isValid ? { ok: true } : { ok: false, reason: res.invalidReason ?? "invalid_payment" };
+  } catch (e) {
+    const reason = refusal(e, "invalidReason");
+    if (reason) return { ok: false, reason };
+    throw e;
+  }
 }
 
 /**
@@ -209,12 +250,18 @@ export async function settlePayment(
   | { ok: true; transaction: string; responseHeader: string }
   | { ok: false; reason: string }
 > {
-  const { settle } = createFacilitatorClient(await facilitatorConfig());
-  const res = await settle(payload, requirements);
+  let res;
+  try {
+    res = await facilitator().settle(payload as unknown as PaymentPayloadV2, requirements as unknown as PaymentRequirementsV2);
+  } catch (e) {
+    const reason = refusal(e, "errorReason");
+    if (reason) return { ok: false, reason };
+    throw e;
+  }
   if (!res.success) return { ok: false, reason: res.errorReason ?? "settle_failed" };
   return {
     ok: true,
     transaction: res.transaction,
-    responseHeader: settleResponseHeader(res),
+    responseHeader: encodePaymentResponseHeader(res),
   };
 }

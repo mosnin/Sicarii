@@ -4,7 +4,7 @@ import {
   NumberInput as ArkNumberInput,
   useNumberInputContext,
 } from "@ark-ui/react/number-input";
-import { MinusIcon, PlusIcon } from "lucide-react";
+import { Add, Subtract } from "@/components/jiggicons";
 import type React from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -50,9 +50,9 @@ export const NumberInputGroup = (
         "text-base",
         "rounded-lg border border-input shadow-xs/5 ring-ring/32",
         "transition-shadow",
-        "focus-within:border-primary focus-within:ring-[3px] focus-within:ring-ring/32",
+        "focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/32",
         "data-disabled:pointer-events-none data-disabled:opacity-64",
-        "aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/24",
+        "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/24",
         "dark:aria-invalid:border-destructive-foreground dark:aria-invalid:text-destructive-foreground dark:aria-invalid:ring-destructive-foreground/20",
         "motion-reduce:transition-none!",
         className
@@ -85,7 +85,7 @@ export const NumberInputDecrement = (
       {...rest}
     >
       <Button aria-label="Decrement" variant="ghost">
-        <MinusIcon aria-hidden />
+        <Subtract aria-hidden />
       </Button>
     </ArkNumberInput.DecrementTrigger>
   );
@@ -113,7 +113,7 @@ export const NumberInputIncrement = (
       {...rest}
     >
       <Button aria-label="Increment" variant="ghost">
-        <PlusIcon aria-hidden />
+        <Add aria-hidden />
       </Button>
     </ArkNumberInput.IncrementTrigger>
   );

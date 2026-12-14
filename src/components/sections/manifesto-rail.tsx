@@ -10,7 +10,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/jiggicons";
 import { SidePanel } from "@/components/ui/side-panel";
 
 export function ManifestoRail() {
@@ -29,9 +29,6 @@ export function ManifestoRail() {
             aria-expanded={open}
             className="flex h-8 items-center gap-2 rounded-[4px] px-3 text-sm font-medium text-foreground transition-colors hover:bg-hover"
           >
-            <span className="relative flex h-2 w-2">
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
-            </span>
             <span>{open ? "Close" : "Why we built this"}</span>
           </button>
         )}
@@ -51,7 +48,7 @@ export function ManifestoRail() {
             className="mt-6 inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
           >
             Read the manifesto
-            <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
+            <ArrowRight className="size-4" />
           </Link>
         </div>
       </SidePanel>

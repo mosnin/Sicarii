@@ -1,8 +1,9 @@
 export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
+import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { exaResearchContacts, isExaConfigured, isMeaningful } from "@/lib/exa";
 
 // POST /api/entities/[id]/spawn-contacts - deep-research the decision makers at
@@ -18,7 +19,7 @@ export async function POST(
 
     const rate = await checkRateLimit(`spawn-contacts:${user.id}`, 10, 60_000);
     if (!rate.success) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+      return refusal(rate, { message: "Too many requests" });
     }
 
     const entity = await prisma.entity.findUnique({ where: { id } });
@@ -69,22 +70,29 @@ export async function POST(
       if (email) seen.add(email);
       if (nameKey) seen.add(nameKey);
 
-      await prisma.contact.create({
-        data: {
-          userId: user.id,
-          entityId: id,
-          name,
-          email: email ?? null,
-          title: isMeaningful(p.title) ? p.title : null,
-          linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
-          company: entity.name,
-          website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
-          status: "NEW",
-          source: "exa:spawn-contacts",
-          tags: ["spawned"],
-          ...(p.sourceUrl ? { notes: `Researched from ${p.sourceUrl}` } : {}),
-        },
-      });
+      await withEvents(
+        // The contact and its event commit together (Admetos ADR 0060).
+        (tx) =>
+          tx.contact.create({
+            select: { id: true },
+            data: {
+              userId: user.id,
+              entityId: id,
+              name,
+              email: email ?? null,
+              title: isMeaningful(p.title) ? p.title : null,
+              linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
+              company: entity.name,
+              website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
+              status: "NEW",
+              source: "exa:spawn-contacts",
+              tags: ["spawned"],
+              ...(p.sourceUrl ? { notes: `Researched from ${p.sourceUrl}` } : {}),
+            },
+          }),
+        (tx, made, cfg) => queueContactEvent(tx, cfg, made.id, "contact.created"),
+        prisma,
+      );
       created++;
     }
 

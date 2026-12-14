@@ -138,7 +138,7 @@ const ExportFlowScene = () => {
 const AnimatedBelowPaths = () => {
   return (
     <svg
-      className="h-full w-full text-border"
+      className="size-full text-border"
       width="100%"
       height="100%"
       viewBox="0 0 200 100"
@@ -242,7 +242,7 @@ const AnimatedBelowPaths = () => {
 const AnimatedTopPaths = () => {
   return (
     <svg
-      className="h-full w-full text-border"
+      className="size-full text-border"
       width="100%"
       height="100%"
       viewBox="0 0 200 100"

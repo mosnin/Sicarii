@@ -21,7 +21,7 @@ import { useRef } from "react";
 
 import { FitScale } from "./fit-scale";
 import { useGSAP } from "@gsap/react";
-import { Banknote, Cpu, MousePointer2, UserPlus } from "lucide-react";
+import { Cpu, Cursor, Money, PersonAdd } from "@/components/jiggicons";
 
 type NotificationCardItem = {
   id: string;
@@ -34,21 +34,21 @@ type NotificationCardItem = {
 const notificationItems: NotificationCardItem[] = [
   {
     id: "funding",
-    icon: <Banknote className="size-5 text-primary" />,
+    icon: <Money animate="none" className="size-5 text-primary" />,
     title: "Northwind Pay raised $40M",
     description: "Series B, budget just landed",
     time: "2h ago",
   },
   {
     id: "hiring",
-    icon: <UserPlus className="size-5 text-primary" />,
+    icon: <PersonAdd animate="none" className="size-5 text-primary" />,
     title: "Cedar Capital is hiring",
     description: "3 RevOps roles opened",
     time: "Today",
   },
   {
     id: "tech",
-    icon: <Cpu className="size-5 text-primary" />,
+    icon: <Cpu animate="none" className="size-5 text-primary" />,
     title: "Ledgerline changed stack",
     description: "Moved off their billing provider",
     time: "Yesterday",
@@ -226,9 +226,9 @@ export function SignalStack({
 
   return (
     <FitScale width={400} height={268}>
-      <div className="relative mx-auto flex h-full w-full max-w-100 items-center gap-1 px-1">
-        <div className="absolute top-0 left-0 h-full w-full p-2">
-          <div className="relative h-full w-full">
+      <div className="relative mx-auto flex size-full max-w-100 items-center gap-1 px-1">
+        <div className="absolute top-0 left-0 size-full p-2">
+          <div className="relative size-full">
             <Card
               innerRef={notification3Ref}
               top="top-[100px]"
@@ -237,7 +237,6 @@ export function SignalStack({
               description={notificationCardItems[2].description}
               time={notificationCardItems[2].time}
             />
-
             <Card
               innerRef={notification2Ref}
               top="top-[70px]"
@@ -246,7 +245,6 @@ export function SignalStack({
               description={notificationCardItems[1].description}
               time={notificationCardItems[1].time}
             />
-
             <Card
               innerRef={notification1Ref}
               top="top-[40px]"
@@ -265,8 +263,7 @@ export function SignalStack({
               )}
             >
               <div className="relative top-0 left-0 h-full w-70 rounded-sm">
-                <div className="absolute top-0 left-2 flex h-full w-full items-center gap-1.5">
-                  <span className="h-1 w-1 rounded-full bg-primary"></span>
+                <div className="absolute top-0 left-2 flex size-full items-center gap-1.5">
                   <p className="text-foreground text-xs">3 new signals</p>
                 </div>
                 <div
@@ -288,7 +285,7 @@ export function SignalStack({
             className="absolute top-4 right-7 flex items-center"
           >
             <span className="text-foreground">
-              <MousePointer2 className="size-5" />
+              <Cursor animate="none" className="size-5" />
             </span>
           </div>
         </div>
@@ -296,7 +293,6 @@ export function SignalStack({
     </FitScale>
   );
 };
-
 
 type CardProps = {
   innerRef?: React.Ref<HTMLDivElement>;
@@ -316,7 +312,7 @@ function Card({ innerRef, top, icon, title, description, time }: CardProps) {
       )}
     >
       <div className="flex items-center gap-2.5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-muted/60">
+        <span className="flex size-8 items-center justify-center rounded-md border border-border bg-muted/60">
           {icon}
         </span>
         <div className="flex flex-col justify-center gap-px">

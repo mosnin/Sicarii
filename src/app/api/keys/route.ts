@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getAuthContext, getAuthenticatedUser } from "@/lib/auth-utils";
 import { generateApiKey } from "@/lib/api-auth";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 
 const select = {
   id: true,
@@ -13,6 +13,7 @@ const select = {
   lastUsedAt: true,
   revokedAt: true,
   createdAt: true,
+  orbColor: true,
 } as const;
 
 // GET /api/keys - list the user's API keys (never returns the secret).
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest) {
       );
     }
     const rate = await checkRateLimit(`keys:create:${user.id}`, 10, 60 * 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many keys created. Try again later." }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many keys created. Try again later." });
     const parsed = createSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) {
       return NextResponse.json({ error: "A name is required" }, { status: 400 });

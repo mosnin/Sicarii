@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
   // Twenty tag: a flat 4px chip, 20px tall, medium weight, tinted by meaning.
-  "inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-[4px] border border-transparent px-1.5 text-xs font-medium transition-colors focus:outline-none focus:ring-[3px] focus:ring-primary/20",
+  "inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-[4px] border border-transparent px-1.5 text-xs font-medium transition-colors focus:outline-none focus:ring-3 focus:ring-primary/20",
   {
     variants: {
       variant: {

@@ -1,23 +1,10 @@
 import { NextResponse } from "next/server";
 import { Webhook } from "svix";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { gateCredential, rateLimitedResponse } from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
   try {
-    // Rate limiting by IP
-    const ip =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-      req.headers.get("x-real-ip") ??
-      "unknown";
-    const rateLimit = await checkRateLimit(`clerk-webhook:${ip}`, 100, 60_000);
-    if (!rateLimit.success) {
-      return NextResponse.json(
-        { error: "Too many requests" },
-        { status: 429 }
-      );
-    }
-
     // Verify webhook signature
     const secret = process.env.CLERK_WEBHOOK_SECRET;
     if (!secret) {
@@ -28,35 +15,33 @@ export async function POST(req: Request) {
       );
     }
 
+    // A signed delivery is always served: Clerk sends every customer's events
+    // from a few shared addresses, so an address limit would refuse real
+    // ones (Admetos ADR 0062, decision 5). Deliveries that fail the signature
+    // are counted per address, and past 60 a minute the next one gets 429
+    // with Retry-After in place of 401.
     const svixId = req.headers.get("svix-id");
     const svixTimestamp = req.headers.get("svix-timestamp");
     const svixSignature = req.headers.get("svix-signature");
-
-    if (!svixId || !svixTimestamp || !svixSignature) {
-      return NextResponse.json(
-        { error: "Missing svix headers" },
-        { status: 401 }
-      );
-    }
-
     const rawBody = await req.text();
-
-    const wh = new Webhook(secret);
-    let payload: { type: string; data: Record<string, unknown> };
-
-    try {
-      payload = wh.verify(rawBody, {
-        "svix-id": svixId,
-        "svix-timestamp": svixTimestamp,
-        "svix-signature": svixSignature,
-      }) as typeof payload;
-    } catch {
+    const gate = await gateCredential(req, "clerk-webhook", async () => {
+      if (!svixId || !svixTimestamp || !svixSignature) return null;
+      try {
+        return new Webhook(secret).verify(rawBody, {
+          "svix-id": svixId,
+          "svix-timestamp": svixTimestamp,
+          "svix-signature": svixSignature,
+        }) as { type: string; data: Record<string, unknown> };
+      } catch {
+        return null;
+      }
+    });
+    if (!gate.ok) {
       console.error("Clerk webhook signature verification failed");
-      return NextResponse.json(
-        { error: "Invalid signature" },
-        { status: 401 }
-      );
+      if (gate.retryAfter !== undefined) return rateLimitedResponse(gate.retryAfter);
+      return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
     }
+    const payload = gate.value;
 
     const { type, data } = payload;
 

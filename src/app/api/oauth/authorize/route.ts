@@ -1,13 +1,12 @@
-import { auth } from "@clerk/nextjs/server";
 import { getPublicOrigin } from "mcp-handler";
-import { getAuthenticatedUser } from "@/lib/auth-utils";
+import { getAuthContextOrNull } from "@/lib/auth-utils";
 import { signAuthCode, clientRedirectUris } from "@/lib/oauth";
 
 function isValidUrl(u: string): boolean {
   try { new URL(u); return true; } catch { return false; }
 }
 
-// OAuth 2.1 authorization endpoint (PKCE required). Identity comes from Clerk:
+// OAuth 2.1 authorization endpoint (PKCE required). Identity comes from the session:
 // if the user isn't signed in, bounce to /sign-in and return here afterward.
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -49,14 +48,14 @@ export async function GET(req: Request) {
   if (responseType !== "code") return fail("unsupported_response_type");
   if (!codeChallenge || method !== "S256") return fail("invalid_request", "PKCE S256 is required");
 
-  // Require a signed-in Scalar user; otherwise send them through Clerk and back.
-  const { userId: clerkId } = await auth();
-  if (!clerkId) {
+  // Require a signed-in Scalar user; otherwise send them through sign-in and back.
+  const ctx = await getAuthContextOrNull();
+  if (!ctx) {
     const signIn = new URL("/sign-in", origin);
     signIn.searchParams.set("redirect_url", req.url);
     return Response.redirect(signIn.toString(), 302);
   }
-  const user = await getAuthenticatedUser();
+  const user = ctx.account;
 
   const code = await signAuthCode({
     sub: user.id,

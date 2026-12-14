@@ -1,18 +1,11 @@
-import {
-  Radar,
-  Sparkles,
-  Bot,
-  Plug,
-  BookOpen,
-  Mails,
-  type LucideIcon,
-} from "lucide-react";
+import { Agents, BookOpen, Bot, MailMultiple, PlugConnected, Radar } from "@/components/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 
 export interface Service {
   id: string;
   name: string;
   description: string;
-  icon: LucideIcon;
+  icon: JiggiconComponent;
   features: string[];
   /** Short capability tag (rendered as a badge on marketing pages). */
   startingPrice: string;
@@ -39,7 +32,7 @@ export const services: Service[] = [
     name: "Enrich",
     description:
       "Every contact stays current. Agents fill the gaps - title, company, socials, context - so your database is alive instead of rotting the moment you stop typing.",
-    icon: Sparkles,
+    icon: Agents,
     features: [
       "Automatic field completion",
       "Provider-shaped enrichment data",
@@ -67,7 +60,7 @@ export const services: Service[] = [
     name: "Bring your own agent",
     description:
       "Open by connection. Plug OpenClaw, Hermes, or Claude Cowork into the same data over MCP tools and skills. The CRM is the substrate; agents are interchangeable.",
-    icon: Plug,
+    icon: PlugConnected,
     features: [
       "MCP tools over your CRM",
       "Skills for connected agents",
@@ -95,7 +88,7 @@ export const services: Service[] = [
     name: "Living memory",
     description:
       "Connect your AgentMail account and every exchange lands on the contact's record - saved as context the agent reuses, so each relationship compounds.",
-    icon: Mails,
+    icon: MailMultiple,
     features: [
       "AgentMail-powered threads",
       "Saved as reusable context",

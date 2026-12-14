@@ -1,4 +1,4 @@
-import { checkRateLimit } from "@/lib/rate-limit";
+import { bodyTooLarge, cappedRequest, checkRateLimit, clientAddress, OAUTH_BODY_CAP, refusal } from "@/lib/rate-limit";
 import { DEFAULT_SCOPES, SUPPORTED_SCOPES, narrowScopes, parseScopes, registerClient } from "@/lib/oauth-server";
 
 const cors = {
@@ -8,9 +8,6 @@ const cors = {
   "Cache-Control": "no-store",
 };
 
-function clientIp(req: Request): string {
-  return (req.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown").trim();
-}
 
 function isHttpsOrLoopback(uri: string): boolean {
   try {
@@ -32,10 +29,11 @@ function isHttpsOrLoopback(uri: string): boolean {
  * pins here are the only addresses a code will ever be sent to. Capped per IP so
  * it cannot be used to fill the table.
  */
-export async function POST(req: Request) {
-  if (!(await checkRateLimit(`oauth-register:${clientIp(req)}`, 20, 60 * 60_000)).success) {
-    return Response.json({ error: "rate_limited" }, { status: 429, headers: { ...cors, "Retry-After": "3600" } });
-  }
+export async function POST(original: Request) {
+  const limited = await checkRateLimit(`oauth-register:${clientAddress(original)}`, 20, 60 * 60_000);
+  if (!limited.success) return refusal(limited, { headers: cors, description: "Too many client registrations from this address" });
+  const req = await cappedRequest(original, OAUTH_BODY_CAP);
+  if (!req) return bodyTooLarge(cors);
 
   const body = (await req.json().catch(() => ({}))) as {
     redirect_uris?: unknown;

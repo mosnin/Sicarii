@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { addActivity, OpError } from "@/lib/crm-operations";
 
 const schema = z.object({
@@ -20,7 +20,7 @@ export async function POST(
   try {
     const user = await getAuthenticatedUser();
     const rate = await checkRateLimit(`activities:${user.id}`, 30, 60_000);
-    if (!rate.success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    if (!rate.success) return refusal(rate, { message: "Too many requests" });
 
     const { id } = await params;
     const parsed = schema.safeParse(await req.json().catch(() => null));

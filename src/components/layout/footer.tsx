@@ -35,7 +35,7 @@ export function Footer() {
             {/* Brand */}
             <div className="col-span-2 space-y-4 md:col-span-1">
               <Link href="/" className="flex items-center gap-2">
-                <LogoMark className="h-6 w-6" />
+                <LogoMark className="size-6" />
                 <span className="text-base font-semibold text-foreground">Scalar</span>
               </Link>
               <p className="max-w-xs text-sm text-fg-secondary">

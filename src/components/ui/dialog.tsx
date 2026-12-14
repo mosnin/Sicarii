@@ -3,7 +3,7 @@
 import { Dialog as ArkDialog, useDialogContext } from "@ark-ui/react/dialog";
 import { ark } from "@ark-ui/react/factory";
 import { Portal } from "@ark-ui/react/portal";
-import { XIcon } from "lucide-react";
+import { Dismiss } from "@/components/jiggicons";
 import React from "react";
 import { tv, type VariantProps } from "tailwind-variants";
 import { cn } from "@/lib/utils";
@@ -203,7 +203,7 @@ export const DialogContent = (props: DialogContentProps) => {
                 size="icon-sm"
                 variant="ghost"
               >
-                <XIcon />
+                <Dismiss />
               </Button>
             </DialogClose>
           )}

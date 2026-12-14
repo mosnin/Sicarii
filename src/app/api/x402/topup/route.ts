@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveRequestUser } from "@/lib/auth-utils";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { addCredits, alreadyCredited } from "@/lib/credits";
 import {
   buildRequirements,
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
 
     const rate = await checkRateLimit(`x402-topup:${user.id}`, 30, 60_000);
     if (!rate.success) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+      return refusal(rate);
     }
 
     if (!isX402Configured()) {

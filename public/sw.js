@@ -1,4 +1,4 @@
-// Scalar service worker — conservative PWA caching.
+// Scalar service worker - conservative PWA caching.
 // Precaches the offline page; caches immutable static assets
 // (stale-while-revalidate); never caches API or auth responses; navigations are
 // network-first with an offline fallback.
@@ -29,7 +29,7 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  // Never touch API or auth routes — always live.
+  // Never touch API or auth routes - always live.
   if (url.pathname.startsWith("/api") || url.pathname.startsWith("/sign-")) return;
 
   // Immutable static assets: stale-while-revalidate.

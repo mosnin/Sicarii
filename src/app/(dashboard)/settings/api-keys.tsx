@@ -1,10 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Trash2, Copy, Check, Plus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { JiggiconHandle } from "jiggicons-react";
+import { Add, Checkmark, Copy, Delete } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { AgentColorPicker, AgentFace } from "@/components/agent-orb/agent-face";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { IconSwap } from "@/components/ui/icon-swap";
+import { reducedMotion } from "@/lib/transitions";
 
 type ApiKey = {
   id: string;
@@ -14,22 +20,35 @@ type ApiKey = {
   lastUsedAt: string | null;
   revokedAt: string | null;
   createdAt: string;
+  orbColor: string | null;
 };
 
-export function ApiKeysManager() {
+async function fetchKeys(): Promise<ApiKey[] | null> {
+  const res = await fetch("/api/keys");
+  return res.ok ? ((await res.json()).keys ?? []) : null;
+}
+
+export function ApiKeysManager({ mcpUrl }: { mcpUrl: string }) {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const checkRef = useRef<JiggiconHandle>(null);
 
   async function load() {
-    const res = await fetch("/api/keys");
-    if (res.ok) setKeys((await res.json()).keys ?? []);
+    const next = await fetchKeys();
+    if (next) setKeys(next);
   }
 
   useEffect(() => {
-    load();
+    let live = true;
+    fetchKeys().then((next) => {
+      if (live && next) setKeys(next);
+    });
+    return () => {
+      live = false;
+    };
   }, []);
 
   async function create() {
@@ -55,14 +74,21 @@ export function ApiKeysManager() {
   async function revoke(id: string) {
     if (!confirm("Revoke this key? Connected agents using it will lose access."))
       return;
+    playIconSound(Delete);
     await fetch(`/api/keys/${id}`, { method: "DELETE" });
     load();
   }
 
-  const mcpUrl =
-    typeof window !== "undefined"
-      ? `${window.location.origin}/api/mcp/mcp`
-      : "/api/mcp/mcp";
+  // Shown at once; a refused save puts the stored colour back.
+  async function recolour(id: string, orbColor: string) {
+    setKeys((prev) => prev.map((k) => (k.id === id ? { ...k, orbColor } : k)));
+    const res = await fetch(`/api/keys/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orbColor }),
+    });
+    if (!res.ok) load();
+  }
 
   return (
     <section>
@@ -89,15 +115,17 @@ export function ApiKeysManager() {
                 onClick={() => {
                   navigator.clipboard?.writeText(created);
                   setCopied(true);
+                  playIconSound(Copy);
+                  if (!reducedMotion()) checkRef.current?.play();
                   setTimeout(() => setCopied(false), 1500);
                 }}
                 aria-label="Copy key"
               >
-                {copied ? (
-                  <Check className="h-4 w-4" strokeWidth={1.6} />
-                ) : (
-                  <Copy className="h-4 w-4" strokeWidth={1.6} />
-                )}
+                <IconSwap
+                  show={copied ? "b" : "a"}
+                  a={<Copy className="size-4" />}
+                  b={<Checkmark ref={checkRef} animate="none" className="size-4" />}
+                />
               </Button>
             </div>
             <Button
@@ -119,7 +147,7 @@ export function ApiKeysManager() {
             onKeyDown={(e) => e.key === "Enter" && create()}
           />
           <Button onClick={create} disabled={busy || !name.trim()}>
-            <Plus className="h-4 w-4" strokeWidth={1.6} />
+            <Add className="size-4" />
             Create
           </Button>
         </div>
@@ -143,7 +171,30 @@ export function ApiKeysManager() {
               <tbody>
                 {keys.map((k) => (
                   <tr key={k.id}>
-                    <td className="font-medium text-foreground">{k.name}</td>
+                    <td className="font-medium text-foreground">
+                      <span className="flex items-center gap-2">
+                        {k.revokedAt ? (
+                          <AgentFace seed={k.id} color={k.orbColor} size={20} state="offline" />
+                        ) : (
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <Button variant="ghost" size="icon-xs" aria-label={`Change colour for ${k.name}`}>
+                                <AgentFace seed={k.id} color={k.orbColor} size={20} />
+                              </Button>
+                            </PopoverTrigger>
+                            <PopoverContent align="start" className="w-auto">
+                              <AgentColorPicker
+                                seed={k.id}
+                                value={k.orbColor}
+                                size={28}
+                                onChange={(orbColor) => recolour(k.id, orbColor)}
+                              />
+                            </PopoverContent>
+                          </Popover>
+                        )}
+                        {k.name}
+                      </span>
+                    </td>
                     <td className="font-mono text-xs text-muted-foreground">
                       {k.prefix}…{k.last4}
                     </td>
@@ -167,7 +218,7 @@ export function ApiKeysManager() {
                           onClick={() => revoke(k.id)}
                           aria-label="Revoke key"
                         >
-                          <Trash2 className="h-4 w-4" strokeWidth={1.6} />
+                          <Delete className="size-4" />
                         </Button>
                       )}
                     </td>

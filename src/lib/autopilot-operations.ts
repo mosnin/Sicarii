@@ -11,7 +11,7 @@
 // ops (findCompanies, enrichEntity, ...) exactly as they always were - this
 // module never calls spendCredits itself, it only measures and caps it.
 
-import { Prisma, type AutopilotCategory, type AutopilotStatus } from "@prisma/client";
+import { Prisma, type AutopilotCategory, type AutopilotStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/crm-operations";
 import type { ActivityActor } from "@/lib/crm-operations";

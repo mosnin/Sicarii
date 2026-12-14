@@ -1,0 +1,37 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": [
+    "./node_modules/outtrue/configs/recommended.json"
+  ],
+  "categories": {
+    "correctness": "off"
+  },
+  "settings": {
+    "design-system": {
+      "primitives": "src/components/ui"
+    }
+  },
+  "rules": {
+    "design-system/one-way-imports": [
+      "error",
+      {
+        "layers": [
+          "src/components/jiggicons",
+          "src/components/number-flow",
+          "src/components/ui",
+          "src/components",
+          "src/app"
+        ]
+      }
+    ],
+    "design-system/icon-button-label": [
+      "error",
+      {
+        "libraries": [
+          "jiggicons-react",
+          "@/components/jiggicons"
+        ]
+      }
+    ]
+  }
+}

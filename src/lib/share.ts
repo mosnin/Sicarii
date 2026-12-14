@@ -8,8 +8,10 @@
 // one transaction.
 
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { OpError } from "@/lib/crm-operations";
+import { busConfig } from "@/lib/admetos/bus";
+import { queueContactEvents, type ContactEventName } from "@/lib/admetos/outbox";
 
 const normDomain = (d?: string | null) =>
   d?.toLowerCase().replace(/^www\./, "").trim() || undefined;
@@ -82,7 +84,13 @@ export async function shareContactToWorkspace(opts: {
 
   const sharedBy = opts.actorName ? `shared by ${opts.actorName}` : "shared from a personal CRM";
 
-  return prisma.$transaction(async (tx) => {
+  // The team-side contact's Admetos event, when the share created it or
+  // changed its card. Queued in the copy's own transaction (Admetos ADR
+  // 0060); the personal side never publishes (it is not a workspace).
+  let event: ContactEventName | null = null;
+
+  const result = await prisma.$transaction(async (tx) => {
+    event = null;
     /* ── Entity: dedup by domain then name, else copy ─────────────────── */
     let teamEntityId: string | null = null;
     if (contact.entity) {
@@ -168,6 +176,7 @@ export async function shareContactToWorkspace(opts: {
       if (!existing.entityId && teamEntityId) patch.entityId = teamEntityId;
       await tx.contact.update({ where: { id: existing.id }, data: patch });
       teamContactId = existing.id;
+      if ("name" in patch || "email" in patch || "company" in patch || "entityId" in patch) event = "contact.updated";
     } else {
       const created = await tx.contact.create({
         data: {
@@ -197,6 +206,7 @@ export async function shareContactToWorkspace(opts: {
         },
       });
       teamContactId = created.id;
+      event = "contact.created";
     }
 
     /* ── History: activities always; message bodies only when asked ───── */
@@ -308,6 +318,12 @@ export async function shareContactToWorkspace(opts: {
       },
     });
 
+    const name = event as ContactEventName | null;
+    const cfg = busConfig();
+    if (name && cfg) await queueContactEvents(tx, cfg, [{ id: teamContactId, name }]);
+
     return { contactId: teamContactId, entityId: teamEntityId, merged, copied: counts };
   });
+
+  return result;
 }

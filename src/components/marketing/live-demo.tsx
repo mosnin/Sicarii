@@ -68,12 +68,6 @@ const builds: Build[] = [
   },
 ];
 
-const intentDot: Record<Intent, string> = {
-  hot: "bg-success",
-  warm: "bg-primary",
-  cool: "bg-muted-foreground/40",
-};
-
 const intentLabel: Record<Intent, string> = {
   hot: "In-market",
   warm: "Researching",
@@ -98,7 +92,7 @@ export function LiveDemo() {
   }, []);
 
   const runBuild = useCallback(
-    (idx: number, autoAdvance: boolean) => {
+    function run(idx: number, autoAdvance: boolean) {
       clearTimers();
       const build = builds[idx];
       setActiveIdx(idx);
@@ -144,7 +138,7 @@ export function LiveDemo() {
       // 4) Hold, then move to the next prompt.
       if (autoAdvance) {
         t += 3200;
-        at(t, () => runBuild((idx + 1) % builds.length, true));
+        at(t, () => run((idx + 1) % builds.length, true));
       }
     },
     [reduce, clearTimers, at],
@@ -163,29 +157,19 @@ export function LiveDemo() {
     <div className="relative mx-auto w-full max-w-4xl">
       {/* soft brand glow under the window */}
       <div className="pointer-events-none absolute -inset-x-6 -bottom-10 top-16 bg-[radial-gradient(ellipse_at_50%_50%,rgba(90,176,232,0.22),transparent_70%)] blur-2xl" />
-
       <div className="relative overflow-hidden rounded-[12px] border border-border bg-card">
         {/* window chrome */}
         <div className="flex items-center gap-3 border-b border-border px-4 py-3">
           <div className="flex gap-1.5">
-            <span className="h-3 w-3 rounded-full bg-muted-foreground/25" />
-            <span className="h-3 w-3 rounded-full bg-muted-foreground/25" />
-            <span className="h-3 w-3 rounded-full bg-muted-foreground/25" />
           </div>
           <div className="mx-auto flex items-center gap-2 rounded-[4px] border border-border bg-background px-2.5 py-1 text-[11px] text-muted-foreground">
-            <span className="h-1.5 w-1.5 rounded-full bg-success" />
             app.tryscalar.xyz / crm
           </div>
         </div>
-
         {/* agent prompt bar with the typing prompt + live status */}
         <div className="relative overflow-hidden border-b border-border bg-surface px-4 py-3">
-          <AsciiField className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.08] dark:opacity-[0.10]" cell={12} speed={0.06} gradient />
+          <AsciiField className="pointer-events-none absolute inset-0 size-full opacity-[0.08] dark:opacity-[0.10]" cell={12} speed={0.06} gradient />
           <div className="relative z-10 flex items-center gap-2.5">
-            <span className="flex h-2 w-2 shrink-0 items-center justify-center">
-              <span className="absolute h-2 w-2 animate-ping rounded-full bg-primary/60" />
-              <span className="h-2 w-2 rounded-full bg-primary" />
-            </span>
             <p className="truncate font-mono text-xs text-foreground/85">
               <span className="text-muted-foreground">scalar </span>
               {typed}
@@ -194,7 +178,7 @@ export function LiveDemo() {
                   aria-hidden
                   animate={{ opacity: [1, 0] }}
                   transition={{ duration: 0.7, repeat: Infinity, repeatType: "reverse" }}
-                  className="ml-0.5 inline-block h-3 w-[2px] translate-y-[2px] bg-primary"
+                  className="ml-0.5 inline-block h-3 w-0.5 translate-y-0.5 bg-primary"
                 />
               )}
             </p>
@@ -214,7 +198,6 @@ export function LiveDemo() {
             </AnimatePresence>
           </div>
         </div>
-
         {/* table */}
         <div className="px-2 py-2 sm:px-3 sm:py-3">
           <div className="grid grid-cols-12 gap-3 px-3 py-2 text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -223,9 +206,8 @@ export function LiveDemo() {
             <div className="col-span-4 hidden sm:block">Enrichment</div>
             <div className="col-span-6 text-right sm:col-span-1">Fit</div>
           </div>
-
           {/* Fixed height so the board does not jump as rows stream in. */}
-          <div className="min-h-[268px] space-y-1">
+          <div className="min-h-67 space-y-1">
             <AnimatePresence mode="popLayout">
               {build.rows.slice(0, revealed).map((row) => (
                 <motion.div
@@ -240,12 +222,10 @@ export function LiveDemo() {
                   {/* company + domain */}
                   <div className="col-span-6 sm:col-span-5">
                     <div className="flex items-center gap-2">
-                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${intentDot[row.intent]}`} />
                       <span className="text-sm font-medium text-foreground">{row.company}</span>
                     </div>
                     <p className="mt-0.5 truncate pl-3.5 text-xs text-muted-foreground">{row.domain}</p>
                   </div>
-
                   {/* signal */}
                   <div className="col-span-2 hidden sm:block">
                     <AnimatePresence>
@@ -261,7 +241,6 @@ export function LiveDemo() {
                       )}
                     </AnimatePresence>
                   </div>
-
                   {/* enrichment chips */}
                   <div className="col-span-4 hidden flex-wrap gap-1.5 sm:flex">
                     <AnimatePresence>
@@ -279,7 +258,6 @@ export function LiveDemo() {
                         ))}
                     </AnimatePresence>
                   </div>
-
                   {/* fit */}
                   <div className="col-span-6 flex items-center justify-end gap-2 sm:col-span-1">
                     <div className="h-1.5 w-14 overflow-hidden rounded-full bg-muted sm:w-10">
@@ -300,7 +278,6 @@ export function LiveDemo() {
           </div>
         </div>
       </div>
-
       {/* Interactive preset prompts: click to rebuild the board yourself. */}
       <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
         <span className="text-xs text-muted-foreground">Try a prompt:</span>

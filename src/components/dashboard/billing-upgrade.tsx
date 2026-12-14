@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Loader2 } from "lucide-react";
+import { SpinnerArc } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 
 const UPGRADES = [
@@ -33,7 +33,7 @@ export function BillingUpgrade() {
         setMessage(data.error ?? "Couldn't start checkout - try again.");
         return;
       }
-      window.location.href = data.url;
+      window.location.assign(data.url);
     } catch {
       setMessage("Couldn't start checkout - try again.");
     } finally {
@@ -52,7 +52,7 @@ export function BillingUpgrade() {
             disabled={pending !== null}
             onClick={() => upgrade(plan)}
           >
-            {pending === plan ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.6} /> : null}
+            {pending === plan ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : null}
             {label} <span className="font-normal text-muted-foreground">{price}</span>
           </Button>
         ))}

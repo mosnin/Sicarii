@@ -55,8 +55,8 @@ export default function Team() {
           transition={{ duration: 0.8, ease: "easeOut" }}
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 max-md:space-y-4 z-10"
         >
-          <BlurredOrb className="w-64 h-44 md:w-64 md:h-64 -rotate-45 opacity-70" />
-          <BlurredOrb className="w-64 h-44 md:w-64 md:h-64 from-primary via-gradient-mid-light to-gradient-end-light -rotate-45 opacity-70" />
+          <BlurredOrb className="w-64 h-44 md:size-64 -rotate-45 opacity-70" />
+          <BlurredOrb className="w-64 h-44 md:size-64 from-primary via-gradient-mid-light to-gradient-end-light -rotate-45 opacity-70" />
         </motion.div>
 
         <div className="relative h-44 w-70 z-10">

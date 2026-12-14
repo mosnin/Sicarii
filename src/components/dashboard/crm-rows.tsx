@@ -1,19 +1,26 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+/*
+ * The CRM lists as one grouped list per tab: a group per pipeline stage, in
+ * pipeline order, each with a sticky header that folds. Rows carry one
+ * title, one meta line of outlined pills and the last-updated date on the
+ * right. Adapted from yoji (Apache-2.0); the grammar is in group-list.tsx and
+ * the `.glist-*` rules in globals.css.
+ */
+
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import {
-  Check, Loader2, Search, ChevronDown, ChevronLeft, ChevronRight, X, Target,
-} from "lucide-react";
+import { Checkmark, ChevronDown, Dismiss, Search, SpinnerArc, Target } from "@/components/jiggicons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FloatIn } from "@/components/ui/float-in";
 import { cn } from "@/lib/utils";
+import { inputClear } from "@/lib/transitions";
 import { BulkEnrichModal } from "@/components/dashboard/bulk-enrich-modal";
 import { CrmAvatar } from "@/components/dashboard/crm-avatar";
+import { Group, GroupList, HiddenGroups } from "@/components/dashboard/group-list";
 
 /* ---------- Types passed in from the server ---------- */
 
@@ -78,7 +85,7 @@ function FitChip({ score }: { score?: number }) {
     : "bg-muted text-muted-foreground";
   return (
     <span className={cn("inline-flex h-5 shrink-0 items-center gap-1 rounded-[4px] px-1.5 text-xs font-medium tabular-nums", tone)}>
-      <Target className="h-3 w-3" strokeWidth={1.6} />
+      <Target animate="none" className="size-3" />
       {score}
     </span>
   );
@@ -95,37 +102,42 @@ function RowCheckbox({ checked, onToggle, label }: { checked: boolean; onToggle:
       aria-label={label}
       onClick={onToggle}
       className={cn(
-        "flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border transition-colors",
+        "flex size-4 shrink-0 items-center justify-center rounded-[3px] border transition-colors",
         checked ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background hover:border-primary"
       )}
     >
-      {checked && <Check className="h-3 w-3" strokeWidth={3} />}
+      {checked && <Checkmark animate="none" className="size-3" />}
     </button>
   );
 }
 
-/* -------- record table layout -------- */
+/* -------- row parts -------- */
 
-// One cell in the record grid: hairline right border, 8px gutter.
-const CELL = "flex h-full min-w-0 items-center gap-2 border-r border-border px-2 last:border-r-0";
+// An outlined meta pill; `wide` pills only show from 640px.
+function Pill({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
+  return <span className={cn("glist-pill", wide && "is-wide")}>{children}</span>;
+}
 
-type Column = { label: string; className: string };
-
-// Small company/person chip used inside table cells (Twenty record chip).
-function RecordChip({ label, shape }: { label: string; shape: "circle" | "square" }) {
+// The company a contact belongs to, with its square avatar.
+function RecordChip({ label }: { label: string }) {
   return (
-    <span className="inline-flex h-5 max-w-full items-center gap-1 rounded-[4px] bg-muted px-1 text-sm text-foreground">
-      <CrmAvatar label={label} shape={shape} size={14} />
-      <span className="truncate">{label}</span>
+    <span className="glist-pill">
+      <CrmAvatar label={label} shape="square" size={14} />
+      <span>{label}</span>
     </span>
   );
+}
+
+function updatedLabel(iso: string) {
+  return new Date(iso).toLocaleDateString();
 }
 
 type SortOption<T> = { id: string; label: string; cmp: (a: T, b: T) => number };
 
 /* ================= generic browser ================= */
 
-const PAGE_SIZE = 20;
+// Rows shown per group before "Show more", so a long stage stays light.
+const GROUP_LIMIT = 50;
 
 function CrmBrowser<T extends { id: string }>({
   items,
@@ -138,7 +150,8 @@ function CrmBrowser<T extends { id: string }>({
   hrefFor,
   renderRow,
   searchPlaceholder,
-  columns,
+  stageOf,
+  addHref,
 }: {
   items: T[];
   kind: "contact" | "entity";
@@ -148,19 +161,38 @@ function CrmBrowser<T extends { id: string }>({
   searchText: (i: T) => string;
   sortOptions: SortOption<T>[];
   hrefFor: (i: T) => string;
-  renderRow: (i: T, score?: number) => React.ReactNode;
+  renderRow: (i: T, score: number | undefined, ranked: boolean) => React.ReactNode;
   searchPlaceholder: string;
-  columns: Column[];
+  /** Pipeline stage of an item; groups follow STAGE_ORDER. */
+  stageOf: (i: T) => string;
+  /** Where a group's add control goes. */
+  addHref: string;
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
 
   const [query, setQuery] = useState("");
   const [sortId, setSortId] = useState(sortOptions[0].id);
-  const [page, setPage] = useState(0);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [smart, setSmart] = useState<string[] | null>(null);
   const [smartLoading, setSmartLoading] = useState(false);
   const [smartErr, setSmartErr] = useState<string | null>(null);
+  // Clearing the search dissolves the query (Transitions.dev input clear).
+  // The controller empties the field; onCleared resets what the query drove.
+  const searchRef = useRef<HTMLDivElement>(null);
+  const searchClear = useRef<ReturnType<typeof inputClear> | null>(null);
+  useEffect(() => {
+    if (!searchRef.current) return;
+    const ctl = inputClear(searchRef.current, {
+      onCleared: () => {
+        setQuery("");
+        setSmart(null);
+      },
+    });
+    searchClear.current = ctl;
+    return () => ctl.destroy();
+  }, []);
 
   // Fit scoring vs. saved product context
   const [scores, setScores] = useState<Record<string, number> | null>(null);
@@ -195,9 +227,29 @@ function CrmBrowser<T extends { id: string }>({
     return [...filtered].sort(opt.cmp);
   }, [filtered, sortId, smart, fitActive, scores, sortOptions]);
 
-  const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
-  const safePage = Math.min(page, pageCount - 1);
-  const pageItems = sorted.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  // A ranked order (smart sort or fit) is one list; otherwise one group per
+  // pipeline stage, in pipeline order, keeping the chosen sort inside each.
+  const ranked = Boolean(smart) || (fitActive && Boolean(scores));
+  const groups = useMemo(() => {
+    if (ranked) {
+      return [{ key: "ranked", title: smart ? "Best match first" : "Best fit first", items: sorted }];
+    }
+    const byStage = new Map<string, T[]>();
+    for (const item of sorted) {
+      const stage = stageOf(item);
+      const list = byStage.get(stage);
+      if (list) list.push(item);
+      else byStage.set(stage, [item]);
+    }
+    return [...byStage.entries()]
+      .sort(([a], [b]) => (STATUS_RANK[a] ?? 9) - (STATUS_RANK[b] ?? 9))
+      .map(([key, items]) => ({ key, title: statusLabel(key), items }));
+  }, [ranked, smart, sorted, stageOf]);
+  const shownGroups = groups.filter((g) => !hidden.has(g.key));
+  const hiddenGroups = groups
+    .filter((g) => hidden.has(g.key))
+    .map((g) => ({ key: g.key, title: g.title, count: g.items.length }));
+  const activeModifiers = [Boolean(smart), fitActive, sortId !== sortOptions[0].id].filter(Boolean).length;
 
   const filteredIds = filtered.map((i) => i.id);
   const allSelected = filteredIds.length > 0 && filteredIds.every((id) => selected.has(id));
@@ -226,7 +278,7 @@ function CrmBrowser<T extends { id: string }>({
         }),
       });
       const d = await res.json().catch(() => ({}));
-      if (res.ok && Array.isArray(d.orderedIds)) { setSmart(d.orderedIds); setPage(0); setFilterOpen(false); }
+      if (res.ok && Array.isArray(d.orderedIds)) { setSmart(d.orderedIds); setFilterOpen(false); }
       else setSmartErr(d.error ?? "Smart sort failed.");
     } catch { setSmartErr("Network error."); }
     finally { setSmartLoading(false); }
@@ -244,7 +296,7 @@ function CrmBrowser<T extends { id: string }>({
         }),
       });
       const d = await res.json().catch(() => ({}));
-      if (res.ok && d.scores) { setScores(d.scores); setFitActive(true); setSmart(null); setPage(0); setFilterOpen(false); }
+      if (res.ok && d.scores) { setScores(d.scores); setFitActive(true); setSmart(null); setFilterOpen(false); }
       else setSmartErr(d.error ?? "Fit scoring failed.");
     } catch { setSmartErr("Network error."); }
     finally { setFitLoading(false); }
@@ -289,29 +341,32 @@ function CrmBrowser<T extends { id: string }>({
     <div className="space-y-2">
       {/* Toolbar */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative flex-1 sm:max-w-md">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.6} />
+        <div ref={searchRef} className="t-clear relative flex-1 text-foreground sm:max-w-md">
+          <Search animate="none" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
-            onChange={(e) => { setQuery(e.target.value); setPage(0); if (smart) setSmart(null); }}
+            onChange={(e) => { setQuery(e.target.value); if (smart) setSmart(null); }}
             onKeyDown={(e) => { if (e.key === "Enter") runSmart(); }}
             placeholder={searchPlaceholder}
             className="pl-8 pr-8"
           />
           {smartLoading ? (
-            <Loader2 className="absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" strokeWidth={1.6} />
+            <SpinnerArc animate="none" className="absolute right-2.5 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
           ) : query ? (
             <button
               type="button"
               aria-label="Clear search"
-              onClick={() => { setQuery(""); setPage(0); setSmart(null); }}
-              className="absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-foreground"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => searchClear.current?.clear()}
+              className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              <X className="h-3.5 w-3.5" strokeWidth={1.6} />
+              <Dismiss className="size-3.5" />
             </button>
           ) : null}
+          <div className="t-clear-mirror" aria-hidden="true" />
+          <div className="t-clear-placeholder" aria-hidden="true">{searchPlaceholder}</div>
+          <div className="t-clear-glow" aria-hidden="true" />
         </div>
-
         <div className="flex items-center gap-1 sm:ml-auto">
           <div className="relative">
             <Button
@@ -321,12 +376,11 @@ function CrmBrowser<T extends { id: string }>({
               className={cn(filterOpen && "bg-muted text-foreground")}
             >
               Filter
-              {(smart || fitActive || sortId !== sortOptions[0].id) && (
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-primary" />
+              {activeModifiers > 0 && (
+                <span className="tabular-nums text-primary">{activeModifiers}</span>
               )}
-              <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", filterOpen && "rotate-180")} strokeWidth={1.6} />
+              <ChevronDown className={cn("size-3.5 transition-transform", filterOpen && "rotate-180")} />
             </Button>
-
             <AnimatePresence>
               {filterOpen && (
                 <>
@@ -350,14 +404,14 @@ function CrmBrowser<T extends { id: string }>({
                         <button
                           key={o.id}
                           type="button"
-                          onClick={() => { setSmart(null); setFitActive(false); setSortId(o.id); setPage(0); setFilterOpen(false); }}
+                          onClick={() => { setSmart(null); setFitActive(false); setSortId(o.id); setFilterOpen(false); }}
                           className={cn(
                             "flex h-8 w-full items-center justify-between rounded-[4px] px-2 text-left text-sm transition-colors hover:bg-muted",
                             active ? "text-foreground" : "text-muted-foreground"
                           )}
                         >
                           {o.label}
-                          {active && <Check className="h-3.5 w-3.5 text-primary" strokeWidth={1.6} />}
+                          {active && <Checkmark animate="none" className="size-3.5 text-primary" />}
                         </button>
                       );
                     })}
@@ -370,14 +424,13 @@ function CrmBrowser<T extends { id: string }>({
                       className="flex h-8 w-full items-center justify-between rounded-[4px] px-2 text-left text-sm text-muted-foreground transition-colors hover:bg-muted disabled:opacity-60"
                     >
                       <span>Score fit vs product</span>
-                      {fitLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : fitActive ? <span className="text-xs font-medium text-primary">On</span> : null}
+                      {fitLoading ? <SpinnerArc animate="none" className="size-3.5 animate-spin" /> : fitActive ? <span className="text-xs font-medium text-primary">On</span> : null}
                     </button>
                   </motion.div>
                 </>
               )}
             </AnimatePresence>
           </div>
-
           {!selectMode ? (
             <Button variant="ghost" size="sm" onClick={() => setSelectMode(true)}>
               Select
@@ -387,7 +440,6 @@ function CrmBrowser<T extends { id: string }>({
           )}
         </div>
       </div>
-
       {smartErr && <p className="text-xs text-destructive">{smartErr}</p>}
 
       {/* Select-mode action bar */}
@@ -410,7 +462,7 @@ function CrmBrowser<T extends { id: string }>({
                   Enrich {selected.size}
                 </Button>
                 <Button variant="destructive" size="sm" onClick={remove} disabled={deleting}>
-                  {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  {deleting ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : null}
                   Delete {selected.size}
                 </Button>
               </div>
@@ -419,62 +471,63 @@ function CrmBrowser<T extends { id: string }>({
         )}
       </AnimatePresence>
 
-      {/* Record table */}
-      {pageItems.length === 0 ? (
-        <div className="rounded-[8px] border border-border px-6 py-10 text-center">
-          <p className="text-sm font-medium text-foreground">No matches</p>
-          <p className="mt-1 text-sm text-muted-foreground">
+      {/* One grouped list, edge to edge in the card */}
+      <div className="-mx-3 sm:-mx-6 lg:-mx-8">
+        {sorted.length === 0 ? (
+          <p className="glist-empty">
             {query ? `Nothing matches "${query}".` : "Nothing here yet."}
           </p>
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-[8px] border border-border bg-background">
-          <div className="flex h-8 items-stretch border-b border-border text-sm font-medium text-muted-foreground">
-            {selectMode && (
-              <div className="flex w-10 shrink-0 items-center justify-center border-r border-border">
-                <RowCheckbox checked={allSelected} onToggle={toggleAll} label="Select all" />
-              </div>
-            )}
-            <div className="flex min-w-0 flex-1 items-stretch">
-              {columns.map((c) => (
-                <div key={c.label} className={cn(CELL, "whitespace-nowrap", c.className)}>{c.label}</div>
-              ))}
-            </div>
-          </div>
-          <div className="divide-y divide-border">
-            {pageItems.map((item, i) => (
-              <RowCard
-                key={item.id}
-                href={hrefFor(item)}
-                selectMode={selectMode}
-                selected={selected.has(item.id)}
-                onToggle={() => toggle(item.id)}
-                delay={Math.min(i * 0.015, 0.15)}
-              >
-                {renderRow(item, scores?.[item.id])}
-              </RowCard>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Pagination */}
-      {sorted.length > PAGE_SIZE && (
-        <div className="flex items-center justify-between">
-          <span className="text-sm text-muted-foreground tabular-nums">
-            {safePage * PAGE_SIZE + 1}-{Math.min(sorted.length, (safePage + 1) * PAGE_SIZE)} of {sorted.length}
-          </span>
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon-sm" disabled={safePage === 0} onClick={() => setPage(safePage - 1)} aria-label="Previous page">
-              <ChevronLeft className="h-4 w-4" strokeWidth={1.6} />
-            </Button>
-            <span className="px-1.5 text-sm text-muted-foreground tabular-nums">{safePage + 1} / {pageCount}</span>
-            <Button variant="outline" size="icon-sm" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)} aria-label="Next page">
-              <ChevronRight className="h-4 w-4" strokeWidth={1.6} />
-            </Button>
-          </div>
-        </div>
-      )}
+        ) : (
+          <GroupList label={`${noun[0].toUpperCase()}${noun.slice(1)}s by stage`}>
+            {shownGroups.map((g) => {
+              const all = expanded.has(g.key);
+              const visible = all ? g.items : g.items.slice(0, GROUP_LIMIT);
+              return (
+                <Group
+                  key={g.key}
+                  title={g.title}
+                  count={g.items.length}
+                  addHref={ranked ? undefined : addHref}
+                  addLabel={`Add a ${noun}`}
+                  onHide={ranked ? undefined : () => setHidden((h) => new Set(h).add(g.key))}
+                >
+                  {visible.map((item) => (
+                    <GroupRow
+                      key={item.id}
+                      href={hrefFor(item)}
+                      selectMode={selectMode}
+                      selected={selected.has(item.id)}
+                      onToggle={() => toggle(item.id)}
+                    >
+                      {renderRow(item, scores?.[item.id], ranked)}
+                    </GroupRow>
+                  ))}
+                  {g.items.length > visible.length && (
+                    <Button
+                      type="button"
+                      variant="group-more"
+                      size="bare"
+                      onClick={() => setExpanded((e) => new Set(e).add(g.key))}
+                    >
+                      Show {(g.items.length - visible.length).toLocaleString("en-US")} more
+                    </Button>
+                  )}
+                </Group>
+              );
+            })}
+            <HiddenGroups
+              groups={hiddenGroups}
+              onShow={(key) =>
+                setHidden((h) => {
+                  const n = new Set(h);
+                  n.delete(key);
+                  return n;
+                })
+              }
+            />
+          </GroupList>
+        )}
+      </div>
 
       <BulkEnrichModal
         open={modalOpen}
@@ -489,51 +542,24 @@ function CrmBrowser<T extends { id: string }>({
   );
 }
 
-function RowCard({
-  href, selectMode, selected, onToggle, delay, children,
+function GroupRow({
+  href, selectMode, selected, onToggle, children,
 }: {
-  href: string; selectMode: boolean; selected: boolean; onToggle: () => void; delay: number; children: React.ReactNode;
+  href: string; selectMode: boolean; selected: boolean; onToggle: () => void; children: React.ReactNode;
 }) {
   return (
-    <FloatIn delay={delay}>
-      <div
-        className={cn(
-          "group flex h-10 items-stretch transition-colors",
-          selected ? "bg-primary/10" : "hover:bg-muted/40"
-        )}
-      >
-        {selectMode && (
-          <div className="flex w-10 shrink-0 items-center justify-center border-r border-border">
-            <RowCheckbox checked={selected} onToggle={onToggle} label="Select row" />
-          </div>
-        )}
-        <Link href={href} className="flex min-w-0 flex-1 items-stretch text-sm text-foreground">
-          {children}
-        </Link>
-      </div>
-    </FloatIn>
+    <div className="glist-item" data-picked={selected}>
+      {selectMode && (
+        <span className="glist-pickbox">
+          <RowCheckbox checked={selected} onToggle={onToggle} label="Select row" />
+        </span>
+      )}
+      <Link href={href} className="glist-row">
+        {children}
+      </Link>
+    </div>
   );
 }
-
-/* -------- column sets (header + cells share widths) -------- */
-
-const CONTACT_COLS = {
-  name: "flex-1 min-w-[160px]",
-  company: "hidden w-44 shrink-0 md:flex",
-  email: "hidden w-56 shrink-0 lg:flex",
-  title: "hidden w-44 shrink-0 xl:flex",
-  status: "hidden w-28 shrink-0 sm:flex",
-  updated: "w-24 shrink-0 justify-end",
-};
-
-const ENTITY_COLS = {
-  name: "flex-1 min-w-[160px]",
-  industry: "hidden w-44 shrink-0 md:flex",
-  domain: "hidden w-48 shrink-0 lg:flex",
-  contacts: "hidden w-24 shrink-0 justify-end xl:flex",
-  status: "hidden w-28 shrink-0 sm:flex",
-  updated: "w-24 shrink-0 justify-end",
-};
 
 /* ================= Contacts ================= */
 
@@ -556,36 +582,26 @@ export function ContactRows({ contacts }: { contacts: CrmContact[] }) {
       searchText={(c) => [c.name, c.email, c.title, c.entity?.name, statusLabel(c.status)].filter(Boolean).join(" ")}
       sortOptions={sortOptions}
       hrefFor={(c) => `/crm/${c.id}`}
-      columns={[
-        { label: "Name", className: CONTACT_COLS.name },
-        { label: "Company", className: CONTACT_COLS.company },
-        { label: "Email", className: CONTACT_COLS.email },
-        { label: "Job title", className: CONTACT_COLS.title },
-        { label: "Status", className: CONTACT_COLS.status },
-        { label: "Updated", className: CONTACT_COLS.updated },
-      ]}
-      renderRow={(c, score) => (
+      stageOf={(c) => c.status}
+      addHref="/crm/new"
+      renderRow={(c, score, ranked) => (
         <>
-          <div className={cn(CELL, CONTACT_COLS.name)}>
-            <CrmAvatar src={c.imageUrl} label={c.name || c.email} shape="circle" size={20} />
-            <span className="truncate font-medium text-foreground">{c.name || c.email || "Unnamed contact"}</span>
-            <FitChip score={score} />
-          </div>
-          <div className={cn(CELL, CONTACT_COLS.company)}>
-            {c.entity?.name && <RecordChip label={c.entity.name} shape="square" />}
-          </div>
-          <div className={cn(CELL, CONTACT_COLS.email)}>
-            {c.email && <span className="truncate text-muted-foreground">{c.email}</span>}
-          </div>
-          <div className={cn(CELL, CONTACT_COLS.title)}>
-            {c.title && <span className="truncate text-muted-foreground">{c.title}</span>}
-          </div>
-          <div className={cn(CELL, CONTACT_COLS.status)}>
-            <Badge variant={statusColor(c.status) as Parameters<typeof Badge>[0]["variant"]}>{statusLabel(c.status)}</Badge>
-          </div>
-          <div className={cn(CELL, CONTACT_COLS.updated)}>
-            <span className="text-muted-foreground tabular-nums">{new Date(c.updatedAt).toLocaleDateString()}</span>
-          </div>
+          <CrmAvatar src={c.imageUrl} label={c.name || c.email} shape="circle" size={20} />
+          <span className="glist-main">
+            <span className="glist-line">
+              <span className="glist-name">{c.name || c.email || "Unnamed contact"}</span>
+              <FitChip score={score} />
+            </span>
+            <span className="glist-meta">
+              {ranked && (
+                <Badge variant={statusColor(c.status) as Parameters<typeof Badge>[0]["variant"]}>{statusLabel(c.status)}</Badge>
+              )}
+              {c.entity?.name && <RecordChip label={c.entity.name} />}
+              {c.title && <Pill><span>{c.title}</span></Pill>}
+              {c.email && c.name && <Pill wide><span>{c.email}</span></Pill>}
+            </span>
+          </span>
+          <span className="glist-value">{updatedLabel(c.updatedAt)}</span>
         </>
       )}
     />
@@ -615,36 +631,30 @@ export function EntityRows({ entities }: { entities: CrmEntity[] }) {
       searchText={(e) => [e.name, e.industry, e.domain, statusLabel(e.status)].filter(Boolean).join(" ")}
       sortOptions={sortOptions}
       hrefFor={(e) => `/crm/entity/${e.id}`}
-      columns={[
-        { label: "Name", className: ENTITY_COLS.name },
-        { label: "Industry", className: ENTITY_COLS.industry },
-        { label: "Domain", className: ENTITY_COLS.domain },
-        { label: "Contacts", className: ENTITY_COLS.contacts },
-        { label: "Status", className: ENTITY_COLS.status },
-        { label: "Updated", className: ENTITY_COLS.updated },
-      ]}
-      renderRow={(e, score) => (
+      stageOf={(e) => e.status}
+      addHref="/crm/entity/new"
+      renderRow={(e, score, ranked) => (
         <>
-          <div className={cn(CELL, ENTITY_COLS.name)}>
-            <CrmAvatar src={e.logoUrl} label={e.name} shape="square" size={20} />
-            <span className="truncate font-medium text-foreground">{e.name}</span>
-            <FitChip score={score} />
-          </div>
-          <div className={cn(CELL, ENTITY_COLS.industry)}>
-            {e.industry && <span className="truncate text-muted-foreground">{e.industry}</span>}
-          </div>
-          <div className={cn(CELL, ENTITY_COLS.domain)}>
-            {e.domain && <span className="truncate text-muted-foreground">{e.domain}</span>}
-          </div>
-          <div className={cn(CELL, ENTITY_COLS.contacts)}>
-            <span className="text-muted-foreground tabular-nums">{e._count.contacts} contact{e._count.contacts === 1 ? "" : "s"}</span>
-          </div>
-          <div className={cn(CELL, ENTITY_COLS.status)}>
-            <Badge variant={statusColor(e.status) as Parameters<typeof Badge>[0]["variant"]}>{statusLabel(e.status)}</Badge>
-          </div>
-          <div className={cn(CELL, ENTITY_COLS.updated)}>
-            <span className="text-muted-foreground tabular-nums">{new Date(e.updatedAt).toLocaleDateString()}</span>
-          </div>
+          <CrmAvatar src={e.logoUrl} label={e.name} shape="square" size={20} />
+          <span className="glist-main">
+            <span className="glist-line">
+              <span className="glist-name">{e.name}</span>
+              <FitChip score={score} />
+            </span>
+            <span className="glist-meta">
+              {ranked && (
+                <Badge variant={statusColor(e.status) as Parameters<typeof Badge>[0]["variant"]}>{statusLabel(e.status)}</Badge>
+              )}
+              {e.industry && <Pill><span>{e.industry}</span></Pill>}
+              {e.domain && <Pill wide><span>{e.domain}</span></Pill>}
+              <Pill>
+                <span>
+                  {e._count.contacts} contact{e._count.contacts === 1 ? "" : "s"}
+                </span>
+              </Pill>
+            </span>
+          </span>
+          <span className="glist-value">{updatedLabel(e.updatedAt)}</span>
         </>
       )}
     />

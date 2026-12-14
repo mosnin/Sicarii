@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import type { User } from "@prisma/client";
+import type { User } from "@/generated/prisma/client";
 
 const PREFIX = "scl_";
 

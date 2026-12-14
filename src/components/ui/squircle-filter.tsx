@@ -29,7 +29,7 @@ export function SquircleFilters() {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      className="pointer-events-none absolute h-0 w-0"
+      className="pointer-events-none absolute size-0"
       aria-hidden
       focusable={false}
       version="1.1"

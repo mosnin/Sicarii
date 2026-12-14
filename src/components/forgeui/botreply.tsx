@@ -1,9 +1,8 @@
 "use client";
 
+import { BrandLogo } from "@/components/brand-logo";
 import Image from "next/image";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FaDiscord } from "react-icons/fa6";
-import { SiNotion } from "react-icons/si";
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -67,7 +66,7 @@ const cite = "text-[#3d55d7] dark:text-[#a3aafb]";
 const BotReply = () => {
   return (
     <FitScale width={620} height={400}>
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <div
           className="absolute overflow-hidden rounded-2xl shadow-[0_30px_50px_-30px_rgba(0,0,0,0.1)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.03),0_2px_4px_rgba(0,0,0,0.5),0_28px_62px_-26px_rgba(0,0,0,0.85)]"
           style={{ left: 48, top: 20, width: 700, height: 440 }}
@@ -75,7 +74,7 @@ const BotReply = () => {
           <div className="flex h-full">
             <aside className="flex w-17 shrink-0 flex-col items-center gap-2 bg-[#efeff1] pt-3.5 dark:bg-[#0e0e0f]">
               <div className="grid size-11 place-items-center rounded-xl bg-[#5865f2]">
-                <FaDiscord className="size-6 text-white" />
+                <BrandLogo name="discord" className="size-6 text-white" />
               </div>
               <span className="my-0.5 h-0.5 w-8 rounded-full bg-black/10 dark:bg-white/10" />
               <span className="size-11 rounded-xl bg-black/4 ring-1 ring-black/5 dark:bg-white/4 dark:ring-white/6" />
@@ -110,7 +109,7 @@ const BotReply = () => {
 
                 <div className="flex gap-3">
                   <div className="grid size-10 shrink-0 place-items-center rounded-full bg-white shadow-[inset_0_0_0_1px_rgba(0,0,0,0.1)] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]">
-                    <SiNotion className="size-6 text-black" />
+                    <BrandLogo name="notion" className="size-6 text-black" />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">

@@ -1,4 +1,4 @@
-import { checkRateLimit } from "@/lib/rate-limit";
+import { bodyTooLarge, cappedRequest, checkRateLimit, clientAddress, OAUTH_BODY_CAP, refusal } from "@/lib/rate-limit";
 import { exchangeAuthorizationCode, rotateRefreshToken, type GrantResult } from "@/lib/oauth-server";
 
 const cors = {
@@ -9,9 +9,6 @@ const cors = {
   Pragma: "no-cache",
 };
 
-function clientIp(req: Request): string {
-  return (req.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown").trim();
-}
 
 function respond(result: GrantResult): Response {
   if (result.ok) return Response.json(result.tokens, { headers: cors });
@@ -34,10 +31,11 @@ function respond(result: GrantResult): Response {
  * authorization_code (PKCE S256, byte-exact redirect_uri, single use) and
  * refresh_token (rotated on every use). Replaying either revokes the grant.
  */
-export async function POST(req: Request) {
-  if (!(await checkRateLimit(`oauth-token:${clientIp(req)}`, 120, 60_000)).success) {
-    return Response.json({ error: "slow_down" }, { status: 429, headers: { ...cors, "Retry-After": "60" } });
-  }
+export async function POST(original: Request) {
+  const limited = await checkRateLimit(`oauth-token:${clientAddress(original)}`, 120, 60_000);
+  if (!limited.success) return refusal(limited, { headers: cors });
+  const req = await cappedRequest(original, OAUTH_BODY_CAP);
+  if (!req) return bodyTooLarge(cors);
 
   let form: URLSearchParams;
   try {

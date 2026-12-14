@@ -2,7 +2,8 @@
 
 import { useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Sparkles, Loader2, Check, X } from "lucide-react";
+import { Agents, Checkmark, Dismiss, SpinnerArc } from "@/components/jiggicons";
+import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { AsciiField } from "@/components/dashboard/ascii-field";
 
@@ -60,7 +61,7 @@ export function BulkEnrichModal({
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             className="relative w-full max-w-md overflow-hidden rounded-[8px] border border-border bg-card shadow-2xl"
           >
-            <AsciiField className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.14] dark:opacity-30" />
+            <AsciiField className="pointer-events-none absolute inset-0 size-full opacity-[0.14] dark:opacity-30" />
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(90,176,232,0.12),transparent_60%)]" />
 
             <div className="relative z-10 flex h-10 items-center justify-between border-b border-border px-3">
@@ -72,9 +73,9 @@ export function BulkEnrichModal({
                   type="button"
                   onClick={onClose}
                   aria-label="Close"
-                  className="flex h-6 w-6 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="flex size-6 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
-                  <X className="h-4 w-4" strokeWidth={1.6} />
+                  <Dismiss className="size-4" />
                 </button>
               )}
             </div>
@@ -84,7 +85,7 @@ export function BulkEnrichModal({
               {state === "done" ? (
                 <>
                   <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
-                    <Check className="h-4 w-4 text-green-500" strokeWidth={1.6} />
+                    <Checkmark animate="none" className="size-4 text-green-500" />
                     Done
                   </h2>
                   <p className="mt-1.5 text-sm text-muted-foreground">
@@ -108,15 +109,21 @@ export function BulkEnrichModal({
                     <Button variant="outline" onClick={onClose} disabled={state === "running"}>
                       Cancel
                     </Button>
-                    <Button onClick={onConfirm} disabled={state === "running"}>
+                    <Button
+                      onClick={() => {
+                        playIconSound(Agents);
+                        onConfirm();
+                      }}
+                      disabled={state === "running"}
+                    >
                       {state === "running" ? (
                         <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <SpinnerArc animate="none" className="size-4 animate-spin" />
                           Enriching…
                         </>
                       ) : (
                         <>
-                          <Sparkles className="h-4 w-4" strokeWidth={1.6} />
+                          <Agents className="size-4" />
                           Enrich {count}
                         </>
                       )}

@@ -1,13 +1,11 @@
 "use client";
 
+import { BrandLogo } from "@/components/brand-logo";
 import gsap from "gsap";
 import { cn } from "@/lib/utils";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { GrCursor } from "react-icons/gr";
+import { Cursor } from "@/components/jiggicons";
 import { useGSAP } from "@gsap/react";
-import { RiTwitterXFill } from "react-icons/ri";
-import { SiAnthropic } from "react-icons/si";
-import { BsOpenai } from "react-icons/bs";
 
 type NotificationCardItem = {
   id: string;
@@ -20,21 +18,21 @@ type NotificationCardItem = {
 const notificationItems: NotificationCardItem[] = [
   {
     id: "item1",
-    icon: <BsOpenai className="text-primary size-5.5" />,
+    icon: <BrandLogo name="openai" className="text-primary size-5.5" />,
     title: "ChatGPT Update",
     description: "GPT-4o now for free",
     time: "14 hrs ago",
   },
   {
     id: "item2",
-    icon: <RiTwitterXFill className="text-primary size-5.5" />,
+    icon: <BrandLogo name="x" className="text-primary size-5.5" />,
     title: "New Follower",
     description: "@elonmusk followed you",
     time: "11 hrs ago",
   },
   {
     id: "item3",
-    icon: <SiAnthropic className="text-primary size-5.5" />,
+    icon: <BrandLogo name="anthropic" className="text-primary size-5.5" />,
     title: "Claude Upgrade",
     description: "Claude 3.5 is live",
     time: "7 hrs ago",
@@ -252,9 +250,9 @@ const NotifyStack = ({
 
   return (
     <FitScale width={400} height={268}>
-      <div className="relative mx-auto flex h-full w-full max-w-100 items-center gap-1 px-1">
-        <div className="absolute top-0 left-0 h-full w-full p-2">
-          <div className="relative h-full w-full">
+      <div className="relative mx-auto flex size-full max-w-100 items-center gap-1 px-1">
+        <div className="absolute top-0 left-0 size-full p-2">
+          <div className="relative size-full">
             <Card
               innerRef={notification3Ref}
               top="top-[100px]"
@@ -263,7 +261,6 @@ const NotifyStack = ({
               description={notificationCardItems[2].description}
               time={notificationCardItems[2].time}
             />
-
             <Card
               innerRef={notification2Ref}
               top="top-[70px]"
@@ -272,7 +269,6 @@ const NotifyStack = ({
               description={notificationCardItems[1].description}
               time={notificationCardItems[1].time}
             />
-
             <Card
               innerRef={notification1Ref}
               top="top-[40px]"
@@ -291,8 +287,7 @@ const NotifyStack = ({
               )}
             >
               <div className="relative top-0 left-0 h-full w-70 rounded-sm">
-                <div className="absolute top-0 left-2 flex h-full w-full items-center gap-1.5">
-                  <span className="h-1 w-1 rounded-full bg-yellow-500"></span>
+                <div className="absolute top-0 left-2 flex size-full items-center gap-1.5">
                   <p className="text-primary/80 text-xs">3 New Notifications</p>
                 </div>
                 <div
@@ -314,7 +309,7 @@ const NotifyStack = ({
             className="absolute top-4 right-7 flex items-center"
           >
             <span className="text-neutral-700 dark:text-neutral-200">
-              <GrCursor className="size-5.5" />
+              <Cursor animate="none" className="size-5.5" />
             </span>
           </div>
         </div>
@@ -343,7 +338,7 @@ function Card({ innerRef, top, icon, title, description, time }: CardProps) {
       )}
     >
       <div className="flex items-center gap-2.5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-md border bg-neutral-50 dark:bg-[#141414]">
+        <span className="flex size-8 items-center justify-center rounded-md border bg-neutral-50 dark:bg-[#141414]">
           {icon}
         </span>
         <div className="flex flex-col justify-center gap-px">

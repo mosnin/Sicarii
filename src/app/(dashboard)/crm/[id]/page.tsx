@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  ArrowLeft,
-  Inbox,
-} from "lucide-react";
+import { ArrowLeft, MailInbox } from "@/components/jiggicons";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FloatIn } from "@/components/ui/float-in";
 import { getDbUser } from "@/lib/server-user";
 import { prisma } from "@/lib/prisma";
+import { admetosConfig } from "@/lib/admetos/config";
+import { openUrl } from "@/lib/admetos/objects";
 import { statusBadgeVariant, statusLabel } from "@/lib/contact-status";
 import { ContactActions } from "./actions";
 import { ContactEnrich, ContactEnrichAll } from "./enrich";
@@ -25,6 +24,8 @@ import { listUserWorkspaces } from "@/lib/workspace";
 import { getProvenanceMap } from "@/lib/provenance";
 import { FieldWithProvenance } from "@/components/dashboard/provenance-pill";
 import { VerifiedStrip } from "@/components/dashboard/verified-strip";
+import { AgentFace } from "@/components/agent-orb/agent-face";
+import { agentOrbSeed } from "@/lib/agent-actor";
 
 export default async function ContactDetailPage({
   params,
@@ -40,6 +41,15 @@ export default async function ContactDetailPage({
     include: { entity: { select: { id: true, name: true } } },
   });
   if (!contact || contact.userId !== user.id) notFound();
+
+  // Where the contact came from in another Admetos app (a TellMe response),
+  // opened through the Admetos resolver, never that app's own URL.
+  const issuer = admetosConfig()?.issuer ?? null;
+  const origin = await prisma.admetosLink.findFirst({
+    where: { userId: user.id, recordType: "contact", recordId: id, rel: "from" },
+    orderBy: { createdAt: "asc" },
+    select: { urn: true, title: true },
+  });
 
   const emails = await prisma.contactEmail.findMany({
     where: { contactId: id },
@@ -63,6 +73,19 @@ export default async function ContactDetailPage({
     orderBy: { createdAt: "desc" },
     take: 8,
   });
+
+  // Agents get an orb in the trail, people never do. An actor is an agent when
+  // it is one of this account's API keys or an Admetos agent.
+  const actorIds = [...new Set(activities.map((a) => a.actorId).filter((x): x is string => !!x))];
+  const agentKeys = actorIds.length
+    ? await prisma.apiKey.findMany({
+        where: { userId: user.id, id: { in: actorIds } },
+        select: { id: true, revokedAt: true, orbColor: true },
+      })
+    : [];
+  const agentKeyIds = new Set(agentKeys.map((k) => k.id));
+  const revokedKeyIds = new Set(agentKeys.filter((k) => k.revokedAt).map((k) => k.id));
+  const keyColors = new Map(agentKeys.map((k) => [k.id, k.orbColor]));
 
   const provenance = await getProvenanceMap("contact", id, user.id);
 
@@ -147,7 +170,7 @@ export default async function ContactDetailPage({
           href="/crm"
           className="inline-flex h-7 items-center gap-1 rounded-[4px] px-1.5 -ml-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <ArrowLeft className="h-4 w-4" strokeWidth={1.6} />
+          <ArrowLeft className="size-4" />
           Back to CRM
         </Link>
       </FloatIn>
@@ -174,7 +197,13 @@ export default async function ContactDetailPage({
                     {contact.entity.name}
                   </Link>
                 )}
-                {contact.source && <span>Source: {contact.source}</span>}
+                {origin && issuer ? (
+                  <a href={openUrl(origin.urn, issuer)} className="hover:text-foreground hover:underline">
+                    From: {origin.title || "another app"}
+                  </a>
+                ) : (
+                  contact.source && <span>Source: {contact.source}</span>
+                )}
               </div>
             </div>
           </div>
@@ -267,10 +296,24 @@ export default async function ContactDetailPage({
                 {activities.map((a) => (
                   <div key={a.id} className="px-3 py-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-muted-foreground">
-                        {a.kind}
-                        {a.channel ? ` · ${a.channel}` : ""}
-                        {a.actorLabel ? ` · ${a.actorLabel}` : ""}
+                      <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                        <span>
+                          {a.kind}
+                          {a.channel ? ` · ${a.channel}` : ""}
+                          {a.actorLabel ? " · " : ""}
+                        </span>
+                        {(() => {
+                          const seed = agentOrbSeed(a.actorId, agentKeyIds);
+                          return seed ? (
+                            <AgentFace
+                              seed={seed}
+                              color={a.actorId ? keyColors.get(a.actorId) : null}
+                              size={16}
+                              state={a.actorId && revokedKeyIds.has(a.actorId) ? "offline" : "idle"}
+                            />
+                          ) : null;
+                        })()}
+                        {a.actorLabel ? <span>{a.actorLabel}</span> : null}
                       </span>
                       <span className="text-xs text-muted-foreground tabular-nums">
                         {new Date(a.createdAt).toLocaleDateString()}
@@ -285,11 +328,11 @@ export default async function ContactDetailPage({
             )}
           </Panel>
 
-          <Panel title="Conversations">
+          <Panel title="Conversations" id="conversations">
             <LogSocialMessage contactId={contact.id} />
             {conversations.length === 0 ? (
               <EmptyState
-                icon={Inbox}
+                icon={MailInbox}
                 title="No conversations yet"
                 description="Email threads (via AgentMail) and social messages your agent or you log will appear here as one history, labeled by channel."
               />
@@ -345,9 +388,9 @@ export default async function ContactDetailPage({
 }
 
 // Twenty show-page panel: hairline border, 40px header row, padded body.
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+function Panel({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-[8px] border border-border bg-background">
+    <section id={id} className="scroll-mt-4 rounded-[8px] border border-border bg-background">
       <header className="flex h-10 items-center border-b border-border px-3">
         <h2 className="text-sm font-medium text-foreground">{title}</h2>
       </header>

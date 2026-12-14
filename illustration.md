@@ -199,15 +199,15 @@ bending the component toward `DESIGN.md`.
 
 `DESIGN.md` §7 and `AGENTS.md` govern. In short:
 
-- **Lucide is the icon library** (`components.json` → `"iconLibrary": "lucide"`).
+- **Jiggicons is the icon library** (`@/components/jiggicons`, see `DESIGN.md`
+  section 7). `components.json` still says `"iconLibrary": "lucide"` because the
+  shadcn schema has no other value; swap what `shadcn add` writes before
+  committing, or `pnpm lint:arch` fails.
 - **No decorative icons.** No icon-in-a-tinted-box badges, none above
   headings, none beside stats. Icons are functional affordances only.
-- **`react-icons` is a liability, not a license.** Sixteen of the 28 vendor
-  components import it, pulling Feather/Heroicons/Font Awesome/Simple Icons -
-  different grids and stroke weights next to Lucide, which reads as assembled
-  from parts. Installed only because the vendored fleet compiles against it.
-  **No adapted component imports it, and none should.** Re-point generic
-  glyphs to Lucide, or inline a small SVG as `DiscoverResearch` does.
+- **`react-icons` is gone.** The vendored components that imported it now use
+  Jiggicons for glyphs and `BrandLogo` for company marks. A new registry
+  install that brings it back fails `pnpm lint:arch`.
 - **Brand marks come from our own files.** Scalar self-hosts agent logos in
   `public/agents/`, rendered monochrome
   (`[filter:brightness(0)] dark:[filter:brightness(0)_invert(1)]`) so every

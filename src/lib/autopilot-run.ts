@@ -11,7 +11,7 @@
 // simplification (see docs/decisions/0010-budgeted-autopilot.md), not an
 // oversight. Raising the caps is a one-line change once real usage justifies it.
 
-import type { AutopilotPlan, AutopilotAllocation } from "@prisma/client";
+import type { AutopilotPlan, AutopilotAllocation } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { findCompanies, enrichEntity, listDueFollowups } from "@/lib/crm-operations";
 import { CREDIT_COSTS } from "@/lib/credits";

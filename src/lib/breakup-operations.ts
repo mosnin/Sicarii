@@ -17,7 +17,7 @@ import { generateObject } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { Prisma, type BreakupDraftStatus, type ContactStatus, type ConversationStatus } from "@prisma/client";
+import { Prisma, type BreakupDraftStatus, type ContactStatus, type ConversationStatus } from "@/generated/prisma/client";
 import { OpError, logOutreach, clampListLimit } from "@/lib/crm-operations";
 import { ensureCredits, spendCredits } from "@/lib/credits";
 

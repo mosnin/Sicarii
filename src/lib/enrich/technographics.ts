@@ -3,7 +3,7 @@
 // cost and NO third-party data licence (it's our own derived data, so fully
 // resale-safe). We write our own fingerprints for the technologies that matter
 // rather than bundle the community ruleset (which is GPL-3.0 / copyleft).
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { fetchWithTimeout } from "@/lib/http";
 import { safeHttpUrl, resolvesToPublicIp } from "@/lib/ssrf";
 import { prisma } from "@/lib/prisma";

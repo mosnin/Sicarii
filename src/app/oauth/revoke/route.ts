@@ -1,4 +1,4 @@
-import { checkRateLimit } from "@/lib/rate-limit";
+import { bodyTooLarge, cappedRequest, checkRateLimit, clientAddress, OAUTH_BODY_CAP, refusal } from "@/lib/rate-limit";
 import { revokeByPresentedToken } from "@/lib/oauth-server";
 
 const cors = {
@@ -8,9 +8,6 @@ const cors = {
   "Cache-Control": "no-store",
 };
 
-function clientIp(req: Request): string {
-  return (req.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown").trim();
-}
 
 /**
  * Token revocation (RFC 7009). Takes client_id and token as
@@ -19,12 +16,13 @@ function clientIp(req: Request): string {
  * existed. An unknown token must never become an oracle, and a disconnect must
  * never fail because it already happened.
  */
-export async function POST(req: Request) {
+export async function POST(original: Request) {
   const ok = new Response(null, { status: 200, headers: cors });
 
-  if (!(await checkRateLimit(`oauth-revoke:${clientIp(req)}`, 120, 60_000)).success) {
-    return Response.json({ error: "slow_down" }, { status: 429, headers: { ...cors, "Retry-After": "60" } });
-  }
+  const limited = await checkRateLimit(`oauth-revoke:${clientAddress(original)}`, 120, 60_000);
+  if (!limited.success) return refusal(limited, { headers: cors });
+  const req = await cappedRequest(original, OAUTH_BODY_CAP);
+  if (!req) return bodyTooLarge(cors);
 
   let form: URLSearchParams;
   try {
