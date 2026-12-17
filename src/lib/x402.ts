@@ -11,7 +11,9 @@
 // Mainnet ("base") settles real USDC through the Coinbase CDP facilitator and
 // needs CDP_API_KEY_ID + CDP_API_KEY_SECRET. A testnet ("base-sepolia") uses
 // the public facilitator and test USDC, so nothing moves real money until the
-// founder sets X402_NETWORK=base and the CDP keys.
+// founder sets X402_NETWORK=base and the CDP keys. Test USDC is free, and the
+// credits and plans it buys are real, so a production build refuses a testnet
+// (payments read as not configured) unless X402_ALLOW_TESTNET=1 says so.
 
 // The wire protocol stays x402 v1 (what deployed agent clients speak). The
 // types, schemas and facilitator client come from @x402/core, which carries v1
@@ -54,7 +56,12 @@ export function isX402Configured(): boolean {
   if (isMainnet()) {
     return Boolean(process.env.CDP_API_KEY_ID && process.env.CDP_API_KEY_SECRET);
   }
-  return true;
+  return testnetAllowed(process.env);
+}
+
+/** A testnet pays in free test USDC: fine anywhere but production, and there only when asked for by name. */
+export function testnetAllowed(env: Record<string, string | undefined>): boolean {
+  return env.NODE_ENV !== "production" || env.X402_ALLOW_TESTNET?.trim() === "1";
 }
 
 // A one-line pointer surfaced on out-of-credits errors so a connected agent
