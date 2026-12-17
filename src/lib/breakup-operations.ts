@@ -16,6 +16,7 @@
 import { generateObject } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
+import { classifyReply } from "@/lib/signals/reply";
 import { prisma } from "@/lib/prisma";
 import { Prisma, type BreakupDraftStatus, type ContactStatus, type ConversationStatus } from "@/generated/prisma/client";
 import { OpError, logOutreach, clampListLimit } from "@/lib/crm-operations";
@@ -93,6 +94,23 @@ async function assertContactOwned(userId: string, contactId: string) {
   return contact;
 }
 
+// Look past the short drafting context. Never infer permission from the
+// absence of a recent opt out. An incomplete review requires a person.
+async function checkDraftSuppression(contactId: string) {
+  const limit = 200;
+  const where = { contactId, direction: "INBOUND" as const };
+  const [emails, social] = await Promise.all([
+    prisma.contactEmail.findMany({ where, select: { subject: true, body: true }, take: limit + 1 }),
+    prisma.contactSocialMessage.findMany({ where, select: { body: true }, take: limit + 1 }),
+  ]);
+  if (emails.length > limit || social.length > limit) {
+    throw new OpError("Review contact permissions before drafting. Inbound history exceeds the review limit.", 409);
+  }
+  if ([...emails, ...social].some((m) => classifyReply(m) === "opt_out")) {
+    throw new OpError("Outreach blocked. This contact requested no further messages.", 409);
+  }
+}
+
 // Pull the real, stored history to ground the draft in - never anything
 // invented. Capped the same way getContact/listActivities cap: enough to write
 // a specific email, not so much it blows the prompt.
@@ -164,6 +182,7 @@ export async function generateBreakupDraft(
   contactId: string,
 ): Promise<BreakupDraftResult> {
   const contact = await assertContactOwned(userId, contactId);
+  await checkDraftSuppression(contactId);
 
   const existing = await prisma.breakupDraft.findFirst({
     where: { userId, contactId, status: "PENDING" },
@@ -359,6 +378,9 @@ export async function updateBreakupDraft(
 export async function approveBreakupDraft(userId: string, id: string) {
   const draft = await getOwnedDraft(userId, id);
   if (draft.status !== "PENDING") throw new OpError("This draft has already been decided", 409);
+
+  await assertContactOwned(userId, draft.contactId);
+  await checkDraftSuppression(draft.contactId);
 
   // Owed to reality: no AgentMail send capability exists yet (see comment
   // above) - mark it ready and log the outreach honestly rather than

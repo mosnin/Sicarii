@@ -60,9 +60,10 @@ export const MAX_AGE_DAYS = 180;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** 1-100: the kind's weight halved every HALF_LIFE_DAYS since it was observed. A future date counts as now. */
-export function scoreSignal(kind: SignalKind, observedAt: Date, now: Date): number {
+export function scoreSignal(kind: SignalKind, observedAt: Date, now: Date, replyIntent?: SignalCandidate["replyIntent"]): number {
   const ageDays = Math.max(0, (now.getTime() - observedAt.getTime()) / DAY_MS);
-  const score = Math.round(KIND_WEIGHT[kind] * 0.5 ** (ageDays / HALF_LIFE_DAYS));
+  const base = kind === "REPLY" && replyIntent === "neutral" ? 35 : KIND_WEIGHT[kind];
+  const score = Math.round(base * 0.5 ** (ageDays / HALF_LIFE_DAYS));
   return Math.min(100, Math.max(1, score));
 }
 
@@ -140,6 +141,7 @@ export interface SignalCandidate {
   observedAt: Date;
   /** What makes it unique for this record: a message id, a Graph URN, a funding round. */
   ref: string;
+  replyIntent?: "buying" | "neutral";
 }
 
 export const URN = /^urn:admetos:[a-z][a-z0-9-]*[a-z0-9]:[a-z][a-z0-9_]{0,39}:[A-Za-z0-9._~-]{1,128}$/;
@@ -183,7 +185,7 @@ export function admit(
     if (seen.has(key)) continue;
     seen.add(key);
     const observedAt = c.observedAt.getTime() > now.getTime() ? now : c.observedAt;
-    out.push({ ...c, title: clip(c.title.trim(), 200), observedAt, dedupeKey: key, score: scoreSignal(c.kind, observedAt, now) });
+    out.push({ ...c, title: clip(c.title.trim(), 200), observedAt, dedupeKey: key, score: scoreSignal(c.kind, observedAt, now, c.replyIntent) });
   }
   return out;
 }
