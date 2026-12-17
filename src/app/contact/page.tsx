@@ -56,20 +56,18 @@ export default function ContactPage() {
             speed={0.06}
             gradient
           />
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(90,176,232,0.12),transparent_55%)]" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_bottom,rgba(90,176,232,0.25),transparent_70%)]" />
           <div className="relative z-10 mx-auto max-w-4xl px-4 text-center">
-            <p className="text-xs font-medium uppercase tracking-wide text-fg-tertiary">Contact</p>
-            <h1 className="font-semibold tracking-tight mt-4 text-4xl text-foreground sm:text-5xl lg:text-6xl">
-              Talk to <span className="text-gradient-orange">the team</span>
+            <h1 className="font-medium tracking-tight text-5xl text-foreground sm:text-6xl lg:text-7xl">
+              Talk to <span className="text-primary">Scalar.</span>
             </h1>
             <p className="mx-auto mt-5 max-w-2xl text-lg text-muted-foreground">
-              Questions about Scalar, connecting your agent, or what it can do for
-              your team? Send a note and we will get back to you within a day.
+              Tell us what you want your agent to do, where you need help or which plan you are considering.
             </p>
           </div>
         </section>
         {/* Form + info */}
-        <section className="pb-24 sm:pb-32">
+        <section className="relative -mt-8 rounded-t-[40px] bg-background pt-12 pb-24 sm:pb-32">
           <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
             <div className="grid grid-cols-1 gap-12 lg:grid-cols-5">
               {/* Form */}
