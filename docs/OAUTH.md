@@ -300,23 +300,22 @@ grants are revoked one at a time through `/oauth/revoke`.
 
 ---
 
-## The older `/api/oauth/*` layer
+## The older `/api/oauth/*` layer (removed 2026-12-17)
 
 Before this server there was a stateless one under `/api/oauth/*`: signed JWT
 codes and tokens, and a signed `client_id` that carried its redirect URIs inside
-it. Those routes still answer, so tokens already in the wild keep working, but
-the discovery metadata now points at `/oauth/*` and new clients land here.
+it. Its authorize endpoint issued a code to any signed-in visitor with no
+consent screen, and anonymous registration accepted any redirect URI, so one
+link could hand an attacker a token over someone's CRM. The routes are deleted
+and `/api/mcp` no longer accepts the tokens they signed; a connector that used
+them signs in again here and sees the consent screen.
 
-Two bridges keep the seam invisible:
-
-- A legacy signed `client_id` presented at `/oauth/authorize` is verified and
-  materialised as a real `oauth_clients` row the first time it shows up, with the
-  redirect URIs that were signed into it. Only ids this deployment signed can
-  verify, so this cannot be used to plant a client.
-- `/api/mcp` accepts an access token from either server. A token from this one
-  needs the `mcp` scope, and it operates the account the grant is bound to, so a
-  team member's token drives the shared workspace CRM exactly as their session
-  would.
+One bridge remains: a legacy signed `client_id` presented at `/oauth/authorize`
+is verified and materialised as a real `oauth_clients` row the first time it
+shows up, with the redirect URIs that were signed into it. Only ids this
+deployment signed can verify, so this cannot be used to plant a client, and the
+person still decides on the consent screen. `tests/oauth-legacy-removed.test.ts`
+holds the removal in place.
 
 ---
 

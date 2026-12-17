@@ -135,17 +135,3 @@ describe("gateCredential", () => {
     expect(await gateCredential(other, "mcp", async () => "principal")).toEqual({ ok: true, value: "principal" });
   });
 });
-
-describe("/api/oauth/token (legacy) is limited per address", () => {
-  it("answers 429 with Retry-After past 120 a minute", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.UTC(2026, 11, 8, 12, 5, 5));
-    const { POST } = await import("@/app/api/oauth/token/route");
-    const post = () => POST(new Request("https://x/api/oauth/token", { method: "POST", headers: { "x-forwarded-for": "192.0.2.77", "content-type": "application/x-www-form-urlencoded" }, body: "grant_type=nope" }));
-    for (let i = 0; i < 120; i++) expect((await post()).status).not.toBe(429);
-    const refused = await post();
-    expect(refused.status).toBe(429);
-    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
-    expect(await refused.json()).toMatchObject({ error: "rate_limited" });
-  });
-});
