@@ -6,7 +6,7 @@ for (const route of routes) {
   test("Public page " + route, () => {
     const path = route === "/" ? "/index.html" : route + ".html";
     const html = readFileSync("dist" + path, "utf8");
-    assert.ok(html.includes('href="https://tryscalar.xyz' + route + '"'));
+    assert.ok(html.includes('href="https://www.tryscalar.xyz' + route + '"'));
     assert.match(html, /href="\/sign-up"/);
     assert.match(html, /href="\/sign-in"/);
     assert.match(html, /logo-icon-light\.png/);

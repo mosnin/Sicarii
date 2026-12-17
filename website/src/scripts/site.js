@@ -54,6 +54,7 @@ const scenes = [...document.querySelectorAll(".scene")].map((section) => {
   const stage = section.querySelector(".stage");
   const copy = section.querySelector(".headline");
   let last = -Infinity;
+  let previous = -1;
   const clamp = (n) => Math.min(1, Math.max(0, n));
   return (t, reset) => {
     const rect = section.getBoundingClientRect();
@@ -65,10 +66,13 @@ const scenes = [...document.querySelectorAll(".scene")].map((section) => {
       ? 0
       : clamp((closing ? 1 - progress : progress) * 1.18);
     const p = x * x * (3 - 2 * x);
-    stage.style.setProperty("--open", String(p));
-    const hidden = p > 0.42;
-    copy.inert = hidden;
-    copy.style.visibility = hidden ? "hidden" : "";
+    if (p !== previous) {
+      previous = p;
+      stage.style.setProperty("--open", String(p));
+      const hidden = p > 0.42;
+      copy.inert = hidden;
+      copy.style.visibility = hidden ? "hidden" : "";
+    }
     if (!ctx || (!reset && t - last < 67)) return true;
     last = t;
     const w = stage.clientWidth,

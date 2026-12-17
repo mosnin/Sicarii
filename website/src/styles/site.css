@@ -303,7 +303,7 @@ header .logo {
   top: 6%;
   left: 50%;
   transform: translateX(-50%);
-  font-size: min(25vw, 35svh);
+  font-size: min(23vw, 17svh);
   opacity: calc(var(--open) * 0.27);
   color: var(--ink);
   font-weight: 600;
@@ -336,7 +336,7 @@ header .logo {
 .lid {
   padding: 1.45cqw;
   transform-origin: 50% 100%;
-  transform: rotateX(calc(-83deg + var(--open) * 83deg));
+  transform: rotateX(calc(-86deg + var(--open) * 86deg));
   background: #050609;
 }
 .base {
