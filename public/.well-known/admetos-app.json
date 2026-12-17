@@ -415,6 +415,14 @@
         "description": "A previously closed deal is active again. Revoke the previous outcome."
       },
       {
+        "type": "com.admetos.scalar.response.attributed",
+        "description": "A shared response carried explicit attribution permission."
+      },
+      {
+        "type": "com.admetos.scalar.opportunity.reviewed",
+        "description": "A person reviewed the qualification of a linked opportunity."
+      },
+      {
         "type": "com.admetos.scalar.claim.graded",
         "description": "A person corrected a field an agent enriched."
       },

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ArrowLeft, Delete, SpinnerArc } from "@/components/jiggicons";
 import { playIconSound } from "@/lib/sounds";
+import { OpportunityReview } from "@/components/dashboard/opportunity-review";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -549,6 +550,7 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
                         </div>
                         <DealScore value={e.dealScore} onChange={(v) => patch(e.id, { dealScore: v })} />
                       </div>
+                      <OpportunityReview entryId={e.id} />
                       <select value={e.conversationStatus} onChange={(ev) => patch(e.id, { conversationStatus: ev.target.value })}
                         className="mt-2 h-7 w-full rounded-[4px] border border-border bg-background px-2 text-xs text-muted-foreground focus:border-primary focus:outline-none">
                         {CONVO.map((c) => <option key={c} value={c}>{c.replace("_", " ").toLowerCase()}</option>)}
