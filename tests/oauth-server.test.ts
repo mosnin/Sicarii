@@ -9,8 +9,9 @@
 //   7. userinfo refuses a missing, revoked or under-scoped token.
 //   8. Every authorization response names the issuer the metadata advertises (RFC 9207).
 //
-// Prisma is faked in memory so the suite runs with no database, the same way
-// tests/oauth-rotation.test.ts fakes the revoked-token table.
+//   9. A workspace grant stops working once its person leaves the workspace.
+//
+// Prisma is faked in memory so the suite runs with no database.
 
 import { describe, it, expect, beforeEach, beforeAll, afterAll, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
@@ -127,6 +128,7 @@ vi.mock("@/lib/auth-utils", () => ({
 
 import {
   AUTH_CODE_TTL_SECONDS,
+  authenticateOauthAccessToken,
   exchangeAuthorizationCode,
   hashSecret,
   issueAuthorizationCode,
@@ -612,6 +614,62 @@ describe("userinfo", () => {
     await revokeRoute(form({ client_id: client.clientId, token }));
     const res = await userinfoRoute(bearer(token));
     expect(res.status).toBe(401);
+  });
+});
+
+describe("leaving a workspace", () => {
+  async function workspaceTokens() {
+    const { client, code, userId } = await approvedCode({ workspace: {} });
+    const result = await exchangeAuthorizationCode({
+      code,
+      codeVerifier: VERIFIER,
+      clientId: client.clientId,
+      redirectUri: REDIRECT_URI,
+      resource: null,
+    });
+    if (!result.ok) throw new Error("expected the exchange to succeed");
+    const workspaceId = store.user[1].id as string;
+    const leave = () => {
+      store.teamMember = store.teamMember.filter((m) => !(m.workspaceId === workspaceId && m.userId === userId));
+    };
+    return { client, tokens: result.tokens, leave };
+  }
+
+  it("keeps a workspace token working while the person is a member", async () => {
+    const { tokens } = await workspaceTokens();
+    expect(await authenticateOauthAccessToken(tokens.access_token)).not.toBeNull();
+  });
+
+  it("refuses the access token and revokes the grant once the person is removed", async () => {
+    const { tokens, leave } = await workspaceTokens();
+    leave();
+    expect(await authenticateOauthAccessToken(tokens.access_token)).toBeNull();
+    expect(store.oauthGrant[0].revokedAt).toBeInstanceOf(Date);
+    expect(store.oauthGrant[0].revokedReason).toBe("membership_ended");
+  });
+
+  it("refuses to rotate the refresh token once the person is removed", async () => {
+    const { client, tokens, leave } = await workspaceTokens();
+    leave();
+    const rotated = await rotateRefreshToken({ refreshToken: tokens.refresh_token, clientId: client.clientId, resource: null });
+    expect(rotated.ok).toBe(false);
+    if (rotated.ok) return;
+    expect(rotated.error).toBe("invalid_grant");
+    expect(store.oauthGrant[0].revokedAt).toBeInstanceOf(Date);
+  });
+
+  it("refuses to exchange a code once the person is removed", async () => {
+    const { client, code, userId } = await approvedCode({ workspace: {} });
+    store.teamMember = store.teamMember.filter((m) => m.userId !== userId);
+    const result = await exchangeAuthorizationCode({
+      code,
+      codeVerifier: VERIFIER,
+      clientId: client.clientId,
+      redirectUri: REDIRECT_URI,
+      resource: null,
+    });
+    expect(result.ok).toBe(false);
+    expect(store.oauthToken).toHaveLength(0);
   });
 });
 

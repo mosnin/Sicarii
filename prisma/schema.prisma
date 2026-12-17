@@ -1067,7 +1067,7 @@ model OauthGrant {
   redirectUri   String
   resource      String? // RFC 8707 indicator, bound when the client sends one
   revokedAt     DateTime?
-  revokedReason String? // "code_replay" | "refresh_replay" | "revocation" | "user"
+  revokedReason String? // "code_replay" | "refresh_replay" | "revocation" | "user" | "membership_ended"
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

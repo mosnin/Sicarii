@@ -223,6 +223,11 @@ issue time.
 - **Consent cannot be forged.** The decision endpoint mints nothing without a
   valid HMAC ticket belonging to the current session, and the account being
   exposed is re-checked against `TeamMember` before the grant is written.
+- **A workspace grant ends with the membership.** Code exchange, refresh and
+  every token lookup check that the person still has a `TeamMember` row in the
+  workspace the grant reads. Once they are removed (in Clerk, in Admetos or
+  here) the grant is revoked with reason `membership_ended` and its tokens stop
+  at once, instead of living out the 30 day refresh lifetime.
 - The token, revoke and register endpoints are rate limited per IP.
 
 ---
@@ -325,5 +330,6 @@ holds the removal in place.
 an in-memory Prisma: PKCE mismatch refused, plain-style challenge refused, code
 replay revoking the grant, rotation, refresh replay revoking the family,
 `redirect_uri` mismatch refused, revocation idempotence, userinfo refusing a
-missing, unknown, revoked or under-scoped token, and the consent ticket refusing
-forgery, tampering and expiry.
+missing, unknown, revoked or under-scoped token, the consent ticket refusing
+forgery, tampering and expiry, and a workspace grant stopping once its person
+leaves the workspace.

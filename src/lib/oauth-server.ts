@@ -297,6 +297,25 @@ export async function revokeGrant(grantId: string, reason: string): Promise<void
   });
 }
 
+/**
+ * A grant reads the account its person picked on the consent screen. For a
+ * team workspace that holds only while they are still a member: removing
+ * someone (in Clerk, in Admetos, or here) deletes their team_members row, and
+ * their tokens must stop with it rather than run on for the 30 days a refresh
+ * token lives. A personal grant reads the person's own row and needs no check.
+ * A lapsed grant is revoked, so it never answers again.
+ */
+async function grantStillHeld(grant: { id: string; userId: string; accountId: string }): Promise<boolean> {
+  if (grant.userId === grant.accountId) return true;
+  const membership = await prisma.teamMember.findUnique({
+    where: { workspaceId_userId: { workspaceId: grant.accountId, userId: grant.userId } },
+    select: { id: true },
+  });
+  if (membership) return true;
+  await revokeGrant(grant.id, "membership_ended");
+  return false;
+}
+
 /** Kill one rotation family, and the grant behind it. */
 export async function revokeTokenFamily(familyId: string, grantId: string, reason: string): Promise<void> {
   await prisma.oauthToken.updateMany({
@@ -417,6 +436,7 @@ export async function exchangeAuthorizationCode(input: {
 
   if (record.grant.revokedAt) return fail("invalid_grant", "The grant was revoked");
   if (record.expiresAt.getTime() <= Date.now()) return fail("invalid_grant", "Authorization code expired");
+  if (!(await grantStillHeld(record.grant))) return fail("invalid_grant", "The grant was revoked");
 
   // Byte for byte, against the URI the code was bound to at authorize time.
   if (record.redirectUri !== input.redirectUri) return fail("invalid_grant", "redirect_uri mismatch");
@@ -492,6 +512,7 @@ export async function rotateRefreshToken(input: {
 
   if (record.revokedAt || record.grant.revokedAt) return fail("invalid_grant", "The grant was revoked");
   if (record.expiresAt.getTime() <= Date.now()) return fail("invalid_grant", "Refresh token expired");
+  if (!(await grantStillHeld(record.grant))) return fail("invalid_grant", "The grant was revoked");
   if (record.resource && input.resource && record.resource !== input.resource) {
     return fail("invalid_target", "resource does not match the one bound to this grant");
   }
@@ -553,6 +574,7 @@ export async function authenticateOauthAccessToken(token?: string | null): Promi
   if (!record || record.kind !== "access") return null;
   if (record.revokedAt || record.grant.revokedAt) return null;
   if (record.expiresAt.getTime() <= Date.now()) return null;
+  if (!(await grantStillHeld(record.grant))) return null;
 
   // Best-effort usage stamp; never block the request on it.
   prisma.oauthToken.update({ where: { id: record.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
