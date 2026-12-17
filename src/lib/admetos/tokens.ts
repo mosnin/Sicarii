@@ -1,14 +1,16 @@
 import { createRemoteJWKSet, customFetch, errors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jose";
 import { z } from "zod";
 
+import type { PrismaClient } from "@/generated/prisma/client";
+
 import { traceHeaders } from "./trace";
 
 /**
  * The OpenID Connect half of Sign in with Admetos: discovery, PKCE, the
  * authorization URL, the code exchange, and verification of the three token
  * kinds Scalar receives (ID token, access token, back-channel logout token).
- * Nothing here touches the database or cookies, so every refusal is testable
- * offline against a local key set.
+ * Nothing here touches cookies, and the only table read (retired signing keys)
+ * is passed in, so every refusal is testable offline against a local key set.
  */
 
 /** Admetos signs every token with ES256. Nothing else is accepted. */
@@ -94,17 +96,32 @@ export async function discover(issuer: string, fetchImpl: typeof fetch = fetch):
  */
 export const JWKS_CACHE_MAX_AGE_MS = 120_000;
 export const JWKS_COOLDOWN_MS = 30_000;
-/** Kids Accounts retired (com.admetos.accounts.signing_key.retired). Retirements are rare; the oldest goes past this. */
+/**
+ * Kids this instance already knows Accounts retired. The table is the record
+ * every instance shares; this only saves rereading a kid known to be retired,
+ * which never comes back. Retirements are rare; the oldest goes past this.
+ */
 const RETIRED_MAX = 64;
 const retiredKids = new Set<string>();
 
+/** The table of retired signing keys (admetos_retired_keys). */
+export type RetiredKeyStore = Pick<PrismaClient, "admetosRetiredKey">;
+
 /**
  * The issuer's key set, from the jwks_uri discovery named. A kid Accounts
- * retired is refused whatever the cached set still holds.
+ * retired is refused whatever the cached set still holds, on whichever
+ * instance the retirement event reached.
  */
-export function remoteJwks(jwksUri: string): JWTVerifyGetKey {
-  return (header, token) => {
-    if (header.kid !== undefined && retiredKids.has(header.kid)) throw new errors.JWKSNoMatchingKey();
+export function remoteJwks(jwksUri: string, retired: RetiredKeyStore): JWTVerifyGetKey {
+  return async (header, token) => {
+    const kid = header.kid;
+    if (kid !== undefined) {
+      if (retiredKids.has(kid)) throw new errors.JWKSNoMatchingKey();
+      if (await retired.admetosRetiredKey.findUnique({ where: { kid }, select: { kid: true } })) {
+        rememberRetired(kid);
+        throw new errors.JWKSNoMatchingKey();
+      }
+    }
     let jwks = jwksCache.get(jwksUri);
     if (!jwks) {
       jwks = createRemoteJWKSet(new URL(jwksUri), {
@@ -124,14 +141,20 @@ export function remoteJwks(jwksUri: string): JWTVerifyGetKey {
   };
 }
 
-/**
- * Accounts retired a signing key that may be stolen: refuse its kid from now
- * on, and drop every cached set so the next verification fetches it again.
- */
-export function forgetSigningKey(kid: string): void {
+function rememberRetired(kid: string): void {
   retiredKids.delete(kid);
   retiredKids.add(kid);
   if (retiredKids.size > RETIRED_MAX) retiredKids.delete(retiredKids.values().next().value as string);
+}
+
+/**
+ * Accounts retired a signing key that may be stolen: record its kid for every
+ * instance, refuse it here from now on, and drop every cached set so the next
+ * verification fetches it again.
+ */
+export async function retireSigningKey(db: RetiredKeyStore, kid: string): Promise<void> {
+  await db.admetosRetiredKey.upsert({ where: { kid }, create: { kid }, update: {} });
+  rememberRetired(kid);
   jwksCache.clear();
 }
 

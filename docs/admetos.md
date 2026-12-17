@@ -318,8 +318,10 @@ email:
 - `com.admetos.accounts.signing_key.retired` (ADR 0028: an operator retired
   a signing key that may be stolen): its payload is `{kid}` alone, with no
   `data.org`, so the signature against the org's subscription is what makes
-  it trusted. Scalar refuses that kid at once for every Admetos token (ID,
-  logout and bearer) and drops its cached key sets. Without the event, a key
+  it trusted. Scalar records the kid in `admetos_retired_keys`, which every
+  instance reads before trusting a kid, so it is refused at once for every
+  Admetos token (ID, logout and bearer) on every instance, not only the one
+  the event reached; that instance also drops its cached key sets. Without the event, a key
   the issuer stops publishing stops verifying within two minutes: the cached
   key set is never older than that (jose's default is ten), and a kid it does
   not hold refetches it at once, at most every 30 seconds.

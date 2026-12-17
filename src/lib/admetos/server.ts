@@ -60,7 +60,7 @@ export async function admetosRuntime(): Promise<AdmetosRuntime | null> {
 }
 
 export function jwksFor(runtime: AdmetosRuntime) {
-  return remoteJwks(runtime.discovery.jwks_uri);
+  return remoteJwks(runtime.discovery.jwks_uri, prisma);
 }
 
 /** The session cookie's claims, signature checked, revocation not yet. */
