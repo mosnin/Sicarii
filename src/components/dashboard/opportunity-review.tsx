@@ -10,7 +10,11 @@ type Review = {
 };
 type Options = {
   current: Review | null;
-  messages: { ref: string; excerpt: string; at: string; intent: string }[];
+  messages: { ref: string; excerpt: string; at: string; intent: string; canQualify?: boolean; objection?: string | null }[];
+  conversation?: {
+    segment: string; action: string; humanReplies: number; automated: number; blocked: boolean;
+    evidence: string | null; objection: string | null; incomplete: boolean; overdue: boolean; changed: boolean;
+  };
   responses: { id: string; reference: string; occurredAt: string }[];
   recurring: { category: string; buyers: number }[];
 };
@@ -20,6 +24,8 @@ export function OpportunityReview({ entryId }: { entryId: string }) {
   const [data, setData] = useState<Options | null>(null);
   const [status, setStatus] = useState("");
   const [decision, setDecision] = useState("pending");
+  const [evidence, setEvidence] = useState("");
+  const [objection, setObjection] = useState("");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const url = "/api/opportunities/" + encodeURIComponent(entryId) + "/review";
@@ -35,6 +41,9 @@ export function OpportunityReview({ entryId }: { entryId: string }) {
       const info: Options = await res.json();
       setData(info);
       setDecision(info.current?.decision ?? "pending");
+      const prior = info.messages.find(m => m.ref === info.current?.evidence);
+      setEvidence(prior?.ref ?? "");
+      setObjection(prior ? info.current?.objection ?? "" : "");
     } catch { setStatus("Could not load this review. Please retry."); }
     finally { setBusy(false); }
   }
@@ -69,6 +78,10 @@ export function OpportunityReview({ entryId }: { entryId: string }) {
   }
 
   const current = data?.current;
+  const summary = data?.conversation;
+  const support = data?.messages.find(m => m.ref === summary?.evidence);
+  const selected = data?.messages.find(m => m.ref === evidence);
+  const blocked = decision === "qualified" && !!(summary?.blocked || selected?.canQualify === false);
   return (
     <div className="mt-2 border-t border-border pt-2" draggable={false} onDragStart={e => e.stopPropagation()}>
       <div className="flex items-center justify-between gap-1">
@@ -81,6 +94,22 @@ export function OpportunityReview({ entryId }: { entryId: string }) {
       {open && data && <form onSubmit={save} className="mt-2 grid min-w-0 gap-2 text-xs">
         {current && <p>Revision {current.revision} · {current.decision}
           {current.nextStep && current.dueAt ? " · " + current.nextStep + " " + new Date(current.dueAt).toLocaleString() : ""}</p>}
+        {summary && <section aria-label="Buyer conversation" className="min-w-0 rounded-[8px] border border-border p-2">
+          <h3 className="text-sm font-medium">{summary.segment}</h3>
+          <p className="mt-1 text-fg-secondary">{summary.action}</p>
+          {support && <blockquote className="my-2 break-words border-l border-border pl-2">
+            {support.excerpt || "Opt out in subject"}
+            <footer className="mt-1 text-fg-tertiary">{support.ref.startsWith("email:") ? "Email" : "Social"} · {new Date(support.at).toLocaleString()}</footer>
+          </blockquote>}
+          <p className="text-fg-tertiary">{summary.humanReplies} buyer replies · {summary.automated} automated</p>
+          {summary.overdue && <p className="mt-1">The agreed step is overdue.</p>}
+          {summary.changed && <p className="mt-1">Buyer replied since the last review.</p>}
+          {support && support.intent !== "opt_out" && (!summary.blocked || decision !== "qualified") &&
+            <Button size="sm" type="button" variant="outline" className="mt-2"
+              onClick={() => { setEvidence(support.ref); setObjection(support.objection ?? ""); }}>
+              {support.objection ? "Use " + support.objection + " evidence" : "Use this reply"}
+            </Button>}
+        </section>}
         {data.recurring.map(r => <p key={r.category} className="rounded-[4px] bg-surface-2 p-2">
           Review {r.category} · {r.buyers} buyers raised this objection across the workspace.
         </p>)}
@@ -101,16 +130,16 @@ export function OpportunityReview({ entryId }: { entryId: string }) {
           </select>
         </label>
         <label>Buyer evidence
-          <select name="evidence" className={field} required={decision === "qualified"} defaultValue={current?.evidence ?? ""}>
+          <select name="evidence" className={field} required={decision === "qualified"} value={evidence} onChange={e => { setEvidence(e.target.value); setObjection(""); }}>
             <option value="">Choose a message</option>
             {data.messages.map(m => <option key={m.ref} value={m.ref}
-              disabled={["opt_out", "automated"].includes(m.intent) || (decision === "qualified" && m.intent === "declined")}>
+              disabled={["opt_out", "automated"].includes(m.intent) || (decision === "qualified" && (m.intent === "declined" || m.canQualify === false))}>
               {new Date(m.at).toLocaleDateString()} · {m.excerpt}
             </option>)}
           </select>
         </label>
         <label>Objection
-          <select className={field} name="objection" defaultValue={current?.objection ?? ""}>
+          <select className={field} name="objection" value={objection} onChange={e => setObjection(e.target.value)}>
             <option value="">None recorded</option>
             {["Price", "Timing", "Trust", "Product", "Authority", "Other"].map(o =>
               <option key={o} value={o.toLowerCase()}>{o}</option>)}
@@ -129,7 +158,8 @@ export function OpportunityReview({ entryId }: { entryId: string }) {
           <label><input type="checkbox" name="agreed" required /> The buyer agreed to this step</label>
         </>}
         <p className="text-fg-tertiary">This review never sends a message. A linked response stays with this deal.</p>
-        <Button type="submit" size="sm" disabled={busy}>Save review</Button>
+        {blocked && <p role="status">Check the latest reply and evidence before qualifying. You can still record a pending or disqualified review.</p>}
+        <Button type="submit" size="sm" disabled={busy || blocked}>Save review</Button>
       </form>}
     </div>
   );

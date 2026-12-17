@@ -5,7 +5,7 @@ import { OpError } from "@/lib/op-error";
 import { busConfig } from "@/lib/admetos/bus";
 import { orgForTenant, writeOutbox } from "@/lib/admetos/outbox";
 import { reviewEnvelope } from "@/lib/admetos/attribution";
-import { classifyReply } from "@/lib/signals/reply";
+import { analyzeConversation, HISTORY_LIMIT } from "@/lib/signals/conversation";
 
 export const reviewInput = z.object({
   expectedRevision: z.number().int().nonnegative().max(2147483646),
@@ -43,14 +43,23 @@ function latest(db: DB, userId: string, entryId: string) {
   return db.opportunityReview.findFirst({ where: { userId, entryId }, orderBy: { revision: "desc" } });
 }
 
-export async function reviewOptions(userId: string, entryId: string, db: PrismaClient = prisma) {
-  const { contactId, stage } = await ownedEntry(db, userId, entryId);
+async function conversation(db: DB, contactId: string, now: Date) {
   const where = { contactId, direction: "INBOUND" as const };
   const select = { id: true, body: true, sentAt: true, createdAt: true };
-  const [current, emails, social, responses, groups] = await Promise.all([
+  const bounds = { where, orderBy: { createdAt: "desc" as const }, take: HISTORY_LIMIT + 1 };
+  const [emails, social] = await Promise.all([
+    db.contactEmail.findMany({ ...bounds, select: { ...select, subject: true } }),
+    db.contactSocialMessage.findMany({ ...bounds, select }),
+  ]);
+  return analyzeConversation(emails, social, now);
+}
+
+export async function reviewOptions(userId: string, entryId: string, db: PrismaClient = prisma) {
+  const { contactId, stage } = await ownedEntry(db, userId, entryId);
+  const now = new Date(Date.now());
+  const [current, analysis, responses, groups] = await Promise.all([
     latest(db, userId, entryId),
-    db.contactEmail.findMany({ where, select: { ...select, subject: true }, orderBy: { createdAt: "desc" }, take: 25 }),
-    db.contactSocialMessage.findMany({ where, select, orderBy: { createdAt: "desc" }, take: 25 }),
+    conversation(db, contactId, now),
     db.campaignResponse.findMany({
       where: { userId, contactId, OR: [{ boundEntryId: null }, { boundEntryId: entryId }] },
       select: { id: true, reference: true, occurredAt: true }, orderBy: { occurredAt: "desc" }, take: 25,
@@ -64,12 +73,10 @@ export async function reviewOptions(userId: string, entryId: string, db: PrismaC
       HAVING count(DISTINCT "contactId") >= 2 ORDER BY buyers DESC, category
     `,
   ]);
-  const messages = [...emails.map(m => ({ ...m, ref: "email:" + m.id })),
-    ...social.map(m => ({ ...m, ref: "social:" + m.id }))].filter(m => m.body?.trim()).map(m => ({
-    ref: m.ref, at: m.sentAt ?? m.createdAt, excerpt: m.body!.replace(/<[^>]+>/g, " ").trim().slice(0, 140),
-    intent: classifyReply(m),
-  })).sort((a, b) => b.at.getTime() - a.at.getTime());
-  return { current, messages, responses, recurring: groups, stage };
+  const overdue = !!(current?.dueAt && current.dueAt < now && stage !== "WON" && stage !== "LOST");
+  const changed = !!(current?.createdAt && analysis.messages.some(m => m.at > current.createdAt && m.intent !== "automated"));
+  return { current, messages: analysis.messages, responses, recurring: groups, stage,
+    conversation: { ...analysis.summary, overdue, changed } };
 }
 
 export async function recordReview(
@@ -89,17 +96,13 @@ export async function recordReview(
       if (qualified && (stage === "WON" || stage === "LOST")) throw new OpError("A closed deal cannot newly qualify.", 409);
       let observedAt = now;
       if (input.evidence) {
-        const [channel, id] = input.evidence.split(":");
-        const where = { id, contactId, direction: "INBOUND" as const };
-        const select = { createdAt: true, sentAt: true, body: true };
-        const message = channel === "email"
-          ? await tx.contactEmail.findFirst({ where, select: { ...select, subject: true } })
-          : await tx.contactSocialMessage.findFirst({ where, select });
-        if (!message?.body?.trim()) throw new OpError("Inbound buyer evidence not found.", 404);
-        const intent = classifyReply(message);
-        observedAt = message.sentAt ?? message.createdAt;
-        if (observedAt > now || intent === "automated" || intent === "opt_out" || (qualified && intent === "declined")) {
-          throw new OpError("This message cannot support this decision.", 422);
+        // Check again on save. A new reply on either channel can invalidate an older selection.
+        const { messages } = await conversation(tx, contactId, now);
+        const message = messages.find(m => m.ref === input.evidence);
+        if (!message) throw new OpError("Inbound buyer evidence not found.", 404);
+        observedAt = message.at;
+        if (message.intent === "automated" || message.intent === "opt_out" || (qualified && !message.canQualify)) {
+          throw new OpError("This evidence cannot support the decision. Refresh and check the latest replies.", 422);
         }
       }
       if (prior?.responseId && input.responseId && input.responseId !== prior.responseId) {
