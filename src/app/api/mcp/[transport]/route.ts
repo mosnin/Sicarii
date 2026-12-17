@@ -311,8 +311,8 @@ async function buyPlanViaMcp(
 // declared read need nothing more than `context:read`; everything else writes,
 // spends credits or calls a paid provider and needs `context:write`. A tool
 // missing from the declaration is treated as a write: the safe default.
-// Billing tools (buying credits or a plan) are admin only, as checkout is in
-// the app.
+// Billing tools (buying credits or a plan, research paid from the Admetos
+// wallet) are admin only, as checkout is in the app.
 
 type AdmetosExtra = { admetos?: { role: "admin" | "member" | "agent"; scopes: string[] } };
 
@@ -326,7 +326,7 @@ function admetosDenial(tool: string, extra: { authInfo?: AuthInfo }): string | n
       ? "This Admetos token does not grant context:read for Scalar."
       : "This Admetos token does not grant context:write for Scalar, so it can only read.";
   }
-  if (a.role === "member" && BILLING_TOOLS.has(tool)) return "Only a workspace admin can buy credits or a plan.";
+  if (a.role === "member" && BILLING_TOOLS.has(tool)) return "Only a workspace admin can spend the workspace's money: credits, a plan or paid research.";
   return null;
 }
 
