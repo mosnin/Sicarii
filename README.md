@@ -9,7 +9,7 @@ Agents operate the CRM over MCP; deep context lives in `CLAUDE.md` and
 
 ```bash
 cp .env.local.example .env.local   # fill in keys
-pnpm install --no-frozen-lockfile
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
