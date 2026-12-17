@@ -20,7 +20,7 @@ type Options = {
 };
 const field = "h-8 w-full rounded-[4px] border border-border bg-background px-2 text-sm focus:border-primary";
 
-export function OpportunityReview({ entryId }: { entryId: string }) {
+export function OpportunityReview({ entryId, onSaved }: { entryId: string; onSaved?: () => void }) {
   const [data, setData] = useState<Options | null>(null);
   const [status, setStatus] = useState("");
   const [decision, setDecision] = useState("pending");
@@ -72,6 +72,7 @@ export function OpportunityReview({ entryId }: { entryId: string }) {
       if (!res.ok) { setStatus(result.error || "Review refused. Refresh before retrying."); return; }
       setData(null);
       setOpen(false);
+      onSaved?.();
       setStatus("Saved " + result.decision + " · revision " + result.revision);
     } catch { setStatus("Save unconfirmed. Refresh before retrying."); }
     finally { setBusy(false); }
