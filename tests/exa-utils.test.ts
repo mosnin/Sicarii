@@ -42,37 +42,41 @@ describe("isMeaningful", () => {
 });
 
 describe("exa webhook token", () => {
-  it("validates the explicit EXA_WEBHOOK_SECRET", () => {
+  it("is made from EXA_WEBHOOK_SECRET for one monitor, never the raw secret", () => {
     vi.stubEnv("EXA_WEBHOOK_SECRET", "test-webhook-secret");
-    expect(exaWebhookToken()).toBe("test-webhook-secret");
-    expect(exaWebhookTokenValid("test-webhook-secret")).toBe(true);
+    const token = exaWebhookToken("mon_1");
+    expect(token).toBeTruthy();
+    expect(token).not.toBe("test-webhook-secret");
+    expect(exaWebhookTokenValid("mon_1", token)).toBe(true);
   });
 
-  it("rejects wrong, empty, and null tokens", () => {
+  it("rejects wrong, empty, and null tokens, and a monitor-less check", () => {
     vi.stubEnv("EXA_WEBHOOK_SECRET", "test-webhook-secret");
-    expect(exaWebhookTokenValid("wrong-token")).toBe(false);
-    expect(exaWebhookTokenValid("")).toBe(false);
-    expect(exaWebhookTokenValid(null)).toBe(false);
-    expect(exaWebhookTokenValid(undefined)).toBe(false);
+    expect(exaWebhookTokenValid("mon_1", "wrong-token")).toBe(false);
+    expect(exaWebhookTokenValid("mon_1", "")).toBe(false);
+    expect(exaWebhookTokenValid("mon_1", null)).toBe(false);
+    expect(exaWebhookTokenValid("mon_1", undefined)).toBe(false);
+    expect(exaWebhookTokenValid(null, exaWebhookToken("mon_1"))).toBe(false);
   });
 
   it("derives a stable token from MCP_OAUTH_SECRET when no explicit secret is set", () => {
     vi.stubEnv("EXA_WEBHOOK_SECRET", undefined);
     vi.stubEnv("MCP_OAUTH_SECRET", "server-secret");
     vi.stubEnv("CLERK_SECRET_KEY", undefined);
-    const token = exaWebhookToken();
+    const token = exaWebhookToken("mon_1");
     expect(token).toBeTruthy();
     expect(token).not.toBe("server-secret"); // HMAC-derived, not the raw secret
-    expect(exaWebhookTokenValid(token)).toBe(true);
+    expect(exaWebhookToken("mon_1")).toBe(token);
+    expect(exaWebhookTokenValid("mon_1", token)).toBe(true);
   });
 
   it("fails closed when no server secret exists at all", () => {
     vi.stubEnv("EXA_WEBHOOK_SECRET", undefined);
     vi.stubEnv("MCP_OAUTH_SECRET", undefined);
     vi.stubEnv("CLERK_SECRET_KEY", undefined);
-    expect(exaWebhookToken()).toBeNull();
-    expect(exaWebhookTokenValid("anything")).toBe(false);
-    expect(exaWebhookTokenValid("")).toBe(false);
-    expect(exaWebhookTokenValid(null)).toBe(false);
+    expect(exaWebhookToken("mon_1")).toBeNull();
+    expect(exaWebhookTokenValid("mon_1", "anything")).toBe(false);
+    expect(exaWebhookTokenValid("mon_1", "")).toBe(false);
+    expect(exaWebhookTokenValid("mon_1", null)).toBe(false);
   });
 });

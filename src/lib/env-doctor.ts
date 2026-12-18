@@ -217,7 +217,7 @@ export function runEnvDoctor(env: Env = process.env): DoctorReport {
           };
         })(),
         (() => {
-          const vars = ["X402_PAY_TO", "X402_NETWORK", "CDP_API_KEY_ID", "CDP_API_KEY_SECRET"];
+          const vars = ["X402_PAY_TO", "X402_NETWORK", "CDP_API_KEY_ID", "CDP_API_KEY_SECRET", "X402_ALLOW_TESTNET"];
           if (!isSet(env, "X402_PAY_TO")) {
             return {
               name: "x402 agent payments",
@@ -234,6 +234,16 @@ export function runEnvDoctor(env: Env = process.env): DoctorReport {
               status: "partial" as CheckStatus,
               vars,
               detail: "X402_PAY_TO is set for mainnet (base) but CDP_API_KEY_ID/CDP_API_KEY_SECRET are missing; settlement will fail.",
+            };
+          }
+          // Mirrors testnetAllowed() in x402.ts.
+          const testnetAllowed = env.NODE_ENV !== "production" || env.X402_ALLOW_TESTNET?.trim() === "1";
+          if (!isMainnet && !testnetAllowed) {
+            return {
+              name: "x402 agent payments",
+              status: "partial" as CheckStatus,
+              vars,
+              detail: `X402_NETWORK is the testnet ${network} in production, where test USDC would buy real credits, so payments are refused. Use base, or set X402_ALLOW_TESTNET=1 on purpose.`,
             };
           }
           return {

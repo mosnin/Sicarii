@@ -20,6 +20,7 @@ beforeEach(() => {
   delete process.env.X402_NETWORK;
   delete process.env.CDP_API_KEY_ID;
   delete process.env.CDP_API_KEY_SECRET;
+  delete process.env.X402_ALLOW_TESTNET;
 });
 
 afterEach(() => {
@@ -35,6 +36,24 @@ describe("isX402Configured", () => {
     process.env.X402_PAY_TO = "0xabc";
     process.env.X402_NETWORK = "base-sepolia";
     expect(isX402Configured()).toBe(true);
+  });
+
+  it("refuses a testnet in production, where test USDC would buy real credits", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    process.env.X402_PAY_TO = "0xabc";
+    process.env.X402_NETWORK = "base-sepolia";
+    expect(isX402Configured()).toBe(false);
+    expect(topUpHint()).toBeNull();
+    vi.unstubAllEnvs();
+  });
+
+  it("takes a testnet in production only when X402_ALLOW_TESTNET says so", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    process.env.X402_PAY_TO = "0xabc";
+    process.env.X402_NETWORK = "base-sepolia";
+    process.env.X402_ALLOW_TESTNET = "1";
+    expect(isX402Configured()).toBe(true);
+    vi.unstubAllEnvs();
   });
 
   it("requires CDP credentials on mainnet", () => {

@@ -231,7 +231,7 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
     return (m?.role as MemberRole | undefined) ?? null;
   }
 
-  const issuerKeys = async () => remoteJwks((await discover(iss.issuer)).jwks_uri);
+  const issuerKeys = async () => remoteJwks((await discover(iss.issuer)).jwks_uri, client);
   const accepted = (p: Promise<unknown>) => p.then(() => true, () => false);
 
   let responses = 0;

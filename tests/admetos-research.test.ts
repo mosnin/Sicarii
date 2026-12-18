@@ -10,6 +10,8 @@ vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
 import { RESEARCH_AUDIENCE, RESEARCH_TOKEN_SCOPE, TokenCache, type BusDeps } from "@/lib/admetos/bus";
 import { callResearch, researchConfig, type ResearchConfig } from "@/lib/admetos/research";
+import { BILLING_TOOLS, SCALAR_MCP_TOOLS } from "@/lib/admetos/mcp-tools";
+import manifest from "../public/.well-known/admetos-app.json";
 import {
   catalogCall,
   catalogDescribe,
@@ -164,5 +166,30 @@ describe("the tools' calls", () => {
       status: 402,
       message: expect.stringContaining("Admetos wallet"),
     });
+  });
+});
+
+describe("spending the Admetos wallet", () => {
+  // research_web, research_start and catalog_call are paid from the org's
+  // wallet. Declared as billing, the Admetos gateway asks a person before an
+  // agent spends, and the MCP route lets only a workspace admin call them
+  // with an Admetos token, as it does for buying credits.
+  const declared = (name: string) => SCALAR_MCP_TOOLS.find((t) => t.name === name);
+  const manifestTool = (name: string) =>
+    (manifest as { mcp: { tools: { name: string; areas?: string[] }[] } }).mcp.tools.find((t) => t.name === name);
+
+  it("is declared as billing for every paid research tool, in code and in the manifest", () => {
+    for (const name of ["research_web", "research_start", "catalog_call"]) {
+      expect(BILLING_TOOLS.has(name)).toBe(true);
+      expect(declared(name)?.areas).toEqual(["billing"]);
+      expect(manifestTool(name)?.areas).toEqual(["billing"]);
+    }
+  });
+
+  it("is not claimed by the free reads", () => {
+    for (const name of ["research_get", "catalog_search", "catalog_describe"]) {
+      expect(BILLING_TOOLS.has(name)).toBe(false);
+      expect(manifestTool(name)?.areas).toBeUndefined();
+    }
   });
 });
