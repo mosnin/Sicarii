@@ -306,12 +306,21 @@ export async function revokeGrant(grantId: string, reason: string): Promise<void
  * A lapsed grant is revoked, so it never answers again.
  */
 async function grantStillHeld(grant: { id: string; userId: string; accountId: string }): Promise<boolean> {
-  if (grant.userId === grant.accountId) return true;
+  return (await grantMembership(grant)) !== false;
+}
+
+/**
+ * The person's footing in the account a grant reads: null for a personal
+ * grant, their role in the workspace for a team grant, or false once they are
+ * no longer a member (and the grant is revoked).
+ */
+async function grantMembership(grant: { id: string; userId: string; accountId: string }): Promise<{ role: string } | null | false> {
+  if (grant.userId === grant.accountId) return null;
   const membership = await prisma.teamMember.findUnique({
     where: { workspaceId_userId: { workspaceId: grant.accountId, userId: grant.userId } },
-    select: { id: true },
+    select: { role: true },
   });
-  if (membership) return true;
+  if (membership) return { role: membership.role ?? "member" };
   await revokeGrant(grant.id, "membership_ended");
   return false;
 }
@@ -551,6 +560,12 @@ export interface OauthTokenContext {
   userId: string;
   /** users.id the token reads: the personal row or a workspace row. */
   accountId: string;
+  /**
+   * The approver's role in the workspace the token reads ("admin", "owner",
+   * "member"), or null for a personal grant. Read on every request, so a
+   * demotion applies to the next call.
+   */
+  workspaceRole: string | null;
   scopes: string[];
   resource: string | null;
   clientId: string;
@@ -574,7 +589,8 @@ export async function authenticateOauthAccessToken(token?: string | null): Promi
   if (!record || record.kind !== "access") return null;
   if (record.revokedAt || record.grant.revokedAt) return null;
   if (record.expiresAt.getTime() <= Date.now()) return null;
-  if (!(await grantStillHeld(record.grant))) return null;
+  const membership = await grantMembership(record.grant);
+  if (membership === false) return null;
 
   // Best-effort usage stamp; never block the request on it.
   prisma.oauthToken.update({ where: { id: record.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
@@ -584,6 +600,7 @@ export async function authenticateOauthAccessToken(token?: string | null): Promi
     grantId: record.grantId,
     userId: record.grant.userId,
     accountId: record.grant.accountId,
+    workspaceRole: membership ? membership.role : null,
     scopes: record.scopes,
     resource: record.resource,
     clientId: record.grant.client.clientId,

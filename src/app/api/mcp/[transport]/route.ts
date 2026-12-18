@@ -326,13 +326,31 @@ function admetosDenial(tool: string, extra: { authInfo?: AuthInfo }): string | n
       ? "This Admetos token does not grant context:read for Scalar."
       : "This Admetos token does not grant context:write for Scalar, so it can only read.";
   }
-  if (a.role === "member" && BILLING_TOOLS.has(tool)) return "Only a workspace admin can spend the workspace's money: credits, a plan or paid research.";
+  if (a.role === "member" && BILLING_TOOLS.has(tool)) return BILLING_ADMIN_ONLY;
+  return null;
+}
+
+const BILLING_ADMIN_ONLY = "Only a workspace admin can spend the workspace's money: credits, a plan or paid research.";
+
+type GrantExtra = { grant?: { workspaceRole: string | null } };
+
+/**
+ * Why an OAuth grant (/oauth/*) may not call this tool, or null. A member can
+ * approve a grant on a team workspace, and that token never passes the Admetos
+ * gateway, so the admin-only rule for billing tools is held here: only a grant
+ * approved by an admin or owner of the workspace may spend its money. A
+ * personal grant spends the person's own account.
+ */
+function grantDenial(tool: string, extra: { authInfo?: AuthInfo }): string | null {
+  const g = (extra.authInfo?.extra as GrantExtra | undefined)?.grant;
+  if (!g || g.workspaceRole === null) return null;
+  if (BILLING_TOOLS.has(tool) && g.workspaceRole !== "admin" && g.workspaceRole !== "owner") return BILLING_ADMIN_ONLY;
   return null;
 }
 
 type ToolCallback = (...args: unknown[]) => unknown;
 
-/** Put the Admetos fence in front of every tool this server registers. */
+/** Put the Admetos fence, and the billing rule for OAuth grants, in front of every tool this server registers. */
 function fenceTools<S extends { tool: (...args: never[]) => unknown }>(server: S): S {
   const register = server.tool.bind(server) as unknown as (...args: unknown[]) => unknown;
   (server as unknown as { tool: (...args: unknown[]) => unknown }).tool = (...args: unknown[]) => {
@@ -340,7 +358,7 @@ function fenceTools<S extends { tool: (...args: never[]) => unknown }>(server: S
     const cb = args[args.length - 1] as ToolCallback;
     args[args.length - 1] = (...callArgs: unknown[]) => {
       const extra = callArgs[callArgs.length - 1] as { authInfo?: AuthInfo };
-      const denial = admetosDenial(name, extra);
+      const denial = admetosDenial(name, extra) ?? grantDenial(name, extra);
       return denial ? fail(denial) : cb(...callArgs);
     };
     return register(...args);
@@ -1464,7 +1482,7 @@ async function resolveBearer(req: Request, token: string): Promise<AuthInfo | "f
       token,
       clientId: granted.clientId,
       scopes: granted.scopes,
-      extra: { userId: granted.accountId },
+      extra: { userId: granted.accountId, grant: { workspaceRole: granted.workspaceRole } },
     };
   }
 

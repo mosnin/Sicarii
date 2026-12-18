@@ -640,6 +640,29 @@ describe("leaving a workspace", () => {
     expect(await authenticateOauthAccessToken(tokens.access_token)).not.toBeNull();
   });
 
+  it("reports the approver's current role in the workspace, read on every request", async () => {
+    const { tokens } = await workspaceTokens();
+    expect((await authenticateOauthAccessToken(tokens.access_token))?.workspaceRole).toBe("admin");
+    const workspaceId = store.user[1].id as string;
+    for (const m of store.teamMember) if (m.workspaceId === workspaceId) m.role = "member";
+    expect((await authenticateOauthAccessToken(tokens.access_token))?.workspaceRole).toBe("member");
+  });
+
+  it("reports no workspace role for a personal grant", async () => {
+    const { client, code } = await approvedCode();
+    const result = await exchangeAuthorizationCode({
+      code,
+      codeVerifier: VERIFIER,
+      clientId: client.clientId,
+      redirectUri: REDIRECT_URI,
+      resource: null,
+    });
+    if (!result.ok) throw new Error("expected the exchange to succeed");
+    const ctx = await authenticateOauthAccessToken(result.tokens.access_token);
+    expect(ctx).not.toBeNull();
+    expect(ctx?.workspaceRole).toBeNull();
+  });
+
   it("refuses the access token and revokes the grant once the person is removed", async () => {
     const { tokens, leave } = await workspaceTokens();
     leave();
