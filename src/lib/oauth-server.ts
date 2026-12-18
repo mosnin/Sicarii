@@ -297,6 +297,34 @@ export async function revokeGrant(grantId: string, reason: string): Promise<void
   });
 }
 
+/**
+ * A grant reads the account its person picked on the consent screen. For a
+ * team workspace that holds only while they are still a member: removing
+ * someone (in Clerk, in Admetos, or here) deletes their team_members row, and
+ * their tokens must stop with it rather than run on for the 30 days a refresh
+ * token lives. A personal grant reads the person's own row and needs no check.
+ * A lapsed grant is revoked, so it never answers again.
+ */
+async function grantStillHeld(grant: { id: string; userId: string; accountId: string }): Promise<boolean> {
+  return (await grantMembership(grant)) !== false;
+}
+
+/**
+ * The person's footing in the account a grant reads: null for a personal
+ * grant, their role in the workspace for a team grant, or false once they are
+ * no longer a member (and the grant is revoked).
+ */
+async function grantMembership(grant: { id: string; userId: string; accountId: string }): Promise<{ role: string } | null | false> {
+  if (grant.userId === grant.accountId) return null;
+  const membership = await prisma.teamMember.findUnique({
+    where: { workspaceId_userId: { workspaceId: grant.accountId, userId: grant.userId } },
+    select: { role: true },
+  });
+  if (membership) return { role: membership.role ?? "member" };
+  await revokeGrant(grant.id, "membership_ended");
+  return false;
+}
+
 /** Kill one rotation family, and the grant behind it. */
 export async function revokeTokenFamily(familyId: string, grantId: string, reason: string): Promise<void> {
   await prisma.oauthToken.updateMany({
@@ -417,6 +445,7 @@ export async function exchangeAuthorizationCode(input: {
 
   if (record.grant.revokedAt) return fail("invalid_grant", "The grant was revoked");
   if (record.expiresAt.getTime() <= Date.now()) return fail("invalid_grant", "Authorization code expired");
+  if (!(await grantStillHeld(record.grant))) return fail("invalid_grant", "The grant was revoked");
 
   // Byte for byte, against the URI the code was bound to at authorize time.
   if (record.redirectUri !== input.redirectUri) return fail("invalid_grant", "redirect_uri mismatch");
@@ -492,6 +521,7 @@ export async function rotateRefreshToken(input: {
 
   if (record.revokedAt || record.grant.revokedAt) return fail("invalid_grant", "The grant was revoked");
   if (record.expiresAt.getTime() <= Date.now()) return fail("invalid_grant", "Refresh token expired");
+  if (!(await grantStillHeld(record.grant))) return fail("invalid_grant", "The grant was revoked");
   if (record.resource && input.resource && record.resource !== input.resource) {
     return fail("invalid_target", "resource does not match the one bound to this grant");
   }
@@ -530,6 +560,12 @@ export interface OauthTokenContext {
   userId: string;
   /** users.id the token reads: the personal row or a workspace row. */
   accountId: string;
+  /**
+   * The approver's role in the workspace the token reads ("admin", "owner",
+   * "member"), or null for a personal grant. Read on every request, so a
+   * demotion applies to the next call.
+   */
+  workspaceRole: string | null;
   scopes: string[];
   resource: string | null;
   clientId: string;
@@ -553,6 +589,8 @@ export async function authenticateOauthAccessToken(token?: string | null): Promi
   if (!record || record.kind !== "access") return null;
   if (record.revokedAt || record.grant.revokedAt) return null;
   if (record.expiresAt.getTime() <= Date.now()) return null;
+  const membership = await grantMembership(record.grant);
+  if (membership === false) return null;
 
   // Best-effort usage stamp; never block the request on it.
   prisma.oauthToken.update({ where: { id: record.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
@@ -562,6 +600,7 @@ export async function authenticateOauthAccessToken(token?: string | null): Promi
     grantId: record.grantId,
     userId: record.grant.userId,
     accountId: record.grant.accountId,
+    workspaceRole: membership ? membership.role : null,
     scopes: record.scopes,
     resource: record.resource,
     clientId: record.grant.client.clientId,

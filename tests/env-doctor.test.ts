@@ -55,6 +55,13 @@ describe("runEnvDoctor", () => {
     expect(findCheck(report, "x402 agent payments").status).toBe("pass");
   });
 
+  it("resolves x402 to PARTIAL for a testnet in production without X402_ALLOW_TESTNET", () => {
+    const report = runEnvDoctor({ NODE_ENV: "production", X402_PAY_TO: "0xTreasury", X402_NETWORK: "base-sepolia" });
+    expect(findCheck(report, "x402 agent payments").status).toBe("partial");
+    const allowed = runEnvDoctor({ NODE_ENV: "production", X402_PAY_TO: "0xTreasury", X402_NETWORK: "base-sepolia", X402_ALLOW_TESTNET: "1" });
+    expect(findCheck(allowed, "x402 agent payments").status).toBe("pass");
+  });
+
   it("never includes a secret value anywhere in the serialized report", () => {
     const secret = "sk_live_super_secret_value_12345";
     const report = runEnvDoctor({ CLERK_SECRET_KEY: secret, STRIPE_SECRET_KEY: secret });

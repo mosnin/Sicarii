@@ -117,7 +117,7 @@ export type BearerOutcome =
   | { ok: true; principal: BearerPrincipal }
   | { ok: false; status: 401 | 403; reason: string };
 
-type Db = Pick<PrismaClient, "admetosIdentity" | "admetosWorkspace" | "admetosAgentBlock" | "admetosMembershipMark" | "teamMember" | "user">;
+type Db = Pick<PrismaClient, "admetosIdentity" | "admetosWorkspace" | "admetosAgentBlock" | "admetosMembershipMark" | "admetosRetiredKey" | "teamMember" | "user">;
 
 /** Map a verified token to the member or agent it speaks for. Never provisions anything. */
 export async function principalFor(db: Db, issuer: string, verified: VerifiedBearer): Promise<BearerOutcome> {
@@ -191,10 +191,12 @@ export function mayCall(principal: Pick<BearerPrincipal, "scopes">, mode: "read"
   return mode === "read" && principal.scopes.includes(READ_SCOPE);
 }
 
-let keysFor: (issuer: string) => Promise<JWTVerifyGetKey> = async (issuer) => remoteJwks((await discover(issuer)).jwks_uri);
+type KeysFor = (issuer: string, db: Db) => Promise<JWTVerifyGetKey>;
+const issuerKeys: KeysFor = async (issuer, db) => remoteJwks((await discover(issuer)).jwks_uri, db);
+let keysFor: KeysFor = issuerKeys;
 /** Tests: verify against a local key set without a discovery round trip. */
-export function setBearerKeys(f: ((issuer: string) => Promise<JWTVerifyGetKey>) | null) {
-  keysFor = f ?? (async (issuer) => remoteJwks((await discover(issuer)).jwks_uri));
+export function setBearerKeys(f: KeysFor | null) {
+  keysFor = f ?? issuerKeys;
 }
 
 /**
@@ -217,7 +219,7 @@ export async function resolveAdmetosBearer(
   if (iss !== cfg.issuer) return null;
   let verified: VerifiedBearer;
   try {
-    verified = await verifyAdmetosBearer(token, { jwks: await keysFor(cfg.issuer), issuer: cfg.issuer, audience: cfg.audience });
+    verified = await verifyAdmetosBearer(token, { jwks: await keysFor(cfg.issuer, db), issuer: cfg.issuer, audience: cfg.audience });
   } catch (e) {
     return { ok: false, status: 401, reason: e instanceof AdmetosError ? e.reason : "issuer_unavailable" };
   }

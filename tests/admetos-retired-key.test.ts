@@ -8,7 +8,7 @@ import { parseEnvelope, sealSecret, secretAad, signWebhook, type ConsumerConfig 
 import { receiveDelivery } from "@/lib/admetos/inbound";
 import { CONSUMED_EVENT_TYPES } from "@/lib/admetos/intake";
 import { ACCOUNTS_SIGNING_KEY_RETIRED, readRetiredKey } from "@/lib/admetos/members";
-import { remoteJwks, resetKeyCaches } from "@/lib/admetos/tokens";
+import { remoteJwks, resetKeyCaches, type RetiredKeyStore } from "@/lib/admetos/tokens";
 
 /**
  * ADR 0028: when Accounts retires a signing key it leaves the JWKS at once.
@@ -35,6 +35,17 @@ type Key = { kid: string; priv: CryptoKey; jwk: JWK };
 let current: Key;
 let retired: Key;
 let published: Key[];
+/** The admetos_retired_keys table every instance of Scalar shares. */
+let retiredRows: Set<string>;
+const retiredStore = {
+  admetosRetiredKey: {
+    findUnique: async ({ where }: { where: { kid: string } }) => (retiredRows.has(where.kid) ? { kid: where.kid } : null),
+    upsert: async ({ where }: { where: { kid: string } }) => {
+      retiredRows.add(where.kid);
+      return { kid: where.kid };
+    },
+  },
+};
 
 async function key(kid: string): Promise<Key> {
   const { privateKey, publicKey } = await generateKeyPair("ES256", { extractable: true });
@@ -50,7 +61,7 @@ async function accepted(k: Key): Promise<boolean> {
     .setIssuedAt()
     .setExpirationTime("5m")
     .sign(k.priv);
-  return jwtVerify(token, remoteJwks(JWKS_URI), { issuer: ISSUER, audience: "urn:admetos:app:scalar" }).then(
+  return jwtVerify(token, remoteJwks(JWKS_URI, retiredStore as unknown as RetiredKeyStore), { issuer: ISSUER, audience: "urn:admetos:app:scalar" }).then(
     () => true,
     () => false,
   );
@@ -61,6 +72,7 @@ function db(orgWithSubscription = ORG): PrismaClient {
   const rows = [{ orgId: orgWithSubscription, subscriptionId: "sub_keys", sealedSecret: sealSecret(CFG.secretKey, SECRET, secretAad(orgWithSubscription, "sub_keys")) }];
   return {
     admetosSubscription: { findMany: async ({ where }: { where: { orgId: string } }) => rows.filter((r) => r.orgId === where.orgId) },
+    ...retiredStore,
   } as unknown as PrismaClient;
 }
 
@@ -88,6 +100,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: START });
   published = [current, retired];
+  retiredRows = new Set();
   resetKeyCaches();
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -115,6 +128,18 @@ describe("a signing key Accounts retired", () => {
     expect(await accepted(retired)).toBe(true);
     const raw = retiredEvent({ kid: retired.kid });
     expect(await receiveDelivery(db(), CFG, raw, signWebhook(SECRET, raw))).toEqual({ status: 200, result: "applied" });
+    expect(await accepted(retired)).toBe(false);
+    expect(await accepted(current)).toBe(true);
+  });
+
+  it("is refused by every instance, not only the one the event reached", async () => {
+    expect(await accepted(retired)).toBe(true);
+    const raw = retiredEvent({ kid: retired.kid });
+    expect(await receiveDelivery(db(), CFG, raw, signWebhook(SECRET, raw))).toEqual({ status: 200, result: "applied" });
+    // Another instance: its own memory knows nothing of the event, and its
+    // cached key set still holds the retired key.
+    resetKeyCaches();
+    expect(await accepted(current)).toBe(true);
     expect(await accepted(retired)).toBe(false);
     expect(await accepted(current)).toBe(true);
   });

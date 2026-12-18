@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 import { prisma } from "@/lib/prisma";
 import { createExaMonitor, deleteExaMonitor, isExaConfigured, exaWebhookToken } from "@/lib/exa";
@@ -64,11 +65,13 @@ export async function POST(req: NextRequest) {
     // Register with Exa Monitors for webhook delivery on top of Inngest polling.
     // The webhook URL carries a secret token so the receiver can reject any call
     // that isn't a monitor we registered (the callback writes into the CRM).
+    // The row's id is chosen first so the URL can carry the monitor's own token.
+    const id = randomUUID();
     let exaMonitorId: string | undefined;
     try {
       const base = process.env.NEXT_PUBLIC_APP_URL ?? "https://tryscalar.xyz";
-      const token = exaWebhookToken();
-      const webhookUrl = `${base}/api/webhooks/exa${token ? `?t=${token}` : ""}`;
+      const token = exaWebhookToken(id);
+      const webhookUrl = `${base}/api/webhooks/exa${token ? `?m=${id}&t=${token}` : ""}`;
       const exaMon = await createExaMonitor({
         query: body.query,
         webhookUrl,
@@ -83,6 +86,7 @@ export async function POST(req: NextRequest) {
 
     const monitor = await prisma.intentMonitor.create({
       data: {
+        id,
         userId: user.id,
         name,
         query: body.query,
