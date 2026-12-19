@@ -307,9 +307,9 @@ export interface Envelope {
   traceparent?: string;
 }
 
-export type ScalarEventName = "contact.created" | "contact.updated" | "deal.won" | "deal.lost" | "deal.corrected" | "deal.reopened" | "response.attributed" | "opportunity.reviewed" | "claim.graded" | "signal.detected";
+export type ScalarEventName = keyof typeof SCALAR_EVENT_TYPES;
 
-export const SCALAR_EVENT_TYPES: Record<ScalarEventName, string> = {
+export const SCALAR_EVENT_TYPES = {
   "contact.created": `com.admetos.${SCALAR_APP_ID}.contact.created`,
   "contact.updated": `com.admetos.${SCALAR_APP_ID}.contact.updated`,
   "deal.won": `com.admetos.${SCALAR_APP_ID}.deal.won`,
