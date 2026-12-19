@@ -5,6 +5,7 @@ import { OpError } from "@/lib/op-error";
 import { busConfig } from "@/lib/admetos/bus";
 import { orgForTenant, writeOutbox } from "@/lib/admetos/outbox";
 import { reviewEnvelope } from "@/lib/admetos/attribution";
+import { proofOwners } from "@/lib/proof-owners";
 import { analyzeConversation, HISTORY_LIMIT } from "@/lib/signals/conversation";
 
 export const reviewInput = z.object({
@@ -44,7 +45,7 @@ function latest(db: DB, userId: string, entryId: string) {
   return db.opportunityReview.findFirst({ where: { userId, entryId }, orderBy: { revision: "desc" } });
 }
 
-async function conversation(db: DB, contactId: string, now: Date) {
+async function conversation(db: DB, userId: string, contactId: string, entryId: string, now: Date) {
   const where = { contactId, direction: "INBOUND" as const };
   const select = { id: true, body: true, sentAt: true, createdAt: true };
   const bounds = { where, orderBy: { createdAt: "desc" as const }, take: HISTORY_LIMIT + 1 };
@@ -52,15 +53,20 @@ async function conversation(db: DB, contactId: string, now: Date) {
     db.contactEmail.findMany({ ...bounds, select: { ...select, subject: true } }),
     db.contactSocialMessage.findMany({ ...bounds, select }),
   ]);
-  return analyzeConversation(emails, social, now);
+  const owners = await proofOwners(db, userId, [contactId], emails, social);
+  return analyzeConversation(emails, social, now, { entryId, owners });
 }
 
 export async function reviewOptions(userId: string, entryId: string, db: PrismaClient = prisma) {
+  return db.$transaction(tx => readOptions(tx, userId, entryId), { isolationLevel: "RepeatableRead" });
+}
+
+async function readOptions(db: DB, userId: string, entryId: string) {
   const { pipelineId, contactId, stage } = await ownedEntry(db, userId, entryId);
   const now = new Date(Date.now());
   const [current, analysis, responses, groups] = await Promise.all([
     latest(db, userId, entryId),
-    conversation(db, contactId, now),
+    conversation(db, userId, contactId, entryId, now),
     db.campaignResponse.findMany({
       where: { userId, contactId, OR: [{ boundEntryId: null }, { boundEntryId: entryId }] },
       select: { id: true, reference: true, occurredAt: true }, orderBy: { occurredAt: "desc" }, take: 25,
@@ -108,7 +114,7 @@ export async function recordReview(
       let observedAt = now;
       if (input.evidence) {
         // Check again on save. A new reply on either channel can invalidate an older selection.
-        const { messages } = await conversation(tx, contactId, now);
+        const { messages } = await conversation(tx, userId, contactId, entryId, now);
         const message = messages.find(m => m.ref === input.evidence);
         if (!message) throw new OpError("Inbound buyer evidence not found.", 404);
         observedAt = message.at;

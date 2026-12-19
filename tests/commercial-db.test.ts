@@ -81,6 +81,32 @@ describe.runIf(local)("Commercial writes on an isolated upgraded PostgreSQL data
     await expect(pipelineForecast(other, pipeline)).rejects.toMatchObject({ status: 404 });
   });
 
+  it("keeps claimed proof scoped across pipelines while honoring a new stop everywhere", async () => {
+    const contactId = randomUUID(), secondPipeline = randomUUID();
+    await prisma.contact.create({ data: { id: contactId, name: "Buyer", userId: owner, tags: [] } });
+    await prisma.pipeline.create({ data: { id: secondPipeline, name: "Other", userId: owner } });
+    const open = async (id: string) => (await openOpportunity(owner, id, { ...request, key: randomUUID(), contactId })).entry.id;
+    const a = await open(pipeline), b = await open(secondPipeline);
+    const message = (body: string, age: number) => prisma.contactEmail.create({ data: {
+      contactId, direction: "INBOUND", sentAt: new Date(Date.now() - age), body,
+    } });
+    const proof = await message("Send the contract", 50000);
+    const input = { decision: "qualified", evidence: "email:" + proof.id, fit: true, agreed: true,
+      expectedRevision: 0, nextStep: "contract", dueAt: new Date(Date.now() + 86400000).toISOString() };
+    await recordReview(owner, owner, a, input);
+    expect((await opportunityEvidence(owner, a)).evidence[0]).toMatchObject({ ref: input.evidence, canQualify: true });
+    expect(await opportunityEvidence(owner, b)).toMatchObject({ recommendation: "hold", evidence: [] });
+    expect((await pipelineForecast(owner, secondPipeline)).queue[0]).toMatchObject({ reason: "No buyer evidence", eligible: false });
+    await recordReview(owner, owner, a, { expectedRevision: 1, decision: "pending", fit: false });
+    expect((await opportunityEvidence(owner, b)).evidence).toEqual([]);
+    await expect(recordReview(owner, owner, b, input)).rejects.toMatchObject({ status: 409 });
+    const own = await message("Can we book a demo?", 5000);
+    expect((await opportunityEvidence(owner, b)).evidence.map(m => m.ref)).toEqual(["email:" + own.id]);
+    expect((await pipelineForecast(owner, secondPipeline)).queue[0].reason).toBe("Buyer request needs review");
+    await message("Stop", 500);
+    for (const id of [a, b]) expect((await opportunityEvidence(owner, id)).recommendation).toBe("hold");
+  });
+
   it("queues open deals atomically for the installed organization only", async () => {
     const orgId = randomUUID();
     const issuer = "https://issuer.example.test";

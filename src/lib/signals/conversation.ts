@@ -66,16 +66,23 @@ function guidance(latest: Signal | undefined, incomplete: boolean) {
 }
 
 /** Local review aid. Never infer a grant, change a decision or send message text to another product. */
-export function analyzeConversation(emails: Message[], social: Message[], now: Date) {
+export function analyzeConversation(
+  emails: Message[], social: Message[], now: Date,
+  scope?: { entryId: string; owners: ReadonlyMap<string, string | null> },
+) {
   const overflow = emails.length > HISTORY_LIMIT || social.length > HISTORY_LIMIT;
   const all = [...emails.map(m => read(m, "email")), ...social.map(m => read(m, "social"))]
     .filter(m => m.excerpt || m.intent === "opt_out")
     .sort((a, b) => +b.at - +a.at || priority[a.intent] - priority[b.intent] || a.ref.localeCompare(b.ref));
-  const messages = all.filter(m => m.at <= now);
+  const observed = all.filter(m => m.at <= now);
+  // A refusal remains buyer wide. A request already used by a different
+  // purchase cannot set this purchase's suggestion, priority or evidence.
+  const messages = observed.filter(m => !scope || m.intent === "opt_out" || m.intent === "declined"
+    || !scope.owners.has(m.ref) || scope.owners.get(m.ref) === scope.entryId);
   const human = messages.filter(m => m.intent !== "automated");
   const stop = human.find(m => m.intent === "opt_out");
   const latest = stop ?? human[0];
-  const incomplete = overflow || all.length !== messages.length
+  const incomplete = overflow || all.length !== observed.length
     || [...emails, ...social].some(m => (m.body?.length ?? 0) > 8192);
   const [segment, action, blocked] = guidance(latest, incomplete);
   const lastDecline = human.find(m => m.intent === "declined");

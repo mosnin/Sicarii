@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
+import { proofOwners } from "@/lib/proof-owners";
 import { analyzeConversation, HISTORY_LIMIT } from "@/lib/signals/conversation";
 
 const DAY = 86_400_000;
@@ -98,10 +99,11 @@ export async function pipelineForecast(userId: string, pipelineId: string, db: P
     const emails = await tx.contactEmail.findMany({ where, select: { ...select, subject: true }, take: 2001 });
     const social = await tx.contactSocialMessage.findMany({ where, select, take: 2001 });
     if (emails.length > 2000 || social.length > 2000) throw new OpError("Too many messages to check this pipeline completely.", 413);
+    const owners = await proofOwners(tx, userId, contactId.in, emails, social);
     return planPipeline(active.map(e => ({
       ...e, analysis: analyzeConversation(
         emails.filter(m => m.contactId === e.contactId).slice(0, HISTORY_LIMIT + 1),
-        social.filter(m => m.contactId === e.contactId).slice(0, HISTORY_LIMIT + 1), now),
+        social.filter(m => m.contactId === e.contactId).slice(0, HISTORY_LIMIT + 1), now, { entryId: e.id, owners }),
     })), entries, now);
   }, { isolationLevel: "RepeatableRead" });
 }
