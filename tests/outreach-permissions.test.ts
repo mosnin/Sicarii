@@ -41,3 +41,19 @@ it("excludes suppressed contacts and private messages from both queues", async (
     }) }));
   }
 });
+
+it.each([
+  "Please cease all communication.", "No more calls please.", "Please quit contacting me.",
+  "Please do not get in touch again.", "Please stop all outreach.",
+  "No further phone calls", "Cease communications with us", "Never get in touch with us again",
+])("honors a withdrawal through either inbound channel: %s", body => {
+  expect(outreachBlock({ emails: [{ body }], socialMessages: [] })).toBeTruthy();
+  expect(outreachBlock({ emails: [], socialMessages: [{ body }] })).toBeTruthy();
+});
+
+it.each([
+  "Can you demonstrate how to stop all outreach?", "Please send the quote.\n> No more calls please.",
+  "Can we get in touch again?", "Please do not stop all outreach.", "No more calls are dropped by this release.",
+])("keeps a quoted withdrawal or a product question distinct: %s", body => {
+  expect(outreachBlock({ emails: [{ body }], socialMessages: [] })).toBeFalsy();
+});
