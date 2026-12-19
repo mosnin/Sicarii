@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { ArrowLeft, Delete, SpinnerArc } from "@/components/jiggicons";
 import { playIconSound } from "@/lib/sounds";
 import { PipelineOutlook } from "@/components/dashboard/pipeline-outlook";
+import { OpportunityCommittee } from "@/components/dashboard/opportunity-committee";
 import { OpportunityReview } from "@/components/dashboard/opportunity-review";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -456,6 +457,7 @@ function PipelinesPanel() {
 }
 
 type Entry = {
+  opportunityName: string | null;
   id: string; stage: Stage; dealScore: number | null; conversationStatus: string;
   contact: { id: string; name: string | null; email: string | null; title: string | null; company: string | null };
 };
@@ -562,6 +564,9 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
                         </div>
                         <DealScore value={e.dealScore} onChange={(v) => patch(e.id, { dealScore: v })} />
                       </div>
+                      {e.opportunityName && <p className="mt-1 text-sm font-medium">{e.opportunityName}</p>}
+                      <OpportunityCommittee entryId={e.id} contactId={e.contact.id} pipelineId={id}
+                        onCreated={async () => { await load(); setRevision(n => n + 1); }} />
                       <OpportunityReview entryId={e.id} onSaved={() => setRevision(n => n + 1)} />
                       <select value={e.conversationStatus} onChange={(ev) => patch(e.id, { conversationStatus: ev.target.value })}
                         className="mt-2 h-7 w-full rounded-[4px] border border-border bg-background px-2 text-xs text-muted-foreground focus:border-primary focus:outline-none">

@@ -722,7 +722,25 @@ enum ConversationStatus {
   CLOSED
 }
 
+// An immutable committee snapshot for each edit. Roles carry local contact IDs only.
+model OpportunityCommittee {
+  entryId   String
+  entry     PipelineEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  revision  Int
+  actorId   String
+  members   Json
+  createdAt DateTime @default(now())
+
+  @@id([entryId, revision])
+  @@map("opportunity_committees")
+}
+
 model PipelineEntry {
+  // Legacy imports stay idempotent. Each explicit new purchase gets its own retry key.
+  opportunityKey     String @default("primary")
+  opportunityName    String?
+  committeeRevision  Int @default(0)
+  committees         OpportunityCommittee[]
   opportunityReviews OpportunityReview[]
   id                 String             @id @default(uuid())
   userId             String
@@ -745,7 +763,7 @@ model PipelineEntry {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
-  @@unique([pipelineId, contactId])
+  @@unique([pipelineId, contactId, opportunityKey])
   @@index([userId])
   @@index([contactId])
   @@index([pipelineId, stage])
@@ -1445,6 +1463,7 @@ model OpportunityReview {
 
   @@unique([entryId, revision])
   @@index([userId, contactId, objection])
+  @@index([userId, contactId, evidence])
   @@index([userId, responseId])
   @@map("opportunity_reviews")
 }

@@ -20,6 +20,7 @@ export const reviewInput = z.object({
 }).strict();
 type Input = z.output<typeof reviewInput>;
 type DB = Prisma.TransactionClient;
+type Recurring = { category: string; buyers: number };
 
 export function validateDecision(input: Input, now: Date) {
   if (input.objection && !input.evidence) throw new OpError("Select the buyer message supporting the objection.", 422);
@@ -64,7 +65,7 @@ export async function reviewOptions(userId: string, entryId: string, db: PrismaC
       where: { userId, contactId, OR: [{ boundEntryId: null }, { boundEntryId: entryId }] },
       select: { id: true, reference: true, occurredAt: true }, orderBy: { occurredAt: "desc" }, take: 25,
     }),
-    db.$queryRaw<{ category: string; buyers: number }[]>`
+    db.$queryRaw<Recurring[]>`
       SELECT objection AS category, count(DISTINCT "contactId")::int AS buyers
       FROM (SELECT DISTINCT ON ("entryId") "contactId", objection
             FROM opportunity_reviews WHERE "userId" = ${userId}
@@ -94,6 +95,16 @@ export async function recordReview(
       validateDecision(input, now);
       const qualified = input.decision === "qualified";
       if (qualified && (stage === "WON" || stage === "LOST")) throw new OpError("A closed deal cannot newly qualify.", 409);
+      if (qualified && input.evidence) {
+        // Serialize claims across purchases for this buyer. The same proof may
+        // be cited again on the original opportunity, never on a second one.
+        await tx.$queryRaw`SELECT id FROM contacts WHERE id = ${contactId} AND "userId" = ${userId} FOR UPDATE`;
+        const claimed = await tx.opportunityReview.findFirst({
+          where: { userId, contactId, evidence: input.evidence, decision: "qualified", entryId: { not: entryId } },
+          select: { id: true },
+        });
+        if (claimed) throw new OpError("This message already qualified another purchase.", 409);
+      }
       let observedAt = now;
       if (input.evidence) {
         // Check again on save. A new reply on either channel can invalidate an older selection.

@@ -467,7 +467,21 @@ CREATE TABLE IF NOT EXISTS "pipelines" (
 );
 
 -- CreateTable
+CREATE TABLE IF NOT EXISTS "opportunity_committees" (
+    "entryId" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "actorId" TEXT NOT NULL,
+    "members" JSONB NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "opportunity_committees_pkey" PRIMARY KEY ("entryId","revision")
+);
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "pipeline_entries" (
+    "opportunityKey" TEXT NOT NULL DEFAULT 'primary',
+    "opportunityName" TEXT,
+    "committeeRevision" INTEGER NOT NULL DEFAULT 0,
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "pipelineId" TEXT NOT NULL,
@@ -1027,6 +1041,10 @@ ALTER TABLE "contact_segments" ADD COLUMN IF NOT EXISTS "score" DOUBLE PRECISION
 ALTER TABLE "contact_segments" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "pipelines" ADD COLUMN IF NOT EXISTS "goal" TEXT;
 ALTER TABLE "pipelines" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "opportunity_committees" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "opportunityKey" TEXT NOT NULL DEFAULT 'primary';
+ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "opportunityName" TEXT;
+ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "committeeRevision" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "stage" "PipelineStage" NOT NULL DEFAULT 'NEW';
 ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "dealScore" INTEGER;
 ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "conversationStatus" "ConversationStatus" NOT NULL DEFAULT 'OPEN';
@@ -1282,7 +1300,7 @@ CREATE INDEX IF NOT EXISTS "pipeline_entries_contactId_idx" ON "pipeline_entries
 CREATE INDEX IF NOT EXISTS "pipeline_entries_pipelineId_stage_idx" ON "pipeline_entries"("pipelineId", "stage");
 
 -- CreateIndex
-CREATE UNIQUE INDEX IF NOT EXISTS "pipeline_entries_pipelineId_contactId_key" ON "pipeline_entries"("pipelineId", "contactId");
+CREATE UNIQUE INDEX IF NOT EXISTS "pipeline_entries_pipelineId_contactId_opportunityKey_key" ON "pipeline_entries"("pipelineId", "contactId", "opportunityKey");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "breakup_drafts_userId_status_idx" ON "breakup_drafts"("userId", "status");
@@ -1447,6 +1465,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "campaign_responses_userId_responseUrn_key" ON
 CREATE INDEX IF NOT EXISTS "opportunity_reviews_userId_contactId_objection_idx" ON "opportunity_reviews"("userId", "contactId", "objection");
 
 -- CreateIndex
+CREATE INDEX IF NOT EXISTS "opportunity_reviews_userId_contactId_evidence_idx" ON "opportunity_reviews"("userId", "contactId", "evidence");
+
+-- CreateIndex
 CREATE INDEX IF NOT EXISTS "opportunity_reviews_userId_responseId_idx" ON "opportunity_reviews"("userId", "responseId");
 
 -- CreateIndex
@@ -1570,6 +1591,11 @@ EXCEPTION WHEN duplicate_object THEN null; END $$;
 -- AddForeignKey
 DO $$ BEGIN
   ALTER TABLE "pipelines" ADD CONSTRAINT "pipelines_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "opportunity_committees" ADD CONSTRAINT "opportunity_committees_entryId_fkey" FOREIGN KEY ("entryId") REFERENCES "pipeline_entries"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
 -- AddForeignKey
@@ -1702,6 +1728,10 @@ DO $$ BEGIN
   ALTER TABLE "opportunity_reviews" ADD CONSTRAINT "opportunity_reviews_entryId_fkey" FOREIGN KEY ("entryId") REFERENCES "pipeline_entries"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- The replacement unique index above keeps imported entries idempotent.
+-- Drop the old pair restriction only after the replacement has been installed.
+DROP INDEX IF EXISTS "pipeline_entries_pipelineId_contactId_key";
+
 -- Vector similarity index for memory recall. Without it every agent turn scans
 -- the user's memory_chunks sequentially. Raw pgvector SQL, not in schema.prisma:
 -- a plain `prisma db push` drops it, `pnpm db:deploy` keeps it. HNSW over
@@ -1737,6 +1767,7 @@ ALTER TABLE "research_schedules" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "segments" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "contact_segments" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "pipelines" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "opportunity_committees" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "pipeline_entries" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "breakup_drafts" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "outreach_variants" ENABLE ROW LEVEL SECURITY;
