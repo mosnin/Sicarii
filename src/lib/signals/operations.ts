@@ -121,13 +121,12 @@ async function defaultCredits() {
 
 /** The contact's own activity the Scalar detector reads: the last 180 days, bounded. */
 async function contactActivity(db: Db, contactId: string, since: Date) {
-  const [emails, social, calls, deals] = await Promise.all([
+  const [emails, social, calls] = await Promise.all([
     db.contactEmail.findMany({ where: { contactId, createdAt: { gte: since } }, select: { id: true, subject: true, body: true, direction: true, sentAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 200 }),
     db.contactSocialMessage.findMany({ where: { contactId, createdAt: { gte: since } }, select: { id: true, channel: true, body: true, direction: true, sentAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 200 }),
     db.contactCall.findMany({ where: { contactId, createdAt: { gte: since } }, select: { id: true, status: true, durationSec: true, startedAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 100 }),
-    db.pipelineEntry.findMany({ where: { contactId }, select: { id: true, stage: true, lastActivityAt: true, pipeline: { select: { name: true } } }, take: 50 }),
   ]);
-  return { emails, social, calls, deals: deals.map((d) => ({ id: d.id, stage: d.stage, lastActivityAt: d.lastActivityAt, pipelineName: d.pipeline.name })) };
+  return { emails, social, calls };
 }
 
 /** signal.detected for each new signal, as the transaction sees the record now. Nothing when the account is in no org. */
@@ -264,7 +263,8 @@ export async function listSignals(
   db?: PrismaClient,
 ): Promise<{ signals: SignalView[] }> {
   const client = db ?? (await getPrisma());
-  const where: Prisma.SignalWhereInput = { userId };
+  // Exclude historical seller edits from the feed too. Keep the original audit records.
+  const where: Prisma.SignalWhereInput = { userId, NOT: { detector: "scalar", kind: "INTENT" } };
   if (opts.urn) {
     const target = await resolveTarget(client, userId, opts.urn);
     if (target.type === "contact") where.contactId = target.id;

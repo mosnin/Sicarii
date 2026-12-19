@@ -16,7 +16,7 @@
 import { generateObject } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
-import { classifyReply } from "@/lib/signals/reply";
+import { checkOutreach, eligibleContacts, outreachHistory } from "@/lib/outreach-permissions";
 import { prisma } from "@/lib/prisma";
 import { Prisma, type BreakupDraftStatus, type ContactStatus, type ConversationStatus } from "@/generated/prisma/client";
 import { OpError, logOutreach, clampListLimit } from "@/lib/crm-operations";
@@ -60,13 +60,13 @@ export interface StalledDeal {
  *  without a touch, excluding anything already resolved (WON/LOST/ARCHIVED) or
  *  whose pipeline entry is already CLOSED. Oldest touch first - the coldest
  *  deal is the most overdue for a breakup. */
-export function listStalledDeals(
+export async function listStalledDeals(
   userId: string,
   input: { staleDays?: number; limit?: number } = {},
 ): Promise<StalledDeal[]> {
   const staleDays = clampStaleDays(input.staleDays);
   const cutoff = new Date(Date.now() - staleDays * 24 * 60 * 60 * 1000);
-  return prisma.contact.findMany({
+  return eligibleContacts(await prisma.contact.findMany({
     where: {
       userId,
       // A breakup email needs a real last-touch to reference; a contact that
@@ -82,8 +82,8 @@ export function listStalledDeals(
     },
     orderBy: { lastContactedAt: "asc" },
     take: clampListLimit(input.limit),
-    select: { id: true, name: true, email: true, company: true, status: true, lastContactedAt: true },
-  });
+    select: { ...outreachHistory, id: true, name: true, email: true, company: true, status: true, lastContactedAt: true },
+  }));
 }
 
 /* ---------------------------- Draft generation ------------------------ */
@@ -92,23 +92,6 @@ async function assertContactOwned(userId: string, contactId: string) {
   const contact = await prisma.contact.findUnique({ where: { id: contactId } });
   if (!contact || contact.userId !== userId) throw new OpError("Contact not found", 404);
   return contact;
-}
-
-// Look past the short drafting context. Never infer permission from the
-// absence of a recent opt out. An incomplete review requires a person.
-async function checkDraftSuppression(contactId: string) {
-  const limit = 200;
-  const where = { contactId, direction: "INBOUND" as const };
-  const [emails, social] = await Promise.all([
-    prisma.contactEmail.findMany({ where, select: { subject: true, body: true }, take: limit + 1 }),
-    prisma.contactSocialMessage.findMany({ where, select: { body: true }, take: limit + 1 }),
-  ]);
-  if (emails.length > limit || social.length > limit) {
-    throw new OpError("Review contact permissions before drafting. Inbound history exceeds the review limit.", 409);
-  }
-  if ([...emails, ...social].some((m) => classifyReply(m) === "opt_out")) {
-    throw new OpError("Outreach blocked. This contact requested no further messages.", 409);
-  }
 }
 
 // Pull the real, stored history to ground the draft in - never anything
@@ -182,7 +165,7 @@ export async function generateBreakupDraft(
   contactId: string,
 ): Promise<BreakupDraftResult> {
   const contact = await assertContactOwned(userId, contactId);
-  await checkDraftSuppression(contactId);
+  await checkOutreach(contactId);
 
   const existing = await prisma.breakupDraft.findFirst({
     where: { userId, contactId, status: "PENDING" },
@@ -380,7 +363,7 @@ export async function approveBreakupDraft(userId: string, id: string) {
   if (draft.status !== "PENDING") throw new OpError("This draft has already been decided", 409);
 
   await assertContactOwned(userId, draft.contactId);
-  await checkDraftSuppression(draft.contactId);
+  await checkOutreach(draft.contactId);
 
   // Owed to reality: no AgentMail send capability exists yet (see comment
   // above) - mark it ready and log the outreach honestly rather than

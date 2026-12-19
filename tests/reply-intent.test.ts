@@ -5,6 +5,10 @@ import { detectFromScalar } from "@/lib/signals/detectors";
 
 describe("inbound reply evidence", () => {
   it.each([
+    ["Please stop reaching out.", "opt_out"], ["Please don't follow up again.", "opt_out"],
+    ["Stop following up", "opt_out"], ["Thanks, received.", "neutral"],
+    ["We went with your competitor.", "declined"], ["We've signed with someone else.", "declined"],
+    ["We chose a different vendor. Please send pricing.", "declined"],
     ["Stop, please.", "opt_out"], ["No, thank you", "declined"], ["Leave me alone", "opt_out"],
     ["STOP", "opt_out"], ["Please don’t contact us again", "opt_out"],
     ["Can you send pricing? Please remove me.", "opt_out"],
