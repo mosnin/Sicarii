@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 
 type Review = {
@@ -18,7 +19,7 @@ type Options = {
   responses: { id: string; reference: string; occurredAt: string }[];
   recurring: { category: string; buyers: number }[];
 };
-const field = "h-8 w-full rounded-[4px] border border-border bg-background px-2 text-sm focus:border-primary";
+const field = "h-8 w-full rounded-lg border border-border bg-background px-2 text-sm focus:border-primary";
 
 export function OpportunityReview({ entryId, onSaved }: { entryId: string; onSaved?: () => void }) {
   const [data, setData] = useState<Options | null>(null);
@@ -95,7 +96,7 @@ export function OpportunityReview({ entryId, onSaved }: { entryId: string; onSav
       {open && data && <form onSubmit={save} className="mt-2 grid min-w-0 gap-2 text-xs">
         {current && <p>Revision {current.revision} · {current.decision}
           {current.nextStep && current.dueAt ? " · " + current.nextStep + " " + new Date(current.dueAt).toLocaleString() : ""}</p>}
-        {summary && <section aria-label="Buyer conversation" className="min-w-0 rounded-[8px] border border-border p-2">
+        {summary && <section aria-label="Buyer conversation" className="min-w-0 rounded-2xl border border-border p-2">
           <h3 className="text-sm font-medium">{summary.segment}</h3>
           <p className="mt-1 text-fg-secondary">{summary.action}</p>
           {support && <blockquote className="my-2 break-words border-l border-border pl-2">
@@ -111,7 +112,7 @@ export function OpportunityReview({ entryId, onSaved }: { entryId: string; onSav
               {support.objection ? "Use " + support.objection + " evidence" : "Use this reply"}
             </Button>}
         </section>}
-        {data.recurring.map(r => <p key={r.category} className="rounded-[4px] bg-surface-2 p-2">
+        {data.recurring.map(r => <p key={r.category} className="rounded-lg bg-surface-2 p-2">
           Review {r.category} · {r.buyers} buyers raised this objection across the workspace.
         </p>)}
         <label>Decision
@@ -146,7 +147,7 @@ export function OpportunityReview({ entryId, onSaved }: { entryId: string; onSav
               <option key={o} value={o.toLowerCase()}>{o}</option>)}
           </select>
         </label>
-        <label><input type="checkbox" name="fit" required={decision === "qualified"} defaultChecked={current?.fit} /> Buyer fits the offer</label>
+        <div className="flex items-center gap-2"><Checkbox aria-label="Buyer fits the offer" name="fit" required={decision === "qualified"} defaultChecked={current?.fit} /> Buyer fits the offer</div>
         {decision === "qualified" && <>
           <label>Next step
             <select name="step" className={field} required defaultValue={current?.nextStep ?? ""}>
@@ -156,7 +157,7 @@ export function OpportunityReview({ entryId, onSaved }: { entryId: string; onSav
             </select>
           </label>
           <label>Due in local time<Input name="dueAt" type="datetime-local" required /></label>
-          <label><input type="checkbox" name="agreed" required /> The buyer agreed to this step</label>
+          <div className="flex items-center gap-2"><Checkbox aria-label="The buyer agreed to this step" name="agreed" required /> The buyer agreed to this step</div>
         </>}
         <p className="text-fg-tertiary">This review never sends a message. A linked response stays with this deal.</p>
         {blocked && <p role="status">Check the latest reply and evidence before qualifying. You can still record a pending or disqualified review.</p>}

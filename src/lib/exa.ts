@@ -8,17 +8,20 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 const BASE = "https://api.exa.ai";
 
 // ── Webhook authentication ──────────────────────────────────────────────────
-// The Exa Monitor callback (/api/webhooks/exa) writes records into a user's CRM
-// based only on the monitor_id in the body, so it MUST verify the caller. We
-// control both ends - monitor creation registers the webhook URL with this token
-// as ?t=, and the receiver requires it - so a forged/abusive request that lacks
-// the token is rejected before it can touch the CRM.
+// The Exa Monitor callback (/api/webhooks/exa) writes records into a person's
+// CRM, so it MUST verify the caller. We control both ends: monitor creation
+// registers the webhook URL with the monitor's own id (?m=) and a token made
+// for that monitor alone (?t=), and the receiver requires both. The URL is
+// handed to Exa, so a token that leaks opens one monitor's runs and nothing
+// else; it is never one token shared by every monitor.
 //
-// The token is derived from a server secret (HMAC), so it needs no extra config
-// and is stable across redeploys; set EXA_WEBHOOK_SECRET to override/rotate it.
-// Returns null only when no server secret exists at all (misconfiguration), in
-// which case the receiver fails closed.
-export function exaWebhookToken(): string | null {
+// The token is an HMAC of the monitor id under a server secret, so it needs no
+// storage and is stable across redeploys. EXA_WEBHOOK_SECRET sets that secret
+// (rotating it invalidates every registered URL); otherwise it is derived from
+// MCP_OAUTH_SECRET or CLERK_SECRET_KEY. Returns null only when no server
+// secret exists at all (misconfiguration), in which case the receiver fails
+// closed.
+function webhookSecret(): string | null {
   const explicit = process.env.EXA_WEBHOOK_SECRET?.trim();
   if (explicit) return explicit;
   const base = (process.env.MCP_OAUTH_SECRET || process.env.CLERK_SECRET_KEY)?.trim();
@@ -26,9 +29,15 @@ export function exaWebhookToken(): string | null {
   return createHmac("sha256", base).update("exa-webhook-v1").digest("hex");
 }
 
-// Constant-time check of a provided webhook token against the expected one.
-export function exaWebhookTokenValid(provided: string | null | undefined): boolean {
-  const expected = exaWebhookToken();
+export function exaWebhookToken(monitorId: string): string | null {
+  const secret = webhookSecret();
+  if (!secret || !monitorId) return null;
+  return createHmac("sha256", secret).update(`exa-monitor:${monitorId}`).digest("hex");
+}
+
+// Constant-time check of a provided webhook token against the monitor's own.
+export function exaWebhookTokenValid(monitorId: string | null | undefined, provided: string | null | undefined): boolean {
+  const expected = monitorId ? exaWebhookToken(monitorId) : null;
   if (!expected || !provided) return false;
   const a = Buffer.from(provided);
   const b = Buffer.from(expected);

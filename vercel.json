@@ -1,7 +1,7 @@
 {
   "framework": "nextjs",
   "buildCommand": "npm --prefix website ci --no-audit --no-fund && npm --prefix website run build && npm --prefix website test && npm --prefix website run integrate && SCALAR_ASTRO=1 pnpm build",
-  "installCommand": "pnpm install --no-frozen-lockfile",
+  "installCommand": "pnpm install --frozen-lockfile",
   "outputDirectory": ".next",
   "git": {
     "deploymentEnabled": {

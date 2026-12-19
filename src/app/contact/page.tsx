@@ -56,7 +56,7 @@ export default function ContactPage() {
             speed={0.06}
             gradient
           />
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_bottom,rgba(90,176,232,0.25),transparent_70%)]" />
+          <div className="pointer-events-none absolute inset-0 bg-radial-[at_bottom] from-primary/25 to-transparent to-70%" />
           <div className="relative z-10 mx-auto max-w-4xl px-4 text-center">
             <h1 className="font-medium tracking-tight text-5xl text-foreground sm:text-6xl lg:text-7xl">
               Talk to <span className="text-primary">Scalar.</span>
@@ -67,7 +67,7 @@ export default function ContactPage() {
           </div>
         </section>
         {/* Form + info */}
-        <section className="relative -mt-8 rounded-t-[40px] bg-background pt-12 pb-24 sm:pb-32">
+        <section className="relative -mt-8 rounded-t-4xl bg-background pt-12 pb-24 sm:pb-32">
           <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
             <div className="grid grid-cols-1 gap-12 lg:grid-cols-5">
               {/* Form */}
@@ -86,7 +86,7 @@ export default function ContactPage() {
                         transition={{ duration: 0.25, ease: EASE }}
                         className="py-12 text-center"
                       >
-                        <span className="inline-flex items-center gap-1.5 rounded-[4px] bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
+                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
                           Sent
                         </span>
                         <h3 className="mt-4 text-xl font-semibold text-foreground">Message sent</h3>
@@ -143,7 +143,7 @@ export default function ContactPage() {
                           <div>
                             <label className="mb-1.5 block text-sm font-medium">Topic</label>
                             <select
-                              className="flex h-8 w-full rounded-[4px] border border-input bg-background px-2.5 text-sm focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
+                              className="flex h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15"
                               value={form.topic}
                               onChange={(e) => setForm({ ...form, topic: e.target.value })}
                             >
@@ -216,7 +216,7 @@ export default function ContactPage() {
                     Remote first. Scalar works wherever your agents do.
                   </p>
                 </div>
-                <div className="rounded-[8px] border border-border bg-background p-6">
+                <div className="rounded-2xl border border-border bg-background p-6">
                   <h3 className="text-base font-medium text-foreground">Prefer to skip the form?</h3>
                   <p className="mt-1.5 text-sm text-muted-foreground">
                     Create your account and let your agent start building the CRM.

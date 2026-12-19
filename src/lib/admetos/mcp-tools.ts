@@ -6,8 +6,8 @@
  * the caller, and treats a tool left out as destructive and irreversible.
  *
  * The MCP route reads it too, so the tools an Admetos token with only
- * `context:read` may call are exactly the ones declared `read`, and billing is
- * admin only.
+ * `context:read` may call are exactly the ones declared `read`, and billing
+ * (buying credits or a plan, paid research) is admin only.
  *
  *   read         changes nothing
  *   write        changes CRM records, and can be changed back
@@ -111,16 +111,16 @@ export const SCALAR_MCP_TOOLS: readonly ToolDeclaration[] = [
     "place_call",
     "sync_call",
     "draft_breakups",
-    // Admetos research (ADR 0033): research and the tool catalog, outside
-    // Scalar. research_web, research_start and catalog_call are paid from the
-    // Admetos wallet; the rest are free reads.
-    "research_web",
-    "research_start",
-    "research_get",
-    "catalog_search",
-    "catalog_describe",
-    "catalog_call",
   ]),
+  // Admetos research (ADR 0033): research and the tool catalog, outside
+  // Scalar. research_web, research_start and catalog_call are paid from the
+  // org's Admetos wallet, so they are billing: the gateway asks a person before
+  // an agent spends, and only a workspace admin calls them with an Admetos
+  // token. The rest are free reads.
+  { name: "research_web", effect: "external", areas: ["billing"] },
+  { name: "research_start", effect: "external", areas: ["billing"] },
+  ...tools("external", ["research_get", "catalog_search", "catalog_describe"]),
+  { name: "catalog_call", effect: "external", areas: ["billing"] },
   // Signals and BI panels (Goal 2, wave 2).
   ...tools("read", ["list_signals", "query_panel", "get_panel", "list_panels"]),
   {
@@ -145,7 +145,7 @@ export const SCALAR_MCP_TOOLS: readonly ToolDeclaration[] = [
 /** Tools an Admetos token with `context:read` alone may call. */
 export const READ_TOOLS: ReadonlySet<string> = new Set(SCALAR_MCP_TOOLS.filter((t) => t.effect === "read").map((t) => t.name));
 
-/** Tools that touch billing: a workspace admin's, as checkout is in the app. */
+/** Tools that spend money (credits, a plan, the Admetos wallet): a workspace admin's, as checkout is in the app. */
 export const BILLING_TOOLS: ReadonlySet<string> = new Set(
   SCALAR_MCP_TOOLS.filter((t) => t.areas?.includes("billing")).map((t) => t.name),
 );

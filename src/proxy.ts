@@ -30,9 +30,8 @@ const isPublicRoute = createRouteMatcher([
   // Env-doctor report - safe to expose: booleans + env var names only, never
   // secret values. Meant to be curled after a deploy with no shell access.
   "/api/health(.*)",
-  // MCP server + OAuth endpoints do their own auth (Bearer / OAuth / Clerk).
+  // The MCP server authenticates its own bearer.
   "/api/mcp(.*)",
-  "/api/oauth(.*)",
   // The OAuth 2.1 authorization server. The token, revoke, userinfo and
   // register endpoints authenticate themselves; /oauth/authorize is a page that
   // sends signed-out visitors to /sign-in itself, keeping its query intact so

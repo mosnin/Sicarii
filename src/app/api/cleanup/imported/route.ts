@@ -1,32 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthenticatedUser } from "@/lib/auth-utils";
+import { getAuthContext } from "@/lib/auth-utils";
 
-// Sources that the Synthoz firehose bug could have flooded the CRM with. The
-// default cleanup targets the misattributed webhook records only; callers can
-// pass an explicit list to purge other auto-import sources.
-const DEFAULT_SOURCES = ["synthoz-webhook"];
+// The only source this cleanup removes: the records the Synthoz firehose bug
+// misattributed. It deletes in bulk from the signed-in account, which in a team
+// is the shared workspace CRM, so it never takes a list of tags from the caller
+// (naming "discovery" or "manual" would empty the CRM).
+const SOURCES = ["synthoz-webhook"];
 
-// POST /api/cleanup/imported  body: { sources?: string[] }
-// Bulk-deletes the authenticated user's entities + contacts that came from the
-// given auto-import sources. Scoped to the caller's own records only.
+// POST /api/cleanup/imported  body: {} (a `sources` list naming anything but
+// synthoz-webhook is refused). In a team workspace only an admin may run it.
 export async function POST(req: NextRequest) {
   try {
-    const user = await getAuthenticatedUser();
+    const ctx = await getAuthContext();
+    if (ctx.workspaceRole === "member") {
+      return NextResponse.json({ error: "Only a team admin can clean up imported records." }, { status: 403 });
+    }
     const body = (await req.json().catch(() => null)) as { sources?: unknown } | null;
-    const sources =
-      Array.isArray(body?.sources) && body!.sources.every((s) => typeof s === "string") && body!.sources.length
-        ? (body!.sources as string[]).filter((s) => s.length <= 100).slice(0, 50)
-        : DEFAULT_SOURCES;
+    const asked = body?.sources;
+    if (asked !== undefined && (!Array.isArray(asked) || asked.some((s) => !SOURCES.includes(s as string)))) {
+      return NextResponse.json({ error: "Only records imported by the Synthoz webhook can be cleaned up." }, { status: 400 });
+    }
 
     const [contacts, entities] = await prisma.$transaction([
-      prisma.contact.deleteMany({ where: { userId: user.id, source: { in: sources } } }),
-      prisma.entity.deleteMany({ where: { userId: user.id, source: { in: sources } } }),
+      prisma.contact.deleteMany({ where: { userId: ctx.account.id, source: { in: SOURCES } } }),
+      prisma.entity.deleteMany({ where: { userId: ctx.account.id, source: { in: SOURCES } } }),
     ]);
 
     return NextResponse.json({
       ok: true,
-      sources,
+      sources: SOURCES,
       deletedContacts: contacts.count,
       deletedEntities: entities.count,
     });

@@ -318,8 +318,10 @@ email:
 - `com.admetos.accounts.signing_key.retired` (ADR 0028: an operator retired
   a signing key that may be stolen): its payload is `{kid}` alone, with no
   `data.org`, so the signature against the org's subscription is what makes
-  it trusted. Scalar refuses that kid at once for every Admetos token (ID,
-  logout and bearer) and drops its cached key sets. Without the event, a key
+  it trusted. Scalar records the kid in `admetos_retired_keys`, which every
+  instance reads before trusting a kid, so it is refused at once for every
+  Admetos token (ID, logout and bearer) on every instance, not only the one
+  the event reached; that instance also drops its cached key sets. Without the event, a key
   the issuer stops publishing stops verifying within two minutes: the cached
   key set is never older than that (jose's default is ten), and a kid it does
   not hold refetches it at once, at most every 30 seconds.
@@ -357,7 +359,9 @@ What a caller may do is the lesser of two answers:
 
 - Role: Scalar's membership role and the token's org role, admin only when
   both say so. Buying credits or a plan (`buy_credits`, `buy_plan`, the x402
-  routes) is admin only, as billing checkout is in the app.
+  routes) and research paid from the Admetos wallet (`research_web`,
+  `research_start`, `catalog_call`) are admin only, as billing checkout is in
+  the app.
 - Scope: read tools need `context:read` or `context:write`; every tool that
   writes, spends credits or calls a paid provider needs `context:write`. A
   tool not on the read list is treated as a write. A token granting neither
@@ -367,8 +371,9 @@ What a caller may do is the lesser of two answers:
 Every tool is declared, with what it does, in `src/lib/admetos/mcp-tools.ts`:
 `read` changes nothing, `write` changes records and can be changed back,
 `destructive` deletes for good, `external` reaches outside Scalar (a paid
-provider, a call, a payment), and `buy_credits` and `buy_plan` also name the
-`billing` area. The manifest's `mcp.tools` is that list, field for field, so
+provider, a call, a payment), and `buy_credits`, `buy_plan`, `research_web`,
+`research_start` and `catalog_call` also name the `billing` area, so the
+gateway asks a person before an agent spends. The manifest's `mcp.tools` is that list, field for field, so
 the Admetos gateway can apply its policy (ADR 0025) without trusting the
 caller, and the MCP route takes its read list and its admin only billing
 tools from the same declaration.
@@ -417,7 +422,9 @@ go through `src/lib/research-operations.ts`; the HTTP client is
   audience `urn:admetos:research`, scopes `research:read research:run
   catalog:call`, cached apart from the bus tokens.
 - Research charges the org's Admetos wallet and returns a receipt with every
-  answer, so these tools never touch Scalar's credits.
+  answer, so these tools never touch Scalar's credits. The three that spend
+  (`research_web`, `research_start`, `catalog_call`) are declared in the
+  `billing` area (see above).
 - The tools only read. Results are web content; the agent is told to treat
   them as data and to save nothing that does not match the person's name AND
   company or domain (the enrichment accuracy rule).

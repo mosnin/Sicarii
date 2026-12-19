@@ -16,7 +16,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { checkSignature, MAX_BODY_BYTES, openSecret, parseEnvelope, peekOrg, secretAad, type ConsumerConfig } from "./bus";
 import { applyInboundEvent, TELLME_RESPONSE_SUBMITTED } from "./intake";
 import { applyMemberEvent, isMemberEvent, readRetiredKey } from "./members";
-import { forgetSigningKey } from "./tokens";
+import { retireSigningKey } from "./tokens";
 
 export type Delivery = { status: 200; result: string } | { status: 401 | 413 };
 
@@ -53,7 +53,7 @@ export async function receiveDelivery(
 
   const retired = readRetiredKey(envelope);
   if (retired) {
-    forgetSigningKey(retired);
+    await retireSigningKey(db, retired);
     return { status: 200, result: "applied" };
   }
 

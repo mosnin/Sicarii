@@ -26,7 +26,7 @@ export function PipelineOutlook({ id, entries }: Props) {
     finally { setBusy(false); }
   }
   const index = new Map(entries.map(e => [e.id, e.contact]));
-  return <section className="rounded-[8px] border border-border bg-background">
+  return <section className="rounded-2xl border border-border bg-background">
     <header className="flex flex-wrap items-center justify-between gap-2 p-3">
       <h3 className="text-sm font-medium">Priorities and forecast</h3>
       <Button type="button" size="sm" disabled={busy} variant="outline" onClick={load}>

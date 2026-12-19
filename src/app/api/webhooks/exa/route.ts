@@ -6,20 +6,22 @@ import { exaWebhookTokenValid } from "@/lib/exa";
 
 // POST /api/webhooks/exa - receives Exa Monitor result payloads.
 // Each monitor was created with a specific userId stored in IntentMonitor.
-// We match by exaMonitorId -> userId, record the run for history, and (only when
+// We match by the monitor the URL names, record the run for history, and (only when
 // the monitor is set to auto-add) extract the REAL companies/people mentioned in
 // the results. We never dump the article pages / publishers themselves as
 // entities, and the same shared extractor dedupes against the CRM.
 //
-// This endpoint writes into a user's CRM, so it is gated by a secret token that
-// we registered into the monitor's webhook URL (?t=). Any call without the valid
-// token is rejected here, before the body is trusted. Monitors created before
-// this token existed simply fall through to the Inngest polling path.
+// This endpoint writes into a user's CRM, so it is gated by the monitor id
+// (?m=) and a token made for that one monitor (?t=), both registered into the
+// monitor's webhook URL. Any call without a valid pair is rejected here, before
+// the body is trusted, and the body must name that same monitor. Monitors
+// registered before per-monitor tokens fall through to the Inngest polling path.
 export async function POST(req: NextRequest) {
   try {
     // Authenticate the caller before doing anything with the payload.
+    const ourId = req.nextUrl.searchParams.get("m");
     const token = req.nextUrl.searchParams.get("t");
-    if (!exaWebhookTokenValid(token)) {
+    if (!exaWebhookTokenValid(ourId, token)) {
       console.warn("[exa-webhook] rejected: missing or invalid token");
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -35,10 +37,9 @@ export async function POST(req: NextRequest) {
     // Cap the batch so an oversized payload can't drive unbounded extraction.
     const results = (body.results ?? []).slice(0, 100);
 
-    // Find the monitor to get userId + auto-add setting.
-    const monitor = monitorId
-      ? await prisma.intentMonitor.findFirst({ where: { exaMonitorId: monitorId } })
-      : null;
+    // The monitor the token was made for, and only if the body names it too.
+    const found = await prisma.intentMonitor.findUnique({ where: { id: ourId as string } });
+    const monitor = found && monitorId && found.exaMonitorId === monitorId ? found : null;
 
     if (!monitor) {
       console.warn(`[exa-webhook] unknown monitor_id: ${monitorId}`);

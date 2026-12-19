@@ -299,11 +299,17 @@
       },
       {
         "name": "research_web",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "research_start",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "research_get",
@@ -319,7 +325,10 @@
       },
       {
         "name": "catalog_call",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "list_signals",

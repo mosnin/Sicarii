@@ -1069,7 +1069,7 @@ model OauthGrant {
   redirectUri   String
   resource      String? // RFC 8707 indicator, bound when the client sends one
   revokedAt     DateTime?
-  revokedReason String? // "code_replay" | "refresh_replay" | "revocation" | "user"
+  revokedReason String? // "code_replay" | "refresh_replay" | "revocation" | "user" | "membership_ended"
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1199,6 +1199,16 @@ model AdmetosAgentBlock {
 
   @@unique([workspaceId, agentId])
   @@map("admetos_agent_blocks")
+}
+
+// A signing key Accounts retired (com.admetos.accounts.signing_key.retired,
+// ADR 0028). The event reaches one instance; every instance reads this table
+// before trusting a kid, so the key is refused everywhere at once.
+model AdmetosRetiredKey {
+  kid       String   @id
+  retiredAt DateTime @default(now())
+
+  @@map("admetos_retired_keys")
 }
 
 // One row per Scalar session opened through Admetos. The session cookie names
