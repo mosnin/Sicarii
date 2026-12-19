@@ -1,8 +1,27 @@
 import { z } from "zod";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { busConfig } from "@/lib/admetos/bus";
+import { queueOpenDeals } from "@/lib/admetos/outbox";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
 import { committeeRoles } from "./committee-roles";
+
+export async function importPurchases(userId: string, pipelineId: string, ids: string[], db: PrismaClient = prisma) {
+  return db.$transaction(async tx => {
+    const pipeline = await tx.pipeline.findFirst({ where: { id: pipelineId, userId }, select: { id: true } });
+    if (!pipeline) throw new OpError("Pipeline not found.", 404);
+    const owned = await tx.contact.findMany({ where: { userId, id: { in: ids } }, select: { id: true } });
+    if (!owned.length) return { count: 0 };
+    const data = owned.map(c => ({ userId, pipelineId, contactId: c.id }));
+    const cfg = busConfig();
+    if (!cfg) return tx.pipelineEntry.createMany({ data, skipDuplicates: true });
+    const rows = await tx.pipelineEntry.createManyAndReturn({
+      data, skipDuplicates: true, select: { id: true, contactId: true, stage: true, updatedAt: true },
+    });
+    await queueOpenDeals(tx, cfg, userId, rows);
+    return { count: rows.length };
+  });
+}
 
 const purchase = z.object({
   contactId: z.string().uuid(), key: z.string().uuid(), name: z.string().trim().min(1).max(120),
@@ -29,9 +48,11 @@ export async function openOpportunity(userId: string, pipelineId: string, body: 
       data: [{ ...where, opportunityName: name }], skipDuplicates: true,
     });
     const entry = await tx.pipelineEntry.findFirst({
-      where, select: { id: true, opportunityName: true, stage: true, contactId: true, pipelineId: true },
+      where, select: { id: true, opportunityName: true, stage: true, contactId: true, pipelineId: true, updatedAt: true },
     });
     if (!entry || entry.opportunityName !== name) throw new OpError("This request key already names another purchase.", 409);
+    const cfg = busConfig();
+    if (cfg && inserted.count) await queueOpenDeals(tx, cfg, userId, [entry]);
     return { entry, created: inserted.count === 1 };
   });
 }

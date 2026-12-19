@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
 import { busConfig } from "@/lib/admetos/bus";
@@ -34,7 +34,7 @@ export function validateDecision(input: Input, now: Date) {
 async function ownedEntry(db: DB, userId: string, entryId: string) {
   const entry = await db.pipelineEntry.findFirst({
     where: { id: entryId, userId, contact: { userId }, pipeline: { userId } },
-    select: { contactId: true, stage: true },
+    select: { pipelineId: true, contactId: true, stage: true },
   });
   if (!entry) throw new OpError("Opportunity not found.", 404);
   return entry;
@@ -56,7 +56,7 @@ async function conversation(db: DB, contactId: string, now: Date) {
 }
 
 export async function reviewOptions(userId: string, entryId: string, db: PrismaClient = prisma) {
-  const { contactId, stage } = await ownedEntry(db, userId, entryId);
+  const { pipelineId, contactId, stage } = await ownedEntry(db, userId, entryId);
   const now = new Date(Date.now());
   const [current, analysis, responses, groups] = await Promise.all([
     latest(db, userId, entryId),
@@ -65,18 +65,18 @@ export async function reviewOptions(userId: string, entryId: string, db: PrismaC
       where: { userId, contactId, OR: [{ boundEntryId: null }, { boundEntryId: entryId }] },
       select: { id: true, reference: true, occurredAt: true }, orderBy: { occurredAt: "desc" }, take: 25,
     }),
-    db.$queryRaw<Recurring[]>`
+    db.$queryRaw<Recurring[]>(Prisma.sql`
       SELECT objection AS category, count(DISTINCT "contactId")::int AS buyers
       FROM (SELECT DISTINCT ON ("entryId") "contactId", objection
             FROM opportunity_reviews WHERE "userId" = ${userId}
             ORDER BY "entryId", revision DESC) AS last
       WHERE objection IS NOT NULL GROUP BY objection
       HAVING count(DISTINCT "contactId") >= 2 ORDER BY buyers DESC, category
-    `,
+    `),
   ]);
-  const overdue = !!(current?.dueAt && current.dueAt < now && stage !== "WON" && stage !== "LOST");
+  const overdue = !!(current?.dueAt && current.dueAt <= now && stage !== "WON" && stage !== "LOST");
   const changed = !!(current?.createdAt && analysis.messages.some(m => m.at > current.createdAt && m.intent !== "automated"));
-  return { current, messages: analysis.messages, responses, recurring: groups, stage,
+  return { pipelineId, current, messages: analysis.messages, responses, recurring: groups, stage,
     conversation: { ...analysis.summary, overdue, changed } };
 }
 

@@ -2,6 +2,8 @@
 // MCP server so agents can build segments, work pipelines, and read metrics with
 // the same behavior as the app.
 
+import { importPurchases } from "@/lib/opportunities";
+import { removeWithDeals } from "@/lib/admetos/outbox";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/crm-operations";
 import { buildSegmentMatches } from "@/lib/segment-build";
@@ -145,11 +147,7 @@ export async function addToPipeline(userId: string, pipelineId: string, input: {
   }
   if (ids.length === 0) throw new OpError("No contacts to add", 400);
 
-  const owned = await prisma.contact.findMany({ where: { userId, id: { in: ids } }, select: { id: true } });
-  const res = await prisma.pipelineEntry.createMany({
-    data: owned.map((c) => ({ userId, pipelineId, contactId: c.id })),
-    skipDuplicates: true,
-  });
+  const res = await importPurchases(userId, pipelineId, ids);
   return { added: res.count };
 }
 
@@ -159,14 +157,14 @@ export async function addToPipeline(userId: string, pipelineId: string, input: {
 export async function deletePipeline(userId: string, id: string) {
   const existing = await prisma.pipeline.findUnique({ where: { id } });
   if (!existing || existing.userId !== userId) throw new OpError("Pipeline not found", 404);
-  await prisma.pipeline.delete({ where: { id } });
+  await removeWithDeals(prisma, userId, { pipelineId: id }, tx => tx.pipeline.delete({ where: { id, userId } }));
   return { ok: true };
 }
 
 export async function removePipelineEntry(userId: string, pipelineId: string, entryId: string) {
   const entry = await prisma.pipelineEntry.findUnique({ where: { id: entryId } });
   if (!entry || entry.userId !== userId || entry.pipelineId !== pipelineId) throw new OpError("Entry not found", 404);
-  await prisma.pipelineEntry.delete({ where: { id: entryId } });
+  await removeWithDeals(prisma, userId, { id: entryId }, tx => tx.pipelineEntry.delete({ where: { id: entryId, userId, pipelineId } }));
   return { ok: true };
 }
 

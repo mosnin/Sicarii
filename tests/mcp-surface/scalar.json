@@ -180,6 +180,18 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "get_opportunity_committee": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "get_opportunity_review": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "get_panel": {
       "destructiveHint": false,
       "idempotentHint": true,
@@ -335,6 +347,12 @@
       "idempotentHint": true,
       "openWorldHint": false,
       "readOnlyHint": false
+    },
+    "pipeline_forecast": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
     },
     "pipeline_metrics": {
       "destructiveHint": false,
@@ -503,8 +521,8 @@
     "transport": "streamable-http"
   },
   "instructions": {
-    "length": 6001,
-    "sha256": "469a8a3aae9ee9a13d430107433fb8c6696f688d2d6573694d5515aeb6f2808f"
+    "length": 6160,
+    "sha256": "86703863f160ce5da0c2225859b41f9ca964fc61c329c79ced698b6577fcb37c"
   },
   "kind": "server-snapshot",
   "prompts": [],
@@ -1205,6 +1223,42 @@
       "name": "get_entity"
     },
     {
+      "description": "Read the primary buyer ID and up to 20 role revisions, newest first. The first revision is current. Removed people in older revisions are historical.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "entryId": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryId"
+        ],
+        "type": "object"
+      },
+      "name": "get_opportunity_committee"
+    },
+    {
+      "description": "Read the latest human decision, evidence references, objections, changes and outreach blocks for a deal in this workspace. Message content stays private. A review never authorizes contact.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "entryId": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryId"
+        ],
+        "type": "object"
+      },
+      "name": "get_opportunity_review"
+    },
+    {
       "description": "Get one saved panel by id, with its answer.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -1793,6 +1847,24 @@
         "type": "object"
       },
       "name": "pause_autopilot"
+    },
+    {
+      "description": "Read the dated 30 day booking forecast and review queue for a pipeline. Amounts are minor units by currency. Null projections indicate insufficient coverage. Never treat them as zero or as collected cash.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "pipelineId": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "pipelineId"
+        ],
+        "type": "object"
+      },
+      "name": "pipeline_forecast"
     },
     {
       "description": "Progress metrics for a pipeline: counts by stage and conversation status, won/lost, average deal score, and open conversations.",

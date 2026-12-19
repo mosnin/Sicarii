@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { committeeHistory, openOpportunity, setCommittee } from "@/lib/opportunities";
+import { committeeHistory, importPurchases, openOpportunity, setCommittee } from "@/lib/opportunities";
 import { recordReview } from "@/lib/opportunity-review";
+import { opportunityEvidence, opportunityPeople } from "@/lib/commercial-reads";
+import { removePipelineEntry } from "@/lib/field-operations";
+import { updatePipelineEntry } from "@/lib/deal-updates";
 import { pipelineForecast } from "@/lib/pipeline-forecast";
 
 const local = process.env.SCALAR_TEST_DB === "1" &&
@@ -50,6 +53,10 @@ describe.runIf(local)("Commercial writes on an isolated upgraded PostgreSQL data
     const state = await committeeHistory(owner, primary);
     expect(state.history.map(h => h.members)).toEqual([[], [role]]);
     await expect(committeeHistory(other, primary)).rejects.toMatchObject({ status: 404 });
+    const projection = await opportunityPeople(owner, primary);
+    expect(projection.history[0].members).toEqual([]);
+    expect(JSON.stringify(projection)).not.toContain("Sample");
+    await expect(opportunityPeople(other, primary)).rejects.toMatchObject({ status: 404 });
     const second = await openOpportunity(owner, pipeline, request);
     expect((await committeeHistory(owner, second.entry.id)).history).toEqual([]);
   });
@@ -63,9 +70,53 @@ describe.runIf(local)("Commercial writes on an isolated upgraded PostgreSQL data
     const results = await Promise.allSettled([primary, second.entry.id].map(id => recordReview(owner, owner, id, input)));
     expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
     expect(results.find(r => r.status === "rejected")).toMatchObject({ reason: { status: 409 } });
+    const reviews = await Promise.all([primary, second.entry.id].map(id => opportunityEvidence(owner, id)));
+    expect(reviews.every(r => r.pipelineId === pipeline)).toBe(true);
+    expect(reviews.filter(r => r.current?.decision === "qualified")).toHaveLength(1);
+    expect(JSON.stringify(reviews)).not.toMatch(/Send the contract|actorId|responseId|excerpt/);
+    await expect(opportunityEvidence(other, primary)).rejects.toMatchObject({ status: 404 });
     const forecast = await pipelineForecast(owner, pipeline);
     expect(forecast.queue).toHaveLength(2);
     expect(forecast.queue.filter(item => item.due)).toHaveLength(1);
     await expect(pipelineForecast(other, pipeline)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("queues open deals atomically for the installed organization only", async () => {
+    const orgId = randomUUID();
+    const issuer = "https://issuer.example.test";
+    await prisma.admetosWorkspace.create({ data: { workspaceId: owner, orgId, issuer } });
+    vi.stubEnv("ADMETOS_EVENTS_URL", "https://events.example.test");
+    vi.stubEnv("ADMETOS_ISSUER", issuer);
+    vi.stubEnv("ADMETOS_CLIENT_ID", "scalar");
+    vi.stubEnv("ADMETOS_CLIENT_SECRET", "example");
+    const events = () => prisma.admetosOutbox.findMany({ where: { orgId } });
+    try {
+      const input = { ...request, key: randomUUID(), name: "Private purchase" };
+      const { entry } = await openOpportunity(owner, pipeline, input);
+      await openOpportunity(owner, pipeline, input);
+      expect(await events()).toHaveLength(1);
+      expect(await importPurchases(owner, pipeline, [colleague, outsider, buyer])).toEqual({ count: 1 });
+      expect(await importPurchases(owner, pipeline, [colleague])).toEqual({ count: 0 });
+      await updatePipelineEntry(owner, pipeline, entry.id, { stage: "ENGAGING" });
+      const rows = await events();
+      expect(rows).toHaveLength(3);
+      expect(rows.map(r => r.envelope)).toContainEqual(expect.objectContaining({
+        type: "com.admetos.scalar.deal.updated", subject: "urn:admetos:scalar:deal:" + entry.id,
+        data: expect.objectContaining({ object: expect.objectContaining({ is: "work", state: "active" }),
+          links: [{ rel: "about", is: "person", urn: "urn:admetos:scalar:contact:" + buyer }] }),
+      }));
+      expect(JSON.stringify(rows)).not.toMatch(/Private purchase|Sample|amount|currency/);
+      expect(JSON.stringify(rows)).not.toContain(outsider);
+      await removePipelineEntry(owner, pipeline, entry.id);
+      expect((await events()).map(e => e.envelope)).toContainEqual(expect.objectContaining({
+        subject: "urn:admetos:scalar:deal:" + entry.id, type: "com.admetos.scalar.deal.deleted", data: {},
+      }));
+      await prisma.admetosWorkspace.update({ where: { workspaceId: owner }, data: { endedAt: new Date() } });
+      await openOpportunity(owner, pipeline, { ...input, key: randomUUID() });
+      expect(await events()).toHaveLength(4);
+    } finally {
+      vi.unstubAllEnvs();
+      await prisma.admetosOutbox.deleteMany({ where: { orgId } });
+    }
   });
 });

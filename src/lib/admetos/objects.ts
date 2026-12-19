@@ -312,6 +312,8 @@ export type ScalarEventName = keyof typeof SCALAR_EVENT_TYPES;
 export const SCALAR_EVENT_TYPES = {
   "contact.created": `com.admetos.${SCALAR_APP_ID}.contact.created`,
   "contact.updated": `com.admetos.${SCALAR_APP_ID}.contact.updated`,
+  "deal.updated": `com.admetos.${SCALAR_APP_ID}.deal.updated`,
+  "deal.deleted": `com.admetos.${SCALAR_APP_ID}.deal.deleted`,
   "deal.won": `com.admetos.${SCALAR_APP_ID}.deal.won`,
   "deal.lost": `com.admetos.${SCALAR_APP_ID}.deal.lost`,
   "deal.corrected": `com.admetos.${SCALAR_APP_ID}.deal.corrected`,

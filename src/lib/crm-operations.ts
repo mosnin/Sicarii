@@ -7,7 +7,7 @@ import { checkOutreach, eligibleContacts, outreachHistory } from "@/lib/outreach
 import { classifyReply, isEngaged } from "@/lib/signals/reply";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { cardChanged, queueContactEvent, withEvents } from "@/lib/admetos/outbox";
+import { cardChanged, queueContactEvent, removeWithDeals, withEvents } from "@/lib/admetos/outbox";
 import { enrichDomain, isExploriumConfigured } from "@/lib/explorium";
 import { exaFindCompanies, isExaConfigured } from "@/lib/exa";
 import { googleMapsLeads, scrapeSiteContacts, apifyGoogleSearch, isApifyConfigured } from "@/lib/apify";
@@ -676,7 +676,7 @@ export async function deleteContact(userId: string, id: string) {
   const existing = await prisma.contact.findUnique({ where: { id } });
   if (!existing || existing.userId !== userId)
     throw new OpError("Contact not found", 404);
-  await prisma.contact.delete({ where: { id } });
+  await removeWithDeals(prisma, userId, { contactId: id }, tx => tx.contact.delete({ where: { id, userId } }));
   return { ok: true };
 }
 

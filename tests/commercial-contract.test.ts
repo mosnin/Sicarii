@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { CampaignResponse, Prisma } from "@/generated/prisma/client";
 import { applyInboundEvent } from "@/lib/admetos/intake";
 import { reviewEnvelope } from "@/lib/admetos/attribution";
-import { dealEnvelope } from "@/lib/admetos/outbox";
+import { dealEnvelope, openDealEnvelope } from "@/lib/admetos/outbox";
 import { SCALAR_EVENT_TYPES, type Envelope } from "@/lib/admetos/objects";
 import { closedAtFor } from "@/lib/deal-updates";
 import { FakeDb } from "./admetos-fakes";
@@ -51,5 +51,10 @@ it.each(cases)("TellMe sharing $shareRespondent and attribution $grant remain in
   expect(events.map(e => e.type)).toEqual(["deal.won", "deal.corrected", "deal.reopened", "deal.lost",
     "response.attributed", "opportunity.reviewed"].map(n => "com.admetos.scalar." + n));
   expect(new Set(events.map(e => e.idempotencykey)).size).toBe(6);
-  if (process.env.SCALAR_CONTRACT_EXPORT) writeFileSync(process.env.SCALAR_CONTRACT_EXPORT, JSON.stringify({ deals, receipts }));
+  const graph = openDealEnvelope(event.orgid, {
+    id: entry.id, contactId: contact.id, stage: "NEW", updatedAt: at,
+  });
+  expect(graph?.data.links).toEqual([{ rel: "about", urn: receipts[0].data.contact, is: "person" }]);
+  expect(JSON.stringify(graph)).not.toMatch(/Sample Buyer|amount|currency|example.test/);
+  if (process.env.SCALAR_CONTRACT_EXPORT) writeFileSync(process.env.SCALAR_CONTRACT_EXPORT, JSON.stringify({ deals, receipts, graph }));
 });

@@ -98,6 +98,18 @@
         "effect": "read"
       },
       {
+        "name": "get_opportunity_review",
+        "effect": "read"
+      },
+      {
+        "name": "get_opportunity_committee",
+        "effect": "read"
+      },
+      {
+        "name": "pipeline_forecast",
+        "effect": "read"
+      },
+      {
         "name": "get_autopilot_status",
         "effect": "read"
       },
@@ -406,6 +418,14 @@
       {
         "type": "com.admetos.scalar.contact.updated",
         "description": "A contact's name, email or company changed."
+      },
+      {
+        "type": "com.admetos.scalar.deal.updated",
+        "description": "An open opportunity links to its primary buyer. Monetary outcomes are separate events."
+      },
+      {
+        "type": "com.admetos.scalar.deal.deleted",
+        "description": "A removed deal has left the Graph. This is not a revenue reversal."
       },
       {
         "type": "com.admetos.scalar.deal.won",

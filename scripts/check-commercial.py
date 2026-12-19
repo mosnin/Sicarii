@@ -10,6 +10,8 @@ from marketer.revenue.contracts import Outcome, Consent, Touch, Policy, campaign
 schema = json.load(open(sys.argv[1]))
 bundle = json.load(open(sys.argv[2]))
 events = bundle['deals']
+jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker()).validate(bundle['graph'])
+assert bundle['graph']['subject'] == events[0]['subject']
 assert len(events) == 4 and len(bundle['receipts']) == 2
 outcomes = []
 for event in events:

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { cardChanged, queueContactEvent, withEvents } from "@/lib/admetos/outbox";
+import { cardChanged, queueContactEvent, removeWithDeals, withEvents } from "@/lib/admetos/outbox";
 import { getAuthContext, getAuthenticatedUser } from "@/lib/auth-utils";
 import { publishEnrichmentCorrection } from "@/lib/admetos/corrections";
 
@@ -143,7 +143,7 @@ export async function DELETE(
     if (!existing) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
-    await prisma.contact.delete({ where: { id } });
+    await removeWithDeals(prisma, user.id, { contactId: id }, tx => tx.contact.delete({ where: { id, userId: user.id } }));
     return NextResponse.json({ ok: true });
   } catch (e) {
     if (e instanceof NextResponse) return e;

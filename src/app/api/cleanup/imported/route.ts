@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { busConfig } from "@/lib/admetos/bus";
+import { removeWithDeals } from "@/lib/admetos/outbox";
 import { prisma } from "@/lib/prisma";
 import { getAuthContext } from "@/lib/auth-utils";
 
@@ -22,10 +24,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Only records imported by the Synthoz webhook can be cleaned up." }, { status: 400 });
     }
 
-    const [contacts, entities] = await prisma.$transaction([
-      prisma.contact.deleteMany({ where: { userId: ctx.account.id, source: { in: SOURCES } } }),
-      prisma.entity.deleteMany({ where: { userId: ctx.account.id, source: { in: SOURCES } } }),
-    ]);
+    const where = { userId: ctx.account.id, source: { in: SOURCES } };
+    const [contacts, entities] = busConfig()
+      ? await removeWithDeals(prisma, ctx.account.id, { contact: where }, async tx => [
+          await tx.contact.deleteMany({ where }), await tx.entity.deleteMany({ where }),
+        ])
+      : await prisma.$transaction([prisma.contact.deleteMany({ where }), prisma.entity.deleteMany({ where })]);
 
     return NextResponse.json({
       ok: true,

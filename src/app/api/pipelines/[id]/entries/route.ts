@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { importPurchases } from "@/lib/opportunities";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
@@ -35,11 +36,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
     if (ids.length === 0) return NextResponse.json({ error: "No contacts to add" }, { status: 400 });
 
-    const owned = await prisma.contact.findMany({ where: { userId: user.id, id: { in: ids } }, select: { id: true } });
-    const res = await prisma.pipelineEntry.createMany({
-      data: owned.map((c) => ({ userId: user.id, pipelineId: id, contactId: c.id })),
-      skipDuplicates: true,
-    });
+    const res = await importPurchases(user.id, id, ids);
     return NextResponse.json({ added: res.count });
   } catch (e) {
     if (e instanceof NextResponse) return e;

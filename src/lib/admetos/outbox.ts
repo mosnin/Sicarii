@@ -26,6 +26,8 @@ import {
   buildEnvelope,
   contactEventData,
   dealEventData,
+  dealState,
+  formatUrn,
   idempotencyKey,
   type Cause,
   type Envelope,
@@ -274,10 +276,65 @@ export async function queueContactEvents(tx: Db, cfg: BusConfig, changes: readon
   for (let i = 0; i < envelopes.length; i += BATCH) await writeOutboxMany(tx, envelopes.slice(i, i + BATCH));
 }
 
+type OpenDeal = { id: string; contactId: string; updatedAt: Date; stage: PipelineStage };
+
+// Graph links are durable. Publish the stable buyer only. Role changes, notes,
+// monetary details and decision evidence are read through scoped Scalar tools.
+export function openDealEnvelope(orgId: string, entry: OpenDeal) {
+  if (entry.stage === "WON" || entry.stage === "LOST") return null;
+  return buildEnvelope({
+    name: "deal.updated", orgId, kind: "deal", recordId: entry.id, at: entry.updatedAt,
+    data: {
+      object: { is: "work", title: "Opportunity " + entry.id.slice(0, 8), state: dealState(entry.stage) },
+      links: [{ rel: "about", urn: formatUrn("contact", entry.contactId), is: "person" }],
+      revision: entry.updatedAt.getTime(),
+    },
+  });
+}
+
+export async function queueOpenDeals(tx: Db, cfg: BusConfig, userId: string, entries: readonly OpenDeal[]) {
+  if (!entries.length) return;
+  const orgId = await orgForTenant(tx, cfg, userId);
+  if (!orgId) return;
+  for (let offset = 0; offset < entries.length; offset += BATCH) {
+    const envelopes = entries.slice(offset, offset + BATCH).map(e => openDealEnvelope(orgId, e)).filter(e => e !== null);
+    await writeOutboxMany(tx, envelopes);
+  }
+}
+
+// Capture the affected IDs before PostgreSQL cascades a contact or pipeline
+// deletion. A tombstone retires the Graph card only, never a booked outcome.
+export async function removeWithDeals<T>(
+  db: PrismaClient, userId: string, filter: Prisma.PipelineEntryWhereInput,
+  remove: (tx: Prisma.TransactionClient) => Promise<T>,
+) {
+  const cfg = busConfig();
+  if (!cfg) return remove(db);
+  return db.$transaction(async tx => {
+    const orgId = await orgForTenant(tx, cfg, userId);
+    if (!orgId) return remove(tx);
+    const rows = await tx.pipelineEntry.findMany({
+      where: { ...filter, userId }, select: { id: true, updatedAt: true },
+    });
+    const result = await remove(tx);
+    for (let i = 0; i < rows.length; i += BATCH) {
+      await writeOutboxMany(tx, rows.slice(i, i + BATCH).map(row => buildEnvelope({
+        name: "deal.deleted", orgId, kind: "deal", recordId: row.id, data: {},
+        at: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1)),
+      })));
+    }
+    return result;
+  }, { isolationLevel: "Serializable" });
+}
+
 /** Queue an outcome transition or value correction in the same transaction. */
 export async function queueDealEvent(tx: Db, cfg: BusConfig, entryId: string, before: Previous): Promise<void> {
   const envelope = await dealEnvelope(tx, cfg, entryId, before);
-  if (envelope) await writeOutbox(tx, envelope);
+  if (envelope) return writeOutbox(tx, envelope);
+  const entry = await tx.pipelineEntry.findUnique({
+    where: { id: entryId }, select: { userId: true, id: true, contactId: true, stage: true, updatedAt: true },
+  });
+  if (entry && entry.stage !== "WON" && entry.stage !== "LOST") await queueOpenDeals(tx, cfg, entry.userId, [entry]);
 }
 
 const tokens = new TokenCache();
