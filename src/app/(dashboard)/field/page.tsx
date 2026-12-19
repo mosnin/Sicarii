@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ArrowLeft, Delete, SpinnerArc } from "@/components/jiggicons";
 import { playIconSound } from "@/lib/sounds";
+import { PipelineOutlook } from "@/components/dashboard/pipeline-outlook";
+import { OpportunityReview } from "@/components/dashboard/opportunity-review";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -462,6 +464,8 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
   const [name, setName] = useState("");
   const [goal, setGoal] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [revision, setRevision] = useState(0);
+  const [failure, setFailure] = useState("");
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -476,9 +480,15 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
 
   async function patch(entryId: string, body: Record<string, unknown>) {
     setEntries((es) => es.map((e) => (e.id === entryId ? { ...e, ...body } as Entry : e)));
-    await fetch(`/api/pipelines/${id}/entries`, {
+    setFailure("");
+    const result = await fetch(`/api/pipelines/${id}/entries`, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ entryId, ...body }),
-    });
+    }).catch(() => null);
+    setRevision(n => n + 1);
+    if (!result?.ok) {
+      setFailure("Change was not confirmed. Refresh and verify the entry.");
+      await load();
+    }
   }
 
   const move = (e: Entry, dir: -1 | 1) => {
@@ -508,6 +518,8 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
         {goal && <p className="mt-1 text-sm text-muted-foreground">Objective: {goal}</p>}
       </div>
 
+      {failure && <p role="alert" className="text-sm">{failure}</p>}
+      {!loading && entries.length > 0 && <PipelineOutlook key={id + revision} id={id} entries={entries} />}
       {loading ? null : entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">No one in this pipeline yet. It is seeded from the assigned segment on creation.</p>
       ) : (
@@ -534,6 +546,7 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
                   {col.map((e) => (
                     <div
                       key={e.id}
+                      id={"deal-" + e.id} tabIndex={-1}
                       draggable
                       onDragStart={() => setDragId(e.id)}
                       onDragEnd={() => { setDragId(null); setOverStage(null); }}
@@ -549,6 +562,7 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
                         </div>
                         <DealScore value={e.dealScore} onChange={(v) => patch(e.id, { dealScore: v })} />
                       </div>
+                      <OpportunityReview entryId={e.id} onSaved={() => setRevision(n => n + 1)} />
                       <select value={e.conversationStatus} onChange={(ev) => patch(e.id, { conversationStatus: ev.target.value })}
                         className="mt-2 h-7 w-full rounded-[4px] border border-border bg-background px-2 text-xs text-muted-foreground focus:border-primary focus:outline-none">
                         {CONVO.map((c) => <option key={c} value={c}>{c.replace("_", " ").toLowerCase()}</option>)}

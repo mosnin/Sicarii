@@ -837,6 +837,43 @@ CREATE TABLE IF NOT EXISTS "panels" (
     CONSTRAINT "panels_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "campaign_responses" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "responseUrn" TEXT NOT NULL,
+    "boundEntryId" TEXT,
+    "reference" TEXT NOT NULL,
+    "policy" TEXT NOT NULL,
+    "occurredAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "campaign_responses_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "opportunity_reviews" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "actorId" TEXT NOT NULL,
+    "entryId" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "decision" TEXT NOT NULL,
+    "fit" BOOLEAN NOT NULL,
+    "evidence" TEXT,
+    "nextStep" TEXT,
+    "dueAt" TIMESTAMP(3),
+    "objection" TEXT,
+    "responseId" TEXT,
+    "qualifiedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "opportunity_reviews_pkey" PRIMARY KEY ("id")
+);
+
 -- Columns added to tables after they were first created: a no-op on a fresh
 -- database, the catch-up on an older one.
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "firstName" TEXT;
@@ -1087,6 +1124,15 @@ ALTER TABLE "signals" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL
 ALTER TABLE "panels" ADD COLUMN IF NOT EXISTS "authorId" TEXT;
 ALTER TABLE "panels" ADD COLUMN IF NOT EXISTS "authorLabel" TEXT;
 ALTER TABLE "panels" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "campaign_responses" ADD COLUMN IF NOT EXISTS "boundEntryId" TEXT;
+ALTER TABLE "campaign_responses" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "opportunity_reviews" ADD COLUMN IF NOT EXISTS "evidence" TEXT;
+ALTER TABLE "opportunity_reviews" ADD COLUMN IF NOT EXISTS "nextStep" TEXT;
+ALTER TABLE "opportunity_reviews" ADD COLUMN IF NOT EXISTS "dueAt" TIMESTAMP(3);
+ALTER TABLE "opportunity_reviews" ADD COLUMN IF NOT EXISTS "objection" TEXT;
+ALTER TABLE "opportunity_reviews" ADD COLUMN IF NOT EXISTS "responseId" TEXT;
+ALTER TABLE "opportunity_reviews" ADD COLUMN IF NOT EXISTS "qualifiedAt" TIMESTAMP(3);
+ALTER TABLE "opportunity_reviews" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "users_clerkId_key" ON "users"("clerkId");
@@ -1391,6 +1437,21 @@ CREATE UNIQUE INDEX IF NOT EXISTS "signals_userId_dedupeKey_key" ON "signals"("u
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "panels_userId_createdAt_idx" ON "panels"("userId", "createdAt");
 
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "campaign_responses_userId_contactId_occurredAt_idx" ON "campaign_responses"("userId", "contactId", "occurredAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "campaign_responses_userId_responseUrn_key" ON "campaign_responses"("userId", "responseUrn");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "opportunity_reviews_userId_contactId_objection_idx" ON "opportunity_reviews"("userId", "contactId", "objection");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "opportunity_reviews_userId_responseId_idx" ON "opportunity_reviews"("userId", "responseId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "opportunity_reviews_entryId_revision_key" ON "opportunity_reviews"("entryId", "revision");
+
 -- AddForeignKey
 DO $$ BEGIN
   ALTER TABLE "team_members" ADD CONSTRAINT "team_members_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -1631,6 +1692,16 @@ DO $$ BEGIN
   ALTER TABLE "panels" ADD CONSTRAINT "panels_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "campaign_responses" ADD CONSTRAINT "campaign_responses_contactId_fkey" FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "opportunity_reviews" ADD CONSTRAINT "opportunity_reviews_entryId_fkey" FOREIGN KEY ("entryId") REFERENCES "pipeline_entries"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
 -- Vector similarity index for memory recall. Without it every agent turn scans
 -- the user's memory_chunks sequentially. Raw pgvector SQL, not in schema.prisma:
 -- a plain `prisma db push` drops it, `pnpm db:deploy` keeps it. HNSW over
@@ -1691,6 +1762,8 @@ ALTER TABLE "admetos_inbound_events" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "admetos_links" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "signals" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "panels" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "campaign_responses" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "opportunity_reviews" ENABLE ROW LEVEL SECURITY;
 
 -- Any other table this role owns in public, so none is ever left open.
 DO $$

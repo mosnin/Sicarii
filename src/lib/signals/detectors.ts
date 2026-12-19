@@ -28,6 +28,8 @@ import {
   type SignalTarget,
 } from "./core";
 
+import { classifyReply } from "./reply";
+
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 export function targetUrn(t: SignalTarget): string {
@@ -37,8 +39,8 @@ export function targetUrn(t: SignalTarget): string {
 // ── Scalar's own data ────────────────────────────────────────────────────
 
 export interface ContactActivity {
-  emails: { id: string; direction: "INBOUND" | "OUTBOUND"; sentAt: Date | null; createdAt: Date }[];
-  social: { id: string; channel: string; direction: "INBOUND" | "OUTBOUND"; sentAt: Date | null; createdAt: Date }[];
+  emails: { subject?: string | null; body?: string | null; id: string; direction: "INBOUND" | "OUTBOUND"; sentAt: Date | null; createdAt: Date }[];
+  social: { body?: string | null; id: string; channel: string; direction: "INBOUND" | "OUTBOUND"; sentAt: Date | null; createdAt: Date }[];
   calls: { id: string; status: string | null; durationSec: number | null; startedAt: Date | null; createdAt: Date }[];
   deals: { id: string; stage: string; lastActivityAt: Date | null; pipelineName: string }[];
 }
@@ -52,13 +54,18 @@ export function detectFromScalar(target: SignalTarget, a: ContactActivity): Sign
   const out: SignalCandidate[] = [];
   for (const e of a.emails) {
     if (e.direction !== "INBOUND") continue;
-    out.push({ kind: "REPLY", title: "Replied by email", source: conversation, detector: "scalar", observedAt: e.sentAt ?? e.createdAt, ref: `email:${e.id}` });
+    const replyIntent = classifyReply(e);
+    if (replyIntent !== "buying" && replyIntent !== "neutral") continue;
+    out.push({ kind: "REPLY", replyIntent, title: replyIntent === "buying" ? "Buyer request by email" : "Replied by email", source: conversation, detector: "scalar", observedAt: e.sentAt ?? e.createdAt, ref: `email:${e.id}` });
   }
   for (const m of a.social) {
     if (m.direction !== "INBOUND") continue;
+    const replyIntent = classifyReply(m);
+    if (replyIntent !== "buying" && replyIntent !== "neutral") continue;
     out.push({
       kind: "REPLY",
-      title: `Replied on ${CHANNEL_WORDS[m.channel] ?? "a social channel"}`,
+      replyIntent,
+      title: `${replyIntent === "buying" ? "Buyer request" : "Replied"} on ${CHANNEL_WORDS[m.channel] ?? "a social channel"}`,
       source: conversation,
       detector: "scalar",
       observedAt: m.sentAt ?? m.createdAt,

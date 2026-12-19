@@ -310,6 +310,7 @@ export function checkSignature(
 
 /** The attributes Scalar reads. Unsigned input until checkSignature says ok. */
 export interface InboundEnvelope {
+  time?: string;
   id: string;
   type: string;
   orgid: string;
@@ -347,6 +348,7 @@ export function parseEnvelope(rawBody: string): InboundEnvelope | null {
     type,
     orgid,
     source: str(e.source) ?? undefined,
+    time: str(e.time) ?? undefined,
     subject: str(e.subject) ?? undefined,
     data,
     correlationid: str(e.correlationid) ?? undefined,

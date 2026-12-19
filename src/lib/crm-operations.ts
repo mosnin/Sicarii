@@ -3,6 +3,7 @@
 // server, the in-app agent) goes through here so behavior and ownership checks
 // stay identical everywhere. All functions are scoped to a userId.
 
+import { classifyReply, isEngaged } from "@/lib/signals/reply";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { cardChanged, queueContactEvent, withEvents } from "@/lib/admetos/outbox";
@@ -742,7 +743,7 @@ export async function saveSocialMessage(userId: string, input: SocialMessageInpu
   if (recordsSend) await assertVariantOwned(userId, input.variantId!);
 
   const { contactId, variantId, ...rest } = input;
-  const becomesReplied = input.direction === "INBOUND" && contact.status === "CONTACTED";
+  const becomesReplied = input.direction === "INBOUND" && contact.status === "CONTACTED" && isEngaged(classifyReply(input));
   const touch: Prisma.ContactUncheckedUpdateInput =
     input.direction === "OUTBOUND"
       ? {

@@ -347,3 +347,25 @@ describe("dismissBreakupDraft (the owner path)", () => {
     expect(result.status).toBe("DISMISSED");
   });
 });
+
+describe("inbound contact restrictions", () => {
+  it("checks email before generating or charging for a breakup draft", async () => {
+    vi.mocked(prisma.contactEmail.findMany).mockResolvedValueOnce([{ body: "Remove me please" }] as never);
+    await expect(generateBreakupDraft(OWNER, CONTACT_ID)).rejects.toMatchObject({ status: 409 });
+    expect(spendCredits).not.toHaveBeenCalled();
+    expect(prisma.breakupDraft.create).not.toHaveBeenCalled();
+  });
+
+  it("checks again for a social opt out after drafting", async () => {
+    vi.mocked(prisma.contactSocialMessage.findMany).mockResolvedValueOnce([{ body: "Please stop" }] as never);
+    await expect(approveBreakupDraft(OWNER, DRAFT_ID)).rejects.toMatchObject({ status: 409 });
+    expect(prisma.breakupDraft.update).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("requires review when older messages cannot be ruled out", async () => {
+    vi.mocked(prisma.contactEmail.findMany).mockResolvedValueOnce(Array(201).fill({ body: "ok" }));
+    await expect(approveBreakupDraft(OWNER, DRAFT_ID)).rejects.toMatchObject({ status: 409 });
+    expect(prisma.breakupDraft.update).not.toHaveBeenCalled();
+  });
+});

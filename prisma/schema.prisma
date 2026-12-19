@@ -291,6 +291,7 @@ model GeocodeCache {
 
 // A person/company in the CRM. Agents discover, enrich, and operate on these.
 model Contact {
+  campaignResponses CampaignResponse[]
   id     String @id @default(uuid())
   userId String // owner (the Scalar account this contact belongs to)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -722,6 +723,7 @@ enum ConversationStatus {
 }
 
 model PipelineEntry {
+  opportunityReviews OpportunityReview[]
   id                 String             @id @default(uuid())
   userId             String
   pipelineId         String
@@ -1401,4 +1403,48 @@ model Panel {
 
   @@index([userId, createdAt])
   @@map("panels")
+}
+
+// An opaque receipt for a shared response with a separate attribution grant.
+model CampaignResponse {
+  id           String   @id @default(uuid())
+  userId       String
+  orgId        String
+  contactId    String
+  contact      Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  responseUrn  String
+  boundEntryId String?
+  reference    String
+  policy       String
+  occurredAt   DateTime
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, responseUrn])
+  @@index([userId, contactId, occurredAt])
+  @@map("campaign_responses")
+}
+
+// Decision history. Message bodies and names stay out of these records.
+model OpportunityReview {
+  id           String        @id @default(uuid())
+  userId       String
+  actorId      String
+  entryId      String
+  entry        PipelineEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  contactId    String
+  revision     Int
+  decision     String
+  fit          Boolean
+  evidence     String?
+  nextStep     String?
+  dueAt        DateTime?
+  objection    String?
+  responseId   String?
+  qualifiedAt  DateTime?
+  createdAt    DateTime      @default(now())
+
+  @@unique([entryId, revision])
+  @@index([userId, contactId, objection])
+  @@index([userId, responseId])
+  @@map("opportunity_reviews")
 }
