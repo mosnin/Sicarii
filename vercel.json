@@ -5,7 +5,8 @@
   "outputDirectory": ".next",
   "git": {
     "deploymentEnabled": {
-      "claude/*": false
+      "claude/*": false,
+      "codex/podiumcustomers01": false
     }
   }
 }
