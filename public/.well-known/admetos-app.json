@@ -3,20 +3,20 @@
   "id": "scalar",
   "name": "Scalar",
   "description": "The CRM your agents run: leads, enrichment, deals and email relationships, operated over MCP.",
-  "homepage": "https://tryscalar.xyz",
+  "homepage": "https://www.tryscalar.xyz",
   "publisher": {
     "name": "Admetos",
-    "url": "https://tryscalar.xyz",
+    "url": "https://www.tryscalar.xyz",
     "firstParty": true
   },
   "auth": {
     "redirectUris": [
-      "https://tryscalar.xyz/api/auth/admetos/callback"
+      "https://www.tryscalar.xyz/api/auth/admetos/callback"
     ],
     "postLogoutRedirectUris": [
-      "https://tryscalar.xyz/"
+      "https://www.tryscalar.xyz/"
     ],
-    "backchannelLogoutUri": "https://tryscalar.xyz/api/auth/admetos/backchannel-logout",
+    "backchannelLogoutUri": "https://www.tryscalar.xyz/api/auth/admetos/backchannel-logout",
     "scopes": [
       "openid",
       "profile",
@@ -39,7 +39,7 @@
     }
   },
   "mcp": {
-    "url": "https://tryscalar.xyz/api/mcp/mcp",
+    "url": "https://www.tryscalar.xyz/api/mcp/mcp",
     "tools": [
       {
         "name": "list_entities",
@@ -427,43 +427,43 @@
     "subscribes": [
       {
         "filter": "com.admetos.tellme.response.submitted",
-        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+        "endpoint": "https://www.tryscalar.xyz/api/webhooks/admetos"
       },
       {
         "filter": "com.admetos.accounts.member.removed",
-        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+        "endpoint": "https://www.tryscalar.xyz/api/webhooks/admetos"
       },
       {
         "filter": "com.admetos.accounts.member.role_changed",
-        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+        "endpoint": "https://www.tryscalar.xyz/api/webhooks/admetos"
       },
       {
         "filter": "com.admetos.accounts.person.erased",
-        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+        "endpoint": "https://www.tryscalar.xyz/api/webhooks/admetos"
       },
       {
         "filter": "com.admetos.accounts.installation.removed",
-        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+        "endpoint": "https://www.tryscalar.xyz/api/webhooks/admetos"
       },
       {
         "filter": "com.admetos.accounts.organization.deleted",
-        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+        "endpoint": "https://www.tryscalar.xyz/api/webhooks/admetos"
       },
       {
         "filter": "com.admetos.accounts.agent.revoked",
-        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+        "endpoint": "https://www.tryscalar.xyz/api/webhooks/admetos"
       },
       {
         "filter": "com.admetos.govern.agent.status_changed",
-        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+        "endpoint": "https://www.tryscalar.xyz/api/webhooks/admetos"
       },
       {
         "filter": "com.admetos.govern.agent.deleted",
-        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+        "endpoint": "https://www.tryscalar.xyz/api/webhooks/admetos"
       },
       {
         "filter": "com.admetos.accounts.signing_key.retired",
-        "endpoint": "https://tryscalar.xyz/api/webhooks/admetos"
+        "endpoint": "https://www.tryscalar.xyz/api/webhooks/admetos"
       }
     ]
   },
@@ -471,31 +471,31 @@
     {
       "kind": "contact",
       "is": "person",
-      "url": "https://tryscalar.xyz/crm/{id}",
+      "url": "https://www.tryscalar.xyz/crm/{id}",
       "description": "A person you work with outside the workspace."
     },
     {
       "kind": "company",
       "is": "organization",
-      "url": "https://tryscalar.xyz/crm/entity/{id}",
+      "url": "https://www.tryscalar.xyz/crm/entity/{id}",
       "description": "A company or customer account."
     },
     {
       "kind": "deal",
       "is": "work",
-      "url": "https://tryscalar.xyz/o/deal/{id}",
+      "url": "https://www.tryscalar.xyz/o/deal/{id}",
       "description": "A contact in a pipeline, from first touch to won or lost."
     },
     {
       "kind": "conversation",
       "is": "thread",
-      "url": "https://tryscalar.xyz/crm/{id}#conversations",
+      "url": "https://www.tryscalar.xyz/crm/{id}#conversations",
       "description": "Every email and social message with one contact, as one thread."
     },
     {
       "kind": "claim",
       "is": "claim",
-      "url": "https://tryscalar.xyz/o/claim/{id}",
+      "url": "https://www.tryscalar.xyz/o/claim/{id}",
       "description": "That an agent's enrichment of a contact or company stands; refuted when a person corrects it."
     }
   ],

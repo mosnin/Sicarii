@@ -26,7 +26,7 @@ export const ADMETOS_LOGIN_PATH = `${ADMETOS_ROUTE_PREFIX}/login`;
 export const ADMETOS_LOGOUT_PATH = `${ADMETOS_ROUTE_PREFIX}/logout`;
 export const ADMETOS_BACKCHANNEL_PATH = `${ADMETOS_ROUTE_PREFIX}/backchannel-logout`;
 
-const DEFAULT_SITE = "https://tryscalar.xyz";
+const DEFAULT_SITE = "https://www.tryscalar.xyz";
 
 export interface AdmetosConfig {
   /** No trailing slash; must equal the discovery document's `issuer`. */

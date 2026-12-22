@@ -1,7 +1,7 @@
 import { SignIn } from "@clerk/nextjs";
 import { redirect } from "next/navigation";
 import { AdmetosSignIn } from "@/components/auth/admetos-sign-in";
-import { isAdmetosEnabled, safeRedirectPath, siteOrigin } from "@/lib/admetos/config";
+import { ADMETOS_LOGIN_PATH, isAdmetosEnabled, safeRedirectPath, siteOrigin } from "@/lib/admetos/config";
 import { getAuthContextOrNull } from "@/lib/auth-utils";
 import { clerkAppearance } from "@/lib/clerk-appearance";
 
@@ -24,11 +24,15 @@ export default async function SignInPage({
     const redirectUrl = one(params.redirect_url);
     // Already signed in: go where the person was headed.
     if (await getAuthContextOrNull()) redirect(safeRedirectPath(redirectUrl, siteOrigin()));
+    if (!params.error) {
+      const next = safeRedirectPath(redirectUrl, siteOrigin());
+      redirect(`${ADMETOS_LOGIN_PATH}?redirect_url=${encodeURIComponent(next)}`);
+    }
     return <AdmetosSignIn redirectUrl={redirectUrl} error={one(params.error)} />;
   }
 
   return (
-    <div className="w-full min-w-0 overflow-hidden rounded-[8px] border border-border bg-card p-4 sm:p-6">
+    <div className="w-full min-w-0">
       <SignIn
         forceRedirectUrl="/api/auth/signed-in"
         signUpUrl="/sign-up"
