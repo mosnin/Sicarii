@@ -39,8 +39,8 @@ flowchart TD
 | Decision | Human path | Agent or service path | Evidence and limits |
 |---|---|---|---|
 | Who can act? | Sign in, switch workspace, Settings, Agent | Admetos bearer, Scalar OAuth or scoped key | [Auth](../admetos.md). Validate a real organization switch, role downgrade, uninstall, key rotation and sign-out before launch. |
-| What is the objective? | Sales desk, Projects | sales_project, sales_enqueue, sales_work | [Work](../../src/lib/sales/work.ts). Stable keys, bounded slots, state counts and cursors. See the [paired scheduling study](queue-experiment.md). Operators pause or resize projects. |
-| Who owns the next step? | Claim next, Report, Requeue | sales_claim, sales_finish | A claim is an expiring lease. A worker supplies the revision and a concise result. Expired leases appear under review immediately. The next claim persists the hold. Reconcile side effects before release. |
+| What is the objective? | Sales desk, Projects | sales_project, sales_enqueue, sales_work | [Project guide](../operations/projects.md). Acyclic prerequisites, state counts, slot comparisons and a critical path via sales_plan. See the [paired scheduling study](queue-experiment.md). Operators pause or resize projects. |
+| Who owns the next step? | Claim next, Report, Requeue | sales_task, sales_claim, sales_renew, sales_finish, sales_report | A claim is an expiring lease. A worker supplies the revision and a concise result. Expired leases appear under review immediately. The next claim persists the hold. Reconcile side effects before release. |
 | What can we spend? | Research, Edit limits, Request history | sales_budget and Admetos approval | [Research policy](../operations/research.md). Shared daily cap, agent share, per-request ceiling and unreconciled holds. Admetos owns the wallet. |
 | Which people match? | Sales desk, Research | sales_prospects | [Treg](../../src/lib/sales/treg.ts) through Admetos Research. Exact employer domain and full name on enrichment. Display only matching work email. Review the receipt and identity before a separate CRM write. |
 | Which facts are reliable? | CRM, Knowledge, Offer and product | sales_sources, get_provenance | [Approved sources](../../src/lib/sales/knowledge.ts) expire or can be revoked. Re-review older drafts when facts change. |
@@ -52,7 +52,7 @@ flowchart TD
 
 ## Admetos integration
 
-The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 148 tools, 12 published event types, ten subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
+The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 152 tools, 12 published event types, eleven subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
 
 | Product or service | Implemented boundary | What must still be proven |
 |---|---|---|
@@ -61,8 +61,9 @@ The [installation manifest](../../public/.well-known/admetos-app.json) is author
 | TellMe | Signed response intake, deduplication, consent and attribution | Replay an accepted submission and its withdrawal. Confirm suppression and one resulting attribution. |
 | Podium | [Advisory evaluator](../../src/lib/commercial/podium.ts) binds a commercial review to a turn, revision, grant and account. | Confirm a real authorized resolver and delivery path. A call ending grants no authority to email. |
 | Marketer, reporting and other consumers | Signed opportunity and deal events, including won, lost, corrected and reopened | Replay under the same deal identity with a newer revision. Require the consumer to replace the previous amount and acknowledge the correction. |
+| Glove | [CRM handoff](../../src/lib/admetos/glove.ts). A verified person with explicit company evidence can link to a demo. Newer revisions supersede older activity. | Refresh the subscription, confirm the two-way link and replay a cancellation before a late reschedule. Keep demo activity separate from marketing permission. |
 | Operate, Stored and shared context | Optional destinations for related work and explicitly permitted context | Demonstrate consent, stable links, revocation and deletion before treating a handoff as connected. |
-| Neo4j Aura | [Projection](../../src/lib/sales/graph.ts) contains hashed workspace, project and task identifiers plus revision and state. Postgres owns all decisions. | Enable only with retention and deletion rules, uniqueness constraints, backlog monitoring and a rebuild procedure. There is no general graph query tool for agents. |
+| Neo4j Aura | [Projection](../../src/lib/sales/graph.ts) contains hashed workspace, project and task identifiers plus prerequisite links, revision, generation and state. Postgres owns all decisions. | Enable only with retention and deletion rules, uniqueness constraints, backlog monitoring and a rebuild procedure. There is no general graph query tool for agents. |
 
 ## Fleet contract
 
@@ -92,7 +93,7 @@ Individual operators can begin with one slot and manual approval. For a team, se
 
 ## Signed sales journey
 
-The [isolated lab](../operations/research.md#run-the-isolated-journey) exercises Accounts, the gateway, Research, Billing, the event bus and an optional Marketer database. A synthetic seller approves a match, a signed agent claims work, and a replayed form creates one sales record. A correction and a reopening change the outcome. Reversed, repeated deliveries leave Marketer with the latest revision. Revocation holds unfinished tasks and stops new calls. The test provider returns a fixture. The ledger is local. A production installation still needs its own client, grants, funded wallet, collector and provider receipts.
+The [isolated lab](../../scripts/admetos-lab/README.md) exercises Accounts, the gateway, Research, Billing, the event bus and an optional Marketer database. A synthetic seller approves a match, a signed agent claims work, and a replayed form creates one sales record. A correction and a reopening change the outcome. Reversed, repeated deliveries leave Marketer with the latest revision. Revocation holds unfinished tasks and stops new calls. The test provider returns a fixture. The ledger is local. A production installation still needs its own client, grants, funded wallet, collector and provider receipts.
 
 ## Reproduce the checks
 

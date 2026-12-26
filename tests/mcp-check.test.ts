@@ -88,6 +88,9 @@ afterAll(async () => {
 const handler: typeof fetch = async (input, init) => mcpPost(new Request(input, init));
 
 /** A workspace with an owner signed in through Admetos, and a contact and a company made through the MCP itself. */
+const projectId = randomUUID();
+const taskId = randomUUID();
+const parentId = randomUUID();
 async function seed() {
   resetKeyCaches();
   const db = new FakeDb();
@@ -102,6 +105,25 @@ async function seed() {
     sid: `sid_${randomUUID()}`,
     org: { ...TEST_ORG, slug: TEST_ORG.id, role: TEST_ORG.role as "owner" | "admin" | "member" },
     expiresAt: new Date(Date.now() + 3600_000),
+  });
+  // Include actual dependent rows in the transaction client. A read-only
+  // check must exercise both the plan and its evidence, without any writes.
+  const userId = db.t.workspaces[0].workspaceId;
+  const now = new Date();
+  const project = { id:projectId, name:"Test", slots:2, paused:false, updatedAt:now, revision:0 };
+  const parent = { id:parentId, requestKey:"verify", title:"Verify company", kind:"research", state:"ready", estimateSeconds:10, leaseUntil:null, dueAt:null };
+  const child = { ...parent, id:taskId, requestKey:"review", title:"Review evidence", state:"waiting", kind:"review" };
+  Object.assign(client, {
+    salesProject: {
+      findFirst: async ({where}:{where:{id:string;userId:string}}) => where.id===projectId && where.userId===userId ? project:null,
+      findMany: async ({where}:{where:{userId:string}}) => where.userId===userId ? [{...project,_count:{tasks:2}}] : [],
+    },
+    salesTask: {
+      findMany: async () => [parent,child],
+      findFirst: async ({where}:{where:{id:string;projectId:string}}) => where.id===taskId && where.projectId===projectId ?
+        {...child,prerequisites:[{required:parent}],dependents:[],_count:{dependents:0},receipts:[{state:"waiting",actor:"human:fixture",revision:0,createdAt:now}]} : null,
+    },
+    salesTaskDependency: { findMany:async()=>[{taskId,requiredId:parentId}] },
   });
   return db;
 }
@@ -139,6 +161,8 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
       target: { url: MCP_URL, fetch: handler, token },
       readTools: readToolsFromManifest(manifest),
       fixtures: {
+        sales_task: { projectId, taskId },
+        sales_plan: { projectId },
         get_entity: { id: entityId },
         get_contact: { id: contactId },
         list_emails: { contactId },

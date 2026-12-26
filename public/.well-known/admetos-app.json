@@ -638,6 +638,24 @@
         "compensation": "manual"
       },
       {
+        "name": "sales_task",
+        "effect": "read"
+      },
+      {
+        "name": "sales_plan",
+        "effect": "read"
+      },
+      {
+        "name": "sales_renew",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_report",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
         "name": "sales_sources",
         "effect": "read"
       },

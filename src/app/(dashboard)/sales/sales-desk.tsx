@@ -13,23 +13,16 @@ import { Briefcase } from "@/components/jiggicons";
 import { ResearchControls, type Balance, type Reply } from "./research-controls";
 import styles from "./sales.module.css";
 
-type Project = { id: string; name: string; paused: boolean; slots: number; _count: { tasks: number } };
-type Task = {
-  id: string;
-  title: string;
-  kind: string;
-  state: string;
-  mine: boolean;
-  revision: number;
-  result?: string;
-  leaseUntil?: string;
-};
+import { TaskComposer, TaskRows, labels, taskKinds, type Task, type Project } from "./project-forms";
+import { Capacity, TaskPanel } from "./project-insights";
+import ui from "./projects.module.css";
 type Entry = { id: string; address: string; domain: string; state: string };
 type Snapshot = {
   admin: boolean;
   projects?: Project[];
   project?: Project;
   counts?: Record<string, number>;
+  active?: number;
   tasks?: Task[];
   next?: string;
   domains?: Entry[];
@@ -45,6 +38,9 @@ type Result = Reply & {
   id?: string;
   records?: { type: string; name: string; value: string }[];
   tasks?: Task[];
+  added?: number;
+  duplicates?: number;
+  unlocked?: number;
   cents?: number;
   domain?: string;
 };
@@ -54,12 +50,6 @@ const tabs = [
   ["sources", "Knowledge"],
   ["domains", "Domains"],
 ];
-const labels: Record<string, string> = {
-  ready: "Ready",
-  leased: "In progress",
-  held: "Needs review",
-  done: "Done",
-};
 const states = Object.keys(labels);
 const key = () => crypto.randomUUID();
 const date = (s: string) =>
@@ -77,15 +67,28 @@ export function SalesDesk({ preferenceKey, stream }: { preferenceKey: string; st
   const view = tabs.find(([id]) => id === search.get("view"))?.[0] ?? "projects";
   const projectId = search.get("projectId") ?? "";
   const state = search.get("state") ?? "";
+  const q = search.get("q")?.trim() ?? "";
+  const kind = search.get("kind") ?? "";
+  const owner = search.get("owner") === "me" ? "me" : "";
+  const task = search.get("task") ?? "";
   const cursor = search.get("cursor") ?? "";
   const query: Record<string, string> =
     view !== "projects"
       ? { view }
-      : { ...(projectId ? { projectId } : {}), ...(state ? { state } : {}), ...(cursor ? { cursor } : {}) };
+      : {
+          ...(projectId
+            ? { projectId, order: cursor && !cursor.startsWith("a1.") ? "stable" : "action" }
+            : {}),
+          ...(q ? { q } : {}),
+          ...(kind ? { kind } : {}),
+          ...(owner ? { owner } : {}),
+          ...(state ? { state } : {}),
+          ...(cursor ? { cursor } : {}),
+        };
   return (
     <Desk
       key={JSON.stringify([query, preferenceKey])}
-      {...{ projectId, state, view, cursor, preferenceKey, stream }}
+      {...{ projectId, state, view, cursor, preferenceKey, stream, q, kind, owner, task }}
       query={new URLSearchParams(query).toString()}
     />
   );
@@ -93,6 +96,10 @@ export function SalesDesk({ preferenceKey, stream }: { preferenceKey: string; st
 
 function Desk({
   view,
+  q,
+  kind,
+  owner,
+  task,
   projectId,
   state,
   cursor,
@@ -101,6 +108,10 @@ function Desk({
   stream,
 }: {
   view: string;
+  q: string;
+  kind: string;
+  owner: string;
+  task: string;
   projectId: string;
   state: string;
   cursor: string;
@@ -114,7 +125,27 @@ function Desk({
   const [problem, setProblem] = useState("");
   const [notice, setNotice] = useState("");
   const [open, setOpen] = useState(false);
-  const [edit, setEdit] = useState("");
+  const [plan, preview] = useState(false);
+  const [selected, attach] = useState<Task>();
+  const claimKey = useRef("");
+  function show(id: string) {
+    const params = new URLSearchParams(window.location.search);
+    if (id) params.set("task", id);
+    else params.delete("task");
+    window.history.replaceState(null, "", studio + "?" + params.toString());
+  }
+  async function claimNext() {
+    claimKey.current ||= key();
+    const result = await act(
+      "claim",
+      { projectId, count: 1, requestKey: claimKey.current, ...(kind ? { kind } : {}) },
+      "Task assigned to you.",
+    );
+    if (result) {
+      claimKey.current = "";
+      if (result.tasks?.length) show(result.tasks[0].id);
+    }
+  }
   const [reply, setReply] = useState<Result>();
   const [quote, setQuote] = useState<Quote & { id: string }>();
   const [version, setVersion] = useState(0);
@@ -236,13 +267,19 @@ function Desk({
       else setQuote(undefined);
       if (action !== "prospects") setReply(result);
       setNotice(
-        action === "claim" && !result.tasks?.length
-          ? "No work available. Check the slot limit."
-          : action === "prospects" && result.replayed
-            ? "Existing receipt reused. No new charge."
-            : message,
+        action === "batch" && result.added !== undefined
+          ? result.added +
+              " added" +
+              (result.duplicates ? ", " + result.duplicates + " already in the project." : ".")
+          : action === "finish" && result.unlocked
+            ? "Result recorded. " + result.unlocked + " ready."
+            : action === "claim" && !result.tasks?.length
+              ? "No work available. Check the slot limit."
+              : action === "prospects" && result.replayed
+                ? "Existing receipt reused. No new charge."
+                : message,
       );
-      setEdit("");
+      attach(undefined);
       setOpen(false);
       requestKey.current = "";
       if (action !== "quote") {
@@ -263,7 +300,6 @@ function Desk({
     }
   }
   function submit(e: FormEvent<HTMLFormElement>) {
-    const form = e.currentTarget;
     const f = formData(e);
     const value = (k: string) => field(f, k);
     if (!requestKey.current) requestKey.current = key();
@@ -286,25 +322,66 @@ function Desk({
         { key: request, name: value("name"), slots: Number(value("slots")) },
         "Project created.",
       );
-    else
-      void act(
-        "batch",
-        {
-          projectId,
-          tasks: value("titles")
-            .split("\n")
-            .filter((t) => t.trim())
-            .map((title, i) => ({ title, kind: value("kind"), key: request + "-" + i })),
-        },
-        "Tasks queued.",
-      ).then((r) => {
-        if (r) form.reset();
-      });
   }
   const p = snap?.project;
   const total = Object.values(snap?.counts ?? {}).reduce((a, b) => a + b, 0);
   const next = snap?.next;
-  const base = { ...(projectId ? { projectId } : {}), ...(state ? { state } : {}) };
+  const filters = {
+    ...(projectId ? { projectId } : {}),
+    ...(kind ? { kind } : {}),
+    ...(owner ? { owner } : {}),
+    ...(q ? { q } : {}),
+  };
+  const base = { ...filters, ...(state ? { state } : {}) };
+  function adjust(name: string, value: string) {
+    const params = new URLSearchParams(base);
+    if (value) params.set(name, value);
+    else params.delete(name);
+    window.history.replaceState(null, "", studio + "?" + params.toString());
+  }
+  const filterForm = (
+    <form
+      className={ui.search}
+      onSubmit={(e) => {
+        e.preventDefault();
+        adjust("q", field(new FormData(e.currentTarget), "q"));
+      }}
+    >
+      <Input
+        name="q"
+        type="search"
+        maxLength={80}
+        defaultValue={q}
+        placeholder={p ? "Find a task" : "Find a project"}
+        aria-label={p ? "Search tasks" : "Search projects"}
+      />
+      <Button type="submit" variant="outline" size="sm">
+        Search
+      </Button>
+      {p && (
+        <>
+          <select aria-label="Filter task type" value={kind} onChange={(e) => adjust("kind", e.target.value)}>
+            <option value="">All types</option>
+            {Object.entries(taskKinds).map(([value, name]) => (
+              <option value={value} key={value}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-pressed={owner === "me"}
+            onClick={() => adjust("owner", owner ? "" : "me")}
+          >
+            Assigned to me
+          </Button>
+        </>
+      )}
+      {(q || kind || owner) && <Link href={p ? link({ projectId }) : studio}>Clear filters</Link>}
+    </form>
+  );
   const label =
     view === "sources"
       ? "Approve fact"
@@ -405,8 +482,19 @@ function Desk({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => void act("claim", { projectId, count: 1 }, "Task assigned to you.")}
-                  disabled={p.paused || !snap.counts?.ready || (snap.counts.leased ?? 0) >= p.slots}
+                  onClick={() => void claimNext()}
+                  disabled={
+                    p.paused ||
+                    !snap.counts?.ready ||
+                    !!owner ||
+                    !!q ||
+                    (snap.active ?? snap.counts.leased ?? 0) >= p.slots
+                  }
+                  title={
+                    q || owner
+                      ? "Clear search and assignment filters or open a specific task to claim it."
+                      : undefined
+                  }
                 >
                   Claim next
                 </Button>
@@ -416,7 +504,10 @@ function Desk({
                   variant="outline"
                   size="sm"
                   className={styles.primary}
-                  onClick={() => setOpen((o) => !o)}
+                  onClick={() => {
+                    setOpen((o) => !o);
+                    attach(undefined);
+                  }}
                 >
                   {open ? "Cancel" : label}
                 </Button>
@@ -433,7 +524,10 @@ function Desk({
               updated={last}
             />
           )}
-          {open && view !== "research" && (
+          {open && p && (
+            <TaskComposer key={selected?.id ?? "new"} act={act} projectId={projectId} selected={selected} />
+          )}
+          {open && !p && view !== "research" && (
             <form className={styles.form} onSubmit={submit}>
               {view === "sources" ? (
                 <>
@@ -461,28 +555,6 @@ function Desk({
                     <Input name="domain" required placeholder="example.com" />
                   </label>
                 </>
-              ) : p ? (
-                <>
-                  <label className={styles.full}>
-                    One task per line, up to 100
-                    <Textarea
-                      name="titles"
-                      required
-                      rows={4}
-                      placeholder="Review the referral source for Example Co."
-                    />
-                  </label>
-                  <label>
-                    Task type
-                    <select name="kind">
-                      {["research", "qualify", "draft", "review", "follow_up"].map((k) => (
-                        <option value={k} key={k}>
-                          {k.replace("_", " ")}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </>
               ) : (
                 <>
                   <label>
@@ -506,6 +578,7 @@ function Desk({
               </Button>
             </form>
           )}
+          {view === "projects" && !p && filterForm}
           {view === "projects" && !p && (
             <div className={styles.list}>
               <div className={styles.head}>
@@ -523,17 +596,31 @@ function Desk({
                 </Link>
               ))}
               {!snap.projects?.length && (
-                <p>Create a project to share work and limit how many tasks can run at once.</p>
+                <p>
+                  {q
+                    ? "No projects match this search."
+                    : "Create a project to share work and limit how many tasks can run at once."}
+                </p>
               )}
             </div>
           )}
           {p && (
             <>
-              <div className={styles.row}>
+              <div className={styles.row} data-project-controls>
                 <Link href={studio}>All projects</Link>
                 <span className={styles.meta}>
-                  {p.paused ? "Paused" : "Open"} · {snap.counts?.leased ?? 0} of {p.slots} slots in use
+                  {p.paused ? "Paused" : "Open"} · {snap.active ?? snap.counts?.leased ?? 0} of {p.slots}{" "}
+                  slots in use
                 </span>
+                <Button
+                  variant="outline"
+                  type="button"
+                  size="sm"
+                  aria-expanded={plan}
+                  onClick={() => preview(!plan)}
+                >
+                  {plan ? "Hide capacity" : "Capacity"}
+                </Button>
                 {snap.admin && (
                   <>
                     <label>
@@ -544,7 +631,12 @@ function Desk({
                         onChange={(e) =>
                           void act(
                             "configure",
-                            { projectId, paused: p.paused, slots: Number(e.target.value) },
+                            {
+                              projectId,
+                              revision: p.revision,
+                              paused: p.paused,
+                              slots: Number(e.target.value),
+                            },
                             "Limit updated.",
                           )
                         }
@@ -560,7 +652,7 @@ function Desk({
                       onClick={() =>
                         void act(
                           "configure",
-                          { projectId, paused: !p.paused, slots: p.slots },
+                          { projectId, revision: p.revision, paused: !p.paused, slots: p.slots },
                           p.paused
                             ? "Claims resumed."
                             : "New claims paused. Existing leases can still report.",
@@ -572,105 +664,52 @@ function Desk({
                   </>
                 )}
               </div>
+              {plan && (
+                <Capacity
+                  project={p}
+                  admin={snap.admin}
+                  act={act}
+                  show={show}
+                  version={JSON.stringify([p.revision, snap.counts, version])}
+                />
+              )}
+              {filterForm}
               <nav aria-label="Filter tasks">
                 {["", ...states].map((s) => (
                   <Link
                     key={s}
                     aria-current={s === state ? "page" : undefined}
-                    href={link(s ? { projectId, state: s } : { projectId })}
+                    href={link(s ? { ...filters, state: s } : filters)}
                   >
                     {labels[s] ?? "All"} <span>{s ? (snap.counts?.[s] ?? 0) : total}</span>
                   </Link>
                 ))}
               </nav>
               <div className={styles.list}>
-                {snap.tasks?.map((t) => (
-                  <div key={t.id}>
-                    <div className={styles.item}>
-                      <span className={styles.status} data-state={t.state}>
-                        {labels[t.state]}
-                      </span>
-                      <div>
-                        <strong>{t.title}</strong>
-                        {t.result && <p>{t.result}</p>}
-                        {t.leaseUntil && (
-                          <p>
-                            {t.mine ? "Yours" : "Assigned"} until{" "}
-                            {new Date(t.leaseUntil).toLocaleTimeString()}
-                          </p>
-                        )}
-                      </div>
-                      <span className={styles.meta}>{t.kind.replace("_", " ")}</span>
-                      {t.mine && t.state === "leased" && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setEdit(edit === t.id ? "" : t.id)}
-                        >
-                          Report
-                        </Button>
-                      )}
-                      {snap.admin && t.state === "held" && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            if (
-                              confirm(
-                                "Have you checked for prior sends, charges and other effects? This returns the task to the queue.",
-                              )
-                            )
-                              void act(
-                                "release",
-                                { projectId, taskId: t.id, revision: t.revision },
-                                "Task returned to queue.",
-                              );
-                          }}
-                        >
-                          Requeue
-                        </Button>
-                      )}
-                    </div>
-                    {edit === t.id && t.mine && t.state === "leased" && (
-                      <form
-                        className={styles.form}
-                        onSubmit={(e) => {
-                          const f = formData(e);
-                          void act(
-                            "finish",
-                            {
-                              projectId,
-                              taskId: t.id,
-                              revision: t.revision,
-                              state: field(f, "state"),
-                              result: field(f, "result"),
-                            },
-                            "Result recorded.",
-                          );
-                        }}
-                      >
-                        <label>
-                          Evidence or blocker
-                          <Input name="result" required maxLength={600} />
-                        </label>
-                        <label>
-                          Result
-                          <select name="state">
-                            <option value="done">Done</option>
-                            <option value="held">Needs review</option>
-                          </select>
-                        </label>
-                        <Button variant="outline" size="sm">
-                          Save result
-                        </Button>
-                      </form>
-                    )}
-                  </div>
-                ))}
+                {!!snap.tasks?.length && <TaskRows rows={snap.tasks} admin={snap.admin} show={show} />}
+                <TaskPanel
+                  id={task}
+                  project={p}
+                  version={last}
+                  admin={snap.admin}
+                  act={act}
+                  problem={problem}
+                  show={show}
+                  close={() => show("")}
+                  busy={busy}
+                  attach={(t) => {
+                    show("");
+                    attach(t);
+                    setOpen(true);
+                    window.requestAnimationFrame(() =>
+                      document.querySelector<HTMLTextAreaElement>('textarea[name="titles"]')?.focus(),
+                    );
+                  }}
+                />
                 {!snap.tasks?.length && (
                   <p>
-                    {state
-                      ? "No tasks in this state."
+                    {state || q || owner || kind
+                      ? "No tasks match these filters."
                       : "Add your first tasks. People and agents can claim work for 15 minutes."}
                   </p>
                 )}

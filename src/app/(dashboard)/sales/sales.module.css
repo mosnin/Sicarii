@@ -258,6 +258,23 @@
   .desk nav {
     gap: 14px;
   }
+  .desk nav[aria-label="Filter tasks"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 6px;
+    row-gap: 0;
+    font-size: 12px;
+  }
+  .desk nav[aria-label="Filter tasks"] a {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 8px 4px;
+    white-space: normal;
+  }
+  .desk nav[aria-label="Filter tasks"] a[aria-current] {
+    background: var(--surface-2);
+  }
   .desk h1 {
     font-size: 18px;
   }
@@ -292,5 +309,25 @@
   .record {
     padding-inline: 3px;
     font-size: 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  .desk nav[aria-label="Sales desk"] {
+    justify-content: space-between;
+    gap: 4px;
+    font-size: 12px;
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .desk .row[data-project-controls] {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .desk .row[data-project-controls] :is(button:not([role="switch"]), select) {
+    padding-inline: 6px;
+  }
+  .desk .row[data-project-controls] > a {
+    margin-inline-end: auto;
   }
 }

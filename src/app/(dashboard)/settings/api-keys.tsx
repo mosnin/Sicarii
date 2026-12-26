@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { JiggiconHandle } from "jiggicons-react";
-import { Add, Checkmark, Copy, Delete } from "@/components/jiggicons";
+import { Checkmark, Copy, Delete } from "@/components/jiggicons";
 import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -147,7 +147,6 @@ export function ApiKeysManager({ mcpUrl }: { mcpUrl: string }) {
             onKeyDown={(e) => e.key === "Enter" && create()}
           />
           <Button onClick={create} disabled={busy || !name.trim()}>
-            <Add className="size-4" />
             Create
           </Button>
         </div>

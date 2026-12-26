@@ -448,13 +448,17 @@ export class FakeDb {
       pipeline: { findFirst: async () => null, findMany: async () => [], findUnique: async () => null },
       $queryRaw: async (sql: TemplateStringsArray | { strings:string[] }, id: string) => {
         if ("strings" in sql) return []; // Aggregate reports over the empty workspace.
+        if (sql[0].includes("clock_timestamp()")) return [{ at: new Date() }];
+        if (sql[0].includes("FROM outreach_settings")) return [];
+        if (sql[0].includes("FROM api_keys")) return this.t.apiKeys.filter(k=>k.id===id&&!k.revokedAt);
+        if (sql[0].includes("FROM oauth_grants")) return this.t.grants.filter(g=>g.id===id&&!g.revokedAt);
         if (sql[0].includes("FROM admetos_workspaces"))
           return this.t.workspaces.filter(w => w.workspaceId === id);
         throw new Error("Unexpected query in conformance fixture");
       },
       $executeRaw: async (sql: TemplateStringsArray | { strings: string[] }) => {
         const first = ("strings" in sql ? sql.strings : sql)[0];
-        if (first.includes("FROM admetos_workspaces") || first.includes("WITH revoked AS") || first.includes("UPDATE users")) return 0;
+        if (first.includes("FROM admetos_workspaces") || first.includes("UPDATE scalar_sales_graph_spaces") || first.includes("WITH revoked AS") || first.includes("UPDATE users")) return 0;
         throw new Error("Unexpected SQL in conformance fixture");
       },
       $transaction: async (fn: (tx: unknown) => Promise<unknown>) => {

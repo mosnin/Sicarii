@@ -1,0 +1,54 @@
+.calls {
+  container-type: inline-size;
+  overflow-x: auto;
+}
+@container (max-width: 620px) {
+  .calls table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .calls thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .calls tbody {
+    display: block;
+  }
+  .calls tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 9px 12px;
+    gap: 4px 10px;
+    align-items: center;
+  }
+  .calls tbody tr + tr {
+    border-top: 1px solid var(--border);
+  }
+  .calls tbody tr td {
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+  }
+  .calls tbody tr td:nth-child(2) {
+    text-align: right;
+    max-width: min(46cqw, 190px);
+  }
+  .calls tbody tr td:nth-child(2) > div {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  .calls tbody tr td:nth-child(2) > div > span[title] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

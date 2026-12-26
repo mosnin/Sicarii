@@ -1308,6 +1308,8 @@ CREATE TABLE IF NOT EXISTS "scalar_sales_projects" (
     "name" TEXT NOT NULL,
     "paused" BOOLEAN NOT NULL DEFAULT false,
     "slots" INTEGER NOT NULL DEFAULT 3,
+    "initialSlots" INTEGER,
+    "revision" INTEGER NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -1329,8 +1331,35 @@ CREATE TABLE IF NOT EXISTS "scalar_sales_tasks" (
     "result" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
+    "ordinal" INTEGER NOT NULL DEFAULT 0,
+    "leaseStartedAt" TIMESTAMP(3),
+    "estimateSeconds" INTEGER,
+    "dueAt" TIMESTAMP(3),
 
     CONSTRAINT "scalar_sales_tasks_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_dependencies" (
+    "projectId" TEXT NOT NULL,
+    "taskId" TEXT NOT NULL,
+    "requiredId" TEXT NOT NULL,
+
+    CONSTRAINT "scalar_sales_dependencies_pkey" PRIMARY KEY ("projectId","taskId","requiredId")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_dispatches" (
+    "projectId" TEXT NOT NULL,
+    "actorHash" TEXT NOT NULL,
+    "requestHash" TEXT NOT NULL,
+    "signature" TEXT NOT NULL,
+    "taskIds" TEXT[],
+    "revisions" INTEGER[],
+    "expired" INTEGER NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_sales_dispatches_pkey" PRIMARY KEY ("projectId","actorHash","requestHash")
 );
 
 -- CreateTable
@@ -1342,8 +1371,34 @@ CREATE TABLE IF NOT EXISTS "scalar_sales_receipts" (
     "actor" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "projectedAt" TIMESTAMP(3),
+    "action" TEXT,
+    "evidence" TEXT,
 
     CONSTRAINT "scalar_sales_receipts_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_graph_spaces" (
+    "space" TEXT NOT NULL,
+    "userId" TEXT,
+    "enabled" BOOLEAN NOT NULL DEFAULT true,
+    "revision" INTEGER NOT NULL DEFAULT 0,
+    "purgeAt" TIMESTAMP(3),
+    "lastSyncAt" TIMESTAMP(3),
+
+    CONSTRAINT "scalar_sales_graph_spaces_pkey" PRIMARY KEY ("space")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_graph_pumps" (
+    "id" TEXT NOT NULL,
+    "token" TEXT NOT NULL,
+    "leaseUntil" TIMESTAMP(3) NOT NULL,
+    "lastOk" TIMESTAMP(3),
+    "lastError" TIMESTAMP(3),
+    "failures" INTEGER NOT NULL DEFAULT 0,
+
+    CONSTRAINT "scalar_sales_graph_pumps_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1877,6 +1932,8 @@ ALTER TABLE "compliance_checks" ADD COLUMN IF NOT EXISTS "checkedAt" TIMESTAMP(3
 ALTER TABLE "compliance_checks" ADD COLUMN IF NOT EXISTS "retryAt" TIMESTAMP(3);
 ALTER TABLE "scalar_sales_projects" ADD COLUMN IF NOT EXISTS "paused" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "scalar_sales_projects" ADD COLUMN IF NOT EXISTS "slots" INTEGER NOT NULL DEFAULT 3;
+ALTER TABLE "scalar_sales_projects" ADD COLUMN IF NOT EXISTS "initialSlots" INTEGER;
+ALTER TABLE "scalar_sales_projects" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "scalar_sales_projects" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "state" TEXT NOT NULL DEFAULT 'ready';
 ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "owner" TEXT;
@@ -1885,8 +1942,25 @@ ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT
 ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "attempts" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "result" TEXT;
 ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "ordinal" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "leaseStartedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "estimateSeconds" INTEGER;
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "dueAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_dispatches" ADD COLUMN IF NOT EXISTS "taskIds" TEXT[];
+ALTER TABLE "scalar_sales_dispatches" ADD COLUMN IF NOT EXISTS "revisions" INTEGER[];
+ALTER TABLE "scalar_sales_dispatches" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_sales_receipts" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_sales_receipts" ADD COLUMN IF NOT EXISTS "projectedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_receipts" ADD COLUMN IF NOT EXISTS "action" TEXT;
+ALTER TABLE "scalar_sales_receipts" ADD COLUMN IF NOT EXISTS "evidence" TEXT;
+ALTER TABLE "scalar_sales_graph_spaces" ADD COLUMN IF NOT EXISTS "userId" TEXT;
+ALTER TABLE "scalar_sales_graph_spaces" ADD COLUMN IF NOT EXISTS "enabled" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "scalar_sales_graph_spaces" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_sales_graph_spaces" ADD COLUMN IF NOT EXISTS "purgeAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_graph_spaces" ADD COLUMN IF NOT EXISTS "lastSyncAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_graph_pumps" ADD COLUMN IF NOT EXISTS "lastOk" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_graph_pumps" ADD COLUMN IF NOT EXISTS "lastError" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_graph_pumps" ADD COLUMN IF NOT EXISTS "failures" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "scalar_sales_sources" ADD COLUMN IF NOT EXISTS "revokedAt" TIMESTAMP(3);
 ALTER TABLE "scalar_sales_sources" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "state" TEXT NOT NULL DEFAULT 'requested';
@@ -2347,16 +2421,37 @@ CREATE INDEX IF NOT EXISTS "scalar_sales_projects_userId_updatedAt_idx" ON "scal
 CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_projects_userId_requestKey_key" ON "scalar_sales_projects"("userId", "requestKey");
 
 -- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_tasks_projectId_ordinal_id_idx" ON "scalar_sales_tasks"("projectId", "ordinal", "id");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_tasks_projectId_state_ordinal_id_idx" ON "scalar_sales_tasks"("projectId", "state", "ordinal", "id");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_tasks_projectId_state_kind_ordinal_id_idx" ON "scalar_sales_tasks"("projectId", "state", "kind", "ordinal", "id");
+
+-- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_sales_tasks_projectId_state_leaseUntil_idx" ON "scalar_sales_tasks"("projectId", "state", "leaseUntil");
 
 -- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_tasks_projectId_id_key" ON "scalar_sales_tasks"("projectId", "id");
+
+-- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_tasks_projectId_requestKey_key" ON "scalar_sales_tasks"("projectId", "requestKey");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_dependencies_projectId_requiredId_taskId_idx" ON "scalar_sales_dependencies"("projectId", "requiredId", "taskId");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_sales_receipts_projectedAt_createdAt_idx" ON "scalar_sales_receipts"("projectedAt", "createdAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_receipts_taskId_revision_key" ON "scalar_sales_receipts"("taskId", "revision");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_graph_spaces_userId_key" ON "scalar_sales_graph_spaces"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_graph_spaces_purgeAt_idx" ON "scalar_sales_graph_spaces"("purgeAt");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_sales_sources_userId_revokedAt_expiresAt_idx" ON "scalar_sales_sources"("userId", "revokedAt", "expiresAt");
@@ -2726,7 +2821,27 @@ EXCEPTION WHEN duplicate_object THEN null; END $$;
 
 -- AddForeignKey
 DO $$ BEGIN
+  ALTER TABLE "scalar_sales_dependencies" ADD CONSTRAINT "scalar_sales_dependencies_projectId_taskId_fkey" FOREIGN KEY ("projectId", "taskId") REFERENCES "scalar_sales_tasks"("projectId", "id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sales_dependencies" ADD CONSTRAINT "scalar_sales_dependencies_projectId_requiredId_fkey" FOREIGN KEY ("projectId", "requiredId") REFERENCES "scalar_sales_tasks"("projectId", "id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sales_dispatches" ADD CONSTRAINT "scalar_sales_dispatches_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "scalar_sales_projects"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
   ALTER TABLE "scalar_sales_receipts" ADD CONSTRAINT "scalar_sales_receipts_taskId_fkey" FOREIGN KEY ("taskId") REFERENCES "scalar_sales_tasks"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sales_graph_spaces" ADD CONSTRAINT "scalar_sales_graph_spaces_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
 -- AddForeignKey
@@ -2847,7 +2962,11 @@ ALTER TABLE "entity_signals" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "compliance_checks" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_projects" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_tasks" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_dependencies" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_dispatches" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_receipts" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_graph_spaces" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_graph_pumps" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_sources" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_domains" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_research_policies" ENABLE ROW LEVEL SECURITY;

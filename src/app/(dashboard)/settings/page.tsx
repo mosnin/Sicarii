@@ -15,6 +15,7 @@ import { InboxesSection } from "@/components/settings/inboxes";
 import { SendingSection } from "@/components/settings/sending";
 import { OfferSection } from "@/components/settings/offer";
 import { NeverEmailSection } from "@/components/settings/never-email";
+import { WorkGraph } from "@/components/settings/work-graph";
 import { AgentAccessSection } from "@/components/settings/agent-access";
 import { WebhooksSection } from "@/components/settings/webhooks";
 import { TextingSection } from "@/components/settings/texting";
@@ -113,6 +114,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       body = (
         <div className="space-y-8">
           <AgentAccessSection />
+          {ctx?.workspaceRole === "admin" && isAdmetosEnabled() && <WorkGraph />}
           <ApiKeysManager mcpUrl={mcpUrl} />
           <SettingsSection
             title="Connect your agent (MCP)"

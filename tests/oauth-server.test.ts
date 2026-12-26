@@ -110,6 +110,8 @@ function hydrate(row: Row, include: Row): Row {
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    $transaction<T>(fn: (tx: unknown) => T) { return fn(this); },
+    $executeRaw: async () => 0,
     oauthClient: table("oauthClient"),
     oauthGrant: table("oauthGrant"),
     oauthAuthCode: table("oauthAuthCode"),

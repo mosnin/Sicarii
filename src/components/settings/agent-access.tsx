@@ -5,6 +5,7 @@
 // session REST only; no agent can reach these switches.
 
 import { useState } from "react";
+import styles from "./agent-access.module.css";
 import Link from "next/link";
 import { Bot } from "@/components/jiggicons";
 import { Badge } from "@/components/ui/badge";
@@ -52,7 +53,7 @@ export function AgentAccessSection() {
             <Row label="Agents may use Scalar" hint={d.enabled ? "On" : "Off: every agent call is refused"}>
               <div className="flex items-start justify-between gap-3">
                 <p className="text-sm text-fg-secondary">
-                  The kill switch. Off, Scalar refuses every agent call at once. Keys and sign-ins are kept, so turning it back on needs no reconnecting.
+                  Turning this off blocks new calls and puts active agent work on hold. Keys and sign-ins stay connected.
                 </p>
                 <Switch
                   checked={d.enabled}
@@ -90,8 +91,8 @@ export function AgentAccessSection() {
           <EmptyState icon={Bot} title="No agent calls yet" description="Connect an agent and its calls show up here, with who made them and anything Scalar refused." action={<Button variant="outline" asChild><Link href="/connect">Connect an agent</Link></Button>} />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="twenty-table">
+            <div className={styles.calls}>
+              <table aria-label="Agent calls" className="twenty-table">
                 <thead>
                   <tr>
                     <th>Tool</th>
@@ -136,7 +137,7 @@ export function AgentAccessSection() {
         open={offOpen}
         onOpenChange={setOffOpen}
         title="Turn off agent access?"
-        description="Every agent call is refused from now on, including running tasks. Keys stay, so you can turn it back on any time."
+        description="Scalar will block new calls and hold active agent tasks for review. An action already sent to a provider may still finish. Turning access back on does not requeue work."
         confirmLabel="Turn off"
         destructive
         onConfirm={() => set({ enabled: false }, "enabled")}

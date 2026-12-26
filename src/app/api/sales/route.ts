@@ -5,6 +5,7 @@ import { requireSameView } from "@/lib/admetos/scope";
 import { OpError } from "@/lib/op-error";
 import { humanRoute, parseBody } from "@/lib/outreach/send-routes";
 import * as work from "@/lib/sales/work";
+import * as graph from "@/lib/sales/graph";
 import * as mail from "@/lib/sales/domains";
 import * as kb from "@/lib/sales/knowledge";
 import * as budget from "@/lib/sales/research-ledger";
@@ -17,6 +18,10 @@ export function GET(req: Request) {
     requireSameView(req, userId, actorId);
     const c = { userId, actor: "human:" + actorId };
     const params = new URL(req.url).searchParams;
+    if (params.get("view") === "graph") {
+      if (!admin) throw new OpError("Workspace admin required.", 403);
+      return graph.graphStatus(c);
+    }
     if (params.get("view") === "sources") return { admin, sources: await kb.approved(userId) };
     if (params.get("view") === "domains") return { admin, domains: await mail.domains(c) };
     if (params.get("view") === "research")
@@ -38,6 +43,16 @@ export function GET(req: Request) {
       if (!parsed.success) throw new OpError("Invalid research request.");
       return review.review(c, parsed.data.id);
     }
+    if (params.get("view") === "plan") {
+      const q = work.plan.safeParse(Object.fromEntries(params));
+      if (!q.success) throw new OpError("Invalid project.");
+      return work.humanPlan(c, q.data);
+    }
+    if (params.get("view") === "task") {
+      const q = work.inspect.safeParse(Object.fromEntries(params));
+      if (!q.success) throw new OpError("Invalid task.");
+      return work.detail(c, q.data);
+    }
     const q = work.query.safeParse(Object.fromEntries(params));
     if (!q.success) throw new OpError("Invalid project filter");
     return { admin, ...(await work.readWork(c, q.data)) };
@@ -58,10 +73,13 @@ export function POST(req: Request) {
           "batch",
           "claim",
           "finish",
+          "report",
+          "renew",
           "request",
           "publish",
           "revoke",
           "configure",
+          "graph",
           "release",
           "quote",
           "buy",
@@ -95,11 +113,17 @@ export function POST(req: Request) {
             return work.claimTasks(c, parse(work.claim));
           case "finish":
             return work.finishTask(c, parse(work.finish));
+          case "report":
+            return work.reportTasks(c, parse(work.report));
+          case "renew":
+            return work.extendTask(c, parse(work.renew));
           case "request":
             return mail.requestDomain(c, parse(mail.request));
         }
         if (!admin) throw new OpError("Workspace admin required.", 403);
         switch (action) {
+          case "graph":
+            return graph.setGraph(c, parse(graph.preference));
           case "configure":
             return work.configure(c, parse(work.controls));
           case "release":

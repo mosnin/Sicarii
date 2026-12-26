@@ -779,6 +779,41 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     await tool("sales_finish", finish);
     const state = await seller.get("/api/sales?projectId=" + projectId);
     expect(state.counts.done).toBe(1);
+    const flow = (await tool("sales_project", { key: "graph", name: "Evidence path", slots: 3 })).id;
+    const chain = [
+      {
+        key: "review",
+        title: "Review the evidence",
+        kind: "review",
+        dependsOn: ["a", "b"],
+        estimateSeconds: 180,
+      },
+      { key: "a", title: "Validate domain", kind: "research", estimateSeconds: 30 },
+      { key: "b", title: "Verify source", kind: "research", estimateSeconds: 60 },
+    ];
+    expect((await tool("sales_enqueue", { projectId: flow, tasks: chain })).added).toBe(3);
+    const plan = await tool("sales_plan", { projectId: flow });
+    expect(plan.critical).toBe(240);
+    const request = { projectId: flow, count: 3, kind: "research", requestKey: "pull-1" };
+    const one = await tool("sales_claim", request);
+    expect(one.tasks).toHaveLength(2);
+    expect((await tool("sales_claim", request)).replayed).toBe(true);
+    const results = one.tasks.map((t) => ({
+      taskId: t.id,
+      revision: t.revision,
+      state: "done",
+      result: "test:proof",
+    }));
+    const report = await tool("sales_report", { projectId: flow, results });
+    expect(report.unlocked).toBe(1);
+    expect((await tool("sales_report", { projectId: flow, results })).replayed).toBe(2);
+    const review = (await tool("sales_work", { projectId: flow, state: "ready" })).tasks[0];
+    const task = await tool("sales_task", { projectId: flow, taskId: review.id });
+    expect(task.prerequisites).toHaveLength(2);
+    expect(task.prerequisites.every((t) => t.state === "done" && t.result === "test:proof")).toBe(true);
+    const queued = await seller.get("/api/sales?view=plan&projectId=" + flow);
+    expect(queued.total).toBe(180);
+    log("project-graph", { steps: 3, critical: 240, afterReport: 180, replay: true, evidence: 2 });
     await handoff(w, app, seller, tool);
     const e = w.economy;
     expect((await e.fund(w.orgId)).ok).toBe(true);
@@ -958,6 +993,9 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       expect(e.catalog.calls).toHaveLength(3);
       log("browser", { desktop: true, mobile: true, dark: true, lookup: true, saved: true, budget: true });
     }
+    const beforeSwitch = (await seller.get()).projects.map((p) => p.id).sort();
+    expect(beforeSwitch).toHaveLength(process.env.SCALAR_LAB_CHROMIUM ? 3 : 2);
+    expect(beforeSwitch).toEqual(expect.arrayContaining([projectId, flow]));
     const other = await signIn(w, app, w.second, true);
     expect((await other.get()).projects).toHaveLength(0);
     const empty = await other.post("prospects", query);
@@ -988,7 +1026,8 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect(stale.status).toBe(403);
     expect((await other.get()).projects).toHaveLength(0);
     const back = await signIn(w, app, w.orgId, true, { session: other.session, id: available.items[0].id });
-    expect((await back.get()).projects[0].id).toBe(projectId);
+    expect((await back.get()).projects.map((p) => p.id).sort()).toEqual(beforeSwitch);
+    expect((await back.get("/api/sales?projectId=" + projectId)).counts).toEqual({ done: 1, held: 1 });
     log("workspaces", { available: available.items.length, confirmedByIssuer: true, staleTabRejected: true });
     log("journey", { replay: true, done: 1, switch: true, deniedOtherOrg: true, spans: app.spans.length });
   } catch (error) {

@@ -10,10 +10,23 @@ To include the Marketer consumer, provide a second checkout containing the Scala
 
     node scripts/admetos-lab/verify.mjs ../Admetos/platform ../autocontent
 
+Set SCALAR_LAB_CHROMIUM to a local Chromium executable and SCALAR_LAB_SCREENS to an empty private directory for browser checks. These cover light and dark themes, narrow screens, research limits, review, the workspace picker and a two-account project. Each run uses synthetic data.
+
+### Optional Glove round trip
+
+Run the separate Vitest check with SCALAR_LOCAL_FIXTURE=1, a disposable Scalar Postgres test database and SCALAR_GLOVE_SOURCE set to the absolute path of a trusted Glove checkout. Install Glove's development dependencies in both its root and workers directory first. The tested producer revision was 0055098. The fixture uses Glove's own Convex test adapter and local MCP code. A child process with no inherited credentials exchanges payloads through IPC. The fixture blocks outbound fetch. Keep it outside shared deployments.
+
+    pnpm exec vitest run tests/admetos-glove*.test.ts
+
+An explicitly reviewed lead goes to Scalar twice. Scalar's contact envelope goes back to Glove twice. Glove then creates a demo, reschedules and cancels. Reversing and replaying the events must leave one contact with one cancellation and no outgoing mail. This proves payload and ordering compatibility under fixture signing keys. It does not exercise a live installation.
+
+The phone test runs the Glove Worker and its SQLite Durable Object locally in Miniflare. Its outbound service goes only to the Scalar request handler and a synthetic registry. It checks a six-request race, a temporary Scalar outage, a durable withdrawal, a retry and an independent CRM veto. A successful check never supplies consent or initiates a call.
+
 ## What the test proves
 
 * The Accounts registration form accepts Scalar's published manifest. A person can complete the code exchange, switch organizations and read the work an agent did.
 * The gateway can enumerate every declared tool across pages and use search, describe and call in compact mode. A policy refusal has no side effect. A repeated submission creates one task and a repeated completion has one result.
+* A project with two research prerequisites releases one review after one atomic report. Repeating the report cannot release it twice. Switching organizations isolates projects and an old tab cannot write into the newly selected workspace.
 * A private response produces no contact. A consented response delivered twice produces one contact and one attribution receipt. A stale human review is refused. The original close, corrected value, reopening and loss share an ordered history.
 * The event subscription and outbox jobs run Scalar's source functions. With Marketer supplied, its webhook receives the six signed commercial deliveries in reverse order and then again. The assertions check the ledger and the current deal separately.
 * A Treg fixture contains a conflicting name and a wrong company. The wallet must release the unused hold, capture the receipt amount and refuse an unfunded workspace before it reaches the provider.

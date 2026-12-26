@@ -11,6 +11,7 @@
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { lockMembership, withdrawWork } from "@/lib/sales/authority";
 import { clientRedirectUris } from "@/lib/oauth";
 
 /* ------------------------------- lifetimes ------------------------------- */
@@ -283,17 +284,23 @@ export async function issueAuthorizationCode(input: {
 
 /** Kill a grant and everything it ever issued. Safe to call twice. */
 export async function revokeGrant(grantId: string, reason: string): Promise<void> {
-  await prisma.oauthGrant.updateMany({
-    where: { id: grantId, revokedAt: null },
-    data: { revokedAt: new Date(), revokedReason: reason },
-  });
-  await prisma.oauthToken.updateMany({
-    where: { grantId, revokedAt: null },
-    data: { revokedAt: new Date() },
-  });
-  await prisma.oauthAuthCode.updateMany({
-    where: { grantId, consumedAt: null },
-    data: { consumedAt: new Date() },
+  await prisma.$transaction(async (tx) => {
+    const grant = await tx.oauthGrant.findUnique({ where: { id: grantId }, select: { accountId: true } });
+    if (!grant) return;
+    await lockMembership(tx, grant.accountId);
+    await tx.oauthGrant.updateMany({
+      where: { id: grantId, revokedAt: null },
+      data: { revokedAt: new Date(), revokedReason: reason },
+    });
+    await tx.oauthToken.updateMany({
+      where: { grantId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    await tx.oauthAuthCode.updateMany({
+      where: { grantId, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+    await withdrawWork(tx, grant.accountId, { delegate: "grant:" + grantId });
   });
 }
 

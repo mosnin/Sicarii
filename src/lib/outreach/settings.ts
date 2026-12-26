@@ -1,6 +1,7 @@
 // Per-tenant outbound settings (OutreachSettings), created lazily with the
 // schema defaults on first read. One row per tenant, never columns on users.
 
+import { lockMembership, withdrawWork } from "@/lib/sales/authority";
 import { prisma } from "@/lib/prisma";
 import type { OutreachSettings } from "@/generated/prisma/client";
 
@@ -48,10 +49,14 @@ export const OUTREACH_DEFAULTS: Omit<OutreachSettings, "id" | "userId" | "create
 
 export async function getOutreachSettings(userId: string): Promise<OutreachSettings> {
   const found = await prisma.outreachSettings.findUnique({ where: { userId } });
-  const row = found ?? (await prisma.outreachSettings.upsert({ where: { userId }, create: { userId }, update: {userId} }).catch(async error=>{
-    if(error?.code!=="P2002") throw error;
-    return prisma.outreachSettings.findUniqueOrThrow({where:{userId}});
-  }));
+  const row =
+    found ??
+    (await prisma.outreachSettings
+      .upsert({ where: { userId }, create: { userId }, update: { userId } })
+      .catch(async (error) => {
+        if (error?.code !== "P2002") throw error;
+        return prisma.outreachSettings.findUniqueOrThrow({ where: { userId } });
+      }));
   const base = { id: "", userId, createdAt: new Date(0), updatedAt: new Date(0), ...OUTREACH_DEFAULTS };
   return { ...base, ...row };
 }
@@ -60,11 +65,21 @@ export type OutreachSettingsPatch = Partial<
   Omit<OutreachSettings, "id" | "userId" | "createdAt" | "updatedAt" | "offer" | "customPlaybooks">
 > & { offer?: unknown };
 
-export async function updateOutreachSettings(userId: string, patch: OutreachSettingsPatch): Promise<OutreachSettings> {
+export async function updateOutreachSettings(
+  userId: string,
+  patch: OutreachSettingsPatch,
+): Promise<OutreachSettings> {
   await getOutreachSettings(userId);
   const { offer, ...rest } = patch;
-  return prisma.outreachSettings.update({
+  const update = {
     where: { userId },
     data: { ...rest, ...(offer !== undefined ? { offer: offer as object } : {}) },
+  };
+  if (patch.agentAccessEnabled !== false) return prisma.outreachSettings.update(update);
+  return prisma.$transaction(async (tx) => {
+    await lockMembership(tx, userId);
+    const row = await tx.outreachSettings.update(update);
+    await withdrawWork(tx, userId, "agents");
+    return row;
   });
 }

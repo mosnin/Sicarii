@@ -21,6 +21,7 @@ model User {
   researchRequests   SalesResearchRequest[]
   researchDecisions  SalesResearchDecision[]
   salesProjects      SalesProject[]
+  salesGraphSpace    SalesGraphSpace?
   salesSources       SalesSource[]
   salesDomains       SalesDomain[]
   id                 String         @id @default(uuid())
@@ -2037,16 +2038,19 @@ model ComplianceCheck {
 
 // Workspace is the user account, never a tenant id supplied by a client.
 model SalesProject {
-  id         String      @id @default(uuid())
+  id         String          @id @default(uuid())
   userId     String
-  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   requestKey String
   name       String
-  paused     Boolean     @default(false)
-  slots      Int         @default(3)
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
+  paused     Boolean         @default(false)
+  slots      Int             @default(3)
+  initialSlots Int?
+  revision   Int             @default(0)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
   tasks      SalesTask[]
+  dispatches SalesDispatch[]
 
   @@unique([userId, requestKey])
   @@index([userId, updatedAt])
@@ -2054,25 +2058,66 @@ model SalesProject {
 }
 
 model SalesTask {
-  id         String         @id @default(uuid())
-  projectId  String
-  project    SalesProject   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  title      String
-  requestKey String
-  kind       String
-  state      String         @default("ready")
-  owner      String?
-  leaseUntil DateTime?
-  revision   Int            @default(0)
-  attempts   Int            @default(0)
-  result     String?
-  createdAt  DateTime       @default(now())
-  updatedAt  DateTime       @updatedAt
-  receipts   SalesReceipt[]
+  id              String                @id @default(uuid())
+  projectId       String
+  project         SalesProject          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title           String
+  requestKey      String
+  kind            String
+  state           String                @default("ready")
+  owner           String?
+  leaseUntil      DateTime?
+  revision        Int                   @default(0)
+  attempts        Int                   @default(0)
+  result          String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  ordinal         Int                   @default(0)
+  leaseStartedAt  DateTime?
+  estimateSeconds Int?
+  dueAt           DateTime?
+  receipts        SalesReceipt[]
+  prerequisites   SalesTaskDependency[] @relation("SalesNeeds")
+  dependents      SalesTaskDependency[] @relation("SalesAllows")
 
+  @@unique([projectId, id])
   @@unique([projectId, requestKey])
+  @@index([projectId, ordinal, id])
+  @@index([projectId, state, ordinal, id])
+  @@index([projectId, state, kind, ordinal, id])
   @@index([projectId, state, leaseUntil])
   @@map("scalar_sales_tasks")
+}
+
+// Both endpoints must belong to the same project. Even raw SQL cannot
+// connect work across projects or organizations through these edges.
+model SalesTaskDependency {
+  projectId  String
+  taskId     String
+  requiredId String
+  task       SalesTask @relation("SalesNeeds", fields: [projectId, taskId], references: [projectId, id], onDelete: Cascade)
+  required   SalesTask @relation("SalesAllows", fields: [projectId, requiredId], references: [projectId, id], onDelete: Cascade)
+
+  @@id([projectId, taskId, requiredId])
+  @@index([projectId, requiredId, taskId])
+  @@map("scalar_sales_dependencies")
+}
+
+// Persist the exact allocation, including an empty pull. Replays intersect
+// these references with live ownership. No task payloads are copied here.
+model SalesDispatch {
+  projectId   String
+  project     SalesProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  actorHash   String
+  requestHash String
+  signature   String
+  taskIds     String[]
+  revisions   Int[]
+  expired     Int
+  createdAt   DateTime     @default(now())
+
+  @@id([projectId, actorHash, requestHash])
+  @@map("scalar_sales_dispatches")
 }
 
 model SalesReceipt {
@@ -2084,10 +2129,38 @@ model SalesReceipt {
   actor       String
   createdAt   DateTime  @default(now())
   projectedAt DateTime?
+  action      String?
+  evidence    String?
 
   @@unique([taskId, revision])
   @@index([projectedAt, createdAt])
   @@map("scalar_sales_receipts")
+}
+
+// Retain a pseudonym if the account disappears, so the projection can
+// still be removed. No email, graph credential or project text is stored.
+model SalesGraphSpace {
+  space       String    @id
+  userId      String?   @unique
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  enabled     Boolean   @default(true)
+  revision    Int       @default(0)
+  purgeAt     DateTime?
+  lastSyncAt  DateTime?
+
+  @@index([purgeAt])
+  @@map("scalar_sales_graph_spaces")
+}
+
+model SalesGraphPump {
+  id          String    @id
+  token       String
+  leaseUntil  DateTime
+  lastOk      DateTime?
+  lastError   DateTime?
+  failures    Int       @default(0)
+
+  @@map("scalar_sales_graph_pumps")
 }
 
 model SalesSource {
