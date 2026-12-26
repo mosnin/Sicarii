@@ -7,7 +7,12 @@ import { OpError } from "@/lib/op-error";
 import { catalogCall, catalogDescribe } from "@/lib/research-operations";
 
 type Port = { catalogDescribe: typeof catalogDescribe; catalogCall: typeof catalogCall };
-type Approval = { maxCostMicros: number; requestKey?: string };
+type Approval = { maxCostMicros: number; requestKey?: string; capAtQuote?: (ceilingMicros: number) => void };
+export class QuoteExceeded extends OpError {
+  constructor(readonly quotedMicros: number) {
+    super("Over approved research ceiling.", 409);
+  }
+}
 type Route =
   | "treg.people.search"
   | "treg.people.enrich"
@@ -35,17 +40,17 @@ export async function routedRead(
     throw new OpError("Treg route not available for a synchronous read.", 409);
   if (typeof info.costMicros !== "number" || !Number.isSafeInteger(info.costMicros) || info.costMicros < 0)
     throw new OpError("No current Treg quote. Check the Admetos catalog before retrying.", 409);
-  if (
-    !Number.isSafeInteger(q.maxCostMicros) ||
-    q.maxCostMicros < 1 ||
-    q.maxCostMicros > 250000 ||
-    info.costMicros > q.maxCostMicros
-  )
+  if (!Number.isSafeInteger(q.maxCostMicros) || q.maxCostMicros < 1 || q.maxCostMicros > 250000)
     throw new OpError("Over approved research ceiling.", 409);
+  if (info.costMicros > q.maxCostMicros) throw new QuoteExceeded(info.costMicros);
+  // Scheduled work narrows the hold to the current quote. The transport
+  // requires a positive integer ceiling even for a zero-price search.
+  const maxCostMicros = q.capAtQuote ? Math.max(1, info.costMicros) : q.maxCostMicros;
+  q.capAtQuote?.(maxCostMicros);
   const answer = await port.catalogCall(userId, {
     tool,
     arguments: args,
-    maxCostMicros: q.maxCostMicros,
+    maxCostMicros,
     ...(q.requestKey ? { requestKey: q.requestKey } : {}),
   });
   const { source, receipt } = researchReceipt(object(answer));
@@ -56,7 +61,7 @@ export async function routedRead(
     typeof receipt.costMicros !== "number" ||
     !Number.isSafeInteger(receipt.costMicros) ||
     receipt.costMicros < 0 ||
-    receipt.costMicros > q.maxCostMicros
+    receipt.costMicros > maxCostMicros
   )
     throw new OpError("Research receipt unavailable. Reconcile wallet before retrying.", 502);
   return answer;

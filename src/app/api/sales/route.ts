@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { cappedRequest } from "@/lib/rate-limit";
+import { salesLimit } from "@/lib/sales/human-limit";
 import { runResearch } from "@/lib/sales/research-spec";
 import { executeResearch, recoverResearch, applyResearch } from "@/lib/sales/research-job";
 import { operations, operatingWindow } from "@/lib/sales/operations";
@@ -7,6 +9,8 @@ import { isResearchConfigured } from "@/lib/research-operations";
 import { requireSameView } from "@/lib/admetos/scope";
 import { OpError } from "@/lib/op-error";
 import { humanRoute, parseBody } from "@/lib/outreach/send-routes";
+import { propose, decide } from "@/lib/sales/plans/control";
+import { readPlans } from "@/lib/sales/plans/read";
 import * as work from "@/lib/sales/work";
 import * as graph from "@/lib/sales/graph";
 import * as mail from "@/lib/sales/domains";
@@ -26,6 +30,7 @@ const readViews = new Set([
   "domains",
   "mailbox_history",
   "research",
+  "research_plans",
   "history",
   "matches",
   "plan",
@@ -42,6 +47,12 @@ function readSales(req: Request) {
     requireSameView(req, userId, actorId);
     const c = { userId, actor: "human:" + actorId };
     const params = new URL(req.url).searchParams;
+    if (params.get("view") === "research_plans") {
+      const values: Record<string, unknown> = Object.fromEntries(params);
+      delete values.view;
+      for (const field of ["take", "run"]) if (params.has(field)) values[field] = Number(params.get(field));
+      return readPlans(c, values);
+    }
     if (params.get("view") === "operations") {
       const hours = params.get("hours");
       const parsed = operatingWindow.safeParse({
@@ -103,13 +114,15 @@ function readSales(req: Request) {
 }
 const byId = z.object({ id: z.string().uuid() });
 export function POST(req: Request) {
-  return humanRoute("POST sales", "sales-write", 40, async ({ userId, actorId, admin }) => {
+  return humanRoute("POST sales", "sales-submit", 90, async ({ userId, actorId, admin }) => {
     if (req.headers.get("content-type")?.split(";")[0] !== "application/json")
       throw new OpError("JSON required.");
     requireSameView(req, userId, actorId);
     const c = { userId, actor: "human:" + actorId };
+    const body = await cappedRequest(req, 256 * 1024);
+    if (!body) throw new OpError("Keep the request within 256 KB.", 413);
     const { action, data } = await parseBody(
-      req,
+      body,
       z.object({
         action: z.enum([
           "create",
@@ -136,6 +149,10 @@ export function POST(req: Request) {
           "accounts",
           "addresses",
           "save_company",
+          "propose_research_plan",
+          "pause_research_plan",
+          "approve_research_plan",
+          "close_research_plan",
           "run_research",
           "apply_research",
           "limits",
@@ -156,7 +173,17 @@ export function POST(req: Request) {
     return observed(
       "scalar.sales." + action,
       async () => {
+        const limited = await salesLimit({ userId, actorId, admin }, action);
+        if (limited) return limited;
         switch (action) {
+          case "propose_research_plan":
+            return propose(c, data);
+          case "pause_research_plan":
+            return decide(c, "pause", data);
+          case "approve_research_plan":
+          case "close_research_plan":
+            if (!admin) throw new OpError("Workspace admin required.", 403);
+            return decide(c, action === "approve_research_plan" ? "approve" : "close", data);
           case "create":
             return work.createProject(c, parse(work.create));
           case "batch":

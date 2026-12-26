@@ -47,13 +47,12 @@ export const checkboxVariants = tv({
 export const Checkbox = (
   props: React.ComponentProps<typeof ArkCheckbox.Root>
 ) => {
-  const { className, tabIndex, ...rest } = props;
+  const { className, tabIndex, "aria-label": label, "aria-labelledby": labelledBy, ...rest } = props;
 
   return (
     <ArkCheckbox.Root
       className={cn(checkboxVariants(), className)}
       data-slot="checkbox"
-      role="checkbox"
       {...rest}
     >
       <ArkCheckbox.Control data-slot="checkbox-control">
@@ -66,7 +65,7 @@ export const Checkbox = (
         </CheckboxIndicator>
       </ArkCheckbox.Control>
 
-      <ArkCheckbox.HiddenInput tabIndex={tabIndex} />
+      <ArkCheckbox.HiddenInput tabIndex={tabIndex} aria-label={label} aria-labelledby={labelledBy} />
     </ArkCheckbox.Root>
   );
 };

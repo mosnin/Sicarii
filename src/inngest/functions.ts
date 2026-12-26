@@ -17,6 +17,7 @@ import { pruneRateWindows } from "@/lib/rate-windows";
 import { sweepMeters } from "@/lib/wallet/meter";
 import { sweepExpiredLeases } from "@/lib/sales/lease-sweep";
 import { observed } from "@/lib/admetos/observability";
+import { duePlans, scheduledPlan } from "@/lib/sales/plans/worker";
 import { sweepResearch } from "@/lib/sales/research-sweep";
 import { purgeResearchResults } from "@/lib/sales/research-execution";
 import { drainOutbox } from "@/lib/admetos/outbox";
@@ -222,7 +223,30 @@ export const ensureAdmetosSubscriptions = inngest.createFunction(
   }
 );
 
+// Dispatch bounded Treg work independently of the older credit schedules.
+// Persist only opaque IDs and aggregate outcomes in the Inngest checkpoint.
+export const runTregPlans = inngest.createFunction(
+  {
+    id: "run-treg-plans",
+    name: "Run approved Treg research",
+    concurrency: { limit: 6 },
+    triggers: [{ cron: "* * * * *" }],
+  },
+  async ({ step }) => {
+    const due = await step.run("due", duePlans);
+    const states = await Promise.all(
+      due.map((id,i) => step.run("plan-" + i, () => scheduledPlan(id))),
+    );
+    return {
+      checked: states.length,
+      finished: states.filter(s => s.state === "finished").length,
+      paused: states.filter(s => s.state === "paused").length,
+    };
+  }
+);
+
 export const functions = [
+  runTregPlans,
   runIntentMonitors,
   runResearchSchedules,
   runAutopilotPlans,

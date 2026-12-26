@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ResearchStep, type Evidence } from "./project-research";
 import { useSalesRead } from "@/components/dashboard/use-sales-read";
@@ -47,6 +48,7 @@ type History = {
 };
 type View = {
   research?: Evidence;
+  schedule?: { run: number; planId?: string; requestId?: string; reviewUntil?: string | null };
   task: Task;
   prerequisites: Task[];
   dependents: Task[];
@@ -442,6 +444,32 @@ function TaskRecord({ id, project, version, busy, problem, show, admin, act, att
             {problem && <p role="alert">{problem}</p>}
             <p role="status">{feedback !== t.result ? feedback : ""}</p>
             <fieldset className={ui.operations} disabled={busy}>
+              {r.schedule && (
+                <div className={ui.inline}>
+                  {r.schedule.planId ? (
+                    <>
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={"/autopilot?plan=" + r.schedule.planId + "&run=" + r.schedule.run}>
+                          Review run {r.schedule.run}
+                        </Link>
+                      </Button>
+                      {r.schedule.requestId &&
+                      r.schedule.reviewUntil &&
+                      Date.parse(r.schedule.reviewUntil) > now ? (
+                        <Button size="sm" variant="outline" asChild>
+                          <Link href={"/sales?view=research&request=" + r.schedule.requestId}>
+                            Company evidence
+                          </Link>
+                        </Button>
+                      ) : (
+                        <span>Review window closed</span>
+                      )}
+                    </>
+                  ) : (
+                    <p>Ask a workspace admin to review the evidence from run {r.schedule.run}.</p>
+                  )}
+                </div>
+              )}
               {t.check && (
                 <ResearchStep
                   key={t.revision}
@@ -517,10 +545,18 @@ function TaskRecord({ id, project, version, busy, problem, show, admin, act, att
                       placeholder="Reference a receipt or decision"
                     />
                   </label>
-                  <label className={ui.check}>
-                    <Checkbox name="confirm" required value="yes" aria-label="Prior effects checked" />I
-                    checked for previous sends, charges and other effects.
-                  </label>
+                  <div className={ui.check}>
+                    <Checkbox
+                      name="confirm"
+                      required
+                      value="yes"
+                      ids={{ hiddenInput: "confirm-effects", label: "effects-label" }}
+                      aria-labelledby="effects-label"
+                    />
+                    <label id="effects-label" htmlFor="confirm-effects">
+                      I checked for previous sends, charges and other effects.
+                    </label>
+                  </div>
                   <Button size="sm" type="submit">
                     Return to queue
                   </Button>

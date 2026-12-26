@@ -768,6 +768,12 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "sales_pause_research_plan": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
     "sales_plan": {
       "destructiveHint": false,
       "idempotentHint": true,
@@ -775,6 +781,12 @@
       "readOnlyHint": true
     },
     "sales_project": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "sales_propose_research_plan": {
       "destructiveHint": false,
       "idempotentHint": false,
       "openWorldHint": false,
@@ -809,6 +821,12 @@
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false
+    },
+    "sales_research_plans": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
     },
     "sales_run_research": {
       "destructiveHint": false,
@@ -971,8 +989,8 @@
     "transport": "streamable-http"
   },
   "instructions": {
-    "length": 1560,
-    "sha256": "e29f069fcbee7328b4150147765065d29a5ed4af5010eff74f411cbed567b1a0"
+    "length": 1772,
+    "sha256": "7c2422b62e85479bd8794a1d1281998280244925d9a8bd505feb7db0a5653894"
   },
   "kind": "server-snapshot",
   "prompts": [],
@@ -4431,6 +4449,30 @@
       "name": "sales_operations"
     },
     {
+      "description": "Pause a Treg plan by current id and revision. Prevents new reservations. Already committed requests still need reconciliation. An admin must approve a restart.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "name": "sales_pause_research_plan"
+    },
+    {
       "description": "Critical path, blocked work and slot scenarios for at most 10,000 open tasks. Hypothetical. Steps unless every task has seconds.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -4477,6 +4519,96 @@
         "type": "object"
       },
       "name": "sales_project"
+    },
+    {
+      "description": "Propose a Treg research plan for human approval. Specify one domain with accounts=1 or an exact industry and optional ISO country. Set people=0 for companies only. Otherwise give the job title and per-company limit, and choose whether to enrich those profiles. Provide explicit micro-USD limits. Use once for 1 run, daily or weekly for repeats. No sends or imports.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "accounts": {
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "cadence": {
+            "enum": [
+              "daily",
+              "once",
+              "weekly"
+            ],
+            "type": "string"
+          },
+          "country": {
+            "pattern": "^[a-zA-Z]{2}$",
+            "type": "string"
+          },
+          "domain": {
+            "maxLength": 253,
+            "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,24}$",
+            "type": "string"
+          },
+          "enrich": {
+            "type": "boolean"
+          },
+          "industry": {
+            "maxLength": 100,
+            "minLength": 2,
+            "pattern": "^[^\\p{Cc}\\u202a-\\u202e\\u2066-\\u2069]+$",
+            "type": "string"
+          },
+          "key": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:/-]*$",
+            "type": "string"
+          },
+          "maxCallMicros": {
+            "maximum": 250000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxRunMicros": {
+            "maximum": 20000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "pattern": "^[^\\p{Cc}\\u202a-\\u202e\\u2066-\\u2069]+$",
+            "type": "string"
+          },
+          "people": {
+            "maximum": 5,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "runs": {
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 100,
+            "minLength": 2,
+            "pattern": "^[^\\p{Cc}\\u202a-\\u202e\\u2066-\\u2069]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accounts",
+          "cadence",
+          "enrich",
+          "key",
+          "maxCallMicros",
+          "maxRunMicros",
+          "name",
+          "people",
+          "runs"
+        ],
+        "type": "object"
+      },
+      "name": "sales_propose_research_plan"
     },
     {
       "description": "Treg via Admetos wallet. Supply domain, title for sourcing or fullName for enrichment, and a micro-USD ceiling. Use a stable requestKey. Review only.",
@@ -4659,6 +4791,46 @@
         "type": "object"
       },
       "name": "sales_request_mailbox"
+    },
+    {
+      "description": "Read bounded Treg research plans, cycle status and spend. Pass id and optional run number for one result. Follow next with before. Use the assigned project for review tasks. No raw contacts.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "before": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "run": {
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "closed",
+              "complete",
+              "draft",
+              "paused"
+            ],
+            "type": "string"
+          },
+          "take": {
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "sales_research_plans"
     },
     {
       "description": "Run one paid Treg research lease, up to check.maxCostMicros. Copy check exactly from the task. Verified matches release dependents. Holds require review. Never sends or saves contacts.",

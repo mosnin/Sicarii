@@ -446,6 +446,8 @@ export class FakeDb {
       salesResearchRequest: { groupBy: async () => [] },
       agentCallLog: { create: async () => ({}) },
       salesGraphSpace: { findUnique: async () => null },
+      salesResearchPlan: { findMany: async () => [], findFirst: async () => null },
+      salesResearchStep: { findFirst: async () => null },
       salesResearchPolicy: { findUnique: async () => null },
       pipeline: { findFirst: async () => null, findMany: async () => [], findUnique: async () => null },
       $queryRaw: async (sql: TemplateStringsArray | { strings:string[] }, id: string, accountId?: string) => {
@@ -458,7 +460,7 @@ export class FakeDb {
         const text = sql.join("?");
         if (text.includes("FROM agent_call_logs")) return [{total:0,succeeded:0,failed:0,denied:0,measured:0,mcp:0,internal:0,latency:null}];
         if (text.includes("WITH projects AS")) return [{projects:0,paused:0,slots:0,active:0,held:0,expired:0,waiting:0,ready:0,overdue:0,done:0}];
-        if (text.includes("FROM scalar_research_requests")) return [{research:0,unresolved:0,approvals:0,maybeSent:0,heldMail:0,mailErrors:0,readingFailed:0,pausedInboxes:0,activeInboxes:0,domains:0,dns:0,registrationReview:0,inboxRecovery:0,renewals:0,agentAccess:true,sendingPaused:false}];
+        if (text.includes("FROM scalar_research_requests")) return [{research:0,scheduled:0,proposed:0,stopped:0,delayed:0,unresolved:0,approvals:0,maybeSent:0,heldMail:0,mailErrors:0,readingFailed:0,pausedInboxes:0,activeInboxes:0,domains:0,dns:0,registrationReview:0,inboxRecovery:0,renewals:0,agentAccess:true,sendingPaused:false}];
         if (text.includes("FROM admetos_outbox")) return [{pending:0,dropped:0,overdue:0}];
         if (sql[0].includes("clock_timestamp()")) return [{ at: new Date() }];
         if (sql[0].includes("FROM outreach_settings")) return [];
@@ -469,7 +471,7 @@ export class FakeDb {
       },
       $executeRaw: async (sql: TemplateStringsArray | { strings: string[] }) => {
         const first = ("strings" in sql ? sql.strings : sql)[0];
-        if (first.includes("FROM admetos_workspaces") || first.includes("UPDATE scalar_sales_graph_spaces") || first.includes("WITH revoked AS") || first.includes("UPDATE users")) return 0;
+        if (first.includes("FROM admetos_workspaces") || first.includes("UPDATE scalar_sales_graph_spaces") || first.includes("WITH revoked AS") || first.includes("WITH stopped AS") || first.includes("UPDATE users")) return 0;
         throw new Error("Unexpected SQL in conformance fixture");
       },
       $transaction: async (fn: (tx: unknown) => Promise<unknown>) => {

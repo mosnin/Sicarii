@@ -5,6 +5,7 @@
 - [Sales projects, dispatch and receipts](projects.md)
 - [Rate limits and release schema](rate-limits.md)
 - [Admetos research, review and reconciliation](research.md)
+- [Recurring Treg plans and recovery](schedules.md)
 - [Shared wallets, imports and settlement](shared-wallet.md)
 - [Domains and agent inboxes](mailboxes.md)
 - [Admetos traces and operational monitoring](telemetry.md)

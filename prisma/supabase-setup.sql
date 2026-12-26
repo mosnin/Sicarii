@@ -1617,6 +1617,57 @@ CREATE TABLE IF NOT EXISTS "scalar_wallet_funding" (
     CONSTRAINT "scalar_wallet_funding_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_research_plans" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "issuer" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "keyHash" TEXT NOT NULL,
+    "specHash" TEXT NOT NULL,
+    "spec" JSONB NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'draft',
+    "revision" INTEGER NOT NULL DEFAULT 0,
+    "reason" TEXT,
+    "projectId" TEXT,
+    "approvedBy" TEXT,
+    "approvedAt" TIMESTAMP(3),
+    "expiresAt" TIMESTAMP(3),
+    "nextRunAt" TIMESTAMP(3),
+    "completed" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_research_plans_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_research_runs" (
+    "id" TEXT NOT NULL,
+    "planId" TEXT NOT NULL,
+    "ordinal" INTEGER NOT NULL,
+    "lease" TEXT,
+    "leaseUntil" TIMESTAMP(3),
+    "reason" TEXT,
+    "matched" INTEGER NOT NULL DEFAULT 0,
+    "companies" INTEGER NOT NULL DEFAULT 0,
+    "reviews" INTEGER NOT NULL DEFAULT 0,
+    "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "finishedAt" TIMESTAMP(3),
+
+    CONSTRAINT "scalar_research_runs_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_research_steps" (
+    "runId" TEXT NOT NULL,
+    "slot" TEXT NOT NULL,
+    "requestId" TEXT NOT NULL,
+    "taskId" TEXT,
+
+    CONSTRAINT "scalar_research_steps_pkey" PRIMARY KEY ("runId","slot")
+);
+
 -- Columns added to tables after they were first created: a no-op on a fresh
 -- database, the catch-up on an older one.
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "firstName" TEXT;
@@ -2158,6 +2209,25 @@ ALTER TABLE "scalar_wallet_funding" ADD COLUMN IF NOT EXISTS "requestHash" TEXT;
 ALTER TABLE "scalar_wallet_funding" ADD COLUMN IF NOT EXISTS "validUntil" TIMESTAMP(3);
 ALTER TABLE "scalar_wallet_funding" ADD COLUMN IF NOT EXISTS "closedAt" TIMESTAMP(3);
 ALTER TABLE "scalar_wallet_funding" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_research_plans" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'draft';
+ALTER TABLE "scalar_research_plans" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_research_plans" ADD COLUMN IF NOT EXISTS "reason" TEXT;
+ALTER TABLE "scalar_research_plans" ADD COLUMN IF NOT EXISTS "projectId" TEXT;
+ALTER TABLE "scalar_research_plans" ADD COLUMN IF NOT EXISTS "approvedBy" TEXT;
+ALTER TABLE "scalar_research_plans" ADD COLUMN IF NOT EXISTS "approvedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_research_plans" ADD COLUMN IF NOT EXISTS "expiresAt" TIMESTAMP(3);
+ALTER TABLE "scalar_research_plans" ADD COLUMN IF NOT EXISTS "nextRunAt" TIMESTAMP(3);
+ALTER TABLE "scalar_research_plans" ADD COLUMN IF NOT EXISTS "completed" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_research_plans" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_research_runs" ADD COLUMN IF NOT EXISTS "lease" TEXT;
+ALTER TABLE "scalar_research_runs" ADD COLUMN IF NOT EXISTS "leaseUntil" TIMESTAMP(3);
+ALTER TABLE "scalar_research_runs" ADD COLUMN IF NOT EXISTS "reason" TEXT;
+ALTER TABLE "scalar_research_runs" ADD COLUMN IF NOT EXISTS "matched" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_research_runs" ADD COLUMN IF NOT EXISTS "companies" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_research_runs" ADD COLUMN IF NOT EXISTS "reviews" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_research_runs" ADD COLUMN IF NOT EXISTS "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_research_runs" ADD COLUMN IF NOT EXISTS "finishedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_research_steps" ADD COLUMN IF NOT EXISTS "taskId" TEXT;
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "users_clerkId_key" ON "users"("clerkId");
@@ -2720,6 +2790,27 @@ CREATE UNIQUE INDEX IF NOT EXISTS "scalar_wallet_funding_requestHash_key" ON "sc
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_wallet_funding_userId_closedAt_idx" ON "scalar_wallet_funding"("userId", "closedAt");
 
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_plans_projectId_key" ON "scalar_research_plans"("projectId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_research_plans_status_nextRunAt_id_idx" ON "scalar_research_plans"("status", "nextRunAt", "id");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_research_plans_userId_createdAt_id_idx" ON "scalar_research_plans"("userId", "createdAt", "id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_plans_userId_keyHash_key" ON "scalar_research_plans"("userId", "keyHash");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_runs_planId_ordinal_key" ON "scalar_research_runs"("planId", "ordinal");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_steps_requestId_key" ON "scalar_research_steps"("requestId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_steps_taskId_key" ON "scalar_research_steps"("taskId");
+
 -- AddForeignKey
 DO $$ BEGIN
   ALTER TABLE "team_members" ADD CONSTRAINT "team_members_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3130,6 +3221,36 @@ DO $$ BEGIN
   ALTER TABLE "scalar_wallet_funding" ADD CONSTRAINT "scalar_wallet_funding_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_research_plans" ADD CONSTRAINT "scalar_research_plans_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_research_plans" ADD CONSTRAINT "scalar_research_plans_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "scalar_sales_projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_research_runs" ADD CONSTRAINT "scalar_research_runs_planId_fkey" FOREIGN KEY ("planId") REFERENCES "scalar_research_plans"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_research_steps" ADD CONSTRAINT "scalar_research_steps_runId_fkey" FOREIGN KEY ("runId") REFERENCES "scalar_research_runs"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_research_steps" ADD CONSTRAINT "scalar_research_steps_requestId_fkey" FOREIGN KEY ("requestId") REFERENCES "scalar_research_requests"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_research_steps" ADD CONSTRAINT "scalar_research_steps_taskId_fkey" FOREIGN KEY ("taskId") REFERENCES "scalar_sales_tasks"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
 -- The replacement unique index above keeps imported entries idempotent.
 -- Drop the old pair restriction only after the replacement has been installed.
 DROP INDEX IF EXISTS "pipeline_entries_pipelineId_contactId_key";
@@ -3235,6 +3356,9 @@ ALTER TABLE "scalar_rate_windows" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_wallet_transfers" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_meters" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_wallet_funding" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_research_plans" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_research_runs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_research_steps" ENABLE ROW LEVEL SECURITY;
 
 -- Any other table this role owns in public, so none is ever left open.
 DO $$

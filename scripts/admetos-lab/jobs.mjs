@@ -38,7 +38,10 @@ try {
       kept += got.kept.length;
     }
     const result = await drainOutbox(prisma);
-    console.log("JOB", JSON.stringify({ created, kept, ...result }));
+    const { duePlans, scheduledPlan } = await vite.ssrLoadModule("/src/lib/sales/plans/worker.ts");
+    const schedules=[];
+    for(const id of await duePlans()) schedules.push(await scheduledPlan(id));
+    console.log("JOB", JSON.stringify({ created, kept, ...result, schedules }));
   } finally {
     await prisma.$disconnect();
   }

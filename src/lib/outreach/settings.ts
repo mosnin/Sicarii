@@ -1,7 +1,7 @@
 // Per-tenant outbound settings (OutreachSettings), created lazily with the
 // schema defaults on first read. One row per tenant, never columns on users.
 
-import { lockMembership, withdrawWork } from "@/lib/sales/authority";
+import { lockMembership, withdrawWork, withdrawSchedules } from "@/lib/sales/authority";
 import { adminChange } from "@/lib/admetos/admin";
 import type { AuthContext } from "@/lib/auth-utils";
 import { OpError } from "@/lib/op-error";
@@ -80,11 +80,12 @@ export async function updateOutreachSettings(
     where: { userId },
     data: { ...rest, ...(offer !== undefined ? { offer: offer as object } : {}) },
   };
-  if (patch.agentAccessEnabled !== false) return prisma.outreachSettings.update(update);
+  if (patch.agentAccessEnabled !== false && patch.agentMayBuy !== false) return prisma.outreachSettings.update(update);
   return prisma.$transaction(async (tx) => {
     await lockMembership(tx, userId);
     const row = await tx.outreachSettings.update(update);
-    await withdrawWork(tx, userId, "agents");
+    if (patch.agentAccessEnabled === false) await withdrawWork(tx, userId, "agents");
+    else await withdrawSchedules(tx, userId);
     return row;
   });
 }
@@ -107,6 +108,7 @@ export function changeWorkspaceSettings(ctx: AuthContext, patch: OutreachSetting
     )
       throw new OpError("Choose a start time before the end time.", 400);
     if (patch.agentAccessEnabled === false) await withdrawWork(tx, userId, "agents");
+    else if (patch.agentMayBuy === false) await withdrawSchedules(tx, userId);
     return settings;
   });
 }

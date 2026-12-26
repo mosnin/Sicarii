@@ -310,6 +310,9 @@ form.search input[type="search"] {
 .operations {
   min-width: 0;
 }
+.operations > .inline + .inline {
+  margin-top: 8px;
+}
 .operations form {
   margin-top: 12px;
   display: grid;

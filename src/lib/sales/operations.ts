@@ -183,6 +183,10 @@ async function fleet(tx: Tx, userId: string, from: Date, until: Date, detail: bo
 
 type Review = {
   research: number;
+  scheduled: number;
+  proposed: number;
+  stopped: number;
+  delayed: number;
   unresolved: number;
   approvals: number;
   maybeSent: number;
@@ -203,7 +207,7 @@ async function review(tx: Tx, userId: string, until: Date) {
   const reserve = new Date(+until - 120_000);
   const remote = new Date(+until - 86400_000);
   const [queues] = await tx.$queryRaw<Review[]>`
-    SELECT r.*,e.*,m.*,d.*,
+    SELECT r.*,p.*,e.*,m.*,d.*,
       coalesce(s."agentAccessEnabled",true) AS "agentAccess",
       coalesce(s."sendingPaused",false) AS "sendingPaused"
     FROM (
@@ -212,6 +216,12 @@ async function review(tx: Tx, userId: string, until: Date) {
           OR (state='running' AND "createdAt"<=${remote}))::int AS unresolved
       FROM scalar_research_requests WHERE "userId"=${userId} AND state IN ('uncertain','reserved','running')
     ) r CROSS JOIN (
+      SELECT count(*) FILTER (WHERE status='active')::int AS scheduled,
+        count(*) FILTER (WHERE status='draft')::int AS proposed,
+        count(*) FILTER (WHERE status='paused' AND reason IS DISTINCT FROM 'requested')::int AS stopped,
+        count(*) FILTER (WHERE status='active' AND "nextRunAt" < ${new Date(+until - 15 * 60000)})::int AS delayed
+      FROM scalar_research_plans WHERE "userId"=${userId} AND status IN ('draft','active','paused')
+    ) p CROSS JOIN (
       SELECT count(*) FILTER (WHERE status='PENDING_APPROVAL')::int AS approvals,
         count(*) FILTER (WHERE status='MAYBE_SENT')::int AS "maybeSent",
         count(*) FILTER (WHERE status='HELD')::int AS "heldMail"

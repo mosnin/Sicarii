@@ -1226,6 +1226,24 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect(await tool("sales_mailboxes",{q:"northwind.test",queue:"setup"})).toEqual([]);
     expect(app.mail).toMatchObject({ orders: 0, inboxes: 1, sent: 0, rejected: 0 });
     log("mail-agent", { approvalVotes: 2, approvedAddress: true, provisions: 1, sends: 0 });
+    const agenda={
+      key:"pilot:daily:42",name:"Director coverage",domain:"acme.test",accounts:1,
+      people:1,title:"Director",enrich:true,cadence:"daily",runs:3,maxCallMicros:1000,maxRunMicros:1700
+    };
+    const proposal=await tool("sales_propose_research_plan",agenda);
+    expect(proposal).toMatchObject({replayed:false,status:"draft",lifetimeMicros:5100});
+    expect(await tool("sales_propose_research_plan",agenda)).toMatchObject({replayed:true,id:proposal.id});
+    const schedulePath="/api/sales?view=research_plans&id="+proposal.id;
+    const agentTerms=(await tool("sales_research_plans",{id:proposal.id})).items[0];
+    expect(agentTerms.specHash).toBeUndefined();
+    expect(agentTerms.calls).toBe(0);
+    const terms=(await seller.get(schedulePath)).items[0];
+    const acceptance={id:proposal.id,revision:terms.revision,specHash:terms.specHash,confirmMicros:terms.lifetimeMicros};
+    const approvedPlan=await seller.post("approve_research_plan",acceptance);
+    expect(approvedPlan.status).toBe(200);
+    expect(await tool("sales_pause_research_plan",{id:proposal.id,revision:approvedPlan.body.revision})).toMatchObject({status:"paused"});
+    expect(e.catalog.calls).toHaveLength(5);
+    log("treg-plan",{replay:true,grantedByAdmin:true,pausedByAgent:true,spent:0});
     const stopped = {
       projectId,
       tasks: [{ key: "revocable", kind: "qualify", title: "Hold this if permission changes" }],
@@ -1272,6 +1290,8 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       "content-type": "application/json",
     };
     const restricted = [
+      ["POST", "/api/sales", { action:"approve_research_plan", data:{...acceptance,revision:2} }],
+      ["POST", "/api/sales", { action:"close_research_plan", data:{id:proposal.id,revision:2} }],
       ["GET", "/api/settings/events"],
       ["GET", "/api/sales?view=mailbox_history&id=" + req.id],
       ...[
@@ -1342,6 +1362,28 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       adminResume: true,
     });
 
+    async function runApproved(initial,initialSpend){
+      expect(e.catalog.calls).toHaveLength(initial);
+      const beforeTick=(await seller.get("/api/sales?view=research")).research;
+      expect(beforeTick).toMatchObject({spent:initialSpend,held:0,agentSpent:1500});
+      expect((await e.read(w.orgId)).balanceMicros).toBe(2180000-initialSpend);
+      expect((await seller.post("limits",{
+        revision:beforeTick.policy.revision,dailyMicros:15000,agentDailyMicros:10000,maxCallMicros:2000
+      })).status).toBe(200);
+      const tick=await app.jobs();
+      expect(tick.schedules).toEqual([{state:"finished",reviews:1}]);
+      expect((await app.jobs()).schedules).toEqual([]);
+      const show=(await seller.get(schedulePath)).items[0];
+      expect(show).toMatchObject({completed:1,spentMicros:1520,heldMicros:0,run:{people:1,companies:1,reviews:1,steps:3}});
+      expect(show.run.receipts).toHaveLength(3);
+      const limited=(await teammate.get(schedulePath)).items[0];
+      expect(limited.run.receipts).toBeUndefined();
+      expect(limited.specHash).toBeUndefined();
+      expect(e.catalog.calls.slice(initial).map(c=>c.ceilingMicros)).toEqual([740,1,855]);
+      expect((await e.read(w.orgId)).balanceMicros).toBe(2180000-initialSpend-1520);
+      log("treg-scheduled",{calls:3,spent:1520,review:1,duplicateTicks:0,memberView:"counts"});
+    }
+
     if (process.env.SCALAR_LAB_CHROMIUM) {
       const ui = spawn(process.execPath, [join(root, "scripts/admetos-lab/browser.mjs")], {
         env: {
@@ -1352,7 +1394,19 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
           SCALAR_LAB_PLAYWRIGHT: process.env.SCALAR_LAB_PLAYWRIGHT,
           SCALAR_LAB_SCREENS: process.env.SCALAR_LAB_SCREENS,
         },
-        stdio: ["pipe", "inherit", "inherit"],
+        stdio: ["pipe", "inherit", "inherit","ipc"],
+      });
+      let ran=false,failed;
+      ui.once("message",async event=>{
+        try{
+          expect(event).toBe("run-approved");
+          await runApproved(12,6180);
+          ran=true;
+          ui.send("complete");
+        }catch(error){
+          failed=error;
+          if(ui.connected)ui.send("failed");
+        }
       });
       const end = once(ui, "exit");
       ui.stdin.end(
@@ -1364,20 +1418,22 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
         }),
       );
       const [code] = await end;
+      if(failed)throw failed;
       expect(code).toBe(0);
-      expect(e.catalog.calls).toHaveLength(12);
+      expect(ran).toBe(true);
+      expect(e.catalog.calls).toHaveLength(15);
       expect(new Set(e.catalog.calls.map((r) => r.id)).size).toBe(6);
-      expect((await e.read(w.orgId)).balanceMicros).toBe(2180000 - 6180);
+      expect((await e.read(w.orgId)).balanceMicros).toBe(2180000 - 7700);
       expect((await seller.get("/api/sales?view=research")).research).toMatchObject({
-        spent: 6180,
+        spent: 7700,
         held: 0,
-        agentSpent: 1500,
+        agentSpent: 3020,
       });
       expect(app.mail).toEqual({ orders: 1, checks: 1, inboxes: 2, sent: 0, rejected: 0 });
       const mailboxes = await seller.get("/api/sales?view=domains");
       expect(mailboxes.domains.map((r) => r.inbox)).toEqual(["PAUSED", "PAUSED"]);
       log("mail-browser", { ...app.mail, linkedPaused: 2 });
-      log("treg-browser", { routes: 6, calls: 12, spent: 6180, account: true, deliveryCheck: true });
+      log("treg-browser", { routes: 6, calls: 15, spent: 7700, account: true, deliveryCheck: true });
       log("browser", {
         skills: true,
         desktop: true,
@@ -1387,15 +1443,18 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
         saved: true,
         budget: true,
       });
+    }else{
+      expect((await seller.post("approve_research_plan",{...acceptance,revision:2})).status).toBe(200);
+      await runApproved(5,2300);
     }
     const beforeSwitch = (await seller.get()).projects.map((p) => p.id).sort();
-    expect(beforeSwitch).toHaveLength(process.env.SCALAR_LAB_CHROMIUM ? 3 : 2);
+    expect(beforeSwitch).toHaveLength(process.env.SCALAR_LAB_CHROMIUM ? 4 : 3);
     expect(beforeSwitch).toEqual(expect.arrayContaining([projectId, flow]));
     const other = await signIn(w, app, w.second, true);
     expect((await other.get()).projects).toHaveLength(0);
     const empty = await other.post("prospects", query);
     expect(empty.status).toBe(402);
-    expect(e.catalog.calls).toHaveLength(process.env.SCALAR_LAB_CHROMIUM ? 12 : 5);
+    expect(e.catalog.calls).toHaveLength(process.env.SCALAR_LAB_CHROMIUM ? 15 : 8);
     expect((await e.read(w.second)).heldMicros).toBe(0);
     expect((await rpc(token, "tools/list", {}, "saltwater")).status).toBe(403);
     const available = await other.get("/api/auth/admetos/workspaces");
@@ -1470,6 +1529,12 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       "scalar.mcp.sales_guide",
       "scalar.mcp.sales_claim",
       "scalar.mcp.sales_mailboxes",
+      "scalar.mcp.sales_research_plans",
+      "scalar.mcp.sales_propose_research_plan",
+      "scalar.mcp.sales_pause_research_plan",
+      "scalar.sales.approve_research_plan",
+      "scalar.research.schedule",
+      "scalar.research.step",
       "scalar.mcp.sales_provision_mailbox",
       "scalar.integrations.mail",
       ...(process.env.SCALAR_LAB_CHROMIUM ? ["scalar.integrations.registrar"] : []),

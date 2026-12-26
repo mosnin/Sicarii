@@ -36,6 +36,13 @@
       ]
     },
     {
+      "name": "scalar-schedules",
+      "description": "Propose bounded recurring research, inspect runs and stop new reservations.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
       "name": "scalar-enrich",
       "description": "Check a person against their current employer, preserve provenance and resolve uncertain matches.",
       "files": [

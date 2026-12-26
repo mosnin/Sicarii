@@ -751,6 +751,20 @@
         ]
       },
       {
+        "name": "sales_research_plans",
+        "effect": "read"
+      },
+      {
+        "name": "sales_propose_research_plan",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_pause_research_plan",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
         "name": "sales_run_research",
         "effect": "external",
         "areas": [

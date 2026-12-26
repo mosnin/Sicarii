@@ -38,6 +38,7 @@ describe("agent skill delivery", () => {
   it("supports intent, qualified tool names and group filters", () => {
     expect(findSkills("  Treg  ")[0]?.slug).toBe("scalar-prospect");
     expect(findSkills("scalar_sales_plan")[0]?.slug).toBe("scalar-fleet");
+    expect(findSkills("sales_propose_research_plan")[0]?.slug).toBe("scalar-schedules");
     expect(findSkills("wallet", "Access")[0]?.slug).toBe("scalar-controls");
     expect(findSkills("sales_operations")[0]?.slug).toBe("scalar-controls");
     expect(findSkills("review", "Invalid")).toEqual([]);

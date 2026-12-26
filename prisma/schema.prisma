@@ -17,6 +17,7 @@ datasource db {
 }
 
 model User {
+  researchPlans SalesResearchPlan[]
   researchLimits     SalesResearchPolicy?
   researchRequests   SalesResearchRequest[]
   researchDecisions  SalesResearchDecision[]
@@ -2059,6 +2060,7 @@ model ComplianceCheck {
 
 // Workspace is the user account, never a tenant id supplied by a client.
 model SalesProject {
+  researchPlan SalesResearchPlan?
   id         String          @id @default(uuid())
   userId     String
   user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -2079,6 +2081,7 @@ model SalesProject {
 }
 
 model SalesTask {
+  planStep SalesResearchStep?
   id              String                @id @default(uuid())
   projectId       String
   project         SalesProject          @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -2267,6 +2270,7 @@ model SalesResearchPolicy {
 }
 
 model SalesResearchRequest {
+  planStep SalesResearchStep?
   id            String   @id @default(uuid())
   userId        String
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -2436,4 +2440,71 @@ model SalesFunding {
 
   @@index([userId, closedAt])
   @@map("scalar_wallet_funding")
+}
+
+// Recurring Treg plans have a separate, exact micro-USD budget. They never
+// translate research holds to CRM credits or fall through to legacy sourcing.
+model SalesResearchPlan {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  issuer       String
+  orgId        String
+  keyHash      String
+  specHash     String
+  spec         Json
+  status       String   @default("draft")
+  revision     Int      @default(0)
+  reason       String?
+  projectId    String?  @unique
+  project      SalesProject? @relation(fields: [projectId],references: [id],onDelete: SetNull)
+  approvedBy   String?
+  approvedAt   DateTime?
+  expiresAt    DateTime?
+  nextRunAt    DateTime?
+  completed    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  runs         SalesResearchRun[]
+
+  @@unique([userId,keyHash])
+  @@index([status,nextRunAt,id])
+  @@index([userId,createdAt,id])
+  @@map("scalar_research_plans")
+}
+
+// A run ordinal and its signed-off ceilings survive pauses, crashes and
+// expired worker claims. Only the current lease can start a new payment.
+model SalesResearchRun {
+  id          String   @id @default(uuid())
+  planId      String
+  plan        SalesResearchPlan @relation(fields:[planId],references:[id],onDelete:Cascade)
+  ordinal     Int
+  lease       String?
+  leaseUntil  DateTime?
+  reason      String?
+  matched     Int      @default(0)
+  companies   Int      @default(0)
+  reviews     Int      @default(0)
+  startedAt   DateTime @default(now())
+  finishedAt  DateTime?
+  steps       SalesResearchStep[]
+
+  @@unique([planId,ordinal])
+  @@map("scalar_research_runs")
+}
+
+// Positions point to existing receipts. No second copy of the search
+// response, raw mailbox address, name or derived prospect list.
+model SalesResearchStep {
+  runId      String
+  run        SalesResearchRun @relation(fields:[runId],references:[id],onDelete:Cascade)
+  slot       String
+  requestId  String @unique
+  request    SalesResearchRequest @relation(fields:[requestId],references:[id],onDelete:Cascade)
+  taskId     String? @unique
+  task       SalesTask? @relation(fields:[taskId],references:[id],onDelete:SetNull)
+
+  @@id([runId,slot])
+  @@map("scalar_research_steps")
 }

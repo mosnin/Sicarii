@@ -5,7 +5,7 @@ import type { Prisma, SalesResearchRequest } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
 import { prisma } from "@/lib/prisma";
 import { readSnapshot } from "./snapshot";
-import { authorizeWork } from "./authority";
+import { authorizeWork, lockMembership, withdrawSchedules } from "./authority";
 import { lockResearchProject, validateReservation } from "./research-lease";
 import type { ResearchJob } from "./research-spec";
 import { audience } from "./live";
@@ -39,7 +39,19 @@ export const requestKey = z
   .max(128)
   .regex(/^[A-Za-z0-9][A-Za-z0-9_.:/-]*$/);
 export const ticket = z.object({ id: z.string().uuid() });
-export type ResearchCaller = { userId: string; actor: string; job?: ResearchJob };
+export type ResearchCaller = {
+  userId: string;
+  actor: string;
+  job?: ResearchJob;
+  // Supplied only inside the scheduled worker. The second check runs after
+  // membership and budget locks, directly before creating the reservation.
+  schedule?: {
+    runId: string;
+    slot: string;
+    before: (tx: Tx) => Promise<void>;
+    validate: (tx: Tx, input: Reservation) => Promise<void>;
+  };
+};
 const current = new AsyncLocalStorage<ResearchCaller>();
 export function withResearchCaller<T>(caller: ResearchCaller, fn: () => T): T {
   return current.run(caller, fn);
@@ -199,6 +211,7 @@ async function invalidate(tx: Tx, userId: string) {
 export async function configureResearch(c: ResearchCaller, input: z.infer<typeof limits>) {
   const { revision, ...data } = limits.parse(input);
   return prisma.$transaction(async (tx) => {
+    if (data.agentDailyMicros === 0) await lockMembership(tx, c.userId);
     await lock(tx, c);
     const policy = await policyOf(tx, c.userId);
     if (policy.revision !== revision) throw new OpError("Limits changed. Refresh before saving.", 409);
@@ -217,6 +230,7 @@ export async function configureResearch(c: ResearchCaller, input: z.infer<typeof
         changes: { before: policy, after: updated },
       },
     });
+    if (data.agentDailyMicros === 0) await withdrawSchedules(tx, c.userId);
     await invalidate(tx, c.userId);
     return updated;
   });
@@ -238,16 +252,22 @@ export async function reserve(c: ResearchCaller, q: Reservation) {
   const delegated = !c.actor.startsWith("human:");
   return prisma.$transaction(
     async (tx) => {
+      if (c.schedule && (c.job || !c.actor.startsWith("internal:")))
+        throw new OpError("Research schedule requires a verified worker.", 403);
+      if (c.schedule) await c.schedule.before(tx);
       if (c.job) await lockResearchProject(tx, c.userId, c.job.projectId);
       await lock(tx, c, q.orgId);
+      if (c.schedule) await c.schedule.validate(tx, q);
       if (c.job) await validateReservation(tx, c, c.job, q);
       const from = dayStart();
       const keyHash = hash(
-        c.job
-          ? "project-research:" + c.job.taskId + ":" + c.job.revision
-          : q.requestKey
-            ? "key:" + q.requestKey
-            : [from.toISOString(), actorHash, q.fingerprint].join("|"),
+        c.schedule
+          ? "scheduled-research:" + c.schedule.runId + ":" + c.schedule.slot
+          : c.job
+            ? "project-research:" + c.job.taskId + ":" + c.job.revision
+            : q.requestKey
+              ? "key:" + q.requestKey
+              : [from.toISOString(), actorHash, q.fingerprint].join("|"),
       );
       const before = await tx.salesResearchRequest.findUnique({
         where: { userId_keyHash: { userId: c.userId, keyHash } },
@@ -291,6 +311,10 @@ export async function reserve(c: ResearchCaller, q: Reservation) {
           state: "reserved",
         },
       });
+      if (c.schedule)
+        await tx.salesResearchStep.create({
+          data: { runId: c.schedule.runId, slot: c.schedule.slot, requestId: row.id },
+        });
       await invalidate(tx, c.userId);
       return { row, fresh: true };
     },

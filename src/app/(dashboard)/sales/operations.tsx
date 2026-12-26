@@ -36,6 +36,27 @@ function Review({ report: r }: Props) {
       "Check research",
     ],
     [
+      m.delayed,
+      "Research behind schedule",
+      "At least 15 minutes late. Check Inngest and the latest run before retrying.",
+      "/autopilot?status=active",
+      "Check active plans",
+    ],
+    [
+      m.stopped,
+      "Research stopped",
+      "Check the reason and review any open reservation before resuming.",
+      "/autopilot?status=paused",
+      "Review plans",
+    ],
+    [
+      m.proposed,
+      "Research awaiting approval",
+      "Check the target, run count and maximum total spend.",
+      "/autopilot?status=draft",
+      "Review proposals",
+    ],
+    [
       e?.dropped ?? 0,
       e?.dropped === 1 ? "Undelivered event" : "Undelivered events",
       "Ask the Admetos operator to review delivery records.",
@@ -416,6 +437,14 @@ export function Operations(props: Props) {
             <dd>
               <Link href="/sales?view=research">
                 {count(m.research)} pending · {quantity(m.unresolved, "receipt check", "receipt checks")}
+              </Link>
+            </dd>
+          </div>
+          <div>
+            <dt>Autopilot</dt>
+            <dd>
+              <Link href="/autopilot">
+                {count(m.scheduled)} active · {count(m.proposed)} proposed · {count(m.delayed)} late
               </Link>
             </dd>
           </div>

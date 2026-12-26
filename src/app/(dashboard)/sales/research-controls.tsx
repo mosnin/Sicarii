@@ -383,9 +383,12 @@ function Settlement({ row, act, close }: { row: Row; act: Act; close: () => void
             name="confirm"
             value="yes"
             required
-            aria-label="I verified this amount against Admetos."
+            ids={{ hiddenInput: "confirm-research-cost", label: "research-cost-label" }}
+            aria-labelledby="research-cost-label"
           />
-          I verified this amount against Admetos.
+          <label id="research-cost-label" htmlFor="confirm-research-cost">
+            I verified this amount against Admetos.
+          </label>
         </div>
         <Button variant="outline" size="sm">
           Record charge

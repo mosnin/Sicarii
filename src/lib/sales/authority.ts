@@ -21,6 +21,7 @@ export async function authorizeWork(tx: Tx, c: Caller, admin = false) {
 type Target = {
   admin?: boolean;
   tool?:
+    | "sales_research_plans"
     | "sales_project"
     | "sales_mailboxes"
     | "sales_request_mailbox"
@@ -76,6 +77,7 @@ export async function workAccess(tx: Tx, c: Caller, { admin, tool, projectId }: 
       key = keyScope(stored, +stored.now);
       if (!key || stored.revokedAt) throw new OpError("Key expired or revoked.", 403);
       const read =
+        tool === "sales_research_plans" ||
         tool === "sales_mailboxes" ||
         tool === "sales_work" ||
         tool === "sales_task" ||
@@ -133,6 +135,8 @@ export async function withdrawWork(
   const person = typeof subject !== "string" && "person" in subject ? subject.person : null;
   const agent = typeof subject !== "string" && "agent" in subject ? subject.agent : null;
   const delegate = typeof subject !== "string" && "delegate" in subject ? subject.delegate : null;
+  if (subject === "workspace" || subject === "agents" || person)
+    await withdrawSchedules(tx, workspaceId, person);
   const count = await tx.$executeRaw`
     WITH revoked AS (
       UPDATE scalar_sales_tasks AS t
@@ -161,4 +165,29 @@ export async function withdrawWork(
     await tx.$executeRaw`SELECT pg_notify('scalar_sales_changed',${audience(workspaceId)})`;
   }
   return count;
+}
+
+// Hold the workspace lock before calling. A later reinstallation, promotion
+// or reactivation must not revive an earlier human delegation. Existing
+// provider reservations still settle against their original receipts.
+export async function withdrawSchedules(tx: Tx, workspaceId: string, person: string | null = null) {
+  const changed = await tx.$executeRaw`
+    WITH stopped AS (
+      UPDATE scalar_research_plans
+         SET status='paused', reason='authorization', "nextRunAt"=NULL,
+             revision=revision+1, "updatedAt"=CURRENT_TIMESTAMP
+       WHERE "userId"=${workspaceId} AND status='active'
+         AND (${person}::text IS NULL OR "approvedBy"=${person})
+       RETURNING id, revision, "specHash", completed
+    ), released AS (
+      UPDATE scalar_research_runs SET lease=NULL, "leaseUntil"=NULL
+        FROM stopped WHERE "planId"=stopped.id AND "finishedAt" IS NULL
+    )
+    INSERT INTO scalar_research_decisions (id, "userId", "actorId", action, operation, revision, changes)
+    SELECT gen_random_uuid()::text, ${workspaceId}, 'system:admetos', 'plan_withdraw', id, revision,
+      jsonb_build_object('status','paused','reason','authorization','specHash',"specHash",'completed',completed)
+      FROM stopped`;
+  if (changed && process.env.SCALAR_LIVE_POSTGRES_URL)
+    await tx.$executeRaw`SELECT pg_notify('scalar_sales_changed',${audience(workspaceId)})`;
+  return changed;
 }

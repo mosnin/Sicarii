@@ -232,8 +232,22 @@ export function detail(c: Caller, { projectId, taskId, before }: z.infer<typeof 
             select: { workRevision: true, state: true, id: true, purgeAt: true, costMicros: true },
           })
         : null;
+    const schedule =
+      task.kind === "review"
+        ? await tx.salesResearchStep.findFirst({
+            where: {
+              taskId: task.id,
+              run: { plan: { userId: c.userId, projectId } },
+              request: { userId: c.userId },
+            },
+            select: {
+              run: { select: { planId: true, ordinal: true } },
+              request: { select: { id: true, purgeAt: true } },
+            },
+          })
+        : null;
     const reviewer =
-      proof &&
+      (proof || schedule) &&
       c.actor.startsWith("human:") &&
       (await tx.teamMember.findFirst({
         where: { workspaceId: c.userId, userId: c.actor.slice(6), role: "admin" },
@@ -248,6 +262,23 @@ export function detail(c: Caller, { projectId, taskId, before }: z.infer<typeof 
           })
         : null;
     return {
+      ...(schedule
+        ? {
+            schedule: {
+              run: schedule.run.ordinal,
+              ...(reviewer
+                ? {
+                    planId: schedule.run.planId,
+                    requestId: schedule.request.id,
+                    reviewUntil:
+                      schedule.request.purgeAt && schedule.request.purgeAt > now
+                        ? schedule.request.purgeAt
+                        : null,
+                  }
+                : {}),
+            },
+          }
+        : {}),
       ...(proof
         ? {
             research: {

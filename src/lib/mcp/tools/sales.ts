@@ -12,6 +12,9 @@ import { accountLookup, accountDescription } from "@/lib/sales/account-matches";
 import { agentProspects, agentAccounts, agentEmail } from "@/lib/sales/research-agent";
 import { runResearch, description as researchJobDescription } from "@/lib/sales/research-spec";
 import { executeResearch } from "@/lib/sales/research-job";
+import * as schedule from "@/lib/sales/plans/spec";
+import { readPlans } from "@/lib/sales/plans/read";
+import { propose, decide } from "@/lib/sales/plans/control";
 import { lookup } from "@/lib/sales/treg";
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -114,32 +117,37 @@ export function registerSalesTools(server: McpServer) {
   server.tool("sales_accounts", accountDescription, accountLookup.shape, EXTERNAL, (q, e) =>
     call(e, "sales_accounts", (c) => agentAccounts(c.userId, q), 10),
   );
+  server.tool("sales_research_plans", schedule.listDescription, schedule.list.shape, READ, (q, e) =>
+    call(e, "sales_research_plans", (c) => readPlans(c, q), 60),
+  );
+  server.tool(
+    "sales_propose_research_plan",
+    schedule.proposeDescription,
+    schedule.proposal.shape,
+    WRITE,
+    (q, e) => call(e, "sales_propose_research_plan", (c) => propose(c, q), 10),
+  );
+  server.tool(
+    "sales_pause_research_plan",
+    schedule.pauseDescription,
+    schedule.selection.shape,
+    WRITE,
+    (q, e) => call(e, "sales_pause_research_plan", (c) => decide(c, "pause", q), 20),
+  );
   server.tool("sales_run_research", researchJobDescription, runResearch.shape, EXTERNAL, (q, e) =>
     call(e, "sales_run_research", (c) => executeResearch(c, q), 30),
   );
   server.tool("sales_email", emailDescription, emailLookup.shape, EXTERNAL, (q, e) =>
     call(e, "sales_email", (c) => agentEmail(c.userId, q), 10),
   );
-  server.tool(
-    "sales_mailboxes",
-    mail.listDescription,
-    mail.page.shape,
-    READ,
-    (q, e) => call(e, "sales_mailboxes", (c) => mail.domains(c, q)),
+  server.tool("sales_mailboxes", mail.listDescription, mail.page.shape, READ, (q, e) =>
+    call(e, "sales_mailboxes", (c) => mail.domains(c, q)),
   );
-  server.tool(
-    "sales_request_mailbox",
-    mail.requestDescription,
-    mail.request.shape,
-    WRITE,
-    (q, e) => call(e, "sales_request_mailbox", (c) => mail.requestDomain(c, q), 10),
+  server.tool("sales_request_mailbox", mail.requestDescription, mail.request.shape, WRITE, (q, e) =>
+    call(e, "sales_request_mailbox", (c) => mail.requestDomain(c, q), 10),
   );
-  server.tool(
-    "sales_provision_mailbox",
-    mail.provisionDescription,
-    mail.byId.shape,
-    EXTERNAL,
-    ({ id }, e) => call(e, "sales_provision_mailbox", (c) => mail.provision(c, id), 5),
+  server.tool("sales_provision_mailbox", mail.provisionDescription, mail.byId.shape, EXTERNAL, ({ id }, e) =>
+    call(e, "sales_provision_mailbox", (c) => mail.provision(c, id), 5),
   );
 }
 
@@ -159,6 +167,9 @@ export const SALES_TOOL_DECLARATIONS: ToolDeclaration[] = [
   { name: "sales_budget", effect: "read" },
   { name: "sales_prospects", effect: "external", areas: ["billing"] },
   { name: "sales_accounts", effect: "external", areas: ["billing"] },
+  { name: "sales_research_plans", effect: "read" },
+  { name: "sales_propose_research_plan", effect: "write", compensation: "manual" },
+  { name: "sales_pause_research_plan", effect: "write", compensation: "manual" },
   { name: "sales_run_research", effect: "external", areas: ["billing"] },
   { name: "sales_email", effect: "external", areas: ["billing"] },
   { name: "sales_mailboxes", effect: "read" },

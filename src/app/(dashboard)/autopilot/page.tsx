@@ -1,46 +1,36 @@
-import Link from "next/link";
 import { AutopilotPlanCard } from "@/components/dashboard/autopilot-plan-card";
-import { Button } from "@/components/ui/button";
 import { getAuthContext } from "@/lib/auth-utils";
 import { listAutopilotPlans } from "@/lib/autopilot-operations";
+import { ResearchPlans } from "./research-plans";
+import ui from "./plans.module.css";
 
 export const dynamic = "force-dynamic";
 
 export default async function AutopilotPage() {
   const { account, workspaceRole } = await getAuthContext();
-  const admin = workspaceRole === "admin";
   const plans = await listAutopilotPlans(account.id);
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-        <h1 className="text-xl font-semibold">Autopilot</h1>
-        <div className="flex gap-2">
-          <Button asChild size="sm" variant="outline">
-            <Link href="/settings?tab=wallet">Wallet</Link>
-          </Button>
-          <Button asChild size="sm">
-            <Link href="/agent">Ask for a plan</Link>
-          </Button>
-        </div>
-      </div>
-      <p className="max-w-2xl text-sm leading-5 text-fg-secondary">
-        Admins approve recurring budgets for discovery and enrichment. Anyone in the workspace can pause a
-        plan. Each paid step reserves credits first. Outreach steps flag follow-ups for review.
-      </p>
-      {!plans.length ? (
-        <div className="border-y border-border py-5 text-sm">
-          <p className="font-medium">No plans yet</p>
-          <p className="mt-1 text-fg-secondary">
-            Give Scalar a target market, a budget and a schedule to create a proposal.
+    <div className={ui.page}>
+      <ResearchPlans stream={!!process.env.SCALAR_LIVE_POSTGRES_URL} />
+      <section className={ui.credit} aria-labelledby="credit-title">
+        <header>
+          <h2 id="credit-title">Credit plans</h2>
+          <span>{plans.length}</span>
+        </header>
+        {plans.length ? (
+          <div className="space-y-2">
+            <p>These plans use CRM credits. Outreach steps flag follow-ups for review.</p>
+            {plans.map((p) => (
+              <AutopilotPlanCard key={p.id} plan={p} admin={workspaceRole === "admin"} />
+            ))}
+          </div>
+        ) : (
+          <p>
+            No credit plans. Ask Scalar for a credit plan to run the original discovery and follow-up
+            workflow.
           </p>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {plans.map((p) => (
-            <AutopilotPlanCard key={p.id} plan={p} admin={admin} />
-          ))}
-        </div>
-      )}
+        )}
+      </section>
     </div>
   );
 }

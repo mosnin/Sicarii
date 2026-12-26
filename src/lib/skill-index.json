@@ -83,6 +83,19 @@
     ]
   },
   {
+    "slug": "scalar-schedules",
+    "name": "Schedule Treg research",
+    "group": "Research",
+    "terms": "autopilot recurring scheduled routine approval budget ceiling pause plan",
+    "tools": [
+      "sales_budget",
+      "sales_research_plans",
+      "sales_propose_research_plan",
+      "sales_work",
+      "sales_pause_research_plan"
+    ]
+  },
+  {
     "slug": "scalar-enrich",
     "name": "Verify a contact",
     "group": "Research",

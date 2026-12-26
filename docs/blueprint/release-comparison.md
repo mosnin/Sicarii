@@ -1,0 +1,35 @@
+# Serving application and migration evidence
+
+26 December 2026. This comparison covers the [October production deployment](https://vercel.com/mosnins-projects/sicarii/2oa3J4Q1ZrLLRPpxnE2XZa36ofoP) and the 103 remote branch tips present at the time of the review. The candidate tip was [d34f6f4](https://github.com/mosnin/Sicarii/tree/d34f6f4). The same production deployment served the two tryscalar.xyz aliases at inspection.
+
+## What the source evidence establishes
+
+Vercel returned 485 of 1,746 entries. Of those returned, 254 were under the deployment's source prefix, including 203 tests and just one file under the application source directory. The source identifiers were compared against the raw file content identifiers at identical relative paths on every one of 487 commits reachable from the remote tips. The comparison covered 507 distinct historical contents at those paths. It excluded local scratch work and did not copy credentials or customer rows.
+
+| Comparison | Count |
+| --- | ---: |
+| Visible source entries | 254 |
+| Matched on at least one reachable revision | 53 |
+| Visible test files matched on at least one revision | 24 |
+| Same path at the best matching branch | 72 |
+| Same path and matching content identifier on that branch | 53 |
+| Matched on [main](https://github.com/mosnin/Sicarii/tree/2e2b421746d01d1c4ada6f3beee65a6ee8681e10) | 37 |
+| Matched on the candidate at that time | 34 |
+
+[The best matching branch](https://github.com/mosnin/Sicarii/tree/5a5fcf71b5cbc5c983a57c53a48e5be0d9f07709) accounts for every match found. Neither the visible Prisma schema nor the package manifest matched any reachable commit at the same path. Partial file excerpts help identify behavior to test. The listing heavily favors tests. It cannot establish a fraction of working features or prove an omitted feature absent. The deploy metadata did not establish a Git revision.
+
+## Customer workflows to preserve
+
+| Serving evidence | Candidate location | Acceptance check |
+| --- | --- | --- |
+| AI SDR and agent runtime | /sales, /agent, /autopilot | Map identities, strategy, reservations, approvals, memory and unfinished work. A predecessor job must not run beside its replacement. |
+| CRM contacts, companies, typed values, saved views and CSV preview | /crm | Compare definitions, archived options, per-value revisions, private owners, view visibility, filter logic, sorting, export and preview counts. Test conflicting edits and removed members. |
+| CRM research tables | /crm/research and /sales?view=research | Map row and column identities, historical evaluations and provenance. Never attach a same-name person using only a name. |
+| Knowledge, decisions and grounding | /sales?view=sources, /context | Compare source owners, approval and expiry. Check withdrawals and the drafts that cited them. |
+| Mailboxes and campaigns | /settings?tab=inboxes, /campaigns | Preserve message and thread IDs, DNS state, warmup history, sync cursors, stop rules and pending sends. Reconcile every unknown provider effect. |
+| Analytics and credit usage | /numbers, /settings?tab=wallet | Compare ledger balances, usage, periods, cohort denominators, pipeline currency, revenue corrections and reopened deals. |
+| Workspace switching | /workspaces and Admetos Accounts | Reconcile workspace ownership, actor identity and roles. Check a stale tab, revoked agent, removed member and separate billing account. |
+
+## Promotion boundary
+
+Obtain an attributable source export and a separately authorized backup restore. Compare row counts, distinct business keys and per-workspace exceptions. Rehearse a forward migration on an isolated restore, including historical typed fields, identity links, outstanding holds and permissions. Verify recovery with workers paused, then run a controlled pilot and check the real organization in Accounts, Research, Billing, Events, MCP and the telemetry receiver. Keep writes on one authoritative system during a cutover. Preserve existing records and aliases until the [release gates](README.md#release-gates) hold.

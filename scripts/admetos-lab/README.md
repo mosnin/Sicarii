@@ -47,12 +47,17 @@ The phone test runs the Glove Worker and its SQLite Durable Object locally in Mi
 * The event subscription and outbox jobs run Scalar's source functions. With Marketer supplied, its webhook receives the six signed commercial deliveries in reverse order and then again. The assertions check the ledger and the current deal separately.
 * A signed agent requests a verified search, receives a distinct Admetos approval, unlocks one dependent and replays the same lease. Only one provider call is made. The browser separately authorizes a company check and opens its saved receipt without another charge.
 * A Treg fixture contains a conflicting name and a wrong company. The wallet must release the unused hold, capture the receipt amount and refuse an unfunded workspace before it reaches the provider.
-* An invited member can inspect the workspace, pause sending and read masked keys. Twenty-one restricted operations refuse changes, including research execution and applying a saved receipt. The owner can resume. The browser checks failure and recovery for clipboard access, key revocation, provider rotation and role changes.
+* An invited member can inspect the workspace, pause sending and read masked keys. Thirty-seven restricted operations refuse changes, including research execution, plan authorization and applying a saved receipt. The owner can resume. The browser checks failure and recovery for clipboard access, key revocation, provider rotation and role changes.
 * A real Accounts operator action inside the lab revokes an agent. The bus delivers the revocation to Scalar. The open lease must move to review, and a late completion must fail.
 
 ## Where the simulation ends
 
 The lab uses the Admetos Workers and their local D1 test adapters. Govern policy, web search, the Treg provider, the mailer, the realtime service, DNS and the telemetry sink use fixtures. The TellMe sender is a synthetic, registered publisher. The test neither provisions an installation in production nor certifies external delivery. It makes no domain purchases, real charges or outreach requests. Do not publish raw test logs. Use the lines prefixed with LAB for aggregate evidence.
+
+## Research schedules
+
+The signed gateway submits a proposal twice. An admin approves it and the agent pauses it before any reservation. A second approved plan runs against the local Treg fixture. Three calls settle for 1,520 micro-USD. The next tick must leave exactly one review task, three receipts and no open hold. Members see counts. The desktop and mobile checks follow the decision, run history, task and evidence. The browser fixture covers six routes and fifteen provider calls in total, with a simulated charge of 7,700 micro-USD across the research checks. See [recurring research](../../docs/operations/schedules.md) for control and recovery steps.
+
 ## Inbox setup
 
 The gateway requests the same address twice and checks the filtered list. An admin verifies a synthetic owned domain. The lab exercises the sensitive-action approval votes, creates one paused inbox and replays the approval. A member cannot purchase a registration, read private history, authorize, inspect DNS, withdraw or provision.

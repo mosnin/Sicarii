@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
+import { withdrawSchedules } from "../sales/authority";
 import { admitMembershipChange } from "./membership";
 import { AdmetosError, type LogoutTarget, type OrgClaim } from "./tokens";
 
@@ -253,11 +254,16 @@ export function prismaAdmetosStore(
       // The token's role is only as current as its membership version: one
       // older than a removal or role change already applied would put back
       // what Accounts took away. Refusing rolls back everything below.
+      // Use the same lock order as an Accounts role event. A downgraded
+      // session also ends any spending authority delegated by this person.
+      if (input.org.role === "member")
+        await tx.$executeRaw`SELECT 1 FROM admetos_workspaces WHERE issuer=${input.issuer} AND "orgId"=${input.org.id} FOR UPDATE`;
       const admitted = await admitMembershipChange(tx, { issuer: input.issuer, orgId: input.org.id, subject: input.subject }, input.org.membershipVersion, now);
       if (!admitted) throw new AdmetosError(MEMBERSHIP_STALE);
       const userId = await resolveUser(tx, input, link, now);
       const workspaceId = await resolveWorkspace(tx, input);
       const role = mapOrgRole(input.org.role);
+      if (role === "member") await withdrawSchedules(tx, workspaceId, userId);
       await tx.teamMember.upsert({
         where: { workspaceId_userId: { workspaceId, userId } },
         update: { role },

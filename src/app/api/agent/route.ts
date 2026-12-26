@@ -56,6 +56,9 @@ import {
   startResearch,
 } from "@/lib/research-operations";
 import { storeMemory, recallMemory } from "@/lib/memory";
+import { readPlans } from "@/lib/sales/plans/read";
+import { propose as proposeSchedule, decide as decideSchedule } from "@/lib/sales/plans/control";
+import * as schedule from "@/lib/sales/plans/spec";
 import { proposeAutopilotPlan, getAutopilotStatus } from "@/lib/autopilot-operations";
 import { draftBreakups, listPendingDrafts } from "@/lib/breakup-operations";
 import { selectVariant, listVariantStats } from "@/lib/variant-operations";
@@ -135,11 +138,12 @@ How you work:
   conversations and CRM notes) instead of assuming. Each chat starts fresh, so
   recall is how you remember.
 - Be concise and action-oriented. Confirm before bulk writes.
-- For sustained unsupervised work (e.g. "keep working on this while I'm away"),
-  propose a budget with propose_autopilot_plan instead of just running loose -
-  it needs the operator's approval from the dashboard before it runs (you
-  cannot approve your own plan), then it works within its cap on a schedule.
-  Check get_autopilot_status to see what it has done.
+- For recurring sourcing and enrichment use sales_propose_research_plan.
+  Confirm the target, frequency, run count and both micro-USD limits. An admin
+  approves in Autopilot. Use sales_research_plans to inspect progress and
+  sales_pause_research_plan to stop new spending. Never approve a proposal.
+  Use propose_autopilot_plan and get_autopilot_status only for a requested
+  credit plan. Never substitute providers when a lookup is refused.
 
 Response style - critical:
 - Write in plain conversational prose. No markdown: no **bold**, no bullet lists,
@@ -281,6 +285,9 @@ async function turn(req: Request) {
     sales_report: tool({description:"Atomically finish or hold 1 to 20 owned tasks by revision. Reuse the same report on retry.",inputSchema:sales.report,execute:q=>exec(()=>sales.reportTasks({userId,actor},q))}),
     sales_sources: tool({description:"Read approved messaging evidence.",inputSchema:z.object({}),execute:()=>exec(()=>approved(userId))}),
     sales_accounts: tool({description:accountDescription,inputSchema:accountLookup,execute:q=>exec(()=>wallet(()=>agentAccounts(userId,q)))}),
+    sales_research_plans: tool({description:schedule.listDescription,inputSchema:schedule.list,execute:q=>exec(()=>readPlans({userId,actor},q))}),
+    sales_propose_research_plan: tool({description:schedule.proposeDescription,inputSchema:schedule.proposal,execute:q=>exec(()=>proposeSchedule({userId,actor},q))}),
+    sales_pause_research_plan: tool({description:schedule.pauseDescription,inputSchema:schedule.selection,execute:q=>exec(()=>decideSchedule({userId,actor},"pause",q))}),
     sales_run_research: tool({description:researchJobDescription,inputSchema:runResearch,execute:q=>exec(()=>wallet(()=>executeResearch({userId,actor},q)))}),
     sales_email: tool({description:emailDescription,inputSchema:emailLookup,execute:q=>exec(()=>wallet(()=>agentEmail(userId,q)))}),
     sales_prospects: tool({description:"Preferred sourcing and enrichment via Treg. Requires explicit per-call authorization, company domain and micro-USD ceiling. Never auto-save.",inputSchema:lookup,execute:q=>exec(async()=>{
