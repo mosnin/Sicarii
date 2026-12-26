@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { guide, guideDescription, salesGuide } from "@/lib/sales/guide";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDeclaration } from "@/lib/admetos/mcp-tools";
 import { actorFrom, gated, type McpExtra } from "@/lib/mcp/helpers";
@@ -79,6 +80,13 @@ export function registerSalesTools(server: McpServer) {
     (q, e) => call(e, "sales_report", (c) => work.reportTasks(c, q), 120),
   );
   server.tool(
+    "sales_guide",
+    guideDescription,
+    guide.shape,
+    READ,
+    (q, e) => call(e, "sales_guide", () => salesGuide(q)),
+  );
+  server.tool(
     "sales_sources",
     "Read current human-approved facts, URLs and expiry dates for grounded messaging.",
     {},
@@ -132,6 +140,7 @@ export const SALES_TOOL_DECLARATIONS: ToolDeclaration[] = [
   { name: "sales_plan", effect: "read" },
   { name: "sales_renew", effect: "write", compensation: "manual" },
   { name: "sales_report", effect: "write", compensation: "manual" },
+  { name: "sales_guide", effect: "read" },
   { name: "sales_sources", effect: "read" },
   { name: "sales_budget", effect: "read" },
   { name: "sales_prospects", effect: "external", areas: ["billing"] },

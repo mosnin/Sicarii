@@ -1,12 +1,15 @@
 ---
 name: scalar-outbound
-description: Operate mailboxes, prepare grounded drafts and learn from replies.
+description: Draft a relevant message, check recipient eligibility and review a campaign before activation.
 ---
 
-# Run a reviewed campaign
+# Prepare a campaign
 
-Use sales_mailboxes to check setup. Request one address with sales_request_mailbox. An admin must approve the specific address, verify DNS and authorize any purchase. Use sales_provision_mailbox only for an approved request. The inbox stays paused until reviewed.
-1. Check sending_status, list_mailboxes, compliance_check and never_email_list. Hold uncertain or disallowed recipients. Honor local time, volume ramp, postal details, proper identity, consent where required and an easy opt-out.
-2. Review sales_sources, get_provenance and recent messages. Select a relevant playbook. Use one verified observation, one useful offer and one small question. Never simulate a prior relationship. Use lint_email and review_email, then queue_email once. Only an operator sets automatic approval.
-3. Check get_outbound_email. A queued or approved row is not delivery. For MAYBE_SENT stop and reconcile at the provider. Never send again on a timeout. Use pause_sending if safety or audience changes.
-4. Prioritize list_needs_you and list_awaiting_reply. Record objections immediately with add_suppression. Escalate sensitive replies to a person. Compare qualified positive replies, meetings and verified wins by cohort. Keep bounces, complaints and opt-outs below the operator’s limits. Never manufacture warmup traffic.
+Confirm workspace, purpose, approved audience, sender and jurisdiction. A sourced address gives no permission to contact someone.
+
+1. Read `sending_status`, `list_mailboxes` and recent contact history. Honor warmup caps, sending windows and pauses across the whole workspace. Use the mailbox guide for setup.
+2. Confirm full identity, verified work address, lawful basis, recipient and provider rules. Check `compliance_check` and `never_email_list`. Stop on consent needed, missing facts, a prior objection or a suppression. Respect every opt-out.
+3. Read current `sales_sources` and `get_provenance`. Choose one relevant framework with `list_playbooks` and `get_playbook`. Use one verified observation, a specific useful offer and one low-pressure question. Keep the sender, purpose, required address and opt-out clear. Never fabricate familiarity.
+4. Test proposed text with `lint_email` and `review_email`. Both are checks. Resolve every hold. For a draft-only assignment return the text for review without queuing. Check autopilot state before any Outbox write.
+5. An authorized `create_campaign` creates a draft. A person activates it. Check `get_campaign` and exact membership before `enroll_contacts`. Never enroll on the strength of a segment alone.
+6. Reconcile via `get_outbound_email`. A queued message has no delivery guarantee. Stop on MAYBE_SENT and verify with the provider. Pause via `pause_campaign` on a bad sequence. Use `pause_sending` for a workspace-wide issue. Report IDs, holds and the decision needed.

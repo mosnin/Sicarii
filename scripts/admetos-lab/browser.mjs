@@ -447,6 +447,84 @@ try {
   await text("Managed by your Admetos workspace admin.").waitFor();
   assert.equal(await section.inputValue(), "connections");
   await capture("Settings-picker");
+  stage = "skills";
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.goto(origin + "/skills", { waitUntil: "domcontentloaded" });
+  const skills = page.getByRole("searchbox", { name: "Search skills" });
+  await skills.waitFor();
+  const skillReady = () => page.getByRole("button", { name: "Copy skill", disabled: false }).waitFor();
+  await skillReady();
+  await capture("Skills");
+  await button("Toggle theme").click();
+  await page.locator("html:not(.dark)").waitFor();
+  await skills.fill("sales_claim");
+  await page.getByRole("heading", { name: "Coordinate a sales project" }).waitFor();
+  await skillReady();
+  const divider = page.getByRole("separator", { name: "Resize skills list" });
+  await divider.focus();
+  const beforeSplit = await divider.boundingBox();
+  await page.keyboard.press("ArrowRight");
+  await page.waitForFunction(
+    (x) => document.querySelector('[data-slot="resizable-resize-trigger"]').getBoundingClientRect().x > x,
+    beforeSplit.x,
+  );
+  const library = page.getByRole("region", { name: "Skills", exact: true });
+  const bounds = await library.boundingBox();
+  assert.ok(
+    bounds && bounds.y > 80 && bounds.y + bounds.height < 850,
+    "Skills reader must fit in the workspace",
+  );
+  await capture("Skills-fleet");
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text) => {
+          if (!text.startsWith("---\nname: scalar-fleet\n")) throw new Error("Wrong file");
+        },
+      },
+      configurable: true,
+    }),
+  );
+  await button("Copy skill").click();
+  await button("Copied").waitFor();
+  const file = page.waitForEvent("download");
+  await button("Download").click();
+  const downloaded = await file;
+  assert.equal(downloaded.suggestedFilename(), "scalar-fleet.md");
+  assert.equal(await downloaded.failure(), null);
+  await downloaded.delete();
+  await skills.fill("not a workflow");
+  await text("No skills match these filters.").waitFor();
+  await button("Clear filters").click();
+  await page.getByLabel("Filter skills").selectOption("Outreach");
+  await text("3 of 13").waitFor();
+  await page.setViewportSize({ width: 320, height: 740 });
+  await capture("Skills-phone");
+  await button("Handle replies and opt-outs").click();
+  await skillReady();
+  await capture("Skills-reply");
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async () => {
+          throw new Error("Denied");
+        },
+      },
+      configurable: true,
+    }),
+  );
+  await button("Copy skill").click();
+  await text("Clipboard unavailable. Select the Markdown below or download the file.").waitFor();
+  await page.getByLabel("Skill Markdown").waitFor();
+  await capture("Skills-clipboard");
+  await button("Back to skills").click();
+  await button("Handle replies and opt-outs").waitFor();
+  await page.getByLabel("Filter skills").selectOption("");
+  await skills.fill("treg");
+  await skills.press("Enter");
+  await page.getByRole("heading", { name: "Source with Treg" }).waitFor();
+  await skillReady();
+  await capture("Skills-treg");
   assert.deepEqual(failures, []);
   console.log(
     "Browser passed: desktop, phone, dark, policy validation, wallet charge, contact, history, dependency release, capacity, filter, task links.",

@@ -1,0 +1,15 @@
+[
+  { "slug": "scalar-mcp-agent", "group": "Access", "terms": "gateway auth setup tokens api keys discover connect" },
+  { "slug": "scalar-fleet", "group": "Projects", "terms": "team dag coordinator task planning worker renew hold retry" },
+  { "slug": "scalar-controls", "group": "Access", "terms": "credits receipt wallet cost limit billing policy payment grant" },
+  { "slug": "scalar-discover", "group": "Research", "terms": "icp segment company organization find leads fit" },
+  { "slug": "scalar-prospect", "group": "Research", "terms": "sourcing contacts people data lookup enrichment domain role" },
+  { "slug": "scalar-enrich", "group": "Research", "terms": "match accuracy email provenance identity contact" },
+  { "slug": "scalar-link-contacts", "group": "Research", "terms": "merge dedupe hygiene duplicates entity crm" },
+  { "slug": "scalar-intent-monitors", "group": "Research", "terms": "monitoring intent monitor signals webhook events alert" },
+  { "slug": "scalar-mailboxes", "group": "Outreach", "terms": "mailbox agentmail domain cloudflare dns warmup warm up" },
+  { "slug": "scalar-outbound", "group": "Outreach", "terms": "playbook email copy sequence campaign outreach cold compliance" },
+  { "slug": "scalar-inbox", "group": "Outreach", "terms": "suppression opt out objections unsubscribe replies triage inbound" },
+  { "slug": "scalar-experiments", "group": "Outcomes", "terms": "analytics metrics measurement variant attribution bandit thompson test" },
+  { "slug": "scalar-pipeline", "group": "Outcomes", "terms": "opportunity close forecast committee revenue bookings handoff marketer" }
+]

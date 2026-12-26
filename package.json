@@ -6,7 +6,9 @@
   "scripts": {
     "predev": "node scripts/sync-jiggicons.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/sync-jiggicons.mjs",
+    "prebuild": "node scripts/sync-jiggicons.mjs && node scripts/sync-agent-skills.mjs --check",
+    "skills:sync": "node scripts/sync-agent-skills.mjs",
+    "skills:check": "node scripts/sync-agent-skills.mjs --check",
     "build": "next build",
     "start": "next start",
     "lint": "eslint && node scripts/lint-arch.mjs",

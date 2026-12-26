@@ -32,6 +32,10 @@ const cspHeader = [
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  outputFileTracingIncludes: {
+    "/api/agent": ["./public/.well-known/agent-skills/*/SKILL.md"],
+    "/api/mcp/*": ["./public/.well-known/agent-skills/*/SKILL.md"],
+  },
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "blogger.googleusercontent.com" },
@@ -43,6 +47,7 @@ const nextConfig: NextConfig = {
   // They describe the authorization server under /oauth/* (see docs/OAUTH.md).
   async rewrites() {
     const afterFiles = [
+      { source: "/.well-known/skills/:slug/SKILL.md", destination: "/.well-known/agent-skills/:slug/SKILL.md" },
       { source: "/.well-known/oauth-authorization-server", destination: "/oauth/metadata/authorization-server" },
       { source: "/.well-known/oauth-authorization-server/:path*", destination: "/oauth/metadata/authorization-server" },
       // MCP clients read the authorization server's metadata from either discovery path (ADR 0058); both answer the same document.

@@ -1,5 +1,6 @@
 # Operations
 
+- [Agent connections, skills and recovery](agents.md)
 - [Workspace controls and incident response](workspace-access.md)
 - [Sales projects, dispatch and receipts](projects.md)
 - [Rate limits and release schema](rate-limits.md)

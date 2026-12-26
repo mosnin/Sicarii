@@ -52,7 +52,7 @@ flowchart TD
 
 ## Admetos integration
 
-The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 152 tools, 12 published event types, eleven subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
+The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 153 tools, 12 published event types, eleven subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
 
 | Product or service | Implemented boundary | What must still be proven |
 |---|---|---|

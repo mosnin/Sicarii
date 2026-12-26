@@ -738,6 +738,12 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
+    "sales_guide": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "sales_mailboxes": {
       "destructiveHint": false,
       "idempotentHint": true,
@@ -4140,6 +4146,27 @@
         "type": "object"
       },
       "name": "sales_finish"
+    },
+    {
+      "description": "List short workflow titles, search by keywords or tool name, or pass one slug to read a guide. Use only tools available to this caller.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "query": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^scalar-[a-z]+(?:-[a-z]+)*$",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "sales_guide"
     },
     {
       "description": "List provisioning requests with approval and DNS state. No credentials.",

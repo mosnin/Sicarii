@@ -793,6 +793,18 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     }
     const initial = await invoke("admetos_call", { name: "scalar_sales_work", arguments: {} });
     expect(initial.isError).not.toBe(true);
+    const workflow = await invoke("admetos_call", {
+      name: "scalar_sales_guide",
+      arguments: { query: "sales_claim" },
+    });
+    expect(workflow.isError).not.toBe(true);
+    expect(JSON.stringify(workflow.content)).toContain("scalar-fleet");
+    const instructions = await invoke("admetos_call", {
+      name: "scalar_sales_guide",
+      arguments: { slug: "scalar-fleet" },
+    });
+    expect(instructions.isError).not.toBe(true);
+    expect(JSON.stringify(instructions.content)).toContain("sales_report");
     const deny = gateway(
       w,
       app,
@@ -1106,7 +1118,15 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       const [code] = await end;
       expect(code).toBe(0);
       expect(e.catalog.calls).toHaveLength(3);
-      log("browser", { desktop: true, mobile: true, dark: true, lookup: true, saved: true, budget: true });
+      log("browser", {
+        skills: true,
+        desktop: true,
+        mobile: true,
+        dark: true,
+        lookup: true,
+        saved: true,
+        budget: true,
+      });
     }
     const beforeSwitch = (await seller.get()).projects.map((p) => p.id).sort();
     expect(beforeSwitch).toHaveLength(process.env.SCALAR_LAB_CHROMIUM ? 3 : 2);

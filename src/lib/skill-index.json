@@ -1,0 +1,213 @@
+[
+  {
+    "slug": "scalar-mcp-agent",
+    "name": "Connect through Admetos",
+    "group": "Access",
+    "terms": "gateway auth setup tokens api keys discover connect",
+    "tools": [
+      "admetos_search",
+      "admetos_describe",
+      "admetos_call",
+      "sales_guide",
+      "sales_work",
+      "admetos_approval"
+    ]
+  },
+  {
+    "slug": "scalar-fleet",
+    "name": "Coordinate a sales project",
+    "group": "Projects",
+    "terms": "team dag coordinator task planning worker renew hold retry",
+    "tools": [
+      "sales_work",
+      "sales_project",
+      "sales_enqueue",
+      "sales_plan",
+      "sales_claim",
+      "sales_task",
+      "sales_renew",
+      "sales_report",
+      "sales_finish"
+    ]
+  },
+  {
+    "slug": "scalar-controls",
+    "name": "Reconcile spend and approvals",
+    "group": "Access",
+    "terms": "credits receipt wallet cost limit billing policy payment grant",
+    "tools": [
+      "get_usage",
+      "sales_budget",
+      "sales_prospects",
+      "admetos_approval"
+    ]
+  },
+  {
+    "slug": "scalar-discover",
+    "name": "Build an account shortlist",
+    "group": "Research",
+    "terms": "icp segment company organization find leads fit",
+    "tools": [
+      "search_crm",
+      "list_segments",
+      "list_prospecting_signals",
+      "build_cohort",
+      "get_entity_signals",
+      "get_provenance",
+      "fit_score",
+      "sales_prospects",
+      "estimate_discovery",
+      "create_entity",
+      "save_cohort_as_segment"
+    ]
+  },
+  {
+    "slug": "scalar-prospect",
+    "name": "Source with Treg",
+    "group": "Research",
+    "terms": "sourcing contacts people data lookup enrichment domain role",
+    "tools": [
+      "search_crm",
+      "sales_budget",
+      "sales_prospects",
+      "admetos_approval",
+      "get_provenance"
+    ]
+  },
+  {
+    "slug": "scalar-enrich",
+    "name": "Verify a contact",
+    "group": "Research",
+    "terms": "match accuracy email provenance identity contact",
+    "tools": [
+      "get_contact",
+      "get_entity",
+      "get_provenance",
+      "sales_prospects",
+      "update_contact",
+      "verify_email",
+      "compliance_check"
+    ]
+  },
+  {
+    "slug": "scalar-link-contacts",
+    "name": "Link people to companies",
+    "group": "Research",
+    "terms": "merge dedupe hygiene duplicates entity crm",
+    "tools": [
+      "list_contacts",
+      "list_entities",
+      "search_crm",
+      "get_contact",
+      "get_entity",
+      "get_provenance",
+      "update_contact",
+      "create_contact",
+      "add_activity",
+      "log_social_message"
+    ]
+  },
+  {
+    "slug": "scalar-intent-monitors",
+    "name": "Monitor buying signals",
+    "group": "Research",
+    "terms": "monitoring intent monitor signals webhook events alert",
+    "tools": [
+      "list_signals",
+      "get_entity_signals",
+      "detect_signals",
+      "sales_prospects",
+      "research_start",
+      "research_get",
+      "sales_enqueue"
+    ]
+  },
+  {
+    "slug": "scalar-mailboxes",
+    "name": "Set up a sender",
+    "group": "Outreach",
+    "terms": "mailbox agentmail domain cloudflare dns warmup warm up",
+    "tools": [
+      "sales_mailboxes",
+      "list_mailboxes",
+      "sales_request_mailbox",
+      "check_domain",
+      "sales_provision_mailbox",
+      "sending_status",
+      "pause_sending"
+    ]
+  },
+  {
+    "slug": "scalar-outbound",
+    "name": "Prepare a campaign",
+    "group": "Outreach",
+    "terms": "playbook email copy sequence campaign outreach cold compliance",
+    "tools": [
+      "sending_status",
+      "list_mailboxes",
+      "compliance_check",
+      "never_email_list",
+      "sales_sources",
+      "get_provenance",
+      "list_playbooks",
+      "get_playbook",
+      "lint_email",
+      "review_email",
+      "create_campaign",
+      "get_campaign",
+      "enroll_contacts",
+      "get_outbound_email",
+      "pause_campaign",
+      "pause_sending"
+    ]
+  },
+  {
+    "slug": "scalar-inbox",
+    "name": "Handle replies and opt-outs",
+    "group": "Outreach",
+    "terms": "suppression opt out objections unsubscribe replies triage inbound",
+    "tools": [
+      "list_needs_you",
+      "get_conversation",
+      "list_awaiting_reply",
+      "add_suppression",
+      "unenroll_contact",
+      "sales_sources",
+      "draft_reply",
+      "get_outbound_email",
+      "list_leads"
+    ]
+  },
+  {
+    "slug": "scalar-experiments",
+    "name": "Evaluate message variants",
+    "group": "Outcomes",
+    "terms": "analytics metrics measurement variant attribution bandit thompson test",
+    "tools": [
+      "list_variant_stats",
+      "sales_sources",
+      "lint_email",
+      "review_email",
+      "create_variant",
+      "select_variant",
+      "log_outreach",
+      "numbers_summary",
+      "pipeline_metrics"
+    ]
+  },
+  {
+    "slug": "scalar-pipeline",
+    "name": "Review a deal and forecast",
+    "group": "Outcomes",
+    "terms": "opportunity close forecast committee revenue bookings handoff marketer",
+    "tools": [
+      "list_pipelines",
+      "pipeline_metrics",
+      "get_pipeline",
+      "get_opportunity_review",
+      "get_opportunity_committee",
+      "update_pipeline_entry",
+      "pipeline_forecast"
+    ]
+  }
+]

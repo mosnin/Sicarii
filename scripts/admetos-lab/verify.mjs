@@ -85,7 +85,7 @@ try {
   copyFileSync(join(here, "scenario.mjs"), dest);
   const test = spawnSync(
     vitest,
-    ["run", dest, "--testTimeout=210000", "--hookTimeout=30000", "--reporter=verbose"],
+    ["run", dest, "--testTimeout=300000", "--hookTimeout=30000", "--reporter=verbose"],
     {
       cwd: e2e,
       env: {

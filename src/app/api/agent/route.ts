@@ -1,5 +1,6 @@
 import { researchSummary,withResearchCaller, requestKey as researchKey } from "@/lib/sales/research-ledger";
 import * as sales from "@/lib/sales/work";
+import { guide, guideDescription, salesGuide } from "@/lib/sales/guide";
 import {lookup,prospects} from "@/lib/sales/treg";
 import {approved} from "@/lib/sales/knowledge";
 import {checkAgentAccess} from "@/lib/mcp/agent-access";
@@ -62,6 +63,9 @@ yourself or when context makes it natural. You discover businesses, enrich them,
 and manage entities (businesses) and contacts (people) on behalf of the operator.
 
 How you work:
+- Use sales_guide with a keyword or tool name to find instructions, then read
+  one slug only if needed. Some guides cover external tools. Use only tools in
+  your current session and escalate missing access. Guidance grants no authority.
 - Prefer sales_prospects for a company domain and buyer role or full name. This
   uses Treg under the Admetos wallet ceiling. Check sales_budget and approval first. Reuse the same requestKey on retries. Return
   candidates with evidence. Never attach by name alone or switch paid providers
@@ -221,6 +225,11 @@ export async function POST(req: Request) {
   }
 
   const tools = {
+    sales_guide: tool({
+      description: guideDescription,
+      inputSchema: guide,
+      execute: (q) => exec(() => salesGuide(q)),
+    }),
     sales_budget: tool({description:"Check daily agent research headroom in micro-USD before work.",inputSchema:z.object({}),execute:()=>exec(()=>researchSummary({userId,actor}))}),
     sales_work: tool({description:"Read sales projects or a page of tasks by projectId.",inputSchema:sales.query,execute:q=>exec(()=>sales.readWork({userId,actor},q))}),
     sales_project: tool({description:"Create a project using a stable key.",inputSchema:sales.create,execute:q=>exec(()=>sales.createProject({userId,actor},q))}),

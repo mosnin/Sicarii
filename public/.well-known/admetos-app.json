@@ -656,6 +656,10 @@
         "compensation": "manual"
       },
       {
+        "name": "sales_guide",
+        "effect": "read"
+      },
+      {
         "name": "sales_sources",
         "effect": "read"
       },
