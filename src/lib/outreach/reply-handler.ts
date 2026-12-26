@@ -146,11 +146,12 @@ export async function draftReplyForMessage(
   const contact = await prisma.contact.findFirst({ where: { id: msg.contactId, userId } });
   if (!contact) throw new OpError("Contact not found", 404);
   const to = normalizeEmail(msg.fromAddr);
+  if (msg.senderDomainVerified === false) throw new OpError("The sender domain could not be verified. Review the conversation.", 409);
   if ((await isSuppressed(userId, to)).suppressed) throw new OpError("This person is on the never-email list", 409);
 
   const existing = await prisma.outboundEmail.findFirst({
     where: { userId, contactId: contact.id, kind: "REPLY", inReplyTo: msg.providerMessageId, status: { in: ["PENDING_APPROVAL", "APPROVED", "HELD"] } },
-    select: { id: true },
+    select: { id: true, updatedAt:true },
   });
   if (existing && !opts.body) return { id: existing.id, alreadyExisted: true };
 
@@ -179,7 +180,15 @@ export async function draftReplyForMessage(
     why = written.reasoning;
   }
   if (existing) {
-    await prisma.outboundEmail.update({ where: { id: existing.id }, data: { body, ...(opts.subject ? { subject: opts.subject.slice(0, 300) } : {}) } });
+    // Editing a draft invalidates its previous approval. Refuse a stale
+    // edit if a worker has already claimed it or another reviewer changed it.
+    const patched=await prisma.outboundEmail.updateMany({
+      where:{ id:existing.id,userId,updatedAt:existing.updatedAt,claimedAt:null,
+        status:{in:["PENDING_APPROVAL","APPROVED","HELD"]} },
+      data:{ body, ...(opts.subject ? { subject: opts.subject.slice(0, 300) } : {}),
+        status:"PENDING_APPROVAL",approvedAt:null,approvedBy:null },
+    });
+    if(patched.count!==1)throw new OpError("Reply changed. Review the current thread.",409);
     return { id: existing.id, alreadyExisted: true };
   }
   const draft = await prisma.outboundEmail.create({
@@ -245,6 +254,25 @@ export async function handleInboundMessage(userId: string, messageId: string): P
   const ownDomains = [...new Set(ownAddresses.map((a) => emailDomain(a)).filter((d): d is string => !!d))];
   const from = normalizeEmail(msg.fromAddr);
   const headers = (msg.headers && typeof msg.headers === "object" ? msg.headers : {}) as Record<string, string>;
+
+  // Keep opt-outs effective. Unverified AgentMail cannot trigger form imports,
+  // automatic drafting, or company-wide changes.
+  if (msg.senderDomainVerified === false) {
+    const result = classifyDeterministic({
+      from, subject:msg.subject, text:msg.body, headers, ownAddresses,
+      footerLines:[settings.optOutLine,settings.postalAddress],
+    });
+    const opt = "optOut" in result ? result.optOut : null;
+    if (opt && from.includes("@")) await recordOptOut(userId, {
+      email:from, contactId:msg.contactId ?? undefined, rule:opt.rule,matched:opt.matched,sourceMessageId:msg.id,
+    });
+    const intent = opt ? "unsubscribe" : "other";
+    await finish(msg.id, {
+      intent, intentReason:"AgentMail could not confirm the sender domain. Review the original message.",
+      optOutRule:opt?.rule ?? null,optOutMatch:opt?.matched ?? null, needsHuman:true,
+    });
+    return {intent,needsHuman:true};
+  }
 
   // Our own mail (another of our inboxes, or a copy to ourselves) is not a reply.
   if (ownAddresses.includes(from)) {

@@ -5,6 +5,8 @@
 import type { Mailbox } from "@/generated/prisma/client";
 
 export interface OutgoingMessage {
+  /** Server-side dispatch reference for transports that verify the original request. */
+  outboundId?: string;
   from: { email: string; name?: string | null };
   to: string;
   subject: string;
@@ -34,6 +36,8 @@ export interface FetchedMessage {
   /** Plain text, decoded with the right charset. */
   text: string;
   receivedAt: Date;
+  /** Provider attestation for this From domain. Raw MIME headers never set it. */
+  senderDomainVerified?: boolean;
   /** Raw headers that matter for classification (Auto-Submitted, X-Autoreply, Content-Type report). */
   headers: Record<string, string>;
   direction: "INBOUND" | "OUTBOUND";

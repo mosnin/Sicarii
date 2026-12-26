@@ -4,7 +4,9 @@ import { connectSmtpMailbox, listMailboxes } from "@/lib/outreach/mailbox-operat
 
 // GET /api/outreach/mailboxes - connected inboxes (never credentials), with today's sends and cap.
 export async function GET() {
-  return humanRoute("GET /api/outreach/mailboxes", "mailboxes-read", 60, async ({ userId }) => ({ mailboxes: await listMailboxes(userId) }));
+  return humanRoute("GET /api/outreach/mailboxes", "mailboxes-read", 60, async ({ userId }) => ({
+    mailboxes: await listMailboxes(userId),
+  }));
 }
 
 const smtpSchema = z.object({
@@ -21,8 +23,8 @@ const smtpSchema = z.object({
 
 // POST /api/outreach/mailboxes - connect an SMTP/IMAP inbox (login is verified before saving).
 export async function POST(req: Request) {
-  return adminRoute("POST /api/outreach/mailboxes", "mailboxes-connect", 10, async ({ userId }) => {
+  return adminRoute("POST /api/outreach/mailboxes", "mailboxes-connect", 10, async (_, ctx) => {
     const input = await parseBody(req, smtpSchema);
-    return { mailbox: await connectSmtpMailbox(userId, input) };
+    return { mailbox: await connectSmtpMailbox(ctx, input) };
   });
 }

@@ -1780,6 +1780,8 @@ model MailMessage {
   subject           String?
   body              String?       @db.Text
   receivedAt        DateTime
+  // AgentMail's structured DMARC result for the single From domain. Never derived from raw headers.
+  senderDomainVerified Boolean?
   // The classification headers (Auto-Submitted, Content-Type, List-Id...), kept so a retry can re-run the pipeline.
   headers           Json?
   // accepted_offer | interested | objection | not_interested | ooo |
@@ -2205,12 +2207,43 @@ model SalesDomain {
   approvedBy  String?
   receipt     String?
   maxCents    Int?
+  // An accepted registrar request can remain pending after the HTTP response.
+  // The original row and status stay with the purchased domain.
+  registrationStatus String?
+  registeredUntil    DateTime?
+  autoRenew          Boolean?
+  nextCheckAt        DateTime?
+  statusChecks       Int      @default(0)
+  providerDomainId   String?
+  providerKeyTag     String?
+  approvedUntil      DateTime?
+  provisionStartedAt DateTime?
+  revision           Int      @default(0)
+  receipts           SalesDomainReceipt[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@unique([userId, address])
   @@index([userId, state])
+  @@index([userId, domain])
+  @@index([userId, createdAt, id])
   @@map("scalar_sales_domains")
+}
+
+model SalesDomainReceipt {
+  id                 String      @id @default(uuid())
+  requestId          String
+  request            SalesDomain @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  actor              String
+  action             String
+  state              String
+  revision           Int
+  registrationStatus String?
+  maxCents           Int?
+  createdAt          DateTime    @default(now())
+
+  @@unique([requestId, revision])
+  @@map("scalar_sales_domain_receipts")
 }
 
 // Admetos owns settlement. Scalar enforces any tighter local spending limits

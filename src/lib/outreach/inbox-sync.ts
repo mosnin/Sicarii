@@ -94,6 +94,7 @@ export async function storeMessage(mailbox: Pick<Mailbox, "id" | "userId">, m: F
         subject: m.subject?.slice(0, 1000) ?? null,
         body: (m.text ?? "").slice(0, BODY_CAP),
         receivedAt: m.receivedAt,
+        senderDomainVerified: m.senderDomainVerified ?? null,
         headers: keptHeaders(m.headers),
       },
       select: { id: true },
@@ -106,37 +107,54 @@ export async function storeMessage(mailbox: Pick<Mailbox, "id" | "userId">, m: F
   }
 }
 
-async function markReadFailure(mailbox: Mailbox, error: unknown): Promise<void> {
-  const reason = (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ").slice(0, 200) || "unknown error";
-  const failures = mailbox.readFailures + 1;
-  await prisma.mailbox.update({
-    where: { id: mailbox.id },
-    data: { readFailures: failures, ...(failures >= READ_FAILURE_LIMIT ? { statusReason: `${UNREADABLE_PREFIX}${reason}` } : {}) },
-  });
-  if (failures < READ_FAILURE_LIMIT) return;
-  const settings = await getOutreachSettings(mailbox.userId);
-  // Never overwrite a human's pause (or another inbox's hold).
-  if (settings.sendingPaused) return;
-  await prisma.outreachSettings.updateMany({
-    where: { userId: mailbox.userId, sendingPaused: false },
-    data: { sendingPaused: true, sendingPausedReason: holdReason(mailbox.id), sendingPausedAt: new Date() },
+// A slower replica cannot advance or rewind a newer checkpoint. OAuth
+// token refreshes can update credentials without changing the cursor.
+function checkpoint(mailbox:Mailbox) {
+  return { id:mailbox.id, userId:mailbox.userId, provider:mailbox.provider, email:mailbox.email,
+    syncCursor:mailbox.syncCursor, lastSyncedAt:mailbox.lastSyncedAt, readFailures:mailbox.readFailures,
+    status:mailbox.status };
+}
+async function markReadFailure(mailbox: Mailbox, reason: string, immediate=false): Promise<void> {
+  const failures = Math.max(mailbox.readFailures+1,immediate ? READ_FAILURE_LIMIT : 0);
+  await getOutreachSettings(mailbox.userId);
+  await prisma.$transaction(async tx=>{
+    const result=await tx.mailbox.updateMany({
+      where:checkpoint(mailbox),
+      data:{readFailures:failures, ...(failures>=READ_FAILURE_LIMIT?{statusReason:UNREADABLE_PREFIX+reason}:{})},
+    });
+    if(!result.count || failures<READ_FAILURE_LIMIT) return;
+    // Do not overwrite a human pause or another inbox hold.
+    await tx.outreachSettings.updateMany({
+      where: { userId: mailbox.userId, sendingPaused: false },
+      data: { sendingPaused: true, sendingPausedReason: holdReason(mailbox.id), sendingPausedAt: new Date() },
+    });
   });
 }
 
 async function markReadSuccess(mailbox: Mailbox, cursor: string | null): Promise<void> {
-  await prisma.mailbox.update({
-    where: { id: mailbox.id },
-    data: {
-      syncCursor: cursor ?? mailbox.syncCursor,
-      lastSyncedAt: new Date(),
-      readFailures: 0,
-      ...(mailbox.statusReason?.startsWith(UNREADABLE_PREFIX) ? { statusReason: null } : {}),
-    },
-  });
-  // Clear only the hold this inbox caused.
-  await prisma.outreachSettings.updateMany({
-    where: { userId: mailbox.userId, sendingPaused: true, sendingPausedReason: holdReason(mailbox.id) },
-    data: { sendingPaused: false, sendingPausedReason: null, sendingPausedAt: null },
+  await prisma.$transaction(async tx=>{
+    const result=await tx.mailbox.updateMany({
+      where:checkpoint(mailbox),
+      data:{
+        syncCursor: cursor ?? mailbox.syncCursor,
+        lastSyncedAt: new Date(),
+        readFailures: 0,
+        ...(mailbox.statusReason?.startsWith(UNREADABLE_PREFIX) ? { statusReason: null } : {}),
+      },
+    });
+    if(!result.count) return;
+    // Carry the hold over if a different active inbox still cannot sync.
+    const own = await tx.$queryRaw<{userId:string}[]>`SELECT "userId" FROM outreach_settings
+      WHERE "userId"=${mailbox.userId} AND "sendingPaused" AND "sendingPausedReason"=${holdReason(mailbox.id)} FOR UPDATE`;
+    if(!own.length) return;
+    const other = await tx.mailbox.findFirst({
+      where:{userId:mailbox.userId,status:"ACTIVE",readFailures:{gte:READ_FAILURE_LIMIT}},
+      select:{id:true},orderBy:{id:"asc"},
+    });
+    await tx.outreachSettings.updateMany({
+      where:{userId:mailbox.userId,sendingPaused:true,sendingPausedReason:holdReason(mailbox.id)},
+      data: other?{sendingPausedReason:holdReason(other.id)}:{sendingPaused:false,sendingPausedReason:null,sendingPausedAt:null},
+    });
   });
 }
 
@@ -153,10 +171,12 @@ export async function syncMailbox(mailbox: Mailbox): Promise<SyncResult> {
   let fetched;
   try {
     fetched = await providerFor(mailbox).fetchSince(mailbox, mailbox.syncCursor);
-  } catch (e) {
-    await markReadFailure(mailbox, e).catch((err) => console.error("[inbox-sync] failure bookkeeping failed", err));
-    return { mailboxId: mailbox.id, ok: false, stored: 0, handled: 0, error: e instanceof Error ? e.message : String(e) };
+  } catch {
+    const error = "Could not retrieve this inbox. Check the provider connection.";
+    await markReadFailure(mailbox, error).catch(() => console.error("[inbox-sync] failure bookkeeping failed"));
+    return { mailboxId: mailbox.id, ok: false, stored: 0, handled: 0, error };
   }
+  let failed=false;
   const fresh: string[] = [];
   let stored = 0;
   for (const m of fetched.messages) {
@@ -165,11 +185,13 @@ export async function syncMailbox(mailbox: Mailbox): Promise<SyncResult> {
       if (!row) continue;
       stored++;
       if (row.direction === "INBOUND") fresh.push(row.id);
-    } catch (e) {
-      console.error("[inbox-sync] could not store a message", mailbox.id, e instanceof Error ? e.message : e);
+    } catch {
+      failed = true;
     }
   }
-  await markReadSuccess(mailbox, fetched.cursor);
+  const error="A message could not be stored. The next sync will replay this page.";
+  if (failed) await markReadFailure(mailbox,error,true);
+  else await markReadSuccess(mailbox, fetched.cursor);
   let handled = 0;
   for (const id of fresh) {
     try {
@@ -179,7 +201,7 @@ export async function syncMailbox(mailbox: Mailbox): Promise<SyncResult> {
       console.error("[inbox-sync] reply handler failed", id, e instanceof Error ? e.message : e);
     }
   }
-  return { mailboxId: mailbox.id, ok: true, stored, handled };
+  return { mailboxId: mailbox.id, ok: !failed, stored, handled, ...(failed ? {error} : {}) };
 }
 
 /** Retry inbound rows the handler never finished (crash, timeout). */

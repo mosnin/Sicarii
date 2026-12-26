@@ -19,7 +19,7 @@ A human can review the same rows an agent sees through a workspace grant. Human-
 
 ## Source evidence
 
-A portfolio snapshot at 14:10 UTC covered 1,140 GitHub branch heads across 25 repositories, with 1,122 distinct trees. Of these heads, 222 included at least one file named `admetos-app.json` outside fixture and dependency paths. There were 50 distinct manifest revisions across the repositories. Scalar alone had 103 heads and 101 distinct trees. These counts include historical and unmerged branches. They are not an estimate of live installations.
+A portfolio snapshot at 14:55 UTC covered 1,144 GitHub branch heads across 25 repositories, with 1,126 distinct trees. Of these heads, 222 included at least one file named `admetos-app.json` outside fixture and dependency paths. There were 50 distinct manifest revisions across the repositories. Scalar alone had 103 heads and 101 distinct trees. These counts include historical and unmerged branches. They are not an estimate of live installations.
 
 The audit used remote branch lists, fetched commits, recursive path inventories, Git blob identities and parsed manifests. For each seam below, read the provider and consumer source before promoting it. Repeated blobs are the same contract even when application code differs. Recheck the source selected for release.
 
@@ -39,6 +39,12 @@ The audit used remote branch lists, fetched commits, recursive path inventories,
 The [Poggle meter](https://github.com/mosnin/markdown/blob/bdb0bb6d02d61db47de1e8d313b380cbe893b66d/workers/platform/src/meter.ts) counts verified outcomes within the transaction that commits the work. Its [Admetos receiver](https://github.com/mosnin/Admetos/blob/3591965f5809226a7273469f56545180849483aa/platform/apps/poggle-access/README.md) accepts explicitly named facts and requires a compatible receiver rollout before new counters. These metrics cover Poggle. Scalar needs its own observed handoff and receipt.
 
 [Stored wiki review](https://github.com/mosnin/agentwiki/blob/3a44e6c/cloudflare/engine/wiki-read.mjs) reports title collisions and moved context pins. When a source moves, require a fresh citation review before representing it as an approved sales claim. A title alone cannot identify the source.
+
+[Orbit graph guidance](https://github.com/mosnin/zeroindex-theme/blob/8f30a9c/reader/skills/orbit-graph/SKILL.md) distinguishes authorized evidence paths from prerequisite and execution paths. [Orbit dispatch](https://github.com/mosnin/Pipes/blob/fdf2adc/docs/product/dispatch.md) validates the actor in its own project. Pass stable IDs under an authorized handoff. A graph ID supplies no role. [Stored retrieval checks](https://github.com/mosnin/agentwiki/blob/2f8a2fc/bench/hosted/verify.py) use a separate oracle for filtered reads. Keep the source version and compare the actual permitted documents before accepting campaign evidence.
+
+[Poggle receiver grants](https://github.com/mosnin/Admetos/blob/2c7d3e2/platform/apps/poggle-access/README.md) require an explicit project and a named recipient. The [delivery contract](https://github.com/mosnin/zeroindex-theme/blob/7eeb611/reader/skills/poggle-delivery/SKILL.md) distinguishes committing a batch from verifying its business effect. A delivered item cannot stand in for an approved email, an authenticated reply or a charge receipt. The [Stored removal runbook](https://github.com/mosnin/agentwiki/blob/077d7e2/web/docs/workspace-retirement.md) separates standalone data removal from ending an installation. On uninstall, fence access and outstanding delivery work while preserving the sales ledger under its retention policy.
+
+[Orbit research](https://github.com/mosnin/zeroindex-theme/blob/181308a/reader/skills/orbit-research/SKILL.md) and [fleet guidance](https://github.com/mosnin/zeroindex-theme/blob/181308a/reader/skills/orbit-fleet/SKILL.md) separate reusable investigations from ordinary assignments. Pass the decision, source edition, budget and stopping rule with the sales task reference. Cite a verified result once and use the existing task receipt on retry. A new study needs fresh authorization.
 
 ## Release check
 

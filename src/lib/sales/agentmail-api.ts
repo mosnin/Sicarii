@@ -1,5 +1,6 @@
 // AgentMail wire format from Scalar's mailbox branch. Only workspace keys are used.
 import { fetchWithTimeout } from "@/lib/http";
+import { observed } from "@/lib/admetos/observability";
 
 const BASE = "https://api.agentmail.to/v0";
 
@@ -19,16 +20,26 @@ async function am<T>(
   body?: unknown,
   extraHeaders?: Record<string, string>,
 ): Promise<T> {
-  const res = await fetchWithTimeout(`${BASE}${path}`, {
-    method,
-    redirect: "error",
-    headers: {
-      Authorization: `Bearer ${key.trim()}`,
-      "Content-Type": "application/json",
-      ...(extraHeaders ?? {}),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const res = await observed(
+    "scalar.integrations.mail",
+    () =>
+      fetchWithTimeout(
+        `${BASE}${path}`,
+        {
+          method,
+          redirect: "error",
+          headers: {
+            Authorization: `Bearer ${key.trim()}`,
+            "Content-Type": "application/json",
+            ...(extraHeaders ?? {}),
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        },
+        10000,
+      ),
+    undefined,
+    3,
+  );
   const text = await res.text();
   if (!res.ok) {
     throw new AgentMailError(`AgentMail ${method} failed (${res.status})`, res.status);
@@ -50,11 +61,24 @@ export interface AgentMailInbox {
   inboxId: string;
   email: string;
   displayName?: string;
+  clientId?: string;
+  status?: string;
 }
 
 function parseInbox(raw: Record<string, unknown>): AgentMailInbox {
   const inboxId = str(raw.inbox_id) ?? str(raw.email) ?? "";
-  return { inboxId, email: str(raw.email) ?? inboxId, displayName: str(raw.display_name) };
+  return {
+    inboxId,
+    email: str(raw.email) ?? inboxId,
+    displayName: str(raw.display_name),
+    clientId: str(raw.client_id),
+    status: str(raw.status),
+  };
+}
+
+export async function getInbox(key: string, idOrAddress: string) {
+  const raw = await amGet<Record<string, unknown>>(key, "/inboxes/" + encodeURIComponent(idOrAddress));
+  return parseInbox(raw);
 }
 
 /** Create an inbox. `domain` must already be a verified custom domain on the
@@ -146,6 +170,7 @@ export interface AgentMailMessage {
   references: string[];
   headers: Record<string, string>;
   rfcMessageId?: string;
+  dmarcDomain?: string;
 }
 
 function strArr(v: unknown): string[] {
@@ -153,6 +178,7 @@ function strArr(v: unknown): string[] {
 }
 
 export function parseMessage(raw: Record<string, unknown>): AgentMailMessage {
+  const authentication = raw.authentication_results as Record<string, unknown> | undefined;
   const headersRaw = raw.headers;
   const headers: Record<string, string> = {};
   if (headersRaw && typeof headersRaw === "object") {
@@ -176,41 +202,62 @@ export function parseMessage(raw: Record<string, unknown>): AgentMailMessage {
     references: strArr(raw.references),
     headers,
     rfcMessageId: headers["message-id"],
+    dmarcDomain:
+      authentication?.dmarc === "pass" ? str(authentication.dmarc_domain)?.toLowerCase() : undefined,
   };
 }
 
-/** Full messages received in an inbox after `after` (ISO), oldest first.
- *  Used as the polling fallback when no webhook is registered. */
+// Freeze the time range while following opaque provider pages. A timestamp
+// alone loses messages when several rows share the last instant on the page.
 export async function listReceivedMessages(
   key: string,
   inboxId: string,
-  opts: { after?: string; limit?: number } = {},
-): Promise<AgentMailMessage[]> {
-  const params = new URLSearchParams();
-  params.set("labels", "received");
-  params.set("ascending", "true");
-  params.set("limit", String(opts.limit ?? 50));
-  if (opts.after) params.set("after", opts.after);
-  const list = await amGet<{ messages?: unknown[] }>(
+  opts: { after: string; before: string; page?: string },
+) {
+  const params = new URLSearchParams({
+    labels: "received",
+    ascending: "true",
+    limit: "25",
+    after: opts.after,
+    before: opts.before,
+    include_spam: "false",
+    include_blocked: "false",
+  });
+  if (opts.page) params.set("page_token", opts.page);
+  const url = `/inboxes/${encodeURIComponent(inboxId)}/messages`;
+  const list = await amGet<{ messages?: Record<string, unknown>[]; next_page_token?: unknown }>(
     key,
-    `/inboxes/${encodeURIComponent(inboxId)}/messages?${params.toString()}`,
+    url + "?" + params,
   );
-  const items = (list.messages ?? []) as Record<string, unknown>[];
-  // The list endpoint returns previews; fetch each message for its body and
-  // headers (needed by the classifier and threading).
-  const full: AgentMailMessage[] = [];
-  for (const item of items) {
-    const id = str(item.message_id);
-    if (!id) continue;
-    {
-      const raw = await amGet<Record<string, unknown>>(
-        key,
-        `/inboxes/${encodeURIComponent(inboxId)}/messages/${encodeURIComponent(id)}`,
-      );
-      full.push(parseMessage(raw));
-    }
+  const invalid = () => new AgentMailError("AgentMail message or page mismatch.", 502);
+  if (!Array.isArray(list.messages) || list.messages.length > 25) throw invalid();
+  const page = str(list.next_page_token);
+  if (list.next_page_token != null && (!page || page.length > 4096 || page === opts.page)) throw invalid();
+  const messages: AgentMailMessage[] = [];
+  // Fetch the canonical records in small groups. One failed read preserves
+  // the entire cursor. Replays are safe under the unique inbox + message key.
+  for (let i = 0; i < list.messages.length; i += 4) {
+    const group = await Promise.all(
+      list.messages.slice(i, i + 4).map(async (item) => {
+        const id = str(item?.message_id);
+        if (!id || id === "." || id === ".." || item.inbox_id !== inboxId) throw invalid();
+        const raw = await amGet<Record<string, unknown>>(key, url + "/" + encodeURIComponent(id));
+        const message = parseMessage(raw);
+        if (
+          message.inboxId !== inboxId ||
+          message.messageId !== id ||
+          !message.labels.includes("received") ||
+          !message.timestamp ||
+          !Number.isFinite(Date.parse(message.timestamp)) ||
+          !message.from
+        )
+          throw invalid();
+        return message;
+      }),
+    );
+    messages.push(...group);
   }
-  return full;
+  return { messages, page };
 }
 
 /* ------------------------------ Domains ------------------------------ */
@@ -228,12 +275,14 @@ export interface AgentMailDomain {
   domain: string;
   status: "NOT_STARTED" | "PENDING" | "INVALID" | "FAILED" | "VERIFYING" | "VERIFIED" | string;
   records: AgentMailDnsRecord[];
+  inboundEnabled?: boolean;
+  feedbackEnabled?: boolean;
 }
 
 function parseDomain(raw: Record<string, unknown>): AgentMailDomain {
   const records = Array.isArray(raw.records)
     ? (raw.records as Record<string, unknown>[]).map((r) => ({
-        type: str(r.type) ?? "TXT",
+        type: str(r.type) ?? "",
         name: str(r.name) ?? "",
         value: str(r.value) ?? "",
         status: str(r.status) ?? "MISSING",
@@ -241,10 +290,12 @@ function parseDomain(raw: Record<string, unknown>): AgentMailDomain {
       }))
     : [];
   return {
-    domainId: str(raw.domain_id) ?? str(raw.domain) ?? "",
+    domainId: str(raw.domain_id) ?? "",
     domain: str(raw.domain) ?? "",
     status: str(raw.status) ?? "PENDING",
     records,
+    inboundEnabled: typeof raw.inbound_enabled === "boolean" ? raw.inbound_enabled : undefined,
+    feedbackEnabled: typeof raw.feedback_enabled === "boolean" ? raw.feedback_enabled : undefined,
   };
 }
 
@@ -253,7 +304,12 @@ function parseDomain(raw: Record<string, unknown>): AgentMailDomain {
  *  on the provider side for an already-registered domain (409 -> fetched). */
 export async function createDomain(key: string, domain: string): Promise<AgentMailDomain> {
   try {
-    const raw = await am<Record<string, unknown>>(key, "POST", "/domains", { domain, feedback_enabled: true });
+    const raw = await am<Record<string, unknown>>(key, "POST", "/domains", {
+      domain,
+      inbound_enabled: true,
+      feedback_enabled: true,
+      tracking_enabled: false,
+    });
     return parseDomain(raw);
   } catch (e) {
     if (e instanceof AgentMailError && e.status === 409) return getDomain(key, domain);
@@ -270,15 +326,10 @@ export async function getDomain(key: string, domainIdOrName: string): Promise<Ag
  *  plan exposes the endpoint, and a 404/405 simply means "poll getDomain". */
 export async function verifyDomain(key: string, domainIdOrName: string): Promise<AgentMailDomain> {
   try {
-    const raw = await am<Record<string, unknown>>(
-      key,
-      "POST",
-      `/domains/${encodeURIComponent(domainIdOrName)}/verify`,
-    );
-    return parseDomain(raw);
+    // Verification answers 204. Always read the authoritative record after it.
+    await am(key, "POST", `/domains/${encodeURIComponent(domainIdOrName)}/verify`);
   } catch (e) {
-    if (e instanceof AgentMailError && (e.status === 404 || e.status === 405))
-      return getDomain(key, domainIdOrName);
-    throw e;
+    if (!(e instanceof AgentMailError && (e.status === 404 || e.status === 405))) throw e;
   }
+  return getDomain(key, domainIdOrName);
 }

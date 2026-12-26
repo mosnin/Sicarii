@@ -15,7 +15,8 @@ function back(query: string): NextResponse {
 // GET /api/mail-oauth/microsoft/callback - Microsoft returns here; save the inbox (sealed) and go back to settings.
 export async function GET(req: NextRequest) {
   try {
-    const {account: user} = await getWorkspaceAdmin();
+    const ctx = await getWorkspaceAdmin();
+    const user=ctx.account;
     const q = req.nextUrl.searchParams;
     if (q.get("error")) return back(`error=${encodeURIComponent(q.get("error") ?? "denied")}`);
     const state = verifyState(q.get("state"), "microsoft");
@@ -26,11 +27,11 @@ export async function GET(req: NextRequest) {
     if (!code) return back("error=missing_code");
     const { creds, email, displayName } = await microsoftExchangeCode(code, `${siteOrigin()}/api/mail-oauth/microsoft/callback`, verifier);
     if (!creds.refreshToken) return back("error=no_refresh_token");
-    await upsertOAuthMailbox(user.id, { provider: "MICROSOFT", email, displayName, creds });
+    await upsertOAuthMailbox(ctx, { provider: "MICROSOFT", email, displayName, creds });
     return back(`connected=microsoft&email=${encodeURIComponent(email)}`);
   } catch (e) {
     if (e instanceof Response) return e;
-    console.error("GET /api/mail-oauth/microsoft/callback", e);
+    console.error("GET /api/mail-oauth/microsoft/callback failed");
     return back("error=connect_failed");
   }
 }

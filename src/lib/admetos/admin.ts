@@ -1,8 +1,14 @@
 import type { Prisma } from "@/generated/prisma/client";
-import type { AuthContext } from "@/lib/auth-utils";
+
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
 import { authorizeWork, lockMembership } from "@/lib/sales/authority";
+
+export type AdminIdentity = {
+  account: { id: string };
+  actor: { id: string };
+  workspaceRole: string | null;
+};
 
 /**
  * Recheck the actor inside the same transaction as a workspace capability change.
@@ -10,7 +16,7 @@ import { authorizeWork, lockMembership } from "@/lib/sales/authority";
  * Keep external IO outside this transaction.
  */
 export async function adminChange<T>(
-  ctx: AuthContext,
+  ctx: AdminIdentity,
   apply: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
   if (ctx.workspaceRole !== "admin") throw new OpError("Workspace admin required.", 403);

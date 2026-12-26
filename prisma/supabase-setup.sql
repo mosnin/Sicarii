@@ -1090,6 +1090,7 @@ CREATE TABLE IF NOT EXISTS "scalar_outreach_messages" (
     "subject" TEXT,
     "body" TEXT,
     "receivedAt" TIMESTAMP(3) NOT NULL,
+    "senderDomainVerified" BOOLEAN,
     "headers" JSONB,
     "intent" TEXT,
     "intentReason" TEXT,
@@ -1434,10 +1435,35 @@ CREATE TABLE IF NOT EXISTS "scalar_sales_domains" (
     "approvedBy" TEXT,
     "receipt" TEXT,
     "maxCents" INTEGER,
+    "registrationStatus" TEXT,
+    "registeredUntil" TIMESTAMP(3),
+    "autoRenew" BOOLEAN,
+    "nextCheckAt" TIMESTAMP(3),
+    "statusChecks" INTEGER NOT NULL DEFAULT 0,
+    "providerDomainId" TEXT,
+    "providerKeyTag" TEXT,
+    "approvedUntil" TIMESTAMP(3),
+    "provisionStartedAt" TIMESTAMP(3),
+    "revision" INTEGER NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "scalar_sales_domains_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_domain_receipts" (
+    "id" TEXT NOT NULL,
+    "requestId" TEXT NOT NULL,
+    "actor" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "state" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "registrationStatus" TEXT,
+    "maxCents" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_sales_domain_receipts_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1891,6 +1917,7 @@ ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "inReplyTo" TEXT
 ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "toAddr" TEXT;
 ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "subject" TEXT;
 ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "body" TEXT;
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "senderDomainVerified" BOOLEAN;
 ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "headers" JSONB;
 ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "intent" TEXT;
 ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "intentReason" TEXT;
@@ -2008,7 +2035,20 @@ ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "state" TEXT NOT NUL
 ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "approvedBy" TEXT;
 ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "receipt" TEXT;
 ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "maxCents" INTEGER;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "registrationStatus" TEXT;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "registeredUntil" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "autoRenew" BOOLEAN;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "nextCheckAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "statusChecks" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "providerDomainId" TEXT;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "providerKeyTag" TEXT;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "approvedUntil" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "provisionStartedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_sales_domain_receipts" ADD COLUMN IF NOT EXISTS "registrationStatus" TEXT;
+ALTER TABLE "scalar_sales_domain_receipts" ADD COLUMN IF NOT EXISTS "maxCents" INTEGER;
+ALTER TABLE "scalar_sales_domain_receipts" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_research_policies" ADD COLUMN IF NOT EXISTS "dailyMicros" INTEGER;
 ALTER TABLE "scalar_research_policies" ADD COLUMN IF NOT EXISTS "agentDailyMicros" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "scalar_research_policies" ADD COLUMN IF NOT EXISTS "maxCallMicros" INTEGER NOT NULL DEFAULT 250000;
@@ -2516,7 +2556,16 @@ CREATE INDEX IF NOT EXISTS "scalar_sales_sources_userId_revokedAt_expiresAt_idx"
 CREATE INDEX IF NOT EXISTS "scalar_sales_domains_userId_state_idx" ON "scalar_sales_domains"("userId", "state");
 
 -- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_domains_userId_domain_idx" ON "scalar_sales_domains"("userId", "domain");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_domains_userId_createdAt_id_idx" ON "scalar_sales_domains"("userId", "createdAt", "id");
+
+-- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_domains_userId_address_key" ON "scalar_sales_domains"("userId", "address");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_domain_receipts_requestId_revision_key" ON "scalar_sales_domain_receipts"("requestId", "revision");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_research_requests_userId_createdAt_idx" ON "scalar_research_requests"("userId", "createdAt");
@@ -2921,6 +2970,11 @@ EXCEPTION WHEN duplicate_object THEN null; END $$;
 
 -- AddForeignKey
 DO $$ BEGIN
+  ALTER TABLE "scalar_sales_domain_receipts" ADD CONSTRAINT "scalar_sales_domain_receipts_requestId_fkey" FOREIGN KEY ("requestId") REFERENCES "scalar_sales_domains"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
   ALTER TABLE "scalar_research_policies" ADD CONSTRAINT "scalar_research_policies_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
@@ -3039,6 +3093,7 @@ ALTER TABLE "scalar_sales_graph_spaces" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_graph_pumps" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_sources" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_domains" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_domain_receipts" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_research_policies" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_research_requests" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_research_decisions" ENABLE ROW LEVEL SECURITY;

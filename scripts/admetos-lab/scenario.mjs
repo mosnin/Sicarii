@@ -58,6 +58,7 @@ import { memoryPolicy } from "@admetos/mcp/src/policy.js";
 
 import { createApp as createResearch } from "../../../apps/research/src/app.js";
 import { httpMeter } from "../../../apps/research/src/meter.js";
+import { localMail } from "./mail.mjs";
 import { localCatalog } from "./treg.mjs";
 import { testD1 as researchD1 } from "../../../apps/research/test/d1.js";
 import { testD1 as billingD1 } from "../../../apps/billing/test/d1.js";
@@ -264,9 +265,11 @@ async function listener(fn) {
 const hostOf = (srv) => "http://127.0.0.1:" + srv.address().port;
 async function launch(w) {
   const { parse } = await import(join(root, "workers/telemetry/parse.ts"));
+  const mail = localMail();
   const traceCheck = { accepted: 0, rejected: 0, largest: 0 };
   const spans = [];
   const router = await listener(async (path, init) => {
+    if (path.startsWith("/inbox/") || path.startsWith("/registrar/")) return mail.request(path, init);
     if (path.startsWith("/accounts/")) return w.accountsFetch(ISSUER + path.slice(9), init);
     if (path.startsWith("/events/")) return w.bus.request(eventsUrl + path.slice(7), init);
     if (path.startsWith("/research/")) return w.economy.research.request(researchUrl + path.slice(9), init);
@@ -309,6 +312,9 @@ async function launch(w) {
     ADMETOS_WEBHOOK_SECRET_KEY: key(),
     SCALAR_RESEARCH_CACHE_KEY: key(),
     MAILBOX_SECRET_KEY: key(),
+    SCALAR_LAB_ORG: w.orgId,
+    SCALAR_REGISTRAR_TOKEN: "test-registrar",
+    SCALAR_REGISTRAR_ACCOUNT: "lab",
     MAIL_OAUTH_STATE_SECRET: key(),
     RESEARCH_URL: researchUrl,
     OTEL_EXPORTER_OTLP_ENDPOINT: "https://collector.test",
@@ -382,7 +388,7 @@ async function launch(w) {
     if (child.exitCode !== null) break;
     try {
       if ((await call("/.well-known/admetos-app.json")).ok)
-        return { app, call, stop, jobs, spans, traceCheck, errors };
+        return { app, call, stop, jobs, spans, traceCheck, errors, mail: mail.state };
     } catch {}
     await delay(100);
   }
@@ -1009,7 +1015,7 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
         name: "admetos_call",
         arguments: {
           name,
-          arguments: { ...input, requestKey },
+          arguments: requestKey ? { ...input, requestKey } : input,
           ...(allowed ? { mandate } : {}),
         },
       });
@@ -1129,7 +1135,13 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     };
     expect((await tool("sales_enqueue", verifiedPlan)).added).toBe(2);
     const lease = (
-      await tool("sales_claim", { projectId: flow, kind: "research", checks: "only", count: 1, requestKey: "verified-pull" })
+      await tool("sales_claim", {
+        projectId: flow,
+        kind: "research",
+        checks: "only",
+        count: 1,
+        requestKey: "verified-pull",
+      })
     ).tasks[0];
     expect(lease.check).toEqual(check);
     const run = { projectId: flow, taskId: lease.id, revision: lease.revision, check };
@@ -1154,6 +1166,29 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect(proof.dependents[0].state).toBe("ready");
     expect((await e.read(w.orgId)).balanceMicros).toBe(200000 - 2300);
     log("verified-task", { approvals: 2, providerCalls: 1, unlocked: 1, rawFields: 0, ceilingMicros: 500 });
+    const address = { username: "tess", domain: "northwind.test" };
+    const req = await tool("sales_request_mailbox", address);
+    expect(req.state).toBe("requested");
+    expect((await tool("sales_request_mailbox", address)).id).toBe(req.id);
+    const filtered = await tool("sales_mailboxes", { q: "tess@", queue:"setup" });
+    expect(filtered).toMatchObject([{ id: req.id, state: "requested" }]);
+    expect(JSON.stringify(filtered)).not.toMatch(/approvedBy|credentials|providerKeyTag/);
+    const saved = await app.call("/api/settings", {
+      method: "PATCH",
+      headers: { cookie: seller.session, "content-type": "application/json", origin: config.homepage },
+      body: JSON.stringify({ agentMailApiKey: "fixture-mailbox" }),
+    });
+    expect(saved.status).toBe(200);
+    expect((await seller.post("approve", { id: req.id })).body.state).toBe("approved");
+    const setup = await approve(null, "scalar_sales_provision_mailbox", { id: req.id });
+    const provision = await follow(setup);
+    expect(provision.result.isError).not.toBe(true);
+    expect(JSON.stringify(provision.result.content)).toContain("PAUSED");
+    expect((await follow(setup)).result.isError).not.toBe(true);
+    expect((await tool("sales_mailboxes", { q: "northwind.test" }))[0].inbox).toBe("PAUSED");
+    expect(await tool("sales_mailboxes",{q:"northwind.test",queue:"setup"})).toEqual([]);
+    expect(app.mail).toMatchObject({ orders: 0, inboxes: 1, sent: 0, rejected: 0 });
+    log("mail-agent", { approvalVotes: 2, approvedAddress: true, provisions: 1, sends: 0 });
     const stopped = {
       projectId,
       tasks: [{ key: "revocable", kind: "qualify", title: "Hold this if permission changes" }],
@@ -1200,8 +1235,23 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       "content-type": "application/json",
     };
     const restricted = [
+      ["GET", "/api/sales?view=mailbox_history&id=" + req.id],
+      ...[
+        "quote",
+        "buy",
+        "approve",
+        "provision",
+        "dns",
+        "withdraw_mailbox",
+        "reconcile_mailbox",
+        "registration",
+      ].map((action) => ["POST", "/api/sales", { action, data: { id: req.id } }]),
       ["POST", "/api/sales", { action: "run_research", data: run }],
-      ["POST", "/api/sales", { action: "apply_research", data: { ...run, heldRevision: lease.revision + 1 } }],
+      [
+        "POST",
+        "/api/sales",
+        { action: "apply_research", data: { ...run, heldRevision: lease.revision + 1 } },
+      ],
       ["POST", "/api/sales", { action: "accounts", data: accountQuery }],
       ["POST", "/api/sales", { action: "addresses", data: workQuery }],
       [
@@ -1281,6 +1331,10 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
         held: 0,
         agentSpent: 1500,
       });
+      expect(app.mail).toEqual({ orders: 1, checks: 1, inboxes: 2, sent: 0, rejected: 0 });
+      const mailboxes = await seller.get("/api/sales?view=domains");
+      expect(mailboxes.domains.map((r) => r.inbox)).toEqual(["PAUSED", "PAUSED"]);
+      log("mail-browser", { ...app.mail, linkedPaused: 2 });
       log("treg-browser", { routes: 6, calls: 12, spent: 6180, account: true, deliveryCheck: true });
       log("browser", {
         skills: true,
@@ -1373,6 +1427,10 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       "scalar.mcp.sales_operations",
       "scalar.mcp.sales_guide",
       "scalar.mcp.sales_claim",
+      "scalar.mcp.sales_mailboxes",
+      "scalar.mcp.sales_provision_mailbox",
+      "scalar.integrations.mail",
+      ...(process.env.SCALAR_LAB_CHROMIUM ? ["scalar.integrations.registrar"] : []),
       "scalar.integrations.accounts",
       "scalar.integrations.research",
       "scalar.integrations.events",

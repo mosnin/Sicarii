@@ -78,7 +78,7 @@ Rules:
 ## 3. Type
 
 - **Headings / wordmark / big numerals:** `.font-brand` = Space Grotesk. Body:
-  Inter. Mono: DM Mono. All loaded in `globals.css`.
+  Inter. Mono: DM Mono. Load the local Fontsource packages in `globals.css` to keep text metrics stable offline.
 - **Accent word:** `.text-gradient-orange` (baby-blue gradient, bg-clip-text).
 - **App scale:** any page that mounts `.app-shell` (dashboard shell, auth, OAuth
   consent) re-tunes the Tailwind ramp to Twenty's 13px body via `:root:has(.app-shell)`:
@@ -248,7 +248,7 @@ MCP-client logos) is the only social-proof band until then.
   `jiggicons.icons.json`; `scripts/sync-jiggicons.mjs` builds the folder before
   dev, build, typecheck and test (`pnpm icons` by hand). The folder is
   gitignored: the drawings are licensed to the key holder, and without
-  `JIGGICONS_LICENSE_KEY` paid icons build as a neutral placeholder square.
+  `JIGGICONS_LICENSE_KEY`, use the listed free Jiggicons and short text controls in `scripts/sync-jiggicons.mjs`. Keep text readable at 16px, preserve screen reader labels and use free Jiggicons audio only on confirmed actions. Never draw a substitute for a paid asset.
   Swap a lucide name through the shared Admetos icon map, never by eye
   (`check` is a bank cheque, use `checkmark`; `phone` is a smartphone, use `call`).
 - **Banned:** sparkle, magic, wand and lightning icons, in any set, and the emoji

@@ -22,6 +22,8 @@ type Target = {
   admin?: boolean;
   tool?:
     | "sales_project"
+    | "sales_mailboxes"
+    | "sales_request_mailbox"
     | "sales_work"
     | "sales_operations"
     | "sales_task"
@@ -74,6 +76,7 @@ export async function workAccess(tx: Tx, c: Caller, { admin, tool, projectId }: 
       key = keyScope(stored, +stored.now);
       if (!key || stored.revokedAt) throw new OpError("Key expired or revoked.", 403);
       const read =
+        tool === "sales_mailboxes" ||
         tool === "sales_work" ||
         tool === "sales_task" ||
         tool === "sales_plan" ||

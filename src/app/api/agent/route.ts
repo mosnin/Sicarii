@@ -2,6 +2,7 @@ import { runResearch, description as researchJobDescription } from "@/lib/sales/
 import { executeResearch } from "@/lib/sales/research-job";
 import { researchSummary,withResearchCaller, requestKey as researchKey } from "@/lib/sales/research-ledger";
 import * as sales from "@/lib/sales/work";
+import * as mail from "@/lib/sales/domains";
 import { operations, operatingWindow, operationsDescription } from "@/lib/sales/operations";
 import { guide, guideDescription, salesGuide } from "@/lib/sales/guide";
 import {emailLookup,emailDescription} from "@/lib/sales/work-email";
@@ -74,6 +75,9 @@ How you work:
   one slug only if needed. Some guides cover external tools. Use only tools in
   your current session and escalate missing access. Guidance grants no authority.
 - A task with check requires sales_run_research. Use its exact target, ceiling and current lease only with spending authorization. Hold an uncertain effect. Never mark a check complete from prose.
+- Use sales_mailboxes with a specific address filter before requesting an inbox.
+  Only provision a verified, approved address with the user's permission. Leave it paused.
+  AgentMail is for requested replies. Purchasing and activation belong to an admin.
 - Start with sales_accounts for company sourcing or domain verification.
   Use sales_email to find a verified work address or to check a known one.
   Each action has a separate ceiling and needs its own approval. Delivery
@@ -240,6 +244,21 @@ async function turn(req: Request) {
   }
 
   const tools = {
+    sales_mailboxes: tool({
+      description: mail.listDescription,
+      inputSchema: mail.page,
+      execute: (q) => exec(() => mail.domains({userId,actor},q)),
+    }),
+    sales_request_mailbox: tool({
+      description: mail.requestDescription,
+      inputSchema: mail.request,
+      execute: (q) => exec(() => mail.requestDomain({userId,actor},q)),
+    }),
+    sales_provision_mailbox: tool({
+      description: mail.provisionDescription,
+      inputSchema: mail.byId,
+      execute: ({id}) => exec(() => mail.provision({userId,actor},id)),
+    }),
     sales_operations: tool({
       description: operationsDescription,
       inputSchema: operatingWindow,

@@ -1,14 +1,19 @@
 // Sending caps: a per-inbox daily cap, a warmup ramp for a new inbox, and a
-// global ceiling across every inbox. Only cold-type sends count (cold,
-// follow-up, breakup, manual drafts); a reply to someone who wrote to us is
-// never counted and never held by a cap. Pure functions: the sender feeds
-// them today's counts.
+// global ceiling across every inbox. AgentMail only handles requested
+// replies. Its own ramp and the workspace ceiling also apply to those replies.
 
 import type { OutboundKind } from "@/generated/prisma/client";
 
 const DAY = 86_400_000;
 
 export const COUNTED_KINDS: readonly OutboundKind[] = ["COLD", "FOLLOW_UP", "BREAKUP", "MANUAL"];
+
+export const capacityFilter = () => ({
+  OR: [
+    {kind:{in:[...COUNTED_KINDS]}},
+    {kind:"REPLY" as const,mailbox:{is:{provider:"AGENTMAIL" as const}}},
+  ],
+});
 
 export function countsTowardCap(kind: OutboundKind): boolean {
   return COUNTED_KINDS.includes(kind);

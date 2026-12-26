@@ -51,3 +51,8 @@ The phone test runs the Glove Worker and its SQLite Durable Object locally in Mi
 ## Where the simulation ends
 
 The lab uses the Admetos Workers and their local D1 test adapters. Govern policy, the Treg provider, the mailer, the realtime service, DNS and the telemetry sink use fixtures. The TellMe sender is a synthetic, registered publisher. The test neither provisions an installation in production nor certifies external delivery. It makes no domain purchases, real charges or outreach requests. Do not publish raw test logs. Use the lines prefixed with LAB for aggregate evidence.
+## Inbox setup
+
+The gateway requests the same address twice and checks the filtered list. An admin verifies a synthetic owned domain. The lab exercises the sensitive-action approval votes, creates one paused inbox and replays the approval. A member cannot purchase a registration, read private history, authorize, inspect DNS, withdraw or provision.
+
+With Chromium, the admin reviews the exact one-year fee on a reserved test name, confirms the pending registration, inspects DNS and MX priority, copies a value into a page-local buffer, withdraws and renews approval, and verifies pause, activation and disconnection. Both inboxes must be paused at the end. The mock accepts the expected registration, domain, inbox and status calls only. The router cannot send mail or contact a registrar. See [sender operations](../../docs/operations/mailboxes.md) for real setup and recovery requirements.

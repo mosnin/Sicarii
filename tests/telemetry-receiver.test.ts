@@ -86,9 +86,19 @@ describe("Scalar analytics receiver", () => {
     expect((await receive(new Request(INGEST), env, keys)).status).toBe(405);
     expect((await receive(new Request(AUDIENCE + "/health"), env, keys)).status).toBe(204);
   });
-  it("measures work email and company research without recipient, account, receipt or search data", async () => {
+  it("measures sender setup, work email and company research without recipient, account, receipt or search data", async () => {
     sink.mockClear();
     const names = [
+      "scalar.sales.mailbox_history",
+      "scalar.sales.registration",
+      "scalar.sales.dns",
+      "scalar.sales.withdraw_mailbox",
+      "scalar.sales.reconcile_mailbox",
+      "scalar.integrations.mail",
+      "scalar.integrations.registrar",
+      "scalar.agent.sales_mailboxes",
+      "scalar.agent.sales_request_mailbox",
+      "scalar.agent.sales_provision_mailbox",
       "scalar.sales.accounts",
       "scalar.sales.addresses",
       "scalar.sales.save_company",

@@ -113,7 +113,17 @@ async function seed() {
   const project = { id:projectId, name:"Test", slots:2, paused:false, updatedAt:now, revision:0 };
   const parent = { id:parentId, requestKey:"verify", title:"Verify company", kind:"research", state:"ready", estimateSeconds:10, leaseUntil:null, dueAt:null };
   const child = { ...parent, id:taskId, requestKey:"review", title:"Review evidence", state:"waiting", kind:"review" };
+  const raw = client.$queryRaw.bind(client);
   Object.assign(client, {
+    $queryRaw: async (...args: Parameters<typeof raw>) => {
+      const [sql, source] = args;
+      if ("strings" in sql || !sql[0].includes('"registeredUntil", "autoRenew", inbox')) return raw(...args);
+      // The live query joins only AgentMail addresses owned by this workspace.
+      const block = source as {strings:string[]; values:unknown[]};
+      if (!block.strings.join("?").includes("FROM scalar_sales_domains") || !block.values.includes(userId))
+        throw Error("Unexpected mailbox scope");
+      return [{id:taskId, domain:"lab.invalid", address:"sales@lab.invalid", state:"requested",revision:0,createdAt:now,updatedAt:now,inbox:null}];
+    },
     salesProject: {
       findFirst: async ({where}:{where:{id:string;userId:string}}) => where.id===projectId && where.userId===userId ? project:null,
       findMany: async ({where}:{where:{userId:string}}) => where.userId===userId ? [{...project,_count:{tasks:2}}] : [],

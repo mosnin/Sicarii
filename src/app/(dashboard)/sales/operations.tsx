@@ -83,11 +83,39 @@ function Review({ report: r }: Props) {
       "View holds",
     ],
     [
-      m.domains + m.dns,
+      m.registrationReview,
+      m.registrationReview === 1 ? "Registration to check" : "Registrations to check",
+      "Verify the Cloudflare receipt before continuing.",
+      "/sales?view=domains&queue=registration",
+      "Check orders",
+    ],
+    [
+      m.inboxRecovery,
+      m.inboxRecovery === 1 ? "Inbox to recover" : "Inboxes to recover",
+      "Check for a matching inbox before requesting another.",
+      "/sales?view=domains&queue=recovery",
+      "Review inboxes",
+    ],
+    [
+      m.dns,
+      "DNS setup",
+      "Check the records in your DNS provider.",
+      "/sales?view=domains&queue=dns",
+      "Check DNS",
+    ],
+    [
+      m.domains,
       "Mailbox setup",
-      "Review registration, DNS and provisioning.",
-      "/sales?view=domains",
-      "Check domains",
+      "Review address requests and authorizations.",
+      "/sales?view=domains&queue=setup",
+      "Check requests",
+    ],
+    [
+      m.renewals,
+      m.renewals === 1 ? "Domain nearing expiry" : "Domains nearing expiry",
+      "Review renewals due in the next 30 days in Cloudflare.",
+      "/sales?view=domains&queue=renewal",
+      "Check dates",
     ],
   ];
   const rows = queue.filter(([n]) => n > 0);

@@ -72,6 +72,17 @@ export async function PATCH(req: NextRequest) {
 
     const updated = await adminChange(ctx, async (tx) => {
       const saved = await tx.user.update({ where: { id: user.id }, data });
+      if (data.agentMailApiKey !== undefined) {
+        await tx.mailbox.updateMany({
+          where: { userId: user.id, provider: "AGENTMAIL" },
+          data: {
+            status: "PAUSED",
+            statusReason: data.agentMailApiKey
+              ? "AgentMail key changed. Check the sender before resuming."
+              : "AgentMail disconnected. Reconnect it in Settings.",
+          },
+        });
+      }
       if (data.autoRadar !== undefined) {
         await tx.intentMonitor.updateMany({
           where: { userId: user.id, autoSeeded: true },

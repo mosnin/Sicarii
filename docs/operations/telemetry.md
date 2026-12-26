@@ -4,7 +4,7 @@ Operators need to answer three different questions. Is the public surface respon
 
 ## Data boundaries
 
-Scalar follows [Admetos ADR 0029](https://github.com/mosnin/Admetos/blob/codex/admetos-pwilms/platform/docs/adr/0029-observable-traces.md). It propagates W3C trace context. A valid parent keeps its sampling decision. A root uses `OTEL_TRACES_SAMPLER_ARG` from 0 to 1. A low initial value such as 0.05 limits routine volume. A diagnostic environment can use 1.
+Scalar follows [Admetos ADR 0029](https://github.com/mosnin/Admetos/blob/7b600ce579038d2934da151039b18c8d3190d6a5/platform/docs/adr/0029-observable-traces.md). It propagates W3C trace context. A valid parent keeps its sampling decision. A root uses `OTEL_TRACES_SAMPLER_ARG` from 0 to 1. A low initial value such as 0.05 limits routine volume. A diagnostic environment can use 1.
 
 The [exporter](../../src/lib/admetos/trace-export.ts) accepts a complete HTTPS `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or appends `/v1/traces` to `OTEL_EXPORTER_OTLP_ENDPOINT`. Standard collectors may use server-side `OTEL_EXPORTER_OTLP_HEADERS`. Without a destination the app propagates context without queuing spans.
 

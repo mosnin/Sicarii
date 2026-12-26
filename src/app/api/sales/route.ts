@@ -24,6 +24,7 @@ const readViews = new Set([
   "graph",
   "sources",
   "domains",
+  "mailbox_history",
   "research",
   "history",
   "matches",
@@ -55,7 +56,17 @@ function readSales(req: Request) {
       return graph.graphStatus(c);
     }
     if (params.get("view") === "sources") return { admin, sources: await kb.approved(userId) };
-    if (params.get("view") === "domains") return { admin, domains: await mail.domains(c) };
+    if (params.get("view") === "domains") {
+      const parsed = mail.page.safeParse(Object.fromEntries(params));
+      if (!parsed.success) throw new OpError("Check the address filter and page.");
+      return { admin, ...(await mail.mailboxPage(c, parsed.data, admin)) };
+    }
+    if (params.get("view") === "mailbox_history") {
+      if (!admin) throw new OpError("Workspace admin required.", 403);
+      const parsed = mail.receiptPage.safeParse(Object.fromEntries(params));
+      if (!parsed.success) throw new OpError("Invalid mailbox request or revision.");
+      return mail.domainHistory(c, parsed.data);
+    }
     if (params.get("view") === "research")
       return {
         admin,
@@ -117,6 +128,10 @@ export function POST(req: Request) {
           "buy",
           "approve",
           "provision",
+          "registration",
+          "dns",
+          "withdraw_mailbox",
+          "reconcile_mailbox",
           "prospects",
           "accounts",
           "addresses",
@@ -177,6 +192,14 @@ export function POST(req: Request) {
             return mail.approveMailbox(c, parse(byId).id);
           case "provision":
             return mail.provision(c, parse(byId).id);
+          case "registration":
+            return mail.checkRegistration(c, parse(byId).id);
+          case "dns":
+            return mail.dnsRecords(c, parse(byId).id);
+          case "withdraw_mailbox":
+            return mail.withdrawApproval(c, parse(byId).id);
+          case "reconcile_mailbox":
+            return mail.reconcileInbox(c, parse(byId).id);
           case "prospects": {
             const input = parse(lookup);
             await checkResearchTarget(c, input.domain);

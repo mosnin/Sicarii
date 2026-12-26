@@ -5,6 +5,7 @@
 // deliverability check. Every write is a human session REST call.
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Add, Delete, Edit, MailInbox, Pause, Send, SpinnerArc } from "@/components/jiggicons";
 import { playIconSound } from "@/lib/sounds";
@@ -116,6 +117,7 @@ export function InboxesSection({ oauth, admin }: { oauth?: OAuthResult; admin:bo
             <Button variant="outline" size="sm" asChild>
               <a href="/api/mail-oauth/microsoft/start">Connect Microsoft 365</a>
             </Button>
+            <Button size="sm" variant="outline" asChild><Link href="/sales?view=domains">Set up AgentMail</Link></Button>
             <Button variant="outline" size="sm" onClick={() => setSmtpOpen(true)}>
               <Add className="size-4" />
               Connect SMTP
@@ -178,7 +180,7 @@ function InboxRow({ box, campaigns, onChange }: { box: MailboxView; campaigns: C
     const r = await api<{ ok: boolean; error?: string }>(`/api/outreach/mailboxes/${box.id}/test`, { method: "POST" });
     setBusy(null);
     if (!r.ok) return setMsg({ tone: "error", text: r.error });
-    setMsg(r.data.ok ? { tone: "ok", text: "Connection works: Scalar can send and read." } : { tone: "error", text: r.data.error ?? "The connection failed." });
+    setMsg(r.data.ok ? { tone: "ok", text: box.provider==="AGENTMAIL"?"Address and DNS verified. Sending status stays under your control.":"Connection verified." } : { tone: "error", text: r.data.error ?? "The connection failed." });
     onChange();
   }
 
@@ -199,7 +201,8 @@ function InboxRow({ box, campaigns, onChange }: { box: MailboxView; campaigns: C
             </span>
             {box.lastSyncedAt ? ` · read ${ago(box.lastSyncedAt)}` : ""}
           </p>
-          {box.statusReason && box.status !== "ACTIVE" && <p className="mt-1 text-xs text-destructive">{box.statusReason}</p>}
+          {box.provider==="AGENTMAIL" && <p className="mt-1 text-xs text-fg-secondary">Verified replies only. Excluded from campaigns.</p>}
+          {box.statusReason && <p className="mt-1 text-xs text-destructive">{box.statusReason}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-1">
           <Button variant="outline" size="sm" onClick={test} disabled={!!busy} aria-busy={busy === "test"}>
@@ -313,7 +316,7 @@ function InboxEditor({
         </div>
       </div>
 
-      <fieldset className="space-y-1.5">
+      {box.provider!=="AGENTMAIL" && <fieldset className="space-y-1.5">
         <legend className="text-sm text-fg-secondary">Limit to campaigns</legend>
         <p className="text-xs text-fg-tertiary">None picked means any campaign may send from this inbox.</p>
         {campaigns.length === 0 ? (
@@ -336,7 +339,7 @@ function InboxEditor({
             })}
           </div>
         )}
-      </fieldset>
+      </fieldset>}
 
       <div className="flex justify-end">
         <Button
@@ -350,7 +353,7 @@ function InboxEditor({
                 dailyCap: Math.min(2000, num(cap)),
                 warmupStartSends: Math.min(500, num(start)),
                 warmupDailyIncrease: Math.min(100, num(inc)),
-                campaignIds: limit,
+                ...(box.provider==="AGENTMAIL"?{}:{campaignIds:limit}),
               },
               "save",
               "Saved.",

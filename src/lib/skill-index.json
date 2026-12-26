@@ -137,6 +137,7 @@
     "terms": "mailbox agentmail domain cloudflare dns warmup warm up",
     "tools": [
       "sales_mailboxes",
+      "sales_operations",
       "list_mailboxes",
       "sales_request_mailbox",
       "check_domain",

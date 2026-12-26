@@ -11,6 +11,7 @@ import { useEffect, useState, useRef, type FormEvent } from "react";
 import { playIconSound } from "@/lib/sounds";
 import { Briefcase } from "@/components/jiggicons";
 import { ResearchControls, type Balance, type Reply } from "./research-controls";
+import { Domains, type Entry, type MailAction } from "./domain-controls";
 import { Operations } from "./operations";
 import type { OperatingReport } from "@/lib/sales/operations";
 import styles from "./sales.module.css";
@@ -18,7 +19,6 @@ import styles from "./sales.module.css";
 import { TaskComposer, TaskRows, labels, taskKinds, type Task, type Project } from "./project-forms";
 import { Capacity, TaskPanel } from "./project-insights";
 import ui from "./projects.module.css";
-type Entry = { id: string; address: string; domain: string; state: string };
 type Snapshot = {
   admin: boolean;
   projects?: Project[];
@@ -28,26 +28,25 @@ type Snapshot = {
   tasks?: Task[];
   next?: string;
   domains?: Entry[];
+  registrar?: boolean;
+  agentMail?: boolean;
   research?: Balance;
   operations?: OperatingReport;
   cache?: boolean;
   available?: boolean;
   sources?: { id: string; statement: string; url: string; expiresAt: string }[];
 };
-type Quote = { domain: string; cents: number };
-type Result = Reply & {
-  error?: string;
-  state?: string;
-  summary?: string;
-  id?: string;
-  records?: { type: string; name: string; value: string }[];
-  tasks?: Task[];
-  added?: number;
-  duplicates?: number;
-  unlocked?: number;
-  cents?: number;
-  domain?: string;
-};
+type Result = Reply &
+  MailAction & {
+    error?: string;
+    state?: string;
+    summary?: string;
+    id?: string;
+    tasks?: Task[];
+    added?: number;
+    duplicates?: number;
+    unlocked?: number;
+  };
 const tabs = [
   ["projects", "Projects"],
   ["research", "Research"],
@@ -77,26 +76,29 @@ export function SalesDesk({ preferenceKey, stream }: { preferenceKey: string; st
   const owner = search.get("owner") === "me" ? "me" : "";
   const task = search.get("task") ?? "";
   const cursor = search.get("cursor") ?? "";
+  const queue = view === "domains" ? (search.get("queue") ?? "") : "";
   const hours = search.get("hours") ?? "6";
   const query: Record<string, string> =
     view === "operations"
       ? { view, hours: ["1", "6", "24"].includes(hours) ? hours : "6" }
-      : view !== "projects"
-        ? { view }
-        : {
-            ...(projectId
-              ? { projectId, order: cursor && !cursor.startsWith("a1.") ? "stable" : "action" }
-              : {}),
-            ...(q ? { q } : {}),
-            ...(kind ? { kind } : {}),
-            ...(owner ? { owner } : {}),
-            ...(state ? { state } : {}),
-            ...(cursor ? { cursor } : {}),
-          };
+      : view === "domains"
+        ? { view, ...(q ? { q } : {}), ...(cursor ? { cursor } : {}), ...(queue ? { queue } : {}) }
+        : view !== "projects"
+          ? { view }
+          : {
+              ...(projectId
+                ? { projectId, order: cursor && !cursor.startsWith("a1.") ? "stable" : "action" }
+                : {}),
+              ...(q ? { q } : {}),
+              ...(kind ? { kind } : {}),
+              ...(owner ? { owner } : {}),
+              ...(state ? { state } : {}),
+              ...(cursor ? { cursor } : {}),
+            };
   return (
     <Desk
       key={JSON.stringify([query, preferenceKey])}
-      {...{ projectId, state, view, cursor, preferenceKey, stream, q, kind, owner, task }}
+      {...{ projectId, state, view, queue, cursor, preferenceKey, stream, q, kind, owner, task }}
       query={new URLSearchParams(query).toString()}
     />
   );
@@ -104,6 +106,7 @@ export function SalesDesk({ preferenceKey, stream }: { preferenceKey: string; st
 
 function Desk({
   view,
+  queue,
   q,
   kind,
   owner,
@@ -116,6 +119,7 @@ function Desk({
   stream,
 }: {
   view: string;
+  queue: string;
   q: string;
   kind: string;
   owner: string;
@@ -154,8 +158,7 @@ function Desk({
       if (result.tasks?.length) show(result.tasks[0].id);
     }
   }
-  const [reply, setReply] = useState<Result>();
-  const [quote, setQuote] = useState<Quote & { id: string }>();
+  const [requestId, selectRequest] = useState("");
   const [version, setVersion] = useState(0);
   const [dense, setDense] = useState(false);
   const [alerts, setAlerts] = useState(true);
@@ -186,7 +189,7 @@ function Desk({
         feed = undefined;
         return;
       }
-      if (stream && ["projects", "research", "operations"].includes(view) && !feed) {
+      if (stream && ["projects", "research", "operations", "domains"].includes(view) && !feed) {
         feed = new EventSource("/api/sales/stream");
         feed.onmessage = invalidate;
       }
@@ -227,6 +230,11 @@ function Desk({
           ? value.operations.fleet.held +
             value.operations.review.maybeSent +
             value.operations.review.unresolved +
+            value.operations.review.registrationReview +
+            value.operations.review.inboxRecovery +
+            value.operations.review.renewals +
+            value.operations.review.domains +
+            value.operations.review.dns +
             (value.operations.events?.dropped ?? 0)
           : (value.counts?.held ?? 0);
         if (previous.current !== undefined && count > previous.current && alerts)
@@ -267,7 +275,6 @@ function Desk({
     setBusy(true);
     setNotice("");
     setProblem("");
-    setReply(undefined);
     try {
       const res = await fetch("/api/sales", {
         method: "POST",
@@ -276,11 +283,12 @@ function Desk({
       });
       const result: Result = await res.json();
       if (!res.ok) throw new Error(result.error ?? "Action failed.");
-      if (action === "quote" && result.domain && result.cents)
-        setQuote({ id: (data as { id: string }).id, domain: result.domain, cents: result.cents });
-      else setQuote(undefined);
+      if (action === "request" && result.id) {
+        selectRequest(result.id);
+        if ((q || cursor || queue) && result.address)
+          window.history.replaceState(null, "", link({ view: "domains", q: result.address }));
+      }
       const researchLookup = ["prospects", "accounts", "addresses"].includes(action);
-      if (!researchLookup) setReply(result);
       setNotice(
         (action === "run_research" || action === "apply_research") && result.summary
           ? result.summary
@@ -299,7 +307,7 @@ function Desk({
       attach(undefined);
       setOpen(false);
       requestKey.current = "";
-      if (action !== "quote") {
+      if (!["quote", "dns"].includes(action)) {
         if (typeof BroadcastChannel === "function") {
           const channel = new BroadcastChannel(preferenceKey);
           channel.postMessage("changed");
@@ -349,7 +357,10 @@ function Desk({
     ...(owner ? { owner } : {}),
     ...(q ? { q } : {}),
   };
-  const base = { ...filters, ...(state ? { state } : {}) };
+  const base: Record<string, string> =
+    view === "domains"
+      ? { view, ...(q ? { q } : {}), ...(queue ? { queue } : {}) }
+      : { ...filters, ...(state ? { state } : {}) };
   function adjust(name: string, value: string) {
     const params = new URLSearchParams(base);
     if (value) params.set(name, value);
@@ -471,7 +482,7 @@ function Desk({
       <div role="status" aria-live="polite">
         {notice && (
           <div className={styles.notice}>
-            {notice}
+            <span>{notice}</span>
             <Button
               variant="outline"
               size="sm"
@@ -568,12 +579,30 @@ function Desk({
                 <>
                   <label>
                     Mailbox name
-                    <Input name="username" required placeholder="partners" />
+                    <Input
+                      name="username"
+                      required
+                      placeholder="partners"
+                      autoComplete="off"
+                      maxLength={49}
+                      pattern={"[A-Za-z0-9][A-Za-z0-9_\\x2D]{0,48}"}
+                      title="Start with a letter or number. Use letters, numbers, underscores and hyphens."
+                    />
                   </label>
                   <label>
                     Domain
-                    <Input name="domain" required placeholder="example.com" />
+                    <Input
+                      name="domain"
+                      required
+                      autoComplete="off"
+                      maxLength={253}
+                      placeholder="example.com"
+                    />
                   </label>
+                  <p>
+                    Request one address for review. An admin handles domain ownership, purchases and
+                    activation.
+                  </p>
                 </>
               ) : (
                 <>
@@ -771,94 +800,20 @@ function Desk({
             </>
           )}
           {view === "domains" && (
-            <>
-              <p>
-                Connect <Link href="/settings?tab=connections">AgentMail</Link> first. Request an address,
-                then use a domain you own or review a Cloudflare quote. Verify DNS before provisioning. Newly
-                created <Link href="/settings?tab=inboxes">inboxes</Link> stay paused.
-              </p>
-              <div className={styles.list}>
-                {snap.domains?.map((d) => (
-                  <div key={d.id} className={styles.item}>
-                    <div>
-                      <strong>{d.address}</strong>
-                      <p>{d.state.replaceAll("_", " ")}</p>
-                    </div>
-                    {snap.admin && d.state === "requested" && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          void act("quote", { id: d.id }, "Review this one-year price before purchase.")
-                        }
-                      >
-                        Get price
-                      </Button>
-                    )}
-                    {snap.admin &&
-                      ["requested", "dns", "check_registration", "registering"].includes(d.state) && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            if (
-                              confirm(
-                                "Confirm ownership of " +
-                                  d.domain +
-                                  " and authorize " +
-                                  d.address +
-                                  " for AgentMail?",
-                              )
-                            )
-                              void act(
-                                "approve",
-                                { id: d.id },
-                                "Domain checked. Review the verification state.",
-                              );
-                          }}
-                        >
-                          {d.state === "dns" ? "Verify DNS" : "I own this domain"}
-                        </Button>
-                      )}
-                    {snap.admin && d.state === "approved" && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void act("provision", { id: d.id }, "Paused inbox created.")}
-                      >
-                        Create inbox
-                      </Button>
-                    )}
-                  </div>
-                ))}
-                {!snap.domains?.length && <p>No address requests.</p>}
-              </div>
-              {quote && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    if (
-                      confirm(
-                        "Charge the connected Cloudflare account for " +
-                          quote.domain +
-                          " at $" +
-                          (quote.cents / 100).toFixed(2) +
-                          " for one year? Renewal is off.",
-                      )
-                    )
-                      void act("buy", quote, "Check registration status in Cloudflare before adding DNS.");
-                  }}
-                >
-                  Buy {quote.domain} for ${(quote.cents / 100).toFixed(2)}
-                </Button>
-              )}
-              {reply?.records?.map((r, i) => (
-                <p key={i}>
-                  <strong>{r.type}</strong> {r.name} {r.value}
-                </p>
-              ))}
-            </>
+            <Domains
+              rows={snap.domains ?? []}
+              admin={snap.admin}
+              registrar={!!snap.registrar}
+              provider={!!snap.agentMail}
+              q={q}
+              filter={(value) => adjust("q", value)}
+              queue={queue}
+              onQueue={(value) => adjust("queue", value)}
+              act={act}
+              selected={requestId}
+              select={selectRequest}
+              updated={last}
+            />
           )}
           <div className={styles.row}>
             {cursor && <Link href={link(base)}>First page</Link>}

@@ -15,11 +15,12 @@ import { getOutreachSettings, updateOutreachSettings } from "@/lib/outreach/sett
 import { runGate } from "@/lib/outreach/gate";
 import { isInsideWindow, isWindowExempt, nextOpening, resolveZone } from "@/lib/outreach/send-window";
 import {startOfLocalDay} from "./send-window";
-import { COUNTED_KINDS,countsTowardCap, globalRoomToday, inboxRoomToday, pickInbox } from "@/lib/outreach/warmup";
+import { capacityFilter,countsTowardCap, globalRoomToday, inboxRoomToday, pickInbox } from "@/lib/outreach/warmup";
 import { needsFooter, buildFooter, unsubscribeHeaders } from "@/lib/outreach/footer";
 import { providerFor, MaybeSentError, MailAuthError } from "@/lib/outreach/providers";
 import { recordAuthFailure, sentTodayByMailbox } from "@/lib/outreach/mailbox-operations";
 import { emitEvent } from "@/lib/outreach/events";
+import {requestedReply, restricted} from "./providers/agentmail-policy";
 
 const STUCK_AFTER_MS = 15 * 60_000;
 const BOUNCE_WINDOW_MS = 7 * 86_400_000;
@@ -200,7 +201,7 @@ async function threadContext(userId: string, row: OutboundEmail): Promise<Thread
   return { mailboxId: row.mailboxId, threadId: row.threadId, inReplyTo: row.inReplyTo };
 }
 
-type InboxChoice = { mailbox: Mailbox; thread: ThreadContext } | { wait: string };
+type InboxChoice = { mailbox: Mailbox; thread: ThreadContext } | { wait: string } | { policy: string };
 
 async function chooseInbox(userId: string, row: OutboundEmail, settings: OutreachSettings, now: Date): Promise<InboxChoice> {
   const thread = await threadContext(userId, row);
@@ -216,13 +217,24 @@ async function chooseInbox(userId: string, row: OutboundEmail, settings: Outreac
     const box = await prisma.mailbox.findUnique({ where: { id: thread.mailboxId } });
     if (box && box.userId === userId) {
       if (box.status !== "ACTIVE") return { wait: `The inbox this thread lives in (${box.email}) is ${box.status.toLowerCase()}.` };
+      if (box.provider==="AGENTMAIL" && !(await requestedReply(prisma,box,row))) return {policy:restricted};
+      if (box.provider==="AGENTMAIL") {
+        const used=await sentTodayByMailbox(userId,now);
+        if (inboxRoomToday(box,used.get(box.id) ?? 0,now)<=0 ||
+          globalRoomToday(settings.maxDailySends,Array.from(used.values()).reduce((a,b)=>a+b,0))<=0)
+          return {wait:"The sender or workspace has reached today's limit."};
+      }
       if (counted && inboxRoomToday(box, sent.get(box.id) ?? 0, now) <= 0) return { wait: `${box.email} has reached today's limit.` };
       return { mailbox: box, thread };
     }
+    return { policy:"The original inbox is unavailable. Review the conversation before choosing another sender." };
   }
 
-  const boxes = await prisma.mailbox.findMany({ where: { userId, status: "ACTIVE" }, orderBy: { createdAt: "asc" } });
-  if (!boxes.length) return { wait: "No active inbox is connected." };
+  const active = await prisma.mailbox.findMany({ where: { userId, status: "ACTIVE" }, orderBy: { createdAt: "asc" } });
+  if (!active.length) return { wait: "No active inbox is connected." };
+  // Only the original sender of an inbound conversation can use AgentMail.
+  const boxes=active.filter(b=>b.provider!=="AGENTMAIL");
+  if (!boxes.length) return {policy:restricted};
   if (!counted) {
     const box = boxes.find((b) => b.campaignIds.length === 0 || (row.campaignId && b.campaignIds.includes(row.campaignId))) ?? boxes[0];
     return { mailbox: box, thread };
@@ -241,8 +253,12 @@ export async function reserveSend(userId:string,row:Pick<RowForSend,"id"|"kind">
     const settings=await tx.outreachSettings.findUnique({where:{userId}});
     const box=await tx.mailbox.findFirst({where:{id:mailboxId,userId,status:"ACTIVE"}});
     if(!settings || settings.sendingPaused || !box) return false;
-    if(countsTowardCap(row.kind)){
-      const rows=await tx.outboundEmail.groupBy({by:["mailboxId"],where:{userId,kind:{in:[...COUNTED_KINDS]},status:{in:["SENDING","SENT","MAYBE_SENT"]},sentAt:{gte:startOfLocalDay(now,settings.defaultTimezone)},id:{not:row.id}},_count:{_all:true}});
+    if(box.provider==="AGENTMAIL"){
+      const send=await tx.outboundEmail.findFirst({where:{id:row.id,userId,kind:row.kind,claimedAt:now,status:"SENDING"}});
+      if (!send || !(await requestedReply(tx,box,send))) return false;
+    }
+    if(box.provider==="AGENTMAIL" || countsTowardCap(row.kind)){
+      const rows=await tx.outboundEmail.groupBy({by:["mailboxId"],where:{userId,...capacityFilter(),status:{in:["SENDING","SENT","MAYBE_SENT"]},sentAt:{gte:startOfLocalDay(now,settings.defaultTimezone)},id:{not:row.id}},_count:{_all:true}});
       const total=rows.reduce((n,t)=>n+t._count._all,0);
       const used=rows.find(r=>r.mailboxId===box.id)?._count._all??0;
       if(total>=settings.maxDailySends || inboxRoomToday(box,used,now)<=0) return false;
@@ -301,6 +317,13 @@ export async function sendOne(userId: string, rowId: string, settings: OutreachS
     }
 
     const choice = await chooseInbox(userId, row, settings, now);
+    if("policy" in choice){
+      await prisma.outboundEmail.updateMany({
+        where:{id:row.id,userId,status:"SENDING",claimedAt:now},
+        data:{status:"HELD",claimedAt:null,holdReasons:[{code:"provider_policy",message:choice.policy}]},
+      });
+      return {outcome:"held",detail:choice.policy};
+    }
     if ("wait" in choice) {
       await releaseRow(row.id, { error: choice.wait });
       return { outcome: "waiting", detail: choice.wait };
@@ -322,6 +345,7 @@ export async function sendOne(userId: string, rowId: string, settings: OutreachS
     try {
       attempted = true;
       const res = await providerFor(mailbox).send(mailbox, {
+        outboundId: row.id,
         from: { email: mailbox.email, name: mailbox.displayName },
         to: row.toAddr,
         subject: row.subject,
@@ -349,6 +373,13 @@ export async function sendOne(userId: string, rowId: string, settings: OutreachS
       if (e instanceof MaybeSentError) {
         await prisma.outboundEmail.update({ where: { id: row.id }, data: { status: "MAYBE_SENT", sentAt: new Date(), mailboxId: mailbox.id, error: e.message } });
         return { outcome: "maybe_sent", detail: e.message };
+      }
+      if (e instanceof OpError && mailbox.provider==="AGENTMAIL") {
+        await prisma.outboundEmail.updateMany({
+          where:{id:row.id,userId,status:"SENDING",claimedAt:now},
+          data:{status:"HELD",claimedAt:null,sentAt:null,holdReasons:[{code:"provider_policy",message:e.message}]},
+        });
+        return {outcome:"held",detail:e.message};
       }
       if (e instanceof MailAuthError) await recordAuthFailure(mailbox.id, e.message);
       const message = (e as Error).message?.slice(0, 1000) ?? "Send failed";

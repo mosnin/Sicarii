@@ -38,6 +38,11 @@ export const OPERATIONS = new Set([
   "scalar.sales.sources",
   "scalar.sales.research",
   "scalar.sales.domains",
+  "scalar.sales.mailbox_history",
+  "scalar.sales.registration",
+  "scalar.sales.dns",
+  "scalar.sales.withdraw_mailbox",
+  "scalar.sales.reconcile_mailbox",
   "scalar.sales.matches",
   "scalar.sales.create",
   "scalar.sales.batch",
@@ -70,6 +75,7 @@ export const OPERATIONS = new Set([
   "scalar.integrations.glove",
   "scalar.integrations.treg",
   "scalar.integrations.mail",
+  "scalar.integrations.registrar",
   ...app.mcp.tools.flatMap(({ name }) => ["scalar.mcp." + name, "scalar.agent." + name]),
 ]);
 export const ERRORS = [

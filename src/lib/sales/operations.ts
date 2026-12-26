@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
+import { domainQueues } from "./domain-queues";
 import { readSnapshot } from "./snapshot";
 import { workAccess } from "./authority";
 import { databaseNow } from "./work-dispatch";
@@ -192,6 +193,9 @@ type Review = {
   activeInboxes: number;
   domains: number;
   dns: number;
+  registrationReview: number;
+  inboxRecovery: number;
+  renewals: number;
   agentAccess: boolean;
   sendingPaused: boolean;
 };
@@ -219,9 +223,12 @@ async function review(tx: Tx, userId: string, until: Date) {
         count(*) FILTER (WHERE status='ACTIVE')::int AS "activeInboxes"
       FROM scalar_outreach_mailboxes WHERE "userId"=${userId}
     ) m CROSS JOIN (
-      SELECT count(*) FILTER (WHERE state<>'dns')::int AS domains,
-        count(*) FILTER (WHERE state='dns')::int AS dns
-      FROM scalar_sales_domains WHERE "userId"=${userId} AND state<>'connected'
+      SELECT count(*) FILTER (WHERE review='setup')::int AS domains,
+        count(*) FILTER (WHERE review='dns')::int AS dns,
+        count(*) FILTER (WHERE review='registration')::int AS "registrationReview",
+        count(*) FILTER (WHERE review='recovery')::int AS "inboxRecovery",
+        count(DISTINCT domain) FILTER (WHERE renewal)::int AS renewals
+      FROM (${domainQueues(userId, until)}) requests
     ) d LEFT JOIN outreach_settings s ON s."userId"=${userId}`;
   return queues;
 }

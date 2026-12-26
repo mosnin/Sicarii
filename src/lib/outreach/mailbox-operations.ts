@@ -2,6 +2,7 @@
 // read tool and the send engine. userId-first, ownership checked, credentials
 // sealed and never returned.
 
+import { adminChange, type AdminIdentity } from "@/lib/admetos/admin";
 import { prisma } from "@/lib/prisma";
 import type { Mailbox, MailboxProvider, MailboxStatus } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
@@ -10,7 +11,7 @@ import { getOutreachSettings } from "@/lib/outreach/settings";
 import { providerFor } from "@/lib/outreach/providers";
 import { verifySmtpCredentials, assertPublicMailHost } from "@/lib/outreach/providers/smtp";
 import type { OAuthCredentials, SmtpCredentials } from "@/lib/outreach/providers/shared";
-import { COUNTED_KINDS, effectiveDailyCap } from "@/lib/outreach/warmup";
+import { capacityFilter, effectiveDailyCap } from "@/lib/outreach/warmup";
 import { isInsideWindow, startOfLocalDay } from "@/lib/outreach/send-window";
 
 /** Every column except the sealed credentials. */
@@ -45,7 +46,12 @@ export async function sentTodayByMailbox(userId: string, now = new Date()): Prom
   const since = startOfLocalDay(now, settings.defaultTimezone);
   const rows = await prisma.outboundEmail.groupBy({
     by: ["mailboxId"],
-    where: { userId, status: { in: ["SENT", "MAYBE_SENT", "SENDING"] }, kind: { in: [...COUNTED_KINDS] }, sentAt: { gte: since } },
+    where: {
+      userId,
+      status: { in: ["SENT", "MAYBE_SENT", "SENDING"] },
+      ...capacityFilter(),
+      sentAt: { gte: since },
+    },
     _count: { _all: true },
   });
   const out = new Map<string, number>();
@@ -55,7 +61,11 @@ export async function sentTodayByMailbox(userId: string, now = new Date()): Prom
 
 export async function listMailboxes(userId: string): Promise<MailboxView[]> {
   const [boxes, sent] = await Promise.all([
-    prisma.mailbox.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: MAILBOX_PUBLIC_SELECT }),
+    prisma.mailbox.findMany({
+      where: { userId },
+      orderBy: { createdAt: "asc" },
+      select: MAILBOX_PUBLIC_SELECT,
+    }),
     sentTodayByMailbox(userId),
   ]);
   const now = new Date();
@@ -78,19 +88,59 @@ export async function getMailbox(userId: string, id: string): Promise<PublicMail
   return toPublic(await getOwned(userId, id));
 }
 
-/** Save (or refresh) an OAuth-connected inbox after the provider callback. */
-export async function upsertOAuthMailbox(
-  userId: string,
-  input: { provider: Extract<MailboxProvider, "GMAIL" | "MICROSOFT">; email: string; displayName?: string | null; creds: OAuthCredentials },
-): Promise<PublicMailbox> {
-  const email = input.email.trim().toLowerCase();
-  const credentials = sealJson(input.creds);
-  const box = await prisma.mailbox.upsert({
-    where: { userId_email: { userId, email } },
-    create: { userId, provider: input.provider, email, displayName: input.displayName ?? null, credentials, warmupStartedAt: new Date() },
-    update: { provider: input.provider, credentials, status: "ACTIVE", statusReason: null, readFailures: 0, ...(input.displayName ? { displayName: input.displayName } : {}) },
+/** A provider may complete a login after an admin has lost their role.
+ * Only store credentials inside a fresh, workspace-locked authorization. */
+function commitConnection(
+  actor: AdminIdentity,
+  data: { email: string; provider: MailboxProvider; credentials: string; displayName?: string | null },
+) {
+  const userId = actor.account.id;
+  const { email, provider, credentials, displayName } = data;
+  return adminChange(actor, async (tx) => {
+    const found = await tx.mailbox.findUnique({ where: { userId_email: { userId, email } } });
+    if (found && found.provider !== provider)
+      throw new OpError("A different provider uses this address. Review the existing inbox first.", 409);
+    const saved = found
+      ? await tx.mailbox.update({
+          where: { id: found.id, userId },
+          data: {
+            credentials,
+            ...(displayName ? { displayName } : {}),
+            // Reauthentication does not lift a pause or grant permission to send.
+            ...(found.status === "ERROR"
+              ? { status: "PAUSED", statusReason: "Review the reconnected inbox before resuming." }
+              : {}),
+          },
+        })
+      : await tx.mailbox.create({
+          data: {
+            userId,
+            email,
+            provider,
+            displayName: displayName ?? null,
+            credentials,
+            warmupStartedAt: new Date(),
+          },
+        });
+    return toPublic(saved);
   });
-  return toPublic(box);
+}
+
+export async function upsertOAuthMailbox(
+  actor: AdminIdentity,
+  input: {
+    provider: Extract<MailboxProvider, "GMAIL" | "MICROSOFT">;
+    email: string;
+    displayName?: string | null;
+    creds: OAuthCredentials;
+  },
+): Promise<PublicMailbox> {
+  return commitConnection(actor, {
+    provider: input.provider,
+    email: input.email.trim().toLowerCase(),
+    displayName: input.displayName,
+    credentials: sealJson(input.creds),
+  });
 }
 
 export interface SmtpConnectInput extends SmtpCredentials {
@@ -98,8 +148,11 @@ export interface SmtpConnectInput extends SmtpCredentials {
   displayName?: string | null;
 }
 
-/** Verify SMTP + IMAP login first; only a working inbox is saved. */
-export async function connectSmtpMailbox(userId: string, input: SmtpConnectInput): Promise<PublicMailbox> {
+/** Verify SMTP + IMAP login first. Store only the working connection. */
+export async function connectSmtpMailbox(
+  actor: AdminIdentity,
+  input: SmtpConnectInput,
+): Promise<PublicMailbox> {
   const email = input.email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new OpError("Enter a valid email address", 400);
   assertPublicMailHost(input.smtpHost);
@@ -114,81 +167,138 @@ export async function connectSmtpMailbox(userId: string, input: SmtpConnectInput
     secure: input.secure,
   };
   const check = await verifySmtpCredentials(creds);
-  if (!check.ok) throw new OpError(`Could not sign in to that inbox. ${check.error ?? ""}`.trim(), 400);
-  const credentials = sealJson(creds);
-  const box = await prisma.mailbox.upsert({
-    where: { userId_email: { userId, email } },
-    create: { userId, provider: "SMTP", email, displayName: input.displayName ?? null, credentials, warmupStartedAt: new Date() },
-    update: { provider: "SMTP", credentials, status: "ACTIVE", statusReason: null, readFailures: 0, ...(input.displayName ? { displayName: input.displayName } : {}) },
+  if (!check.ok) throw new OpError("Could not verify both SMTP and IMAP. Check the connection details.", 400);
+  return commitConnection(actor, {
+    provider: "SMTP",
+    email,
+    displayName: input.displayName,
+    credentials: sealJson(creds),
   });
-  return toPublic(box);
 }
 
-/** "Test connection": a cheap credential check that also fixes the status. */
-export async function testMailbox(userId: string, id: string): Promise<{ ok: boolean; error?: string }> {
+const changed = () => new OpError("Inbox changed. Refresh before continuing.", 409);
+const connectionFailure = "Check the address, provider settings and DNS before resuming.";
+export async function testMailbox(actor: AdminIdentity, id: string) {
+  const userId = actor.account.id;
   const box = await getOwned(userId, id);
   let result: { ok: boolean; error?: string };
   try {
     result = await providerFor(box).verify(box);
-  } catch (e) {
-    result = { ok: false, error: (e as Error).message };
+  } catch (error) {
+    result = { ok: false, error: error instanceof OpError ? error.message : connectionFailure };
   }
-  if (result.ok) {
-    await prisma.mailbox.update({
-      where: { id },
-      data: { readFailures: 0, ...(box.status === "ERROR" ? { status: "ACTIVE", statusReason: null } : {}) },
+  return adminChange(actor, async (tx) => {
+    const where = { id, userId, updatedAt: box.updatedAt };
+    // An OAuth verify can rotate a token. Match the original connection
+    // and never resume a sender on a successful test.
+    const current = await tx.mailbox.findFirst({
+      where: { id, userId, email: box.email, provider: box.provider },
     });
-  } else {
-    await prisma.mailbox.update({ where: { id }, data: { status: "ERROR", statusReason: (result.error ?? "Connection failed").slice(0, 500) } });
-  }
-  return result;
-}
-
-export async function setMailboxStatus(userId: string, id: string, status: Extract<MailboxStatus, "ACTIVE" | "PAUSED">, reason?: string | null) {
-  const prior=await getOwned(userId, id);
-  const firstActivation=prior.provider==="AGENTMAIL" && status==="ACTIVE" && !prior.warmupStartedAt;
-  const box = await prisma.mailbox.update({
-    where: { id },
-    data: { ...(firstActivation?{warmupStartedAt:new Date()}:{}), status, statusReason: status === "PAUSED" ? reason ?? "Paused by you" : null, ...(status === "ACTIVE" ? { readFailures: 0 } : {}) },
+    if (!current || current.status !== box.status) throw changed();
+    if (box.provider === "AGENTMAIL" && +current.updatedAt !== +box.updatedAt) throw changed();
+    if (result.ok && box.status !== "ERROR") return { ok: true };
+    const reason = result.ok ? "Connection verified. Resume when you are ready." : connectionFailure;
+    const saved = await tx.mailbox.updateMany({
+      where,
+      data: { status: result.ok || box.status === "PAUSED" ? "PAUSED" : "ERROR", statusReason: reason },
+    });
+    if (!saved.count) throw changed();
+    return result.ok ? { ok: true } : { ok: false, error: reason };
   });
-  return toPublic(box);
 }
 
+type ChangeStatus = Extract<MailboxStatus, "ACTIVE" | "PAUSED">;
 export interface MailboxPatch {
   displayName?: string | null;
+  status?: ChangeStatus;
   dailyCap?: number;
   warmupStartSends?: number;
   warmupDailyIncrease?: number;
-  /** "start" restarts the ramp today; "stop" ends warmup (full dailyCap). */
   warmup?: "start" | "stop";
   campaignIds?: string[];
 }
 
-export async function updateMailbox(userId: string, id: string, patch: MailboxPatch) {
-  await getOwned(userId, id);
-  if (patch.campaignIds?.length) {
-    const owned = await prisma.campaign.count({ where: { userId, id: { in: patch.campaignIds } } });
-    if (owned !== new Set(patch.campaignIds).size) throw new OpError("Campaign not found", 404);
+export async function updateMailbox(actor: AdminIdentity, id: string, patch: MailboxPatch) {
+  const userId = actor.account.id;
+  const prior = await getOwned(userId, id);
+  if (!Object.keys(patch).length) return toPublic(prior);
+  const { status } = patch;
+  const agent = prior.provider === "AGENTMAIL";
+  if (agent && patch.campaignIds?.length) throw new OpError("AgentMail accepts verified replies only.", 409);
+  const verify = agent && status === "ACTIVE";
+  if (verify) {
+    try {
+      const proof = await providerFor(prior).verify(prior);
+      if (!proof.ok) throw new OpError(connectionFailure, 409);
+    } catch (error) {
+      if (error instanceof OpError) throw error;
+      throw new OpError(connectionFailure, 409);
+    }
   }
-  const box = await prisma.mailbox.update({
-    where: { id },
-    data: {
-      ...(patch.displayName !== undefined ? { displayName: patch.displayName?.trim() || null } : {}),
-      ...(patch.dailyCap !== undefined ? { dailyCap: patch.dailyCap } : {}),
-      ...(patch.warmupStartSends !== undefined ? { warmupStartSends: patch.warmupStartSends } : {}),
-      ...(patch.warmupDailyIncrease !== undefined ? { warmupDailyIncrease: patch.warmupDailyIncrease } : {}),
-      ...(patch.warmup === "start" ? { warmupStartedAt: new Date() } : patch.warmup === "stop" ? { warmupStartedAt: null } : {}),
-      ...(patch.campaignIds !== undefined ? { campaignIds: [...new Set(patch.campaignIds)] } : {}),
-    },
+  return adminChange(actor, async (tx) => {
+    if (patch.campaignIds?.length) {
+      const owned = await tx.campaign.count({ where: { userId, id: { in: patch.campaignIds } } });
+      if (owned !== new Set(patch.campaignIds).size) throw new OpError("Campaign not found", 404);
+    }
+    const firstActivation = verify && !prior.warmupStartedAt;
+    const saved = await tx.mailbox.updateMany({
+      where: {
+        id,
+        userId,
+        provider: prior.provider,
+        ...(status === "PAUSED" ? {} : { updatedAt: prior.updatedAt }),
+      },
+      data: {
+        ...(status ? { status, statusReason: status === "PAUSED" ? "Paused by you" : null } : {}),
+        ...(patch.displayName !== undefined ? { displayName: patch.displayName?.trim() || null } : {}),
+        ...(patch.dailyCap !== undefined ? { dailyCap: patch.dailyCap } : {}),
+        ...(patch.warmupStartSends !== undefined ? { warmupStartSends: patch.warmupStartSends } : {}),
+        ...(patch.warmupDailyIncrease !== undefined
+          ? { warmupDailyIncrease: patch.warmupDailyIncrease }
+          : {}),
+        ...(patch.warmup === "start" || firstActivation
+          ? { warmupStartedAt: new Date() }
+          : patch.warmup === "stop"
+            ? { warmupStartedAt: null }
+            : {}),
+        ...(patch.campaignIds !== undefined ? { campaignIds: [...new Set(patch.campaignIds)] } : {}),
+      },
+    });
+    if (!saved.count) throw changed();
+    return tx.mailbox.findUniqueOrThrow({ where: { id, userId }, select: MAILBOX_PUBLIC_SELECT });
   });
-  return toPublic(box);
 }
 
-export async function removeMailbox(userId: string, id: string) {
-  await getOwned(userId, id);
-  // Approved emails pinned to this inbox fall back to "any inbox" (SetNull on delete).
-  await prisma.mailbox.delete({ where: { id } });
-  return { id, removed: true };
+export async function removeMailbox(actor: AdminIdentity, id: string) {
+  const userId = actor.account.id;
+  return adminChange(actor, async (tx) => {
+    const box = await tx.mailbox.findFirst({ where: { id, userId }, select: { id: true } });
+    if (!box) throw new OpError("Inbox not found", 404);
+    // An outstanding dispatch needs a provider receipt before a disconnect.
+    const working = await tx.outboundEmail.findFirst({
+      where: { userId, mailboxId: id, status: { in: ["SENDING", "MAYBE_SENT"] } },
+      select: { id: true },
+    });
+    if (working) throw new OpError("Reconcile pending sends before removing this inbox.", 409);
+    // A foreign-key SetNull must not silently reassign an approved message.
+    await tx.outboundEmail.updateMany({
+      where: { userId, mailboxId: id, status: { in: ["PENDING_APPROVAL", "APPROVED", "HELD"] } },
+      data: {
+        status: "HELD",
+        approvedBy: null,
+        approvedAt: null,
+        claimedAt: null,
+        holdReasons: [
+          {
+            code: "sender_removed",
+            message: "The original inbox was removed. Review the sender before approval.",
+          },
+        ],
+      },
+    });
+    await tx.mailbox.delete({ where: { id, userId } });
+    return { id, removed: true };
+  });
 }
 
 /* ---------------------------------- status ---------------------------------- */
@@ -198,24 +308,43 @@ export async function sendingStatus(userId: string, now = new Date()) {
   const [settings, boxes, waiting] = await Promise.all([
     getOutreachSettings(userId),
     listMailboxes(userId),
-    prisma.outboundEmail.groupBy({ by: ["status"], where: { userId, status: { in: ["PENDING_APPROVAL", "HELD", "APPROVED", "MAYBE_SENT"] } }, _count: { _all: true } }),
+    prisma.outboundEmail.groupBy({
+      by: ["status"],
+      where: { userId, status: { in: ["PENDING_APPROVAL", "HELD", "APPROVED", "MAYBE_SENT"] } },
+      _count: { _all: true },
+    }),
   ]);
   const active = boxes.filter((b) => b.status === "ACTIVE");
   const sentToday = boxes.reduce((n, b) => n + b.sentToday, 0);
   const inboxRoom = active.reduce((n, b) => n + Math.max(0, b.capToday - b.sentToday), 0);
+  const campaigns = active
+    .filter((b) => b.provider !== "AGENTMAIL")
+    .reduce((n, b) => n + Math.max(0, b.capToday - b.sentToday), 0);
   return {
     paused: settings.sendingPaused,
     pausedReason: settings.sendingPausedReason,
     autopilot: settings.autopilot,
     sentToday,
     maxDailySends: settings.maxDailySends,
+    campaignRoom: settings.sendingPaused
+      ? 0
+      : Math.max(0, Math.min(campaigns, settings.maxDailySends - sentToday)),
     roomToday: Math.max(0, Math.min(inboxRoom, settings.maxDailySends - sentToday)),
-    inboxes: boxes.map((b) => ({ id: b.id, email: b.email, provider: b.provider, status: b.status, statusReason: b.statusReason, sentToday: b.sentToday, capToday: b.capToday })),
+    inboxes: boxes.map((b) => ({
+      id: b.id,
+      email: b.email,
+      provider: b.provider,
+      requestedRepliesOnly: b.provider === "AGENTMAIL",
+      status: b.status,
+      statusReason: b.statusReason,
+      sentToday: b.sentToday,
+      capToday: b.capToday,
+    })),
     window: {
       startHour: settings.sendWindowStart,
       endHour: settings.sendWindowEnd,
       days: settings.sendWindowDays,
-      note: "Office hours apply in each recipient's own time zone; replies are never held.",
+      note: "Office hours use the recipient's time zone. AgentMail only accepts verified replies within the daily limits.",
       openNowInDefaultZone: isInsideWindow(now, settings.defaultTimezone, settings),
       defaultTimezone: settings.defaultTimezone,
     },
@@ -228,7 +357,11 @@ export async function sendingStatus(userId: string, now = new Date()) {
 const ERROR_AFTER_FAILURES = 3;
 
 /** Record a failed read so Today can say "can't read inbox" with the reason. */
-export async function recordReadFailure(mailboxId: string, error: string, opts: { auth?: boolean } = {}): Promise<void> {
+export async function recordReadFailure(
+  mailboxId: string,
+  error: string,
+  opts: { auth?: boolean } = {},
+): Promise<void> {
   const box = await prisma.mailbox.update({
     where: { id: mailboxId },
     data: { readFailures: { increment: 1 }, statusReason: `Can't read inbox: ${error}`.slice(0, 500) },
@@ -239,7 +372,10 @@ export async function recordReadFailure(mailboxId: string, error: string, opts: 
 }
 
 export async function recordReadSuccess(mailboxId: string, cursor: string | null): Promise<void> {
-  const box = await prisma.mailbox.findUnique({ where: { id: mailboxId }, select: { status: true, statusReason: true } });
+  const box = await prisma.mailbox.findUnique({
+    where: { id: mailboxId },
+    select: { status: true, statusReason: true },
+  });
   const clearReason = box?.statusReason?.startsWith("Can't read inbox") ?? false;
   await prisma.mailbox.update({
     where: { id: mailboxId },
@@ -247,7 +383,9 @@ export async function recordReadSuccess(mailboxId: string, cursor: string | null
       syncCursor: cursor,
       lastSyncedAt: new Date(),
       readFailures: 0,
-      ...(clearReason ? { statusReason: null, ...(box?.status === "ERROR" ? { status: "ACTIVE" as const } : {}) } : {}),
+      ...(clearReason
+        ? { statusReason: null, ...(box?.status === "ERROR" ? { status: "ACTIVE" as const } : {}) }
+        : {}),
     },
   });
 }

@@ -69,6 +69,8 @@ flowchart TD
   J -->|Unclear| M[Pause for review]
 ```
 
+Follow the [sender setup and recovery guide](../operations/mailboxes.md). Cloudflare bills a confirmed registration separately. AgentMail requires a verified inbound request. Changing a reply requires fresh review.
+
 Keep approval narrow. A source change, a reply, an opt-out, a workspace pause or exhausted sender capacity can invalidate the next step. A new mailbox must follow domain verification and volume limits. Never use artificial exchanges as evidence of recipient interest.
 
 **Finish when** the team can trace the draft, decision and provider result, and any reply has an owner. Verify that an objection stops the next queued message. A provider acceptance alone proves neither delivery nor buyer intent.

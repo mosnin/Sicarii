@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { operations, operatingWindow, operationsDescription } from "@/lib/sales/operations";
 import { guide, guideDescription, salesGuide } from "@/lib/sales/guide";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -123,22 +122,22 @@ export function registerSalesTools(server: McpServer) {
   );
   server.tool(
     "sales_mailboxes",
-    "List provisioning requests with approval and DNS state. No credentials.",
-    {},
+    mail.listDescription,
+    mail.page.shape,
     READ,
-    (_, e) => call(e, "sales_mailboxes", mail.domains),
+    (q, e) => call(e, "sales_mailboxes", (c) => mail.domains(c, q)),
   );
   server.tool(
     "sales_request_mailbox",
-    "Request one mailbox for a domain. Never buys a domain or activates sending.",
+    mail.requestDescription,
     mail.request.shape,
     WRITE,
     (q, e) => call(e, "sales_request_mailbox", (c) => mail.requestDomain(c, q), 10),
   );
   server.tool(
     "sales_provision_mailbox",
-    "Create a paused AgentMail inbox for one human-approved request on a verified domain.",
-    { id: z.string().uuid() },
+    mail.provisionDescription,
+    mail.byId.shape,
     EXTERNAL,
     ({ id }, e) => call(e, "sales_provision_mailbox", (c) => mail.provision(c, id), 5),
   );

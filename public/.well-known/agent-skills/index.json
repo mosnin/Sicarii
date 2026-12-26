@@ -62,21 +62,21 @@
       "description": "Request an agent inbox, verify its domain and inspect sending limits before use.",
       "type": "skill-md",
       "url": "./scalar-mailboxes/SKILL.md",
-      "digest": "sha256:c88c1dfcfe6869a9e341ee32d48e0db1712ac44f737feb76703534e1d5933fc9"
+      "digest": "sha256:84e9100c35d12fc3ef7f3861b094c6ea183f6e1794b3b290a7bc4dea47f49583"
     },
     {
       "name": "scalar-outbound",
       "description": "Draft a relevant message, check recipient eligibility and review a campaign before activation.",
       "type": "skill-md",
       "url": "./scalar-outbound/SKILL.md",
-      "digest": "sha256:bb07715f3311ad08658ce05705b63b8b66b7e4fbc2d89fa1438bcf1c7354bfbd"
+      "digest": "sha256:560431aa29ee20c54d48f5b963762c6d03d458377a174df1e301d2529fb55109"
     },
     {
       "name": "scalar-inbox",
       "description": "Triage inbound mail, record objections, stop sequences and route a draft for review.",
       "type": "skill-md",
       "url": "./scalar-inbox/SKILL.md",
-      "digest": "sha256:0c04f23105ab66d5051acf83115a16840682c5e2f743c94326be2a17655c23dc"
+      "digest": "sha256:c821bca9f87f4ecded44529031096e8867f2386d9bc4656ab42648c4b03b186e"
     },
     {
       "name": "scalar-experiments",

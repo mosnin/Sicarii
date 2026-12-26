@@ -29,7 +29,7 @@ function ProviderKey({
   const [change, setChange] = useState<"Replace" | "Disconnect" | null>(null);
   const action = phone
     ? "This turns off voice and invalidates the old voice link."
-    : "Existing messages stay in the workspace.";
+    : "Linked inboxes will pause. Verify them before resuming. Existing messages stay in the workspace.";
   async function save(next: string) {
     if (busy) return;
     setBusy(true);
@@ -62,7 +62,7 @@ function ProviderKey({
       description={
         phone
           ? "Call contacts and sync call activity to the CRM."
-          : "Send from a connected AgentMail inbox and sync messages with contacts."
+          : "Sync incoming mail and answer verified requests. Use an eligible sender for campaigns."
       }
     >
       <div className="space-y-2">

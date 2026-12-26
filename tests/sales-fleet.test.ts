@@ -107,13 +107,19 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
   });
   it("binds a domain quote to one workspace and opens a paused, verified inbox", async () => {
     const mail = await import("@/lib/sales/domains");
-    const { setMailboxStatus } = await import("@/lib/outreach/mailbox-operations");
+    const { updateMailbox } = await import("@/lib/outreach/mailbox-operations");
     const key = crypto.randomUUID();
     const { id: userId } = await prisma.user.create({
       data: { clerkId: "sim-" + key, email: key + "@example.invalid", agentMailApiKey: "test" },
     });
-    const admin = { userId, actor: "human:admin" };
-    const agent = { userId, actor: "agent:research" };
+    const issuer = "https://accounts.example.test";
+    vi.stubEnv("ADMETOS_ISSUER", issuer);
+    await prisma.admetosWorkspace.create({
+      data: { workspaceId: userId, orgId: "org_" + key.replaceAll("-", ""), issuer },
+    });
+    await prisma.teamMember.create({ data: { workspaceId: userId, userId, role: "admin" } });
+    const admin = { userId, actor: "human:" + userId };
+    const agent = { userId, actor: "mcp:admetos:agt_research" };
     const domain = "sender.example";
     vi.stubEnv("SCALAR_REGISTRAR_WORKSPACE", userId);
     vi.stubEnv("SCALAR_REGISTRAR_ACCOUNT", "fixture");
@@ -121,6 +127,7 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
     vi.stubEnv("MAILBOX_SECRET_KEY", "f".repeat(64));
     let purchases = 0;
     let inboxes = 0;
+    let clientId = "";
     vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
       if (path.endsWith("/registrar/domain-check"))
         return Response.json({
@@ -143,15 +150,43 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
           years: 1,
           auto_renew: false,
         });
-        return Response.json({ success: true, result: { id: "fixture" } });
+        return Response.json(
+          {
+            success: true,
+            result: {
+              state: "succeeded",
+              completed: true,
+              context: {
+                domain_name: domain,
+                registration: {
+                  domain_name: domain,
+                  status: "active",
+                  auto_renew: false,
+                  expires_at: new Date(Date.now() + 31536000000).toISOString(),
+                },
+              },
+            },
+          },
+          { status: 201 },
+        );
       }
-      if (path.endsWith("/domains")) return Response.json({ domain, status: "PENDING" });
+      const providerDomain = {
+        domain,
+        domain_id: domain,
+        inbound_enabled: true,
+        feedback_enabled: true,
+        records: [{ name: domain, value: "mx.example.test", type: "MX", status: "VALID" }],
+      };
+      if (path.endsWith("/domains")) return Response.json({ ...providerDomain, status: "PENDING" });
       if (path.endsWith("/domains/" + domain) || path.endsWith("/verify"))
-        return Response.json({ domain, status: "VERIFIED" });
+        return Response.json({ ...providerDomain, status: "VERIFIED" });
       if (path.endsWith("/inboxes")) {
         inboxes++;
-        return Response.json({ inbox_id: "alice@" + domain });
+        clientId = JSON.parse(String(init.body)).client_id;
+        return Response.json({ inbox_id: "alice@" + domain, client_id: clientId });
       }
+      if (decodeURIComponent(path).endsWith("/inboxes/alice@" + domain))
+        return Response.json({ inbox_id: "alice@" + domain, client_id: clientId });
       throw new Error("Unexpected provider call");
     });
     try {
@@ -172,7 +207,11 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
       const box = await prisma.mailbox.findFirstOrThrow({ where: { userId } });
       expect(box.warmupStartedAt).toBeNull();
       expect(box.credentials.startsWith("v1:")).toBe(true);
-      await setMailboxStatus(userId, box.id, "ACTIVE");
+      await updateMailbox(
+        { account: { id: userId }, actor: { id: userId }, workspaceRole: "admin" },
+        box.id,
+        { status: "ACTIVE" },
+      );
       const active = await prisma.mailbox.findUniqueOrThrow({ where: { id: box.id } });
       expect(active.warmupStartedAt).toBeInstanceOf(Date);
     } finally {
@@ -219,6 +258,9 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
       expect(claims.every(Boolean)).toBe(true);
       const race = (pending: typeof rows) =>
         Promise.all(pending.map((row) => reserveSend(userId, row, box.id, now)));
+      // Even an approved cold row cannot use the AgentMail channel.
+      expect((await race(rows)).some(Boolean)).toBe(false);
+      await prisma.mailbox.update({ where: { id: box.id }, data: { provider: "SMTP" } });
       const wins = await race(rows);
       expect(wins.filter(Boolean)).toHaveLength(1);
       const winner = rows[wins.indexOf(true)];

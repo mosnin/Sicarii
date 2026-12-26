@@ -4358,10 +4358,31 @@
       "name": "sales_guide"
     },
     {
-      "description": "List provisioning requests with approval and DNS state. No credentials.",
+      "description": "Up to 50 mailbox requests, newest first. Use q for partial address and queue for review. At 50, use the last id as cursor.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "properties": {},
+        "properties": {
+          "cursor": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "q": {
+            "maxLength": 254,
+            "pattern": "^[A-Za-z0-9@._-]+$",
+            "type": "string"
+          },
+          "queue": {
+            "enum": [
+              "dns",
+              "recovery",
+              "registration",
+              "renewal",
+              "setup"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "name": "sales_mailboxes"
@@ -4499,7 +4520,7 @@
       "name": "sales_prospects"
     },
     {
-      "description": "Create a paused AgentMail inbox for one human-approved request on a verified domain.",
+      "description": "Create a paused AgentMail inbox for an exact request during its 24-hour approval. Requested replies only.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
@@ -4605,7 +4626,7 @@
       "name": "sales_report"
     },
     {
-      "description": "Request one mailbox for a domain. Never buys a domain or activates sending.",
+      "description": "Request one address. No purchase or sending. An admin controls the domain, cost and DNS.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
