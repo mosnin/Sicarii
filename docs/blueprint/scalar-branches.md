@@ -1,6 +1,6 @@
 # Scalar remote branch inventory
 
-26 December 2026 UTC. 101 tips compared with [2e2b421](https://github.com/mosnin/Sicarii/tree/2e2b421). Ahead and behind count commits since the common ancestor. File counts cover changes since divergence. Flags mean a file exists at the tip, including inherited files. They do not establish a successful deployment.
+26 December 2026, 23:09 UTC. 103 tips compared with [2e2b421](https://github.com/mosnin/Sicarii/tree/2e2b421). Ahead and behind count commits since the common ancestor. File counts cover changes since divergence. Flags mean a file exists at the tip, including inherited files. They do not establish a successful deployment.
 
 | Branch | Tip | Ahead / behind | Changed files | Files at tip | Last change |
 |---|---|---:|---:|---|---|
@@ -54,8 +54,10 @@
 | `claude/ui-overhaul-dock` | [522798c5](https://github.com/mosnin/Sicarii/tree/522798c579137d976b51598eea6dd280dcd9a177) | 4 / 167 | 27 | CRM | 2026-06-05 Redesign logged-out marketing site to match new shell |
 | `codex/convex-auth-company-os` | [daeb7482](https://github.com/mosnin/Sicarii/tree/daeb74824fb8fdec0cf244acc9a890e621949dd4) | 5 / 93 | 77 | CRM | 2026-09-07 Harden production dependencies and rate limiting |
 | `codex/fix-agent-credit-policy` | [f1a7ea3a](https://github.com/mosnin/Sicarii/tree/f1a7ea3a0bddd82bd58205c5396a20c3b3942668) | 3 / 109 | 3 | CRM | 2026-07-11 Stop debiting credits before agent tool execution |
+| `codex/glove-integration-20261226` | [b7999f6b](https://github.com/mosnin/Sicarii/tree/b7999f6bf5a4fdaeb31126e32b7e5d649d988ca1) | 51 / 0 | 470 | CRM, inbox, campaigns, mailboxes, knowledge, analytics, AI SDR, Admetos, deal review, insights, worker | 2026-12-26 Enforce Glove call routing and honor signed phone vetoes and withdrawals |
 | `codex/native-plugin-signin` | [3c7c3588](https://github.com/mosnin/Sicarii/tree/3c7c35881829674a9def37f9d43f20adca5a90e6) | 2 / 93 | 8 | CRM | 2026-09-13 Enforce the MCP audience for native OAuth access |
 | `codex/podiumcustomers01` | [2b7d1be4](https://github.com/mosnin/Sicarii/tree/2b7d1be4de412bf2b85c3e5f8ec7788b4c2e4973) | 16 / 1 | 103 | CRM, Admetos, deal review, insights | 2026-12-19 C04S Resolve Podium review evidence against Scalar buyer and consent rules [skip vercel] |
+| `codex/scalar-autonomous-sales` | [12870810](https://github.com/mosnin/Sicarii/tree/128708109ac08831a74d869bc1b6219cc9d2785c) | 64 / 0 | 686 | CRM, inbox, campaigns, mailboxes, knowledge, analytics, AI SDR, Admetos, deal review, insights, worker | 2026-12-26 Reserve workspace funds before paid work and reconcile Admetos wallet receipts |
 | `codex/scalar-platform` | [8bdb0e9d](https://github.com/mosnin/Sicarii/tree/8bdb0e9d660ff69d8dcbb64fde7377e5786afb34) | 7 / 93 | 105 | CRM | 2026-09-09 Build Scalar as a native macOS app |
 | `codex/scalar-website-positioning` | [8bb51804](https://github.com/mosnin/Sicarii/tree/8bb51804f85b15865611b3e1ea2a3de7bd8d226a) | 1 / 93 | 60 | CRM | 2026-09-13 Reposition Scalar website and clarify credit-based plans |
 | `cursor/admin-lead-org-3ea4` | [899b1a1f](https://github.com/mosnin/Sicarii/tree/899b1a1fbfaaf02240049df54c897d5d754ce2cb) | 2 / 95 | 27 | CRM | 2026-08-21 Fix TypeScript types for owner env and CRM lead filters |

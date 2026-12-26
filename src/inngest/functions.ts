@@ -207,6 +207,7 @@ export const drainAdmetosOutbox = inngest.createFunction(
 export const ensureAdmetosSubscriptions = inngest.createFunction(
   {
     id: "ensure-admetos-subscriptions",
+    concurrency: { limit: 1 },
     name: "Ensure Admetos subscriptions",
     triggers: [{ cron: "40 3 * * *" }], // daily
   },

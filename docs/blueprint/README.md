@@ -1,10 +1,10 @@
 # Scalar sales platform map
 
-26 December 2026 | Implementation candidate | [Operator guides](https://docs.admetos.si/#product/scalar)
+26 December 2026 | Implementation candidate | [Operator guides](https://docs.admetos.si/scalar)
 
 A seller names a market, verifies an account, earns a response and records the buyer's next commitment. A team of agents can share the work. A reviewer must be able to trace each decision to a source and reverse the commercial interpretation when the evidence changes.
 
-Scalar owns external relationships, pipeline, suppression and the sales record. Admetos supplies identity, organization grants, discovery, events, metered research and trace context. Installing another product should add a capability without moving ownership of the customer record.
+Scalar owns the sales record, including external relationships, pipeline, suppression, outreach decisions and revenue corrections. Admetos controls identity, organization grants, spend, shared context, service discovery, cross-product orchestration and trace context. Installing another product should add a capability without moving ownership of the customer record.
 
 **Release status.** This map describes the candidate. The public site and the latest code have different histories. A registered manifest, a running job and a completed customer transaction each need separate evidence. See [journeys and interruption handling](journeys.md) for the intended experience. Some states in those diagrams are design targets.
 
@@ -20,9 +20,13 @@ flowchart TD
   D --> O
   O --> W[(Postgres records, leases and receipts)]
   O --> R[Admetos Research]
-  R --> W[Admetos Billing]
-  O --> M[Scalar reservations and settlement]
-  M --> W
+  R --> AB[Admetos Billing]
+  O --> SM[Scalar reservations and settlement]
+  SM --> AB
+  SM --> W
+  A --> AC[Admetos grants and context]
+  AC --> O
+  AC --> M
   R --> T[Treg companies, people and work email]
   W --> J[Scheduled send and inbox sync]
   J --> G{Current authority, suppression, hours and capacity}
@@ -30,7 +34,9 @@ flowchart TD
   G -->|unknown or denied| B[Hold or review]
   P -->|messages and replies| W
   W --> U[Admetos event outbox]
-  U --> C[Installed consumers]
+  U --> EB[Admetos Events]
+  EB --> C[Installed consumers]
+  EB -->|Verified inbound activity| W
   W --> N[Optional Neo4j work projection]
   W --> L[Workspace refresh]
   L --> D
@@ -45,6 +51,7 @@ flowchart TD
 | What is the objective? | Sales desk, Projects | sales_project, sales_enqueue, sales_work | [Project guide](../operations/projects.md). Acyclic prerequisites, state counts, slot comparisons and a critical path via sales_plan. See the [paired scheduling study](queue-experiment.md). Operators pause or resize projects. |
 | Who owns the next step? | Claim next, Report, Requeue | sales_task, sales_claim, sales_renew, sales_finish, sales_report | A claim is an expiring lease. A worker supplies the revision and a concise result. Expired leases appear under review immediately. The next claim persists the hold. Reconcile side effects before release. |
 | Which claim has evidence? | Projects, Account review, Research evidence | sales_run_research | [Verified tasks](../operations/projects.md#require-a-treg-receipt). A named task, fixed target and ceiling, one lease, a matching provider receipt and current eligible evidence control completion. The reviewer can inspect matches separately. |
+| Is this organization connected? | Settings > Connections > Workspace checks | Environment profiles and an administrator check of Events | [Configuration and receipts](../operations/connections.md). Local key counts, active subscriptions, queues and recent receipts answer different questions. |
 | How much is available? | Settings > Wallet | get_balance and get_usage | [Shared wallet](../operations/shared-wallet.md). Scalar reserves the approved maximum, captures successful units and tracks uncertain settlements. Existing local workspaces need explicit migration. |
 | What can we spend? | Research, Edit limits, Request history | sales_budget and Admetos approval | [Research policy](../operations/research.md). Shared daily cap, agent share, per-request ceiling and unreconciled holds. Admetos owns the wallet. |
 | Which companies match? | Research, Find companies, Check a company | sales_accounts | Review a search by industry, country, technology or domain. Only a separate exact-domain result can create a new company. [Company checks](../../src/lib/sales/research-company.ts) |
@@ -99,7 +106,7 @@ The [handoff study](agent-study.md) compares eight synthetic workflows. It expla
 
 1. **Reconcile the live deployment.** Identify its source or recover a complete deployment export. Compare saved views, typed CRM fields, campaign rules, research, mailbox history, workspace switching and legacy URLs. A redirect alone does not prove parity.
 2. **Rehearse persistence.** Restore a recent backup in isolation. Compare columns, unique indexes, tenant policies, counts and foreign keys. Use a reviewed forward migration and test rollback. Keep legacy mailboxes and mail messages separate from scalar_outreach_mailboxes and scalar_outreach_messages. Never run the bootstrap script unreviewed against an existing database.
-3. **Configure staging.** Run pnpm doctor. Supply a dedicated Admetos client and registered callback, database, job signing, shared rate limiter, encryption, provider and event credentials. Configure research and tracing. Review the optional graph, stream and registrar variables in [.env.local.example](../../.env.local.example). Presence checks alone do not verify access.
+3. **Configure staging.** Use the [configuration checks](../operations/connections.md). Run `pnpm run doctor --profile=platform`. Supply a dedicated Admetos client and registered callback, database, job signing, shared rate limiter, encryption, provider and event credentials. Configure research and tracing. Review the optional graph, stream and registrar variables in [.env.local.example](../../.env.local.example). Presence checks alone do not verify access.
 4. **Run a contained pilot.** Use an isolated workspace, synthetic contacts and a controlled inbox. Keep automatic approval off. Demonstrate approval, refusal, one delivery, bounce, unsubscribe, reply, a corrected sale and consumer acknowledgment. Confirm the collector sees the same trace. Exercise stop and replay while another worker is active.
 5. **Promote gradually.** Keep the previous deployment and database recovery point available. Start with one organization and low volume. On duplicate effects, wrong identity, unaccounted spend, lost revocation or data drift, pause jobs, disable sending, roll traffic back and reconcile external receipts before resuming. Never restore blindly over newer writes.
 
@@ -120,4 +127,10 @@ SCALAR_LOCAL_FIXTURE=1 SCALAR_LIVE_POSTGRES_URL="$POSTGRES_PRISMA_URL" pnpm exec
 pnpm exec next build --webpack
 ```
 
-[Scalar inventory](scalar-branches.md) and [Admetos inventory](admetos-branches.md) cover remote tips at the initial review. File presence is only a lead. Read the actual handler, configuration, receipt and consumer before claiming an integration is live.
+## Release baselines
+
+The 23:09 UTC inventory covers [103 Scalar branches](scalar-branches.md), [87 Admetos branches](admetos-branches.md) and [55 docs branches](docs-branches.md). Files at a branch tip include inherited work. Check the handler, active configuration, receipt and consumer before treating a feature as live.
+
+- Scalar's [default branch](https://github.com/mosnin/Sicarii/commit/6c47a0d14c43fdd227986a72a20a706cddc351ae) diverged before the [main sign-in changes](https://github.com/mosnin/Sicarii/commit/2e2b421746d01d1c4ada6f3beee65a6ee8681e10). Its unique commit removes the Apps launcher and Home introduction. [Sales review 121](https://github.com/mosnin/Sicarii/pull/121) targets main, preserves existing features and includes the newer Admetos path. Promote a reviewed SHA explicitly.
+- Admetos' [default baseline](https://github.com/mosnin/Admetos/commit/7b600ce) and [launch baseline](https://github.com/mosnin/Admetos/commit/4f5607e) have two and fourteen unique commits respectively. Verify the MCP and Accounts changes on the same release tree before using a live grant.
+- The [Scalar guide publication](https://github.com/mosnin/zeroindex-theme/pull/57) landed on the docs main branch. The docs service deploys independently of the app. Use the published definitions to inspect the candidate and the installed manifest to determine which calls a workspace can use.

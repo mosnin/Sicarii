@@ -322,10 +322,13 @@ Govern's `agent.status_changed` and `agent.deleted`, and Accounts'
 `signing_key.retired` (below) for every mapped org. The manifest's
 `events.subscribes` declares all filters, including Glove (the bus grants a
 subscription only for a type it names), and the subscriptions themselves are
-created through the bus API (`events:subscribe`): `ensure-admetos-subscriptions` runs daily, keeps a subscription
-whose secret it holds, deletes any it cannot verify, and seals the signing
-secret it is handed once (AES-256-GCM, additional data `<org>/<subscription>`).
-Run it from the Inngest dashboard to connect a new workspace at once.
+created through the bus API (`events:subscribe`). The daily `ensure-admetos-subscriptions` job
+seals each signing secret once (AES-256-GCM, additional data `<org>/<subscription>`).
+It preserves subscriptions that are paused, disabled or ambiguous for operator
+review. It records a replacement before retiring an active duplicate or a
+previous destination, and checks lag before cleanup. Run the job from the
+Inngest dashboard to connect a new workspace. Use the read-only
+[workspace checks](operations/connections.md) before and after intervention.
 
 `POST /api/webhooks/admetos` answers 404 when consuming is off
 (verification and dispatch in `src/lib/admetos/inbound.ts`). It verifies

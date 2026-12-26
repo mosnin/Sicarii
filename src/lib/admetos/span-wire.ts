@@ -4,8 +4,7 @@ import app from "../../../public/.well-known/admetos-app.json";
 
 export const TRACE_BATCH = 128;
 export const TRACE_QUEUE = 2048;
-export const AUDIENCE = "https://admetos-scalar-telemetry.mosninco.workers.dev";
-export const INGEST = AUDIENCE + "/v1/traces";
+export { AUDIENCE, INGEST } from "../deployment";
 export const APP = { key: "admetos.app", value: { stringValue: "scalar" } } as const;
 export const SCOPE = { name: "scalar.sales" } as const;
 export const RESOURCE = {
@@ -18,6 +17,7 @@ export const OPERATIONS = new Set([
   "scalar.health",
   "scalar.mcp.request",
   "scalar.session.logout",
+  "scalar.events.check",
   "scalar.events.glove",
   "scalar.session.login",
   "scalar.session.switch",

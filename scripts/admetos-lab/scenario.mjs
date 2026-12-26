@@ -1272,6 +1272,7 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       "content-type": "application/json",
     };
     const restricted = [
+      ["GET", "/api/settings/events"],
       ["GET", "/api/sales?view=mailbox_history&id=" + req.id],
       ...[
         "quote",

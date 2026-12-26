@@ -13,7 +13,7 @@ export const SETTINGS_TABS = [
   { id: "webhooks", label: "Webhooks", hint: "Events to your app" },
   { id: "texting", label: "Texting", hint: "Twilio and consent" },
   { id: "signals", label: "Signals", hint: "What profiles collect" },
-  { id: "connections", label: "Connections", hint: "AgentMail, phone, voice" },
+  { id: "connections", label: "Connections", hint: "Workspace checks, mail, phone" },
 ] as const;
 
 export type SettingsTab = (typeof SETTINGS_TABS)[number]["id"];

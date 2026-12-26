@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { validGraph } from "@/lib/deployment";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
 import { authorizeWork, lockMembership } from "./authority";
@@ -61,7 +62,7 @@ RETURN size(nodes)`;
 
 export function graphConfigured() {
   const { NEO4J_URI, NEO4J_PASSWORD, NEO4J_DATABASE, NEO4J_USERNAME } = process.env;
-  return Boolean(NEO4J_URI && NEO4J_USERNAME && NEO4J_DATABASE && NEO4J_PASSWORD);
+  return Boolean(validGraph(NEO4J_URI,NEO4J_DATABASE) && NEO4J_USERNAME?.trim() && NEO4J_PASSWORD?.trim());
 }
 
 async function run(query: string, parameters: object) {

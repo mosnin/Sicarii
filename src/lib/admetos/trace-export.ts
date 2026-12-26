@@ -1,36 +1,9 @@
 import { after } from "next/server";
-import { AUDIENCE, INGEST, TRACE_BATCH, TRACE_QUEUE, packet, type Span } from "./span-wire";
+import { AUDIENCE, TRACE_BATCH, TRACE_QUEUE, packet, type Span } from "./span-wire";
 
-type Destination = { url: string; headers: Headers; identity: boolean };
+import { traceDestination, type Destination } from "../deployment";
 
-// The standard OTLP configuration remains portable. A dedicated, exact
-// destination is the only endpoint eligible for Vercel workload identity.
-export function destination(env: NodeJS.ProcessEnv = process.env): Destination | null {
-  const base = env.OTEL_EXPORTER_OTLP_ENDPOINT;
-  const target = env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT || (base && base.replace(/\/$/, "") + "/v1/traces");
-  if (!target) return null;
-  try {
-    const url = new URL(target);
-    if (url.protocol !== "https:" || url.username || url.password || url.hash) return null;
-    const identity = url.href === INGEST;
-    const headers = new Headers();
-    if (
-      url.origin === AUDIENCE &&
-      (!identity || env.VERCEL !== "1" || env.VERCEL_ENV !== "production" || env.OTEL_EXPORTER_OTLP_HEADERS)
-    )
-      return null;
-    for (const item of (env.OTEL_EXPORTER_OTLP_HEADERS ?? "").split(",")) {
-      if (!item.trim()) continue;
-      const i = item.indexOf("=");
-      if (i <= 0) return null;
-      headers.set(item.slice(0, i).trim(), decodeURIComponent(item.slice(i + 1).trim()));
-    }
-    headers.set("content-type", "application/json");
-    return { url: url.href, headers, identity };
-  } catch {
-    return null;
-  }
-}
+export const destination = traceDestination;
 
 async function transmit(target: Destination, batch: Span[]) {
   const headers = new Headers(target.headers);

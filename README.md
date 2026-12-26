@@ -1,11 +1,14 @@
 # Scalar
 
-The CRM your agents run. Next.js 16 (App Router), React 19, TypeScript,
-Tailwind v4, Prisma on Supabase Postgres, Admetos sign-in, Stripe + x402 billing.
-Agents operate the CRM over MCP; deep context lives in `CLAUDE.md` and
-`docs/README.md`.
+Scalar is the sales system for people and agents in Admetos. The candidate
+uses Next.js 16, React 19, TypeScript, Tailwind v4 and Prisma on Postgres.
+Admetos manages sign-in, permissions, shared spending, service discovery,
+events and research. Scalar records each sales decision, approved action
+and receipt. Existing local billing paths remain available to eligible accounts.
 
-See the [sales platform map and release gates](docs/blueprint/README.md) for integration boundaries and testing.
+See the [platform map and release gates](docs/blueprint/README.md), the
+[operator checklist](docs/operations/connections.md) and
+[workspace guides](https://docs.admetos.si/scalar).
 
 ## Local setup
 
@@ -27,49 +30,35 @@ pnpm dev
 
 ## Environment doctor
 
-This app has ~15 optional-but-load-bearing integrations, each gated behind an
-env var, each failing differently when missing (some 501, some silently
-no-op, some throw at request time). Run the doctor before you assume
-something is broken:
+Use the repository script to check the requirements for the workflow you are deploying.
+Profiles are additive. A research installation needs workspace, gateway and billing settings.
 
 ```bash
-pnpm run doctor   # note: `pnpm doctor` (no `run`) invokes pnpm's own
-                  # built-in doctor command instead, not this script
+pnpm run doctor --profile=workspace
+pnpm --silent run doctor --profile=research --json
+pnpm run doctor --profile=platform
+pnpm run doctor
 ```
 
-It reports PASS / MISSING / PARTIAL per integration, grouped the same way as
-`.env.local.example` (Auth, Database, Discovery providers, Enrichment
-providers, Agent runtime, Billing, Rate limiting, MCP auth), and ends with a
-summary count. It never prints secret values, only which env var names are
-set.
+With no arguments the script prints the historical inventory of all integrations,
+including optional services and legacy providers. The public `/api/health`
+returns that inventory and the profile checks under `configuration`. They report
+settings by name and never connect to a provider. See
+[deployment and workspace checks](docs/operations/connections.md) to verify
+the installed app, current organization, remote subscriptions and actual receipts.
 
-The same report is available as JSON at `/api/health` (public, no auth) so it
-can be curled after a deploy with no shell access to the server:
+## Production requirements
 
-```bash
-curl https://<your-deployment>/api/health
-```
-
-Both the CLI and the route read the same check logic from
-`src/lib/env-doctor.ts`, so they can't drift apart.
-
-## Production requirements (founder actions)
-
-- **Shared rate limits.** Use the primary Postgres database with the current
-  schema or configure both Upstash Redis settings. Deploy one backend across
-  all instances. See [rate limit operations](docs/operations/rate-limits.md).
-- `OAUTH_SIGNING_SECRET` (falls back to `CLERK_SECRET_KEY` with a warning).
-- Stripe: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_*`
-  (including `STRIPE_PRICE_TEAM` for the team plan).
-- Clerk: enable Organizations and subscribe the webhook to `organization.*`
-  and `organizationMembership.*` events (Teams).
-- Supabase: run `prisma/supabase-setup.sql` (generated from the schema; its last statement is the pgvector HNSW index)
-  once in the SQL editor, or `pnpm db:deploy`, which also creates the index.
+- Register the approved origin, callback, back-channel logout, manifest and MCP resource with Admetos. Install in each organization with reviewed scopes.
+- Use a shared rate limiter. Select the primary Postgres database with the current schema or both Upstash Redis settings across all instances. See [rate limit operations](docs/operations/rate-limits.md).
+- Keep direct OAuth secrets separate from Admetos credentials. Clerk variables only support legacy verification and migration.
+- Verify [shared wallet operations](docs/operations/shared-wallet.md) before enabling new organizations or transferring a balance. Retain local Stripe credentials and price IDs only where those payment paths are in service.
+- Apply reviewed database changes separately. Confirm table, index and extension support before changing traffic.
 
 ## MCP
 
 The agent-facing server is `/api/mcp/mcp` (streamable HTTP; SSE at
-`/api/mcp/sse`), authenticated with per-user API keys (`scl_...`, minted in
+`/api/mcp/sse`), authenticated through the Admetos gateway, workspace keys (`scl_...`, minted in
 Settings) or OAuth. The tool contract is documented in
 `plugins/scalar/skills/scalar-mcp-agent/SKILL.md`.
 

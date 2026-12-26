@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { workspaceDisplayName } from "@/lib/workspace";
 import { ApiKeysManager } from "./api-keys";
+import { WorkspaceSetup } from "@/components/settings/workspace-setup";
 import { ProviderConnections } from "@/components/settings/provider-connections";
 import { AutoRadarToggle } from "@/components/dashboard/auto-radar-toggle";
 import { TaskWebhookForm } from "@/components/dashboard/task-webhook-form";
@@ -169,6 +170,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       case "connections":
         body = (
           <div className="space-y-8">
+            {user && person && isAdmetosEnabled() && <WorkspaceSetup userId={user.id} actorId={person.id} />}
             <ProviderConnections
               mail={Boolean(user?.agentMailApiKey)}
               phone={agentPhoneLast4(user?.agentPhoneApiKey)}

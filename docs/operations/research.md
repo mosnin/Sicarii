@@ -8,7 +8,7 @@ A seller opens Sales desk, Research. A workspace admin can set limits and inspec
 
 ## Configure and rehearse
 
-1. Run `pnpm doctor`. Register the web client and callback with Accounts. Configure `ADMETOS_ISSUER`, `ADMETOS_CLIENT_ID`, `ADMETOS_CLIENT_SECRET` and `RESEARCH_URL`. Confirm the workspace installation grants the necessary scopes. Verify Research and Billing are reachable with the correct audiences.
+1. Run `pnpm run doctor --profile=research`. Register the web client and callback with Accounts. Configure `ADMETOS_ISSUER`, `ADMETOS_CLIENT_ID`, `ADMETOS_CLIENT_SECRET` and `RESEARCH_URL`. Confirm the workspace installation grants the necessary scopes. Verify Research and Billing are reachable with the correct audiences.
 2. Apply the reviewed additive database changes before serving the new endpoints. Keep a backup, test the restore and verify the existing database access policies. Confirm the research policy, request, decision and import tables and their unique indexes.
 3. To enable review, set `SCALAR_RESEARCH_CACHE_KEY` to a dedicated secret containing 32 random bytes encoded as padded base64. Use the same key on every replica. Do not reuse a session, mailbox or webhook key. Leave it unset for receipt-only retention. Rotation makes earlier matches unreadable. Drain reviews before a planned rotation. Rotate immediately after suspected exposure.
 4. Check the existing Admetos outbox job in Inngest. Its research steps clear up to 500 expired entries and read up to 12 due task receipts per invocation. Reads are grouped four at a time. A running job's next poll is claimed before network access. A timeout cannot initiate another paid call.
