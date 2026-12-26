@@ -70,8 +70,8 @@ function Bars({ answer }: { answer: PanelAnswer }) {
           <span className="truncate text-fg-secondary" title={p.label}>
             {p.label}
           </span>
-          <span className="h-2 overflow-hidden rounded-[2px] bg-surface-2" aria-hidden>
-            <span className="block h-full rounded-[2px] bg-primary" style={{ width: `${max > 0 ? Math.max(2, (p.value / max) * 100) : 0}%` }} />
+          <span className="h-2 overflow-hidden rounded-xs bg-surface-2" aria-hidden>
+            <span className="block h-full rounded-xs bg-primary" style={{ width: `${max > 0 ? Math.max(2, (p.value / max) * 100) : 0}%` }} />
           </span>
           <span className="text-right tabular-nums text-foreground">{formatValue(answer, p.value, true)}</span>
         </li>
@@ -121,7 +121,7 @@ export function InsightPanel({
   const empty = grouped ? answer.points.length === 0 : false;
   const note = limitNote(definition, answer);
   return (
-    <section className="flex flex-col rounded-[8px] border border-border bg-background">
+    <section className="flex flex-col rounded-2xl border border-border bg-background">
       <header className="flex h-10 items-center justify-between gap-2 border-b border-border px-3">
         <h2 className="truncate text-sm font-medium text-foreground">{title}</h2>
         {action}

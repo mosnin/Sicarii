@@ -3,9 +3,11 @@
 // server, the in-app agent) goes through here so behavior and ownership checks
 // stay identical everywhere. All functions are scoped to a userId.
 
+import { checkOutreach, eligibleContacts, outreachHistory } from "@/lib/outreach-permissions";
+import { classifyReply, isEngaged } from "@/lib/signals/reply";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { cardChanged, queueContactEvent, withEvents } from "@/lib/admetos/outbox";
+import { cardChanged, queueContactEvent, removeWithDeals, withEvents } from "@/lib/admetos/outbox";
 import { enrichDomain, isExploriumConfigured } from "@/lib/explorium";
 import { exaFindCompanies, isExaConfigured } from "@/lib/exa";
 import { googleMapsLeads, scrapeSiteContacts, apifyGoogleSearch, isApifyConfigured } from "@/lib/apify";
@@ -674,7 +676,7 @@ export async function deleteContact(userId: string, id: string) {
   const existing = await prisma.contact.findUnique({ where: { id } });
   if (!existing || existing.userId !== userId)
     throw new OpError("Contact not found", 404);
-  await prisma.contact.delete({ where: { id } });
+  await removeWithDeals(prisma, userId, { contactId: id }, tx => tx.contact.delete({ where: { id, userId } }));
   return { ok: true };
 }
 
@@ -730,10 +732,8 @@ export interface SocialMessageInput {
  *
  *  Self-optimizing outreach hook: an OUTBOUND message carrying variantId
  *  records a VariantSend (and bumps that variant's sends counter) so the
- *  bandit has data to learn from. An INBOUND message that flips the contact
- *  to REPLIED attributes the reply to that contact's most-recent unreplied
- *  variant send, if any - this is the one place a reply is detected, so it
- *  is the one place attribution can happen honestly. */
+ *  bandit has data to learn from. A buying request can credit the latest
+ *  send even when a neutral acknowledgement arrived first. */
 export async function saveSocialMessage(userId: string, input: SocialMessageInput) {
   const contact = await prisma.contact.findUnique({ where: { id: input.contactId } });
   if (!contact || contact.userId !== userId) throw new OpError("Contact not found", 404);
@@ -742,7 +742,8 @@ export async function saveSocialMessage(userId: string, input: SocialMessageInpu
   if (recordsSend) await assertVariantOwned(userId, input.variantId!);
 
   const { contactId, variantId, ...rest } = input;
-  const becomesReplied = input.direction === "INBOUND" && contact.status === "CONTACTED";
+  const intent = input.direction === "INBOUND" ? classifyReply(input) : null;
+  const becomesReplied = contact.status === "CONTACTED" && intent && isEngaged(intent);
   const touch: Prisma.ContactUncheckedUpdateInput =
     input.direction === "OUTBOUND"
       ? {
@@ -769,7 +770,7 @@ export async function saveSocialMessage(userId: string, input: SocialMessageInpu
   // Attribution reads/writes its own row atomically (see attributeReply) and
   // runs after the message is durably saved; it must never block or fail the
   // reply itself just because there's nothing to attribute.
-  if (becomesReplied) await attributeReply(contactId);
+  if (intent === "buying" && (becomesReplied || contact.status === "REPLIED")) await attributeReply(contactId);
 
   return message;
 }
@@ -954,7 +955,7 @@ export async function listDueFollowups(
   const status = (input.status ?? "CONTACTED") as ContactStatus;
   const staleDays = input.staleDays ?? 7;
   const cutoff = new Date(Date.now() - staleDays * 24 * 60 * 60 * 1000);
-  return prisma.contact.findMany({
+  return eligibleContacts(await prisma.contact.findMany({
     where: {
       userId,
       status,
@@ -963,6 +964,7 @@ export async function listDueFollowups(
     orderBy: { lastContactedAt: { sort: "asc", nulls: "first" } },
     take: Math.min(Math.max(input.limit ?? 50, 1), 200),
     select: {
+      ...outreachHistory,
       id: true,
       name: true,
       email: true,
@@ -970,7 +972,7 @@ export async function listDueFollowups(
       status: true,
       lastContactedAt: true,
     },
-  });
+  }));
 }
 
 // ─── Phone calls (AgentPhone) ────────────────────────────────────────────────
@@ -1025,6 +1027,7 @@ export async function placeContactCall(
   if (!toNumber)
     throw new OpError("No phone number for this contact - add one or pass toNumber in E.164 form.", 400);
 
+  await checkOutreach(contact.id);
   const placed = await placeCall(user.agentPhoneApiKey, {
     toNumber,
     systemPrompt: input.systemPrompt,

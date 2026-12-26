@@ -95,7 +95,6 @@
     "src/app/(dashboard)/welcome/page.tsx": 2,
     "src/app/(dashboard)/welcome/welcome-client.tsx": 9,
     "src/app/about/page.tsx": 2,
-    "src/app/contact/page.tsx": 4,
     "src/app/faq/page.tsx": 2,
     "src/app/global-error.tsx": 5,
     "src/app/integrations/page.tsx": 4,

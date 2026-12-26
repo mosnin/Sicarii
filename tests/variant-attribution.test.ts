@@ -135,9 +135,21 @@ describe("saveSocialMessage + variant attribution", () => {
     });
   });
 
+  it.each(["Thanks, received.", "sure, tell me more", "No thanks", "Please stop reaching out.", "We chose a different vendor."])("does not reward %s", async body => {
+    contactFindUnique.mockResolvedValue({ id: "c1", userId: USER, status: "CONTACTED" });
+    await saveSocialMessage(USER, { contactId: "c1", channel: "LINKEDIN", direction: "INBOUND", body });
+    expect(attributeReply).not.toHaveBeenCalled();
+  });
+
+  it("can credit a buyer request after a neutral acknowledgement", async () => {
+    contactFindUnique.mockResolvedValue({ id: "c1", userId: USER, status: "REPLIED" });
+    await saveSocialMessage(USER, { contactId: "c1", channel: "LINKEDIN", direction: "INBOUND", body: "Please send pricing." });
+    expect(attributeReply).toHaveBeenCalledWith("c1");
+  });
+
   it("INBOUND that flips CONTACTED -> REPLIED calls attributeReply exactly once", async () => {
     contactFindUnique.mockResolvedValue({ id: "c1", userId: USER, status: "CONTACTED" });
-    await saveSocialMessage(USER, { contactId: "c1", channel: "LINKEDIN", direction: "INBOUND", body: "sure, tell me more" });
+    await saveSocialMessage(USER, { contactId: "c1", channel: "LINKEDIN", direction: "INBOUND", body: "Please send a quote" });
     expect(attributeReply).toHaveBeenCalledTimes(1);
     expect(attributeReply).toHaveBeenCalledWith("c1");
   });

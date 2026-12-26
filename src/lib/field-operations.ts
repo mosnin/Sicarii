@@ -2,14 +2,15 @@
 // MCP server so agents can build segments, work pipelines, and read metrics with
 // the same behavior as the app.
 
+import { importPurchases } from "@/lib/opportunities";
+import { removeWithDeals } from "@/lib/admetos/outbox";
 import { prisma } from "@/lib/prisma";
-import { queueDealEvent, withEvents } from "@/lib/admetos/outbox";
 import { OpError } from "@/lib/crm-operations";
 import { buildSegmentMatches } from "@/lib/segment-build";
 import { ensureCredits, spendCredits } from "@/lib/credits";
 
-const STAGES = ["NEW", "ENRICHED", "PROSPECTING", "ENGAGING", "REPLYING", "WON", "LOST"] as const;
-const CONVO = ["OPEN", "AWAITING_REPLY", "STALLED", "CLOSED"] as const;
+import { STAGES, CONVO } from "@/lib/deal-updates";
+
 type Stage = (typeof STAGES)[number];
 type Convo = (typeof CONVO)[number];
 
@@ -146,11 +147,7 @@ export async function addToPipeline(userId: string, pipelineId: string, input: {
   }
   if (ids.length === 0) throw new OpError("No contacts to add", 400);
 
-  const owned = await prisma.contact.findMany({ where: { userId, id: { in: ids } }, select: { id: true } });
-  const res = await prisma.pipelineEntry.createMany({
-    data: owned.map((c) => ({ userId, pipelineId, contactId: c.id })),
-    skipDuplicates: true,
-  });
+  const res = await importPurchases(userId, pipelineId, ids);
   return { added: res.count };
 }
 
@@ -160,66 +157,18 @@ export async function addToPipeline(userId: string, pipelineId: string, input: {
 export async function deletePipeline(userId: string, id: string) {
   const existing = await prisma.pipeline.findUnique({ where: { id } });
   if (!existing || existing.userId !== userId) throw new OpError("Pipeline not found", 404);
-  await prisma.pipeline.delete({ where: { id } });
+  await removeWithDeals(prisma, userId, { pipelineId: id }, tx => tx.pipeline.delete({ where: { id, userId } }));
   return { ok: true };
 }
 
 export async function removePipelineEntry(userId: string, pipelineId: string, entryId: string) {
   const entry = await prisma.pipelineEntry.findUnique({ where: { id: entryId } });
   if (!entry || entry.userId !== userId || entry.pipelineId !== pipelineId) throw new OpError("Entry not found", 404);
-  await prisma.pipelineEntry.delete({ where: { id: entryId } });
+  await removeWithDeals(prisma, userId, { id: entryId }, tx => tx.pipelineEntry.delete({ where: { id: entryId, userId, pipelineId } }));
   return { ok: true };
 }
 
-/**
- * The closedAt a stage move leaves: stamped when a deal moves into WON or LOST,
- * cleared when it moves back out, unchanged otherwise (no move, or won to lost).
- */
-export function closedAtFor(previous: string, next: string | undefined, now: Date): { closedAt?: Date | null } {
-  if (!next || next === previous) return {};
-  const isClosed = (s: string) => s === "WON" || s === "LOST";
-  if (isClosed(next)) return { closedAt: now };
-  return isClosed(previous) ? { closedAt: null } : {};
-}
-
-export async function updatePipelineEntry(
-  userId: string,
-  pipelineId: string,
-  entryId: string,
-  patch: {
-    stage?: Stage;
-    dealScore?: number | null;
-    conversationStatus?: Convo;
-    /** Integer minor units (cents), set together with currency; null clears both. */
-    amount?: number | null;
-    currency?: string | null;
-  },
-) {
-  const entry = await prisma.pipelineEntry.findUnique({ where: { id: entryId } });
-  if (!entry || entry.userId !== userId || entry.pipelineId !== pipelineId) throw new OpError("Entry not found", 404);
-  if (patch.stage && !STAGES.includes(patch.stage)) throw new OpError("Invalid stage", 400);
-  if (patch.conversationStatus && !CONVO.includes(patch.conversationStatus)) throw new OpError("Invalid conversation status", 400);
-  if (patch.dealScore != null && (patch.dealScore < 0 || patch.dealScore > 100)) throw new OpError("dealScore must be 0-100", 400);
-  if ((patch.amount === undefined) !== (patch.currency === undefined) || (patch.amount === null) !== (patch.currency === null)) {
-    throw new OpError("amount and currency are set together", 400);
-  }
-  if (patch.amount != null && (!Number.isSafeInteger(patch.amount) || patch.amount < 0)) {
-    throw new OpError("amount must be a whole number of minor units (cents), 0 or more", 400);
-  }
-  if (patch.currency != null && !/^[A-Z]{3}$/.test(patch.currency)) throw new OpError("currency must be an ISO 4217 code like USD", 400);
-
-  // The move and its deal event commit together (Admetos ADR 0060).
-  return withEvents(
-    (tx) => {
-      const now = new Date();
-      return tx.pipelineEntry.update({ where: { id: entryId }, data: { ...patch, ...closedAtFor(entry.stage, patch.stage, now), lastActivityAt: now } });
-    },
-    async (tx, updated, cfg) => {
-      if (patch.stage) await queueDealEvent(tx, cfg, updated.id, entry.stage);
-    },
-    prisma,
-  );
-}
+export { closedAtFor, updatePipelineEntry } from "@/lib/deal-updates";
 
 // Progress metrics across a pipeline.
 export async function pipelineMetrics(userId: string, pipelineId: string) {

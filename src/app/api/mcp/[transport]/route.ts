@@ -4,6 +4,8 @@ import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import { authenticateApiKeyDetailed, bearerFromRequest } from "@/lib/api-auth";
 import { authenticateOauthAccessToken } from "@/lib/oauth-server";
 import { bodyTooLarge, cappedRequest, checkRateLimit, gateCredential, MCP_BODY_CAP, rateLimitedResponse } from "@/lib/rate-limit";
+import { opportunityEvidence, opportunityPeople } from "@/lib/commercial-reads";
+import { pipelineForecast } from "@/lib/pipeline-forecast";
 import { prisma } from "@/lib/prisma";
 import { admetosConfig } from "@/lib/admetos/config";
 import { mayCall, resolveAdmetosBearer } from "@/lib/admetos/bearer";
@@ -986,6 +988,30 @@ const handler = createMcpHandler(
       async ({ pipelineId }, extra) => run(() => pipelineMetrics(userIdFrom(extra), pipelineId)),
     );
 
+    server.tool(
+      "get_opportunity_review",
+      "Read the latest human decision, evidence references, objections, changes and outreach blocks for a deal in this workspace. Message content stays private. A review never authorizes contact.",
+      { entryId: z.string().min(1).max(128) },
+      { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      async ({ entryId }, extra) => run(() => opportunityEvidence(userIdFrom(extra), entryId)),
+    );
+
+    server.tool(
+      "get_opportunity_committee",
+      "Read the primary buyer ID and up to 20 role revisions, newest first. The first revision is current. Removed people in older revisions are historical.",
+      { entryId: z.string().min(1).max(128) },
+      { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      async ({ entryId }, extra) => run(() => opportunityPeople(userIdFrom(extra), entryId)),
+    );
+
+    server.tool(
+      "pipeline_forecast",
+      "Read the dated 30 day booking forecast and review queue for a pipeline. Amounts are minor units by currency. Null projections indicate insufficient coverage. Never treat them as zero or as collected cash.",
+      { pipelineId: z.string().min(1).max(128) },
+      { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      async ({ pipelineId }, extra) => run(() => pipelineForecast(userIdFrom(extra), pipelineId)),
+    );
+
     /* ------------------------- Autopilot --------------------------- */
     server.tool(
       "propose_autopilot_plan",
@@ -1406,8 +1432,8 @@ THE OPERATING LOOP
 2. Discover. Add companies with find_companies (research-grade prospecting from a prompt) or maps_leads (local businesses by query plus location). For a broad goal with multiple distinct slices (sub-verticals, geographies, funding stages, hiring signals), use swarm_discover instead: it fans out 2-6 angles in parallel, merges and dedupes across all of them plus the CRM, and tells you which angle found each company - more thorough than one find_companies call, at a clearly stated cost ceiling. All three dedupe against the CRM and add only new entities. Use google_search or search_web only to read raw web results, never to populate the CRM, and never present a search result as a company.
 3. Enrich. For a promising entity with a domain, call enrich_entity (firmographics; idempotent, so re-enriching is free). For a contact missing linkedin / email / phone, call enrich_contact. For their social profiles (LinkedIn, X, Instagram, Facebook), call find_socials: it auto-saves only name+company-verified profiles and returns the rest as candidates for you to review. Enrich what you will act on, not the whole database; every enrichment costs credits.
 4. Organize. Group not-yet-contacted prospects with build_smart_segment (costs credits when it matches prospects), then create_pipeline to track them through stages. Clean up as you go: update_segment/delete_segment/remove_segment_member and delete_pipeline/remove_pipeline_entry let you rename, retire, or prune segments and pipelines instead of leaving stale ones behind.
-5. Track outreach. This is the memory that makes you reliable. Before writing your first message to a segment (or in general), call select_variant (kind: subject or opener) to get the bandit's current best pick for that pool - it explores automatically while data is thin and converges on the winner as replies come in, so you never need to run your own A/B test. Use the returned text verbatim, then when you email a contact, call save_email_context, then log_outreach (with variantId set to what select_variant returned) to stamp when you reached out and advance status; use list_emails to reread the email history before you write the next one. When you message a lead on LinkedIn, X, Instagram, or Facebook, call log_social_message the same way (pass variantId on the OUTBOUND message; it advances pipeline state itself and attributes a later reply back to the variant automatically - use list_social_messages to reread a conversation). Check list_variant_stats any time to see reply rates and which variant is winning. If you're not testing variants, log_outreach/log_social_message work exactly the same without variantId. When you source a lead FROM a social platform, set source on create_contact so attribution stays honest. Use list_due_followups to find who to chase next (contacts not touched in N days). For deals gone fully cold, call draft_breakups to write a grounded breakup email per stalled contact - it only drafts (list_pending_drafts to review); a human approves or dismisses in the app, you never send it yourself. Move pipeline entries with update_pipeline_entry, and set conversationStatus to CLOSED when a thread is done so you stop following up. Before acting on an enriched field you're unsure about, call get_provenance to see its source, confidence, and staleness. remember any decision or context worth keeping (costs 1 credit per memory actually saved).
-6. Measure and repeat. Use pipeline_metrics and list_variant_stats to see what is working, then loop back to discovery.
+5. Track outreach. This is the memory that makes you reliable. Before writing your first message to a segment (or in general), call select_variant (kind: subject or opener) to get the bandit's current best pick for that pool - it explores automatically while data is thin and converges on the winner as replies come in, so you never need to run your own A/B test. Use the returned text verbatim, then when you email a contact, call save_email_context, then log_outreach (with variantId set to what select_variant returned) to stamp when you reached out and advance status; use list_emails to reread the email history before you write the next one. When you message a lead on LinkedIn, X, Instagram, or Facebook, call log_social_message the same way (pass variantId on the OUTBOUND message; it advances pipeline state itself and credits a later buying request to the latest variant - use list_social_messages to reread a conversation). Check list_variant_stats any time to see reply rates and which variant is winning. If you're not testing variants, log_outreach/log_social_message work exactly the same without variantId. When you source a lead FROM a social platform, set source on create_contact so attribution stays honest. Use list_due_followups to find who to chase next (contacts not touched in N days). For deals gone fully cold, call draft_breakups to write a grounded breakup email per stalled contact - it only drafts (list_pending_drafts to review); a human approves or dismisses in the app, you never send it yourself. Move pipeline entries with update_pipeline_entry, and set conversationStatus to CLOSED when a thread is done so you stop following up. Before acting on an enriched field you're unsure about, call get_provenance to see its source, confidence, and staleness. remember any decision or context worth keeping (costs 1 credit per memory actually saved).
+6. Measure and repeat. Read get_opportunity_review and get_opportunity_committee before proposing a next step. Use pipeline_forecast for dated projections. Leave qualification to a human. Use pipeline_metrics and list_variant_stats to see what is working, then loop back to discovery.
 
 ACCURACY IS NON-NEGOTIABLE. Never attach data to the wrong person or company. Enrichment is verified against the contact's name AND their company/domain, so a same-name stranger is never saved; prefer a null over a wrong value. extract_contact_details returns raw site contacts for you to review; save only the ones you can attribute to a real person.
 

@@ -14,6 +14,12 @@ describe("deploy install", () => {
     expect(vercel.installCommand).not.toMatch(/--no-frozen-lockfile/);
   });
 
+  it("tests the site before integration and preserves the review branch exclusion", () => {
+    const config = JSON.parse(readFileSync(path.join(root, "vercel.json"), "utf8"));
+    expect(config.git.deploymentEnabled["claude/*"]).toBe(false);
+    expect(config.buildCommand).toMatch(/website ci .*website run build .*website test .*website run integrate .*SCALAR_ASTRO=1 pnpm build/);
+  });
+
   it("uses the lockfile in CI", () => {
     const ci = readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8");
     expect(ci).toContain("pnpm install --frozen-lockfile");

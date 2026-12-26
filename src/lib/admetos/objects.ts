@@ -307,13 +307,19 @@ export interface Envelope {
   traceparent?: string;
 }
 
-export type ScalarEventName = "contact.created" | "contact.updated" | "deal.won" | "deal.lost" | "claim.graded" | "signal.detected";
+export type ScalarEventName = keyof typeof SCALAR_EVENT_TYPES;
 
-export const SCALAR_EVENT_TYPES: Record<ScalarEventName, string> = {
+export const SCALAR_EVENT_TYPES = {
   "contact.created": `com.admetos.${SCALAR_APP_ID}.contact.created`,
   "contact.updated": `com.admetos.${SCALAR_APP_ID}.contact.updated`,
+  "deal.updated": `com.admetos.${SCALAR_APP_ID}.deal.updated`,
+  "deal.deleted": `com.admetos.${SCALAR_APP_ID}.deal.deleted`,
   "deal.won": `com.admetos.${SCALAR_APP_ID}.deal.won`,
   "deal.lost": `com.admetos.${SCALAR_APP_ID}.deal.lost`,
+  "deal.corrected": `com.admetos.${SCALAR_APP_ID}.deal.corrected`,
+  "deal.reopened": `com.admetos.${SCALAR_APP_ID}.deal.reopened`,
+  "response.attributed": `com.admetos.${SCALAR_APP_ID}.response.attributed`,
+  "opportunity.reviewed": `com.admetos.${SCALAR_APP_ID}.opportunity.reviewed`,
   "claim.graded": `com.admetos.${SCALAR_APP_ID}.claim.graded`,
   "signal.detected": `com.admetos.${SCALAR_APP_ID}.signal.detected`,
 };

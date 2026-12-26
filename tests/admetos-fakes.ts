@@ -204,6 +204,7 @@ interface Tables {
   inboundEvents: Row[];
   links: Row[];
   outbox: Row[];
+  campaignResponses: Row[];
   agentBlocks: Row[];
   retiredKeys: Row[];
   membershipMarks: Row[];
@@ -290,6 +291,7 @@ export class FakeDb {
     inboundEvents: [],
     links: [],
     outbox: [],
+    campaignResponses: [],
     agentBlocks: [],
     retiredKeys: [],
     membershipMarks: [],
@@ -419,6 +421,7 @@ export class FakeDb {
       activity: this.table("activities", [["id"]], { contactId: null, entityId: null, actorId: null, actorLabel: null }),
       admetosSubscription: this.table("subscriptions", [["subscriptionId"]]),
       admetosInboundEvent: this.table("inboundEvents", [["orgId", "eventId"]], { subject: null, subjectSeq: null, outcome: null }),
+      campaignResponse: this.table("campaignResponses", [["userId", "responseUrn"]]),
       admetosLink: this.table("links", [["userId", "recordType", "rel", "urn"]]),
       admetosAgentBlock: this.table("agentBlocks", [["workspaceId", "agentId"]]),
       admetosRetiredKey: this.table("retiredKeys", [["kid"]]),

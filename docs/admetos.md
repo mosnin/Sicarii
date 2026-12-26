@@ -135,9 +135,39 @@ accounts never publish), Scalar publishes:
 |---|---|---|
 | `com.admetos.scalar.contact.created` | a contact is added (REST, MCP, the agent, a TellMe response, a team share, a radar discovery, a company's spawn-contacts, site analysis or deep report) | `object` (person card), `links` |
 | `com.admetos.scalar.contact.updated` | its name, email, company or company link changed | same |
+| `com.admetos.scalar.deal.updated` | import, creation or edit of an open opportunity | Work card, primary buyer reference and revision. No amounts or message text. |
+| `com.admetos.scalar.deal.deleted` | removal of a deal, its pipeline or its primary contact | Retires the Graph card. Does not reverse revenue. |
+| `com.admetos.scalar.deal.corrected` / `deal.reopened` | correction to a closed amount or return to an open stage | Updated outcome revision. Reopening clears the recognized amount. |
+| `com.admetos.scalar.response.attributed` / `opportunity.reviewed` | matched response with attribution permission or a human review linked to it | Receipt and purpose, with decision and revision on review. Neither grants outreach. |
 | `com.admetos.scalar.deal.won` / `deal.lost` | a pipeline entry moves into WON or LOST | `object` (work card), `links` (`about` the contact and its company), `amount` (integer minor units) and `currency` (ISO 4217), both null when no value is recorded |
 
 | `com.admetos.scalar.signal.detected` | a signal is attached to a contact or company (see Signals below) | `object` and `links` of the record it is about (the subject is that record's URN), `signal` (`id`, `kind`, `title`, `source`, `score`, `observedAt`, `verifiedAt`) |
+
+The opportunity identifier is the pipeline entry ID. Existing imports
+deduplicate by pipeline, contact and the default purchase key. Field creates
+a second purchase with a new UUID. Reuse that UUID to retry a request.
+Each committee save requires the revision the operator actually saw. Graph
+links persist, so only the primary buyer is attached to the deal there.
+
+The read tools `get_opportunity_review` and `get_opportunity_committee` take
+an `entryId`. The first returns the latest human decision, blocking flags
+and up to 25 message references. The second returns at most 20 revisions.
+A missing person is omitted. Use `pipeline_forecast` with a `pipelineId`
+to inspect the dated review queue and eligible bookings by currency.
+A null estimate means insufficient evidence. Never infer channel permission
+from a forecast, review, committee role or attribution grant.
+
+The example in `docs/product/opportunity-resident.json` is an offline
+definition. Its model route is a placeholder. It grants no permissions,
+has no activation step and performs no customer communication. The review
+tool returns the pipeline ID and a deterministic internal recommendation
+to evaluate against the proposed agent. The human decision remains separate.
+A proposed budget is an upper bound for testing and does not authorize spend.
+
+Existing deals appear on the next edit. Before enabling a new integration,
+verify the reader scope, manifest version and installation in a test org.
+An organization teardown or direct database maintenance requires separate
+Graph reconciliation. Use a reopening or value correction for revenue changes.
 
 A deal's value is set with `amount` and `currency` together on
 `PATCH /api/pipelines/<id>/entries` or the `update_pipeline_entry` MCP tool.
@@ -389,7 +419,7 @@ weight halved every 30 days), when it happened and when Scalar checked it.
 offline fake in `tests/signals.test.ts`:
 
 - **Scalar's own data:** inbound email and social messages, completed calls
-  of a minute or more, and deals in Engaging or Replying.
+  of a minute or more. Pipeline edits are seller activity and do not generate intent.
 - **The Admetos Graph** (Admetos ADR 0067): `GET /v1/graph/nodes/:urn` and
   `/v1/graph/neighbours`, keyed by the record's own URN, with a per-org
   machine token for `scope=events:read`. A job change is a record joined to
@@ -481,3 +511,29 @@ body. `node scripts/vendor-admetos-conformance.mjs <admetos checkout>
 <commit>` rebuilds it from that commit with the checkout's own esbuild, and
 `--check` compares the copy with that build byte for byte. Without a
 checkout, the test fails when the body no longer matches its recorded hash.
+
+## Commercial integration checks
+
+Use the same revision of each application intended for release. From the
+Scalar checkout, use Node 24 and a Python environment with Marketer's
+dependencies and jsonschema. All inputs are synthetic. No delivery to an
+external service is needed.
+
+```sh
+bash scripts/check-commercial.sh ../agentform/convex/lib/admetosObjects.ts ../Admetos ../autocontent
+```
+
+For the database suite, provision a disposable PostgreSQL instance with
+pgvector on the loopback interface at port 55488. Create an empty
+`scalar_test` database for the local `scalar` role. Apply the previous
+schema, then apply `prisma/supabase-setup.sql` twice. Run the following
+only against the disposable instance.
+
+```sh
+SCALAR_TEST_DB=1 POSTGRES_PRISMA_URL=postgresql://scalar@127.0.0.1:55488/scalar_test pnpm exec vitest run tests/commercial-db.test.ts
+```
+
+Before rollout, verify the replacement uniqueness index and the old
+purchase keys. Back up the database. Once two purchases exist for a buyer
+in one pipeline, restoring the old pair restriction can fail. Pause new
+writes and repair forward while preserving records and corrections.

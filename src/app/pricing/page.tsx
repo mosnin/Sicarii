@@ -134,19 +134,16 @@ export default function PricingPage() {
       <main className="flex-1 pt-16">
         {/* Hero */}
         <section className="relative overflow-hidden py-24 sm:py-28">
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(90,176,232,0.12),transparent_55%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom,rgba(90,176,232,0.25),transparent_70%)]" />
           <div className="relative z-10 mx-auto max-w-3xl px-4 text-center">
             {SALE && (
               <Badge variant="primary" className="mb-4">Launch sale: 50% off</Badge>
             )}
-            <h1 className="font-semibold tracking-tight text-4xl text-foreground sm:text-5xl lg:text-6xl">
-              Pricing that scales with{" "}
-              <span className="text-gradient-orange">your pipeline</span>
+            <h1 className="font-medium tracking-tight text-5xl text-foreground sm:text-6xl lg:text-7xl">
+              Choose a plan for <span className="text-primary">your pipeline.</span>
             </h1>
             <p className="mx-auto mt-5 max-w-xl text-lg text-muted-foreground">
-              A seat plus usage credits. You pay for the heavy lifting -
-              discovery, enrichment, agent runs - as you create value, not for
-              shelfware. Cancel anytime.
+              Each plan includes usage credits. Estimate how much you need for discovery, enrichment and agent runs below.
             </p>
           </div>
         </section>
@@ -239,7 +236,7 @@ export default function PricingPage() {
             <div className="text-center">
               <p className="text-xs font-medium uppercase tracking-wide text-fg-tertiary">How credits work</p>
               <h2 className="font-semibold tracking-tight mt-3 text-3xl text-foreground sm:text-4xl">
-                You only pay for the <span className="text-gradient-orange">heavy lifting</span>
+                You only pay for the <span className="text-primary">heavy lifting</span>
               </h2>
               <p className="mt-4 text-muted-foreground">
                 1 credit = $0.01. Reading and writing your CRM is free; you spend
@@ -275,7 +272,7 @@ export default function PricingPage() {
             <div className="mx-auto max-w-2xl text-center">
               <p className="text-xs font-medium uppercase tracking-wide text-fg-tertiary">Estimate</p>
               <h2 className="font-semibold tracking-tight mt-3 text-3xl text-foreground sm:text-4xl">
-                Size it to <span className="text-gradient-orange">your month</span>
+                Size it to <span className="text-primary">your month</span>
               </h2>
               <p className="mt-4 text-muted-foreground">
                 Drag the sliders for the work your agents do. We will add up the

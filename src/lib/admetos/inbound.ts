@@ -14,7 +14,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 
 import { checkSignature, MAX_BODY_BYTES, openSecret, parseEnvelope, peekOrg, secretAad, type ConsumerConfig } from "./bus";
-import { applyInboundEvent } from "./intake";
+import { applyInboundEvent, TELLME_RESPONSE_SUBMITTED } from "./intake";
 import { applyMemberEvent, isMemberEvent, readRetiredKey } from "./members";
 import { retireSigningKey } from "./tokens";
 
@@ -33,15 +33,23 @@ export async function receiveDelivery(
   if (!orgId) return { status: 401 };
   const subs = await db.admetosSubscription.findMany({
     where: { orgId },
-    select: { subscriptionId: true, sealedSecret: true },
+    select: { subscriptionId: true, sealedSecret: true, filter: true },
   });
-  const secrets = subs
+  const secrets = (filter?: string) => subs
+    .filter(s => !filter || s.filter === filter)
     .map((s) => openSecret(cfg.secretKey, s.sealedSecret, secretAad(orgId, s.subscriptionId)))
     .filter((s): s is string => s !== null);
-  if (secrets.length === 0 || checkSignature(secrets, raw, signature, nowSeconds) !== "ok") return { status: 401 };
+  const keys = secrets();
+  if (keys.length === 0 || checkSignature(keys, raw, signature, nowSeconds) !== "ok") return { status: 401 };
 
   const envelope = parseEnvelope(raw);
   if (!envelope) return { status: 401 };
+
+  // An attribution grant must arrive on the dedicated form subscription.
+  if (envelope.type === TELLME_RESPONSE_SUBMITTED && "attribution" in envelope.data) {
+    const scoped = secrets(envelope.type);
+    if (!scoped.length || checkSignature(scoped, raw, signature, nowSeconds) !== "ok") return { status: 401 };
+  }
 
   const retired = readRetiredKey(envelope);
   if (retired) {
@@ -51,11 +59,11 @@ export async function receiveDelivery(
 
   const workspace = await db.admetosWorkspace.findUnique({
     where: { issuer_orgId: { issuer: cfg.issuer, orgId } },
-    select: { workspaceId: true },
+    select: { workspaceId: true, endedAt: true },
   });
   // A member event for an org no workspace stands for yet still records the
   // person's membership version, so a later, older sign-in cannot undo it.
-  if (!workspace && !isMemberEvent(envelope.type)) return { status: 200, result: "ignored" };
+  if ((!workspace || workspace.endedAt) && !isMemberEvent(envelope.type)) return { status: 200, result: "ignored" };
 
   const result = isMemberEvent(envelope.type)
     ? await applyMemberEvent(db, cfg.issuer, envelope, workspace?.workspaceId ?? null)

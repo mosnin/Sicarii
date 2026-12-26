@@ -98,6 +98,18 @@
         "effect": "read"
       },
       {
+        "name": "get_opportunity_review",
+        "effect": "read"
+      },
+      {
+        "name": "get_opportunity_committee",
+        "effect": "read"
+      },
+      {
+        "name": "pipeline_forecast",
+        "effect": "read"
+      },
+      {
         "name": "get_autopilot_status",
         "effect": "read"
       },
@@ -408,12 +420,36 @@
         "description": "A contact's name, email or company changed."
       },
       {
+        "type": "com.admetos.scalar.deal.updated",
+        "description": "An open opportunity links to its primary buyer. Monetary outcomes are separate events."
+      },
+      {
+        "type": "com.admetos.scalar.deal.deleted",
+        "description": "A removed deal has left the Graph. This is not a revenue reversal."
+      },
+      {
         "type": "com.admetos.scalar.deal.won",
         "description": "A deal was won. Carries its amount in minor units and currency when recorded."
       },
       {
         "type": "com.admetos.scalar.deal.lost",
         "description": "A deal was lost. Carries its amount in minor units and currency when recorded."
+      },
+      {
+        "type": "com.admetos.scalar.deal.corrected",
+        "description": "A closed deal changed value or currency. Keep its original close date."
+      },
+      {
+        "type": "com.admetos.scalar.deal.reopened",
+        "description": "A previously closed deal is active again. Revoke the previous outcome."
+      },
+      {
+        "type": "com.admetos.scalar.response.attributed",
+        "description": "A shared response carried explicit attribution permission."
+      },
+      {
+        "type": "com.admetos.scalar.opportunity.reviewed",
+        "description": "A person reviewed the qualification of a linked opportunity."
       },
       {
         "type": "com.admetos.scalar.claim.graded",

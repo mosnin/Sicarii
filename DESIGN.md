@@ -340,3 +340,19 @@ drawer and page panel). Geometry is the `.shell-*` block in globals.css. Root
   prompt) and `agentMailApiKey` (stored, shown masked in Settings).
 - **Verify before commit:** `./node_modules/.bin/eslint <files>` and
   `./node_modules/.bin/next build` (plain `pnpm build` runs a DB push preflight).
+
+## 10. Public site
+
+The Astro project in `website` owns only the routes in `website/routes.json`. Keep the opening and closing laptop scenes, ASCII field, lambda image variants, baby blue accent, and light and charcoal palettes in sync with the product. Space Grotesk sets headlines and Inter sets body text. Use examples explicitly labeled as sample data. The demo is local and must never call CRM or outbound APIs.
+
+The shared domain serves the generated HTML via exact Next rewrites enabled at build time with `SCALAR_ASTRO=1`. Vercel builds and checks the static pages first. Preserve the site prefix for generated assets. Contact forms, pricing logic, the manifesto, legal pages, sign in, workspace routes, MCP and OAuth stay in Next. Running a Next build without the flag restores the prior public pages. No DNS changes are needed.
+
+To reproduce the public build locally from the repository root, run the commands below before starting the built Next server.
+
+```sh
+npm --prefix website ci
+npm --prefix website run build
+npm --prefix website test
+npm --prefix website run integrate
+SCALAR_ASTRO=1 pnpm build
+```

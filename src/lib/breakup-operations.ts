@@ -16,6 +16,7 @@
 import { generateObject } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
+import { checkOutreach, eligibleContacts, outreachHistory } from "@/lib/outreach-permissions";
 import { prisma } from "@/lib/prisma";
 import { Prisma, type BreakupDraftStatus, type ContactStatus, type ConversationStatus } from "@/generated/prisma/client";
 import { OpError, logOutreach, clampListLimit } from "@/lib/crm-operations";
@@ -59,13 +60,13 @@ export interface StalledDeal {
  *  without a touch, excluding anything already resolved (WON/LOST/ARCHIVED) or
  *  whose pipeline entry is already CLOSED. Oldest touch first - the coldest
  *  deal is the most overdue for a breakup. */
-export function listStalledDeals(
+export async function listStalledDeals(
   userId: string,
   input: { staleDays?: number; limit?: number } = {},
 ): Promise<StalledDeal[]> {
   const staleDays = clampStaleDays(input.staleDays);
   const cutoff = new Date(Date.now() - staleDays * 24 * 60 * 60 * 1000);
-  return prisma.contact.findMany({
+  return eligibleContacts(await prisma.contact.findMany({
     where: {
       userId,
       // A breakup email needs a real last-touch to reference; a contact that
@@ -81,8 +82,8 @@ export function listStalledDeals(
     },
     orderBy: { lastContactedAt: "asc" },
     take: clampListLimit(input.limit),
-    select: { id: true, name: true, email: true, company: true, status: true, lastContactedAt: true },
-  });
+    select: { ...outreachHistory, id: true, name: true, email: true, company: true, status: true, lastContactedAt: true },
+  }));
 }
 
 /* ---------------------------- Draft generation ------------------------ */
@@ -164,6 +165,7 @@ export async function generateBreakupDraft(
   contactId: string,
 ): Promise<BreakupDraftResult> {
   const contact = await assertContactOwned(userId, contactId);
+  await checkOutreach(contactId);
 
   const existing = await prisma.breakupDraft.findFirst({
     where: { userId, contactId, status: "PENDING" },
@@ -359,6 +361,9 @@ export async function updateBreakupDraft(
 export async function approveBreakupDraft(userId: string, id: string) {
   const draft = await getOwnedDraft(userId, id);
   if (draft.status !== "PENDING") throw new OpError("This draft has already been decided", 409);
+
+  await assertContactOwned(userId, draft.contactId);
+  await checkOutreach(draft.contactId);
 
   // Owed to reality: no AgentMail send capability exists yet (see comment
   // above) - mark it ready and log the outreach honestly rather than

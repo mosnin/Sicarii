@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { importPurchases } from "@/lib/opportunities";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 import { checkRateLimit, refusal } from "@/lib/rate-limit";
@@ -43,10 +44,7 @@ export async function POST(req: NextRequest) {
         include: { members: { select: { contactId: true } } },
       });
       if (seg && seg.userId === user.id && seg.members.length) {
-        await prisma.pipelineEntry.createMany({
-          data: seg.members.map((m) => ({ userId: user.id, pipelineId: pipeline.id, contactId: m.contactId })),
-          skipDuplicates: true,
-        });
+        await importPurchases(user.id, pipeline.id, seg.members.map(m => m.contactId));
       }
     }
 

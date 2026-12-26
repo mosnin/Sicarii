@@ -1,3 +1,4 @@
+import publicRoutes from "./website/routes.json";
 import type { NextConfig } from "next";
 
 // Clerk loads clerk-js from the Frontend API host. For a PRODUCTION instance
@@ -45,7 +46,7 @@ const nextConfig: NextConfig = {
   // Standard discovery paths -> our metadata handlers (RFC 8414 / RFC 9728).
   // They describe the authorization server under /oauth/* (see docs/OAUTH.md).
   async rewrites() {
-    return [
+    const afterFiles = [
       { source: "/.well-known/oauth-authorization-server", destination: "/oauth/metadata/authorization-server" },
       { source: "/.well-known/oauth-authorization-server/:path*", destination: "/oauth/metadata/authorization-server" },
       // MCP clients read the authorization server's metadata from either discovery path (ADR 0058); both answer the same document.
@@ -54,6 +55,14 @@ const nextConfig: NextConfig = {
       { source: "/.well-known/oauth-protected-resource", destination: "/oauth/metadata/protected-resource" },
       { source: "/.well-known/oauth-protected-resource/:path*", destination: "/oauth/metadata/protected-resource" },
     ];
+    // Keep every private route and discovery endpoint in the application.
+    const beforeFiles = process.env.SCALAR_ASTRO === "1"
+      ? publicRoutes.map(source => ({
+          source,
+          destination: "/scalar-site/pages" + (source === "/" ? "/index" : source) + ".html",
+        }))
+      : [];
+    return { beforeFiles, afterFiles, fallback: [] };
   },
   async headers() {
     return [
