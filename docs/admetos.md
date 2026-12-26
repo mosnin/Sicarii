@@ -278,6 +278,39 @@ integration exercise lives in Glove at `scripts/simulations/scalar.mjs`.
 It uses an isolated PostgreSQL socket, a disposable database named
 `glove_test` with this repository's SQL schema, and synthetic records.
 
+### Phone withdrawals and vetoes
+
+Set the server secret `SCALAR_GLOVE_BINDINGS` to a JSON object keyed by
+Admetos organization ID. Each value has an exact HTTPS `issuer` origin
+and a unique random `key` of at least 32 bytes shared with that
+organization's Scalar route in the Glove phone worker. The default is
+off. Keep keys separate from registry, event bus and session keys.
+
+`POST /api/webhooks/glove` accepts the signed `scalar-v1` protocol
+documented with Glove's screening worker. The 8 KiB endpoint verifies a
+purpose-specific HMAC and a 30 second clock window. It accepts only
+`check` and `suppress`. No call can originate here. A fresh workspace
+binding is required in a serializable transaction for either operation.
+
+* A withdrawal upserts the active PHONE suppression. Duplicate requests
+  have the same effect. The worker also retains its own block. No grant,
+  campaign, lead or recording is created.
+* A check reports a veto for withdrawal, unresolved identity ambiguity
+  on a shared number, outreach opt-outs and excess attempts. It counts
+  outbound calls across the workspace, including historical NANP
+  formats. The signed result expires in 45 seconds. Clearing this check
+  supplies no legal authority to call.
+* Contact links require the separately requested work identity digest,
+  a single matching international number and work email, and consistent
+  name and company evidence. A plain check returns no contact reference.
+* Bound workspaces must use Glove for calls. Direct AgentPhone requests
+  through Scalar's CRM operations are refused there. Other accounts
+  also check the actual destination against the never-contact list.
+
+Run `pnpm exec vitest run tests/admetos-glove-phone.test.ts` and the
+Glove PostgreSQL exercise before enabling a binding. Disable dialing and
+drain outstanding withdrawals before rotating a key or removing a route.
+
 ## Consuming TellMe responses
 
 With `ADMETOS_WEBHOOK_SECRET_KEY` (32 bytes, base64) also set, Scalar

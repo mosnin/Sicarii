@@ -13,6 +13,8 @@ import { exaFindCompanies, isExaConfigured } from "@/lib/exa";
 import { googleMapsLeads, scrapeSiteContacts, apifyGoogleSearch, isApifyConfigured } from "@/lib/apify";
 import { spendCredits, ensureCredits, ensureCreditsForCount, CREDIT_COSTS } from "@/lib/credits";
 import { recordProvenanceBulk, CONFIDENCE, type ProvenanceInput } from "@/lib/provenance";
+import { usesGloveGate } from "@/lib/admetos/glove-phone";
+import { isPhoneSuppressed, requirePhone } from "@/lib/channels/consent";
 import { placeCall, getCall } from "@/lib/agentphone";
 import { assertVariantOwned, attributeReply } from "@/lib/variant-operations";
 import {
@@ -1023,11 +1025,16 @@ export async function placeContactCall(
   const contact = await prisma.contact.findUnique({ where: { id: input.contactId } });
   if (!contact || contact.userId !== userId) throw new OpError("Contact not found", 404);
 
-  const toNumber = (input.toNumber || contact.phone || "").trim();
-  if (!toNumber)
+  const requestedNumber = (input.toNumber || contact.phone || "").trim();
+  if (!requestedNumber)
     throw new OpError("No phone number for this contact - add one or pass toNumber in E.164 form.", 400);
 
   await checkOutreach(contact.id);
+  if (await usesGloveGate(prisma, userId))
+    throw new OpError("Use Glove for verified opt-in and AI call screening in this workspace.", 409);
+  const toNumber = await requirePhone(userId, requestedNumber);
+  if (await isPhoneSuppressed(userId, toNumber))
+    throw new OpError("This number is on the never-contact list.", 409);
   const placed = await placeCall(user.agentPhoneApiKey, {
     toNumber,
     systemPrompt: input.systemPrompt,

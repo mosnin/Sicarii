@@ -71,7 +71,7 @@ const select = {
   entity: { select: { name: true, userId: true } },
 } as const;
 
-function matches(row: Buyer, userId: string, org: string, identity: string) {
+export function matchesGloveBuyer(row: Buyer, userId: string, org: string, identity: string) {
   if (row.entity && (row.entity.userId !== userId ||
       (row.company?.trim() && normalizeCompany(row.entity.name) !== normalizeCompany(row.company)))) return false;
   return gloveIdentity(org, { ...row, company: row.entity?.name ?? row.company }) === identity;
@@ -89,7 +89,7 @@ async function prospect(
 ): Promise<Result> {
   const rows = await candidates(tx, userId, data.object.email);
   const current = rows[0];
-  if (rows.length > 1 || (current && !matches(current, userId, e.orgid, data.identity))) return "ignored";
+  if (rows.length > 1 || (current && !matchesGloveBuyer(current, userId, e.orgid, data.identity))) return "ignored";
   if (target && target !== current?.id) return "ignored";
   if (!current && data.origin !== "reviewed") return "ignored";
   const prior = await tx.admetosLink.findFirst({
@@ -141,7 +141,7 @@ export async function applyGloveActivity(
         if (data.activity === "prospect") return prospect(tx, cfg, e, userId, subject, target, data);
         if (!target) return "ignored" as const;
         const buyer = await tx.contact.findFirst({ where: { userId, id: target }, select });
-        if (!buyer?.email || !matches(buyer, userId, e.orgid, data.identity) ||
+        if (!buyer?.email || !matchesGloveBuyer(buyer, userId, e.orgid, data.identity) ||
             (await candidates(tx, userId, buyer.email)).length !== 1) return "ignored" as const;
         const key = { userId, recordType: "contact", rel: "mentions", urn: subject };
         const link = await tx.admetosLink.findUnique({ where: { userId_recordType_rel_urn: key } });
