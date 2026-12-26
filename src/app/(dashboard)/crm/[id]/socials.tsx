@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 /**
  * SocialsEditor - manual add/edit for a contact's social profiles plus the
  * "Find socials" discovery action. Verified matches (name AND company) save
@@ -61,7 +63,7 @@ export function SocialsEditor({
       payload[f.name] = v || null;
     }
     try {
-      const res = await fetch(`/api/contacts/${contactId}`, {
+      const res = await workspaceFetch(`/api/contacts/${contactId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -85,7 +87,7 @@ export function SocialsEditor({
     setError(null);
     setFind(null);
     try {
-      const res = await fetch(`/api/contacts/${contactId}/find-socials`, { method: "POST" });
+      const res = await workspaceFetch(`/api/contacts/${contactId}/find-socials`, { method: "POST" });
       const data = (await res.json().catch(() => ({}))) as FindResult;
       if (!res.ok) {
         setError(data.error || "Search failed.");
@@ -103,7 +105,7 @@ export function SocialsEditor({
   async function saveCandidate(c: Candidate) {
     setBusy(true);
     try {
-      const res = await fetch(`/api/contacts/${contactId}`, {
+      const res = await workspaceFetch(`/api/contacts/${contactId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ [c.field]: c.url }),

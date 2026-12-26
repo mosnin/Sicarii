@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +18,7 @@ const json = (method: string, body: unknown) => ({
 });
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
+  const response = await workspaceFetch(url, init);
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Refresh and retry.");
   return data;

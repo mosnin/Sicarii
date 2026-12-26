@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/auth-utils";
+import { getWorkspaceAdmin } from "@/lib/auth-utils";
 import { siteOrigin } from "@/lib/admetos/config";
 import { googleExchangeCode } from "@/lib/outreach/providers/gmail";
 import { MAIL_OAUTH_COOKIE_OPTIONS, MAIL_OAUTH_NONCE_COOKIE, verifyState } from "@/lib/outreach/providers/shared";
@@ -14,7 +14,7 @@ function back(query: string): NextResponse {
 // GET /api/mail-oauth/google/callback - Google returns here; save the inbox (sealed) and go back to settings.
 export async function GET(req: NextRequest) {
   try {
-    const user = await getAuthenticatedUser();
+    const {account: user} = await getWorkspaceAdmin();
     const q = req.nextUrl.searchParams;
     if (q.get("error")) return back(`error=${encodeURIComponent(q.get("error") ?? "denied")}`);
     const state = verifyState(q.get("state"), "google");

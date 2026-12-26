@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { humanRoute, parseBody } from "@/lib/outreach/send-routes";
+import { adminRoute, humanRoute, parseBody } from "@/lib/outreach/send-routes";
 import { getMailbox, removeMailbox, setMailboxStatus, updateMailbox } from "@/lib/outreach/mailbox-operations";
 
 type Params = { params: Promise<{ id: string }> };
@@ -20,7 +20,7 @@ const patchSchema = z.object({
 
 // PATCH /api/outreach/mailboxes/[id] - rename, pause/resume, cap, warmup, limit to campaigns.
 export async function PATCH(req: Request, { params }: Params) {
-  return humanRoute("PATCH /api/outreach/mailboxes/[id]", "mailboxes-write", 30, async ({ userId }) => {
+  return adminRoute("PATCH /api/outreach/mailboxes/[id]", "mailboxes-write", 30, async ({ userId }) => {
     const { id } = await params;
     const { status, ...patch } = await parseBody(req, patchSchema);
     let mailbox = Object.keys(patch).length ? await updateMailbox(userId, id, patch) : null;
@@ -31,5 +31,5 @@ export async function PATCH(req: Request, { params }: Params) {
 
 // DELETE /api/outreach/mailboxes/[id] - disconnect and forget the credentials.
 export async function DELETE(_req: Request, { params }: Params) {
-  return humanRoute("DELETE /api/outreach/mailboxes/[id]", "mailboxes-write", 30, async ({ userId }) => removeMailbox(userId, (await params).id));
+  return adminRoute("DELETE /api/outreach/mailboxes/[id]", "mailboxes-write", 30, async ({ userId }) => removeMailbox(userId, (await params).id));
 }

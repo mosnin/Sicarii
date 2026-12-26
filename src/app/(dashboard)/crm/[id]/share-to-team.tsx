@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 /**
  * ShareToTeam - copy this personal contact into a team workspace, with its
  * enrichment, history, and provenance. Rendered only when the viewer belongs
@@ -23,7 +25,7 @@ export function ShareToTeam({ contactId, teams }: { contactId: string; teams: Te
     setError(null);
     setResult(null);
     try {
-      const res = await fetch(`/api/contacts/${contactId}/share`, {
+      const res = await workspaceFetch(`/api/contacts/${contactId}/share`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ workspaceId, includeMessages }),

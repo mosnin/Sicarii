@@ -46,6 +46,7 @@ async function handle(request: NextRequest) {
   }
   if (!result.ok) {
     console.warn(`[admetos] sign-in refused trace=${traceIdOf(currentTraceparent())}`, result.reason);
+    if (result.reason === "workspace_mismatch") return failed("admetos_workspace");
     return failed(result.reason === ACCOUNT_LINKED_ELSEWHERE ? "admetos_linked" : "admetos");
   }
 

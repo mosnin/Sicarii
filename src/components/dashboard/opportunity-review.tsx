@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -37,7 +39,7 @@ export function OpportunityReview({ entryId, onSaved }: { entryId: string; onSav
     setStatus("");
     setData(null);
     try {
-      const res = await fetch(url, { cache: "no-store" });
+      const res = await workspaceFetch(url, { cache: "no-store" });
       if (!res.ok) throw new Error();
       const info: Options = await res.json();
       setData(info);
@@ -66,7 +68,7 @@ export function OpportunityReview({ entryId, onSaved }: { entryId: string; onSav
     setBusy(true);
     setStatus("");
     try {
-      const res = await fetch(url, {
+      const res = await workspaceFetch(url, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request),
       });
       const result = await res.json();

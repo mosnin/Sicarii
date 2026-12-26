@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Checkmark, Delete, SpinnerArc } from "@/components/jiggicons";
@@ -31,7 +33,7 @@ export function TaskWebhookForm({ initialUrl }: { initialUrl: string | null }) {
     setStatus("saving");
     setErr(null);
     try {
-      const res = await fetch("/api/settings", {
+      const res = await workspaceFetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ taskWebhookUrl: next }),

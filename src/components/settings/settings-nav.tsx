@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SettingsPicker } from "./settings-picker";
 import { cn } from "@/lib/utils";
 
 export const SETTINGS_TABS = [
@@ -20,11 +21,12 @@ export function isSettingsTab(v: string | undefined): v is SettingsTab {
   return SETTINGS_TABS.some((t) => t.id === v);
 }
 
-/** Left list from lg; a scrolling row of underline tabs above the content below that. */
+/** The selected section stays visible on small screens. */
 export function SettingsNav({ active }: { active: SettingsTab }) {
   return (
     <nav aria-label="Settings sections" className="lg:sticky lg:top-4 lg:w-52 lg:shrink-0 lg:self-start">
-      <ul className="-mx-3 flex gap-1 overflow-x-auto border-b border-border px-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:border-0 lg:px-0">
+      <SettingsPicker active={active} tabs={SETTINGS_TABS} />
+      <ul className="hidden flex-col gap-0.5 lg:flex">
         {SETTINGS_TABS.map((t) => {
           const on = t.id === active;
           return (

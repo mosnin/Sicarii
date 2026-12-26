@@ -6,7 +6,7 @@ import { deleteTwilioCredentials, getTwilioStatus, setTwilioCredentials } from "
 // The webhookUrl is what the person pastes into the Twilio number's
 // "A message comes in" webhook (HTTP POST).
 export async function GET() {
-  return humanRoute("GET /api/texting/settings", { bucket: "texting-read", limit: 120 }, async (user) => getTwilioStatus(user.id));
+  return humanRoute("GET /api/texting/settings", { bucket: "texting-read", limit: 120, admin: true }, async (user) => getTwilioStatus(user.id));
 }
 
 const putSchema = z.object({
@@ -17,12 +17,12 @@ const putSchema = z.object({
 
 // PUT /api/texting/settings - connect (or replace) the workspace's own Twilio account.
 export async function PUT(req: Request) {
-  return humanRoute("PUT /api/texting/settings", { bucket: "texting-settings", limit: 10 }, async (user) =>
+  return humanRoute("PUT /api/texting/settings", { bucket: "texting-settings", limit: 10, admin: true }, async (user) =>
     setTwilioCredentials(user.id, await body(req, putSchema)),
   );
 }
 
 // DELETE /api/texting/settings - disconnect Twilio (texts and consent records stay).
 export async function DELETE() {
-  return humanRoute("DELETE /api/texting/settings", { bucket: "texting-settings", limit: 10 }, async (user) => deleteTwilioCredentials(user.id));
+  return humanRoute("DELETE /api/texting/settings", { bucket: "texting-settings", limit: 10, admin: true }, async (user) => deleteTwilioCredentials(user.id));
 }

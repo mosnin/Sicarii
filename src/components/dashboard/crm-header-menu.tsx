@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -33,7 +35,7 @@ export function CrmHeaderMenu() {
     playIconSound(Delete);
     setBusy(true);
     try {
-      const res = await fetch("/api/cleanup/imported", {
+      const res = await workspaceFetch("/api/cleanup/imported", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: "{}",

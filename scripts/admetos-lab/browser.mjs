@@ -11,7 +11,8 @@ const read = async () => {
   for await (const part of process.stdin) chunks.push(part);
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 };
-const { origin, session } = await read();
+const { origin, session, member, card } = await read();
+let allowCapture = true;
 const url = new URL(origin);
 assert.equal(url.hostname, "127.0.0.1");
 assert.equal(url.protocol, "http:");
@@ -23,6 +24,7 @@ let stage = "opening";
 let page;
 const failures = [];
 async function capture(name) {
+  assert.ok(allowCapture, "Sensitive operation in progress");
   stage = name;
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(180);
@@ -47,12 +49,42 @@ try {
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
   );
   page = await context.newPage();
-  page.setDefaultTimeout(14000);
+  page.setDefaultTimeout(24000);
   page.on("pageerror", (e) => failures.push(e.name));
   page.on("response", (r) => {
     const u = new URL(r.url());
     if (u.origin === origin && r.status() >= 400) failures.push(r.status() + " " + u.pathname);
   });
+  if (card) {
+    // Render the Accounts HTML, font, icon and CSS. Disable unrelated product
+    // scripts (feedback, analytics). Exercise the signed link server-side.
+    await page.route(origin + "/lab-account-card", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: card.html,
+        headers: { "content-security-policy": "script-src 'none'; connect-src 'none'" },
+      }),
+    );
+    if (card.font)
+      await page.route(origin + "/assets/geist-latin.woff2", (route) =>
+        route.fulfill({ contentType: "font/woff2", body: Buffer.from(card.font, "base64") }),
+      );
+    await page.route(origin + "/brand-mark-96.png", (route) =>
+      route.fulfill({ contentType: "image/png", body: Buffer.from(card.logo, "base64") }),
+    );
+    for (const [path, css] of Object.entries(card.css))
+      await page.route(origin + path, (route) => route.fulfill({ contentType: "text/css", body: css }));
+    await page.goto(origin + "/lab-account-card", { waitUntil: "domcontentloaded" });
+    const launch = page.getByRole("link", { name: "Open Sales desk", exact: true });
+    assert.equal(await launch.getAttribute("href"), card.href);
+    await launch.waitFor();
+    assert.ok(await launch.evaluate((node) => node.getBoundingClientRect().bottom <= window.innerHeight));
+    await capture("Accounts-card");
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await launch.evaluate((node) => node.getBoundingClientRect().bottom <= window.innerHeight));
+    await capture("Accounts-card-mobile");
+    await page.setViewportSize({ width: 1280, height: 860 });
+  }
   const button = (name) => page.getByRole("button", { name, exact: true });
   const text = (label) => page.getByText(label, { exact: true });
   const field = (name) => page.locator('[name="' + name + '"]');
@@ -247,12 +279,143 @@ try {
   const fits = await audit.evaluate((table) => table.scrollWidth <= table.parentElement.clientWidth + 1);
   assert.ok(fits, "Agent calls should fit on a phone");
   await capture("Audit-mobile");
+  const requestChecks = [];
+  page.on("request", (req) => {
+    const path = new URL(req.url()).pathname;
+    if (/^\/api\/(keys|settings|agent-access)(\/|$)/.test(path))
+      requestChecks.push({ path, scoped: Boolean(req.headers()["x-scalar-view"]) });
+  });
+  await page.setViewportSize({ width: 320, height: 740 });
+  const keyName = page.getByRole("textbox", { name: "Key name" });
+  await keyName.scrollIntoViewIfNeeded();
+  await capture("Keys-small");
+  // Exercise both browser clipboard paths locally without ever writing a
+  // secret to the system clipboard or including one in a screenshot.
+  allowCapture = false;
+  stage = "key creation";
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async () => {
+          throw new Error("Denied");
+        },
+      },
+      configurable: true,
+    }),
+  );
+  await keyName.fill("Lab research");
+  await button("Create key").click();
+  await button("Copy key").click();
+  await text("Clipboard unavailable. Select the text and copy it manually.").waitFor();
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async () => {} },
+      configurable: true,
+    }),
+  );
+  await button("Copy key").click();
+  await text("Copied").waitFor();
+  await button("Done").click();
+  await button("Copy key").waitFor({ state: "detached" });
+  await text("Key created. The secret is hidden.").waitFor();
+  allowCapture = true;
+  await capture("Keys-created");
+  await button("Change color for Lab research").click();
+  const palette = page.getByRole("radio");
+  await palette.nth(1).waitFor();
+  const alternative = await palette.evaluateAll((inputs) => inputs.findIndex((input) => !input.checked));
+  await page.getByRole("radiogroup").locator("label").nth(alternative).click();
+  await text("Updated the color for Lab research.").waitFor();
+  assert.ok(await palette.nth(alternative).isChecked());
+  await capture("Keys-palette");
+  await page.keyboard.press("Escape");
+  await button("Refresh keys").click();
+  await button("Change color for Lab research").click();
+  await palette.nth(alternative).waitFor();
+  assert.ok(await palette.nth(alternative).isChecked());
+  await page.keyboard.press("Escape");
+  await button("Revoke Lab research").click();
+  await button("Revoke key").waitFor();
+  await capture("Keys-confirm");
+  await button("Cancel").click();
+  await button("Revoke Lab research").click();
+  await button("Revoke key").click();
+  await button("Show revoked (1)").click();
+  await text("Revoked").waitFor();
+  await text("No active keys").waitFor();
+  await capture("Keys-history");
+
+  // No provider requests leave the lab. Only a synthetic key is persisted.
+  await page.goto(origin + "/settings?tab=connections", { waitUntil: "domcontentloaded" });
+  const voice = page.getByRole("switch", { name: "Voice-native CRM" });
+  await voice.waitFor();
+  assert.equal(await voice.isEnabled(), false);
+  await capture("Connections-small");
+  stage = "provider activation";
+  allowCapture = false;
+  await page.getByLabel("AgentPhone API key").fill("test-only-no-service");
+  await button("Save AgentPhone key").click();
+  await text("AgentPhone key saved.").waitFor();
+  await voice.click();
+  await button("Show link").click();
+  await button("Hide link").waitFor();
+  await button("Replace link").click();
+  await button("Replace").click();
+  await text("Link replaced. Update the inbound webhook in AgentPhone.").waitFor();
+  await button("Hide link").click();
+  await button("Disconnect AgentPhone").click();
+  await button("Disconnect").click();
+  await text("AgentPhone disconnected.").waitFor();
+  assert.equal(await voice.isEnabled(), false);
+  assert.equal(await button("Show link").count(), 0);
+  allowCapture = true;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await capture("Connections-admin");
+  assert.ok(requestChecks.length >= 7 && requestChecks.every((r) => r.scoped), "Unscoped settings request");
+  assert.deepEqual(failures, []);
+  stage = "member controls";
+  const memberCookie = member.split("; ").find((v) => v.startsWith("scalar_admetos_session="));
+  assert.ok(memberCookie);
+  await context.addCookies([
+    {
+      name: memberCookie.split("=")[0],
+      value: memberCookie.slice(memberCookie.indexOf("=") + 1),
+      url: origin,
+      httpOnly: true,
+    },
+  ]);
+  await page.goto(origin + "/settings?tab=agent", { waitUntil: "domcontentloaded" });
+  const agentAccess = page.getByRole("switch", { name: "Agents may use Scalar" });
+  await agentAccess.waitFor();
+  assert.equal(await agentAccess.isEnabled(), false);
+  assert.equal(await button("Create key").count(), 0);
+  await button("Show revoked (1)").waitFor();
+  await capture("Agent-member");
+  await page.goto(origin + "/settings?tab=connections", { waitUntil: "domcontentloaded" });
+  await text("Managed by your Admetos workspace admin.").waitFor();
+  assert.equal(await voice.count(), 0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin + "/settings?tab=sending", { waitUntil: "domcontentloaded" });
+  const pause = button("Pause all sending");
+  await pause.waitFor();
+  assert.ok(await pause.isEnabled());
+  assert.equal(await page.getByRole("switch", { name: "Autopilot" }).isEnabled(), false);
+  await capture("Sending-member");
+  await page.goto(origin + "/settings?tab=general", { waitUntil: "domcontentloaded" });
+  await text("Workspace role").first().waitFor();
+  await capture("Settings-member");
+  const section = page.getByRole("combobox", { name: "Section" });
+  assert.equal(await section.inputValue(), "general");
+  await section.selectOption("connections");
+  await text("Managed by your Admetos workspace admin.").waitFor();
+  assert.equal(await section.inputValue(), "connections");
+  await capture("Settings-picker");
   assert.deepEqual(failures, []);
   console.log(
     "Browser passed: desktop, phone, dark, policy validation, wallet charge, contact, history, dependency release, capacity, filter, task links.",
   );
 } catch (e) {
-  if (page && directory)
+  if (allowCapture && page && directory)
     await page
       .screenshot({ path: join(directory, "Browser-failure.png"), animations: "disabled" })
       .catch(() => {});

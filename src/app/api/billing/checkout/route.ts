@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthContext } from "@/lib/auth-utils";
+import { getWorkspaceAdmin } from "@/lib/auth-utils";
 import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { createCheckoutSession, priceIdFor, stripeConfigured } from "@/lib/stripe";
 import type { PaidPlanName } from "@/lib/credits";
@@ -12,7 +12,7 @@ const PAID_PLANS = ["starter", "pro", "business", "team"] as const;
 // show "Billing launches soon".
 export async function POST(req: NextRequest) {
   try {
-    const ctx = await getAuthContext();
+    const ctx = await getWorkspaceAdmin();
     const user = ctx.account;
 
     const rate = await checkRateLimit(`billing-checkout:${user.id}`, 10, 60_000);
@@ -35,12 +35,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
           { error: "Switch to your team workspace to buy the team plan." },
           { status: 400 },
-        );
-      }
-      if (ctx.workspaceRole !== "admin") {
-        return NextResponse.json(
-          { error: "Only a team admin can manage the team plan." },
-          { status: 403 },
         );
       }
     }

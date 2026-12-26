@@ -1,4 +1,7 @@
 # Operations
 
+- [Workspace controls and incident response](workspace-access.md)
+- [Sales projects, dispatch and receipts](projects.md)
+- [Rate limits and release schema](rate-limits.md)
 - [Admetos research, review and reconciliation](research.md)
 - [Platform release gates](../blueprint/README.md#release-gates)

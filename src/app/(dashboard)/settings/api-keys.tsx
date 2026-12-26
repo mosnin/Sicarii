@@ -1,16 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { JiggiconHandle } from "jiggicons-react";
-import { Checkmark, Copy, Delete } from "@/components/jiggicons";
-import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { AgentColorPicker, AgentFace } from "@/components/agent-orb/agent-face";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { IconSwap } from "@/components/ui/icon-swap";
-import { reducedMotion } from "@/lib/transitions";
+import {
+  ConfirmDialog,
+  CopyField,
+  LoadError,
+  Loading,
+  Note,
+  Section,
+  ago,
+  api,
+  useLoad,
+} from "@/components/settings/kit";
 
 type ApiKey = {
   id: string;
@@ -23,211 +29,288 @@ type ApiKey = {
   orbColor: string | null;
 };
 
-async function fetchKeys(): Promise<ApiKey[] | null> {
-  const res = await fetch("/api/keys");
-  return res.ok ? ((await res.json()).keys ?? []) : null;
-}
+type KeyList = { keys: ApiKey[] };
+type Issued = { key: ApiKey; plaintext: string };
+type Notice = { tone: "ok" | "error"; text: string };
 
-export function ApiKeysManager({ mcpUrl }: { mcpUrl: string }) {
-  const [keys, setKeys] = useState<ApiKey[]>([]);
+export function ApiKeysManager({ admin }: { admin: boolean }) {
+  const list = useLoad<KeyList>("/api/keys");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [created, setCreated] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const checkRef = useRef<JiggiconHandle>(null);
+  const [issued, setIssued] = useState<Issued | null>(null);
+  const [selected, setSelected] = useState<ApiKey | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [history, setHistory] = useState(false);
+  const nameField = useRef<HTMLInputElement>(null);
+  const locked = useRef(false);
+  const keys = list.data?.keys ?? [];
+  const active = keys.filter((k) => !k.revokedAt);
+  const revoked = keys.length - active.length;
+  const disabled = !admin || busy || list.loading || Boolean(list.error);
 
-  async function load() {
-    const next = await fetchKeys();
-    if (next) setKeys(next);
-  }
-
+  // A returned secret lives only in this component, for this activation.
   useEffect(() => {
-    let live = true;
-    fetchKeys().then((next) => {
-      if (live && next) setKeys(next);
-    });
+    if (!issued) return;
+    function forget() {
+      setIssued(null);
+      setNotice({ tone: "ok", text: "The secret is hidden. Revoke the key if you did not save it." });
+    }
+    const timeout = setTimeout(forget, 300_000);
+    window.addEventListener("pagehide", forget);
     return () => {
-      live = false;
+      window.removeEventListener("pagehide", forget);
+      clearTimeout(timeout);
     };
-  }, []);
+  }, [issued]);
 
-  async function create() {
-    if (!name.trim()) return;
+  async function change<T>(request: () => Promise<T>): Promise<T | undefined> {
+    if (disabled || locked.current) return;
+    locked.current = true;
     setBusy(true);
+    setNotice(null);
     try {
-      const res = await fetch("/api/keys", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim() }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setCreated(data.plaintext);
-        setName("");
-        load();
-      }
+      return await request();
     } finally {
+      locked.current = false;
       setBusy(false);
     }
   }
 
-  async function revoke(id: string) {
-    if (!confirm("Revoke this key? Connected agents using it will lose access."))
-      return;
-    playIconSound(Delete);
-    await fetch(`/api/keys/${id}`, { method: "DELETE" });
-    load();
-  }
-
-  // Shown at once; a refused save puts the stored colour back.
-  async function recolour(id: string, orbColor: string) {
-    setKeys((prev) => prev.map((k) => (k.id === id ? { ...k, orbColor } : k)));
-    const res = await fetch(`/api/keys/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orbColor }),
+  async function create() {
+    if (issued || !name.trim()) return;
+    await change(async () => {
+      const res = await api<Issued>("/api/keys", { method: "POST", json: { name: name.trim() } });
+      if (!res.ok) {
+        setNotice({
+          tone: "error",
+          text:
+            res.status === 0 || res.status >= 500
+              ? "Creation could not be confirmed. Refresh the list and revoke any unexpected key before retrying."
+              : res.error,
+        });
+        return;
+      }
+      setIssued(res.data);
+      setName("");
+      list.setData((previous) => ({ keys: [res.data.key, ...(previous?.keys ?? [])] }));
     });
-    if (!res.ok) load();
   }
 
+  async function revoke() {
+    if (!selected || disabled || locked.current) return "Refresh the list and try again.";
+    return change(async () => {
+      const res = await api("/api/keys/" + encodeURIComponent(selected.id), { method: "DELETE" });
+      if (!res.ok) return res.error;
+      if (issued?.key.id === selected.id) setIssued(null);
+      setNotice({ tone: "ok", text: `Revoked ${selected.name}. Review any work on hold in Sales desk.` });
+      list.setData(
+        (previous) =>
+          previous && {
+            keys: previous.keys.map((k) =>
+              k.id === selected.id ? { ...k, revokedAt: new Date().toISOString() } : k,
+            ),
+          },
+      );
+      await list.reload();
+    });
+  }
+
+  async function recolour(key: ApiKey, orbColor: string | null) {
+    if (key.orbColor === orbColor) return;
+    const renderColor = (next: string | null) =>
+      list.setData(
+        (previous) =>
+          previous && {
+            keys: previous.keys.map((k) => (k.id === key.id ? { ...k, orbColor: next } : k)),
+          },
+      );
+    await change(async () => {
+      renderColor(orbColor);
+      const r = await api<{ orbColor: string | null }>("/api/keys/" + encodeURIComponent(key.id), {
+        method: "PATCH",
+        json: { orbColor },
+      });
+      if (!r.ok) {
+        renderColor(key.orbColor);
+        setNotice({ tone: "error", text: r.error });
+        return;
+      }
+      renderColor(r.data.orbColor);
+      setNotice({ tone: "ok", text: `Updated the color for ${key.name}.` });
+    });
+  }
   return (
-    <section>
-      <h2 className="text-base font-semibold text-foreground">Agent access - API keys</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Connect agents (OpenClaw, Hermes, Claude Cowork) to your CRM over MCP.
-        Point them at <code className="font-mono text-muted-foreground">{mcpUrl}</code> with an
-        API key as a Bearer token.
-      </p>
-
-      <div className="mt-3 space-y-3">
-        {created && (
-          <div className="rounded-[8px] border border-primary/30 bg-primary/5 p-3">
-            <p className="text-sm font-medium text-foreground">
-              Copy your key now - you won&apos;t see it again.
-            </p>
-            <div className="mt-2 flex items-center gap-2">
-              <code className="h-8 flex-1 truncate rounded-[4px] border border-border bg-background px-2.5 font-mono text-sm leading-8">
-                {created}
-              </code>
-              <Button
-                size="icon"
-                variant="outline"
-                onClick={() => {
-                  navigator.clipboard?.writeText(created);
-                  setCopied(true);
-                  playIconSound(Copy);
-                  if (!reducedMotion()) checkRef.current?.play();
-                  setTimeout(() => setCopied(false), 1500);
+    <Section
+      title="Workspace API keys"
+      description={
+        admin
+          ? "Use a separate key for each integration. Keys grant access to this workspace's CRM. Use Admetos MCP for scoped access, governed spending and approval."
+          : "An Admetos workspace admin manages these keys. Only the key name, masked ID and usage are shown here."
+      }
+      action={
+        <Button variant="outline" size="sm" disabled={busy || list.loading} onClick={list.reload}>
+          Refresh keys
+        </Button>
+      }
+      flush
+    >
+      {list.error && <LoadError message={list.error} onRetry={list.reload} />}
+      {!list.data && list.loading && <Loading label="Loading API keys" />}
+      {list.data && !list.error && (
+        <div className="divide-y divide-border">
+          {admin &&
+            (issued ? (
+              <div className="space-y-2 p-3" role="region" aria-label="New API key">
+                <p className="break-words text-sm font-medium">Save the key for {issued.key.name}</p>
+                <p className="text-xs text-fg-secondary">
+                  Store it in your secret manager. It disappears in five minutes or when you leave this page.
+                </p>
+                <CopyField label="key" value={issued.plaintext} multiline />
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setIssued(null);
+                    setNotice({ tone: "ok", text: "Key created. The secret is hidden." });
+                    requestAnimationFrame(() => nameField.current?.focus());
+                  }}
+                >
+                  Done
+                </Button>
+              </div>
+            ) : (
+              <form
+                className="space-y-1.5 p-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void create();
                 }}
-                aria-label="Copy key"
               >
-                <IconSwap
-                  show={copied ? "b" : "a"}
-                  a={<Copy className="size-4" />}
-                  b={<Checkmark ref={checkRef} animate="none" className="size-4" />}
-                />
-              </Button>
+                <label htmlFor="scalar-key-name" className="text-sm font-medium">
+                  Key name
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    id="scalar-key-name"
+                    ref={nameField}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Sales research"
+                    maxLength={80}
+                    required
+                    autoComplete="off"
+                    disabled={disabled}
+                    className="min-w-0 grow basis-40"
+                  />
+                  <Button type="submit" disabled={disabled || !name.trim()} size="sm" aria-busy={busy}>
+                    Create key
+                  </Button>
+                </div>
+              </form>
+            ))}
+          {notice && (
+            <div className="break-words px-3 py-2">
+              <Note tone={notice.tone}>{notice.text}</Note>
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="mt-2"
-              onClick={() => setCreated(null)}
-            >
-              Done
-            </Button>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs text-fg-tertiary">
+            <span>{active.length ? `${active.length} active` : "No active keys"}</span>
+            {revoked > 0 && (
+              <Button variant="ghost" size="sm" aria-expanded={history} onClick={() => setHistory(!history)}>
+                {history ? "Hide revoked" : `Show revoked (${revoked})`}
+              </Button>
+            )}
           </div>
-        )}
-
-        <div className="flex gap-2">
-          <Input
-            placeholder="Key name (e.g. OpenClaw)"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && create()}
-          />
-          <Button onClick={create} disabled={busy || !name.trim()}>
-            Create
-          </Button>
+          {(history ? keys : active).map((key) => (
+            <div key={key.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+              <div className="flex min-w-0 flex-[1_1_12rem] items-center gap-2">
+                {key.revokedAt || !admin ? (
+                  <AgentFace
+                    seed={key.id}
+                    color={key.orbColor}
+                    size={20}
+                    state={key.revokedAt ? "offline" : undefined}
+                  />
+                ) : (
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        disabled={disabled}
+                        aria-label={`Change color for ${key.name}`}
+                      >
+                        <AgentFace seed={key.id} color={key.orbColor} size={20} />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-auto max-w-[calc(100vw-2rem)] space-y-2">
+                      <fieldset disabled={busy} aria-busy={busy}>
+                        <AgentColorPicker
+                          seed={key.id}
+                          value={key.orbColor}
+                          size={24}
+                          onChange={(v) => void recolour(key, v)}
+                        />
+                      </fieldset>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={!key.orbColor || disabled}
+                        onClick={() => void recolour(key, null)}
+                      >
+                        Reset color
+                      </Button>
+                    </PopoverContent>
+                  </Popover>
+                )}
+                <div className="min-w-0">
+                  <div className="break-words text-sm font-medium [overflow-wrap:anywhere]">{key.name}</div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-fg-tertiary">
+                    <code>
+                      {key.prefix}...{key.last4}
+                    </code>
+                    <span title={new Date(key.createdAt).toLocaleString()}>Created {ago(key.createdAt)}</span>
+                    <span title={key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString() : undefined}>
+                      {key.lastUsedAt ? `Used ${ago(key.lastUsedAt)}` : "Never used"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              {key.revokedAt ? (
+                <Badge variant="secondary">Revoked</Badge>
+              ) : (
+                admin && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={disabled}
+                    onClick={() => setSelected(key)}
+                    aria-label={`Revoke ${key.name}`}
+                  >
+                    Revoke
+                  </Button>
+                )
+              )}
+            </div>
+          ))}
         </div>
-
-        {keys.length === 0 ? (
-          <div className="rounded-[8px] border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
-            No keys yet. Create one to connect an agent.
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-[8px] border border-border bg-card">
-            <table className="twenty-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Key</th>
-                  <th>Status</th>
-                  <th>Last used</th>
-                  <th className="w-10" />
-                </tr>
-              </thead>
-              <tbody>
-                {keys.map((k) => (
-                  <tr key={k.id}>
-                    <td className="font-medium text-foreground">
-                      <span className="flex items-center gap-2">
-                        {k.revokedAt ? (
-                          <AgentFace seed={k.id} color={k.orbColor} size={20} state="offline" />
-                        ) : (
-                          <Popover>
-                            <PopoverTrigger asChild>
-                              <Button variant="ghost" size="icon-xs" aria-label={`Change colour for ${k.name}`}>
-                                <AgentFace seed={k.id} color={k.orbColor} size={20} />
-                              </Button>
-                            </PopoverTrigger>
-                            <PopoverContent align="start" className="w-auto">
-                              <AgentColorPicker
-                                seed={k.id}
-                                value={k.orbColor}
-                                size={28}
-                                onChange={(orbColor) => recolour(k.id, orbColor)}
-                              />
-                            </PopoverContent>
-                          </Popover>
-                        )}
-                        {k.name}
-                      </span>
-                    </td>
-                    <td className="font-mono text-xs text-muted-foreground">
-                      {k.prefix}…{k.last4}
-                    </td>
-                    <td>
-                      {k.revokedAt ? (
-                        <Badge variant="destructive">Revoked</Badge>
-                      ) : (
-                        <Badge variant="success">Active</Badge>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap text-muted-foreground">
-                      {k.lastUsedAt
-                        ? `last used ${new Date(k.lastUsedAt).toLocaleDateString()}`
-                        : "never used"}
-                    </td>
-                    <td className="w-10 text-right">
-                      {!k.revokedAt && (
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          onClick={() => revoke(k.id)}
-                          aria-label="Revoke key"
-                        >
-                          <Delete className="size-4" />
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </section>
+      )}
+      <ConfirmDialog
+        open={Boolean(selected)}
+        onOpenChange={(v) => {
+          if (!v) setSelected(null);
+        }}
+        title="Revoke this key?"
+        destructive
+        description={
+          <span className="[overflow-wrap:anywhere]">
+            Agents using {selected?.name} ({selected?.prefix}...{selected?.last4}) will lose access. Active
+            tasks will be held for review. An external action already sent may still finish.
+          </span>
+        }
+        confirmLabel="Revoke key"
+        onConfirm={revoke}
+      />
+    </Section>
   );
 }

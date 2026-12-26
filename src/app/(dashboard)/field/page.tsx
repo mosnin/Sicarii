@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ArrowLeft, Delete, SpinnerArc } from "@/components/jiggicons";
@@ -84,7 +86,7 @@ export default function FieldPage() {
 type Segment = { id: string; name: string; goal: string | null; source: string | null; _count: { members: number } };
 
 function fetchSegments(): Promise<{ segments?: Segment[] }> {
-  return fetch("/api/segments").then((r) => r.json()).catch(() => ({}));
+  return workspaceFetch("/api/segments").then((r) => r.json()).catch(() => ({}));
 }
 
 function SegmentsPanel() {
@@ -114,7 +116,7 @@ function SegmentsPanel() {
     if (!name.trim()) return;
     setBusy(true); setMsg(null);
     try {
-      const res = await fetch("/api/segments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      const res = await workspaceFetch("/api/segments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
       if (res.ok) { setName(""); setMode("none"); load(); }
     } finally { setBusy(false); }
   }
@@ -123,7 +125,7 @@ function SegmentsPanel() {
     if (!goal.trim()) return;
     setBusy(true); setMsg(null);
     try {
-      const res = await fetch("/api/segments/build", {
+      const res = await workspaceFetch("/api/segments/build", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ goal, quantity: Number(quantity) || 20 }),
       });
@@ -137,12 +139,12 @@ function SegmentsPanel() {
   async function remove(id: string) {
     if (!confirm("Delete this segment?")) return;
     playIconSound(Delete);
-    await fetch(`/api/segments/${id}`, { method: "DELETE" });
+    await workspaceFetch(`/api/segments/${id}`, { method: "DELETE" });
     load();
   }
 
   async function startPipeline(seg: Segment) {
-    const res = await fetch("/api/pipelines", {
+    const res = await workspaceFetch("/api/pipelines", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: seg.name, segmentId: seg.id }),
     });
@@ -299,7 +301,7 @@ function VariantStatsPanel({ segments }: { segments: Segment[] }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/variants")
+    workspaceFetch("/api/variants")
       .then((r) => r.json())
       .then((d) => setStats(d.variants ?? []))
       .catch(() => {})
@@ -358,8 +360,8 @@ type SegmentOpt = { id: string; name: string; _count: { members: number } };
 
 function fetchPipelinesAndSegments(): Promise<[{ pipelines?: Pipeline[] }, { segments?: SegmentOpt[] }]> {
   return Promise.all([
-    fetch("/api/pipelines").then((r) => r.json()).catch(() => ({})),
-    fetch("/api/segments").then((r) => r.json()).catch(() => ({})),
+    workspaceFetch("/api/pipelines").then((r) => r.json()).catch(() => ({})),
+    workspaceFetch("/api/segments").then((r) => r.json()).catch(() => ({})),
   ]);
 }
 
@@ -391,7 +393,7 @@ function PipelinesPanel() {
     if (!name.trim() || !segmentId) { setErr("Name and a segment are required."); return; }
     setCreating(true); setErr(null);
     try {
-      const res = await fetch("/api/pipelines", {
+      const res = await workspaceFetch("/api/pipelines", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, goal: objective, segmentId }),
       });
@@ -468,7 +470,7 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const d = await fetch(`/api/pipelines/${id}`).then((r) => r.json()).catch(() => ({}));
+    const d = await workspaceFetch(`/api/pipelines/${id}`).then((r) => r.json()).catch(() => ({}));
     setName(d.pipeline?.name ?? "Pipeline");
     setGoal(d.pipeline?.goal ?? null);
     setEntries(d.pipeline?.entries ?? []);
@@ -480,7 +482,7 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
   async function patch(entryId: string, body: Record<string, unknown>) {
     setEntries((es) => es.map((e) => (e.id === entryId ? { ...e, ...body } as Entry : e)));
     setFailure("");
-    const result = await fetch(`/api/pipelines/${id}/entries`, {
+    const result = await workspaceFetch(`/api/pipelines/${id}/entries`, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ entryId, ...body }),
     }).catch(() => null);
     setRevision(n => n + 1);

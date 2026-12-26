@@ -6,6 +6,7 @@
  * relative time, the native select skin, and the panel frame.
  */
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -15,7 +16,7 @@ export const selectClass =
 /** fetch + JSON, throwing the server's error text so the UI can show it as is. */
 export async function api<T = unknown>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const { json, ...rest } = init ?? {};
-  const res = await fetch(url, {
+  const res = await workspaceFetch(url, {
     ...rest,
     headers: json !== undefined ? { "Content-Type": "application/json", ...(rest.headers ?? {}) } : rest.headers,
     body: json !== undefined ? JSON.stringify(json) : rest.body,

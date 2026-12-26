@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { SpinnerArc } from "@/components/jiggicons";
@@ -19,7 +21,7 @@ export function BillingUpgrade() {
     setPending(plan);
     setMessage(null);
     try {
-      const res = await fetch("/api/billing/checkout", {
+      const res = await workspaceFetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ plan }),

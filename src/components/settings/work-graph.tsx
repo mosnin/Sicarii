@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import Link from "next/link";
 import { useState } from "react";
 import { useWorkspaceMarker } from "@/components/dashboard/account-controls";
@@ -25,7 +27,7 @@ export function WorkGraph() {
   async function save() {
     if (change === null || !row) return "Refresh graph status.";
     try {
-      const r = await fetch("/api/sales", {
+      const r = await workspaceFetch("/api/sales", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(marker ? { "x-scalar-view": marker } : {}) },
         body: JSON.stringify({ action: "graph", data: { revision: row.revision, enabled: change } }),

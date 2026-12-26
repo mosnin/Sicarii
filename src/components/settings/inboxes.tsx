@@ -87,18 +87,26 @@ function OAuthBanner({ connected, error, email }: OAuthResult) {
   );
 }
 
-export function InboxesSection({ oauth }: { oauth?: OAuthResult }) {
+export function InboxesSection({ oauth, admin }: { oauth?: OAuthResult; admin:boolean }) {
   const boxes = useLoad<{ mailboxes: MailboxView[] }>("/api/outreach/mailboxes");
-  const campaigns = useLoad<{ campaigns: Campaign[] }>("/api/outreach/campaigns");
+  const campaigns = useLoad<{ campaigns: Campaign[] }>(admin ? "/api/outreach/campaigns" : null);
   const [smtpOpen, setSmtpOpen] = useState(false);
   const list = boxes.data?.mailboxes ?? [];
+  if (!admin) return <Section title="Inboxes" description="A workspace admin connects and manages sending inboxes." flush>
+    {boxes.error ? <LoadError message={boxes.error} onRetry={boxes.reload}/> : boxes.loading ? <Loading label="Loading inboxes"/> :
+    list.length ? <ul className="divide-y divide-border">{list.map(box =>
+      <li key={box.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+        <span className="min-w-0 break-all">{box.email}</span>
+        <span className="text-fg-tertiary">{box.status.toLowerCase()} · {box.sentToday} of {box.capToday} sent today</span>
+      </li>)}</ul> : <p className="p-3 text-sm text-fg-tertiary">No inbox connected.</p>}
+    </Section>;
 
   return (
     <div className="space-y-8">
       <OAuthBanner {...oauth} />
       <Section
         title="Inboxes"
-        description="Scalar sends from your own inboxes, inside each one's daily cap. New inboxes warm up slowly so they stay out of spam."
+        description="Scalar sends from your own inboxes, inside each one's daily cap. New inboxes start with a lower daily limit."
         flush
         action={
           <div className="flex flex-wrap gap-2">

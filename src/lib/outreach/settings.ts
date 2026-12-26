@@ -2,6 +2,9 @@
 // schema defaults on first read. One row per tenant, never columns on users.
 
 import { lockMembership, withdrawWork } from "@/lib/sales/authority";
+import { adminChange } from "@/lib/admetos/admin";
+import type { AuthContext } from "@/lib/auth-utils";
+import { OpError } from "@/lib/op-error";
 import { prisma } from "@/lib/prisma";
 import type { OutreachSettings } from "@/generated/prisma/client";
 
@@ -81,5 +84,27 @@ export async function updateOutreachSettings(
     const row = await tx.outreachSettings.update(update);
     await withdrawWork(tx, userId, "agents");
     return row;
+  });
+}
+
+// Both settings screens and the backwards-compatible agent controls use one
+// write path. Check cross-field rules against the committed row while locked.
+export function changeWorkspaceSettings(ctx: AuthContext, patch: OutreachSettingsPatch) {
+  const userId = ctx.account.id;
+  return adminChange(ctx, async (tx) => {
+    const { offer, ...rest } = patch;
+    const data = { ...rest, ...(offer !== undefined ? { offer: offer as object } : {}) };
+    const settings = await tx.outreachSettings.upsert({
+      where: { userId },
+      create: { userId, ...data },
+      update: data,
+    });
+    if (
+      (patch.sendWindowStart !== undefined || patch.sendWindowEnd !== undefined) &&
+      settings.sendWindowStart >= settings.sendWindowEnd
+    )
+      throw new OpError("Choose a start time before the end time.", 400);
+    if (patch.agentAccessEnabled === false) await withdrawWork(tx, userId, "agents");
+    return settings;
   });
 }

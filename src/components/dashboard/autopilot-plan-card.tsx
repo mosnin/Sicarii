@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
@@ -85,7 +87,7 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
     setBusy(true);
     setNote(null);
     try {
-      const res = await fetch(`/api/autopilot-plans/${plan.id}/${action}`, { method: "POST" });
+      const res = await workspaceFetch(`/api/autopilot-plans/${plan.id}/${action}`, { method: "POST" });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) setNote(d.error ?? `Couldn't ${action} the plan.`);
       else {

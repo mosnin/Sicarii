@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/auth-utils";
+import { getWorkspaceAdmin } from "@/lib/auth-utils";
 import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { siteOrigin } from "@/lib/admetos/config";
 import { OpError } from "@/lib/op-error";
@@ -17,7 +17,7 @@ import {
 // GET /api/mail-oauth/microsoft/start - connect a Microsoft 365 / Outlook inbox (PKCE).
 export async function GET() {
   try {
-    const user = await getAuthenticatedUser();
+    const {account: user} = await getWorkspaceAdmin();
     const rate = await checkRateLimit(`mail-oauth:${user.id}`, 10, 60_000);
     if (!rate.success) return refusal(rate, { message: "Too many requests" });
     if (!microsoftConfig()) throw new OpError("Microsoft 365 is not configured (MICROSOFT_MAIL_CLIENT_ID / MICROSOFT_MAIL_CLIENT_SECRET).", 501);

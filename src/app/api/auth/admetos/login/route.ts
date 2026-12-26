@@ -22,8 +22,19 @@ export async function GET(request: NextRequest) {
   let redirectTo = safeRedirectPath(requested, origin, "");
   if (!redirectTo) redirectTo = safeRedirectPath(requested, siteOrigin());
 
+  // The Accounts product card may start a first sign-in before there is
+  // a local team mapping. It can request an org, never authorize it. Pin
+  // the hint in the signed flow and require Accounts to return that org.
   let targetOrg: string | undefined;
-  if (searchParams.get("switch") === "1" && searchParams.has("workspace")) {
+  if (searchParams.has("org_hint")) {
+    const hints = searchParams.getAll("org_hint");
+    if (hints.length !== 1 || !/^org_[A-Za-z0-9]{8,64}$/.test(hints[0]) || searchParams.has("workspace"))
+      return NextResponse.redirect(new URL("/sign-in?error=admetos_workspace", origin), {
+        status: 303,
+        headers: { "Cache-Control": "no-store" },
+      });
+    targetOrg = hints[0];
+  } else if (searchParams.get("switch") === "1" && searchParams.has("workspace")) {
     const id = z.string().uuid().safeParse(searchParams.get("workspace"));
     const ctx = await getAuthContextOrNull();
     if (ctx && id.success)

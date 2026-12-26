@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 // Settings > Never-email list: every address, domain and number Scalar will
 // never contact, why each one is there, and the human-only Undo.
 
@@ -68,7 +70,7 @@ export function NeverEmailSection() {
     setMsg(null);
     try {
       const text = await file.text();
-      const res = await fetch("/api/outreach/suppressions", { method: "POST", headers: { "Content-Type": "text/csv" }, body: text });
+      const res = await workspaceFetch("/api/outreach/suppressions", { method: "POST", headers: { "Content-Type": "text/csv" }, body: text });
       const d = (await res.json().catch(() => ({}))) as { added?: number; errorCount?: number; errors?: { message?: string }[]; error?: string };
       if (!res.ok) setMsg({ tone: "error", text: d.error ?? "Import failed." });
       else setMsg({ tone: d.errorCount ? "error" : "ok", text: `Added ${d.added ?? 0}.${d.errorCount ? ` ${d.errorCount} rows skipped.` : ""}` });

@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Checkmark, SpinnerArc } from "@/components/jiggicons";
@@ -24,7 +26,7 @@ export function ProductContextEditor({ initial }: { initial: string }) {
   async function save() {
     setStatus("saving");
     try {
-      const res = await fetch("/api/settings", {
+      const res = await workspaceFetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ productContext: value }),

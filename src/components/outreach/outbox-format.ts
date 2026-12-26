@@ -2,6 +2,7 @@
 // Campaigns, the sending bar): one fetch wrapper, date and label formatting,
 // and the intent tags. No server imports here.
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
 import type { BadgeProps } from "@/components/ui/badge";
 
 export type BadgeVariant = NonNullable<BadgeProps["variant"]>;
@@ -15,7 +16,7 @@ export interface ApiResult<T> {
 /** JSON in, JSON out, with the route's own error sentence when it refuses. */
 export async function api<T = unknown>(path: string, init?: { method?: string; body?: unknown }): Promise<ApiResult<T>> {
   try {
-    const res = await fetch(path, {
+    const res = await workspaceFetch(path, {
       method: init?.method ?? (init?.body !== undefined ? "POST" : "GET"),
       headers: init?.body !== undefined ? { "Content-Type": "application/json" } : undefined,
       body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,

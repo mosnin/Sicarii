@@ -14,25 +14,48 @@ import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog, LoadError, Loading, Note, Row, Section, ago, api, useLoad } from "./kit";
 
-type Call = { id: string; actorId: string | null; actorLabel: string | null; tool: string; allowed: boolean; reason: string | null; createdAt: string };
-type Access = { enabled: boolean; mayBuy: boolean; calls: Call[]; nextBefore: string | null; refusedCount: number; totalCount: number };
+type Call = {
+  id: string;
+  actorId: string | null;
+  actorLabel: string | null;
+  tool: string;
+  allowed: boolean;
+  reason: string | null;
+  createdAt: string;
+};
+type Access = {
+  enabled: boolean;
+  mayBuy: boolean;
+  calls: Call[];
+  nextBefore: string | null;
+  refusedCount: number;
+  totalCount: number;
+};
 
 const PAGE = 25;
 
-export function AgentAccessSection() {
+export function AgentAccessSection({ admin }: { admin: boolean }) {
   // A stack of cursors: [] is the newest page.
   const [cursors, setCursors] = useState<string[]>([]);
   const before = cursors[cursors.length - 1];
-  const access = useLoad<Access>(`/api/agent-access?limit=${PAGE}${before ? `&before=${encodeURIComponent(before)}` : ""}`);
+  const access = useLoad<Access>(
+    `/api/agent-access?limit=${PAGE}${before ? `&before=${encodeURIComponent(before)}` : ""}`,
+  );
   const [offOpen, setOffOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const d = access.data;
+  const d = access.error ? null : access.data;
+  const disabled = !admin || Boolean(busy) || access.loading;
 
   async function set(body: { enabled?: boolean; mayBuy?: boolean }, label: string) {
+    if (!admin || busy || access.loading || access.error)
+      return "Reload the access settings before making a change.";
     setBusy(label);
     setErr(null);
-    const r = await api<{ enabled: boolean; mayBuy: boolean }>("/api/agent-access", { method: "POST", json: body });
+    const r = await api<{ enabled: boolean; mayBuy: boolean }>("/api/agent-access", {
+      method: "POST",
+      json: body,
+    });
     setBusy(null);
     if (!r.ok) {
       setErr(r.error);
@@ -43,7 +66,25 @@ export function AgentAccessSection() {
 
   return (
     <div className="space-y-8">
-      <Section title="Agent access" description="Every agent reaches Scalar through MCP with a key or a sign-in. These switches are yours alone." flush>
+      <Section
+        title="Agent access"
+        description={
+          admin
+            ? "Control access for every agent in this Admetos workspace."
+            : "Only an Admetos workspace admin can change agent access and spending."
+        }
+        action={
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={access.loading || Boolean(busy)}
+            onClick={() => (cursors.length ? setCursors([]) : void access.reload())}
+          >
+            Refresh activity
+          </Button>
+        }
+        flush
+      >
         {!d && access.loading ? (
           <Loading />
         ) : !d && access.error ? (
@@ -53,20 +94,33 @@ export function AgentAccessSection() {
             <Row label="Agents may use Scalar" hint={d.enabled ? "On" : "Off: every agent call is refused"}>
               <div className="flex items-start justify-between gap-3">
                 <p className="text-sm text-fg-secondary">
-                  Turning this off blocks new calls and puts active agent work on hold. Keys and sign-ins stay connected.
+                  Turning this off blocks new calls and puts active agent work on hold. Keys and sign-ins stay
+                  connected.
                 </p>
                 <Switch
+                  disabled={disabled}
                   checked={d.enabled}
                   aria-label="Agents may use Scalar"
                   aria-busy={busy === "enabled"}
-                  onCheckedChange={(next) => (next ? void set({ enabled: true }, "enabled") : setOffOpen(true))}
+                  onCheckedChange={(next) =>
+                    next ? void set({ enabled: true }, "enabled") : setOffOpen(true)
+                  }
                 />
               </div>
             </Row>
             <Row label="Agents may buy credits" hint={d.mayBuy ? "On" : "Off"}>
               <div className="flex items-start justify-between gap-3">
-                <p className="text-sm text-fg-secondary">Lets an agent top up credits or buy a plan on its own (USDC over x402). Off, it has to ask you.</p>
-                <Switch checked={d.mayBuy} aria-label="Agents may buy credits" aria-busy={busy === "mayBuy"} onCheckedChange={(next) => void set({ mayBuy: next }, "mayBuy")} />
+                <p className="text-sm text-fg-secondary">
+                  Allow eligible agents to buy credits or a plan with USDC. Admetos policy and research limits
+                  still apply.
+                </p>
+                <Switch
+                  disabled={disabled || !d.enabled}
+                  checked={d.mayBuy}
+                  aria-label="Agents may buy credits"
+                  aria-busy={busy === "mayBuy"}
+                  onCheckedChange={(next) => void set({ mayBuy: next }, "mayBuy")}
+                />
               </div>
             </Row>
             {err && (
@@ -80,7 +134,11 @@ export function AgentAccessSection() {
 
       <Section
         title="Agent calls"
-        description={d ? `${d.totalCount.toLocaleString()} calls, ${d.refusedCount.toLocaleString()} refused.` : "Every call an agent made, allowed or refused."}
+        description={
+          d
+            ? `${d.totalCount.toLocaleString()} calls, ${d.refusedCount.toLocaleString()} refused.`
+            : "Every call an agent made, allowed or refused."
+        }
         flush
       >
         {!d && access.loading ? (
@@ -88,7 +146,16 @@ export function AgentAccessSection() {
         ) : !d && access.error ? (
           <LoadError message={access.error} onRetry={access.reload} />
         ) : !d || d.calls.length === 0 ? (
-          <EmptyState icon={Bot} title="No agent calls yet" description="Connect an agent and its calls show up here, with who made them and anything Scalar refused." action={<Button variant="outline" asChild><Link href="/connect">Connect an agent</Link></Button>} />
+          <EmptyState
+            icon={Bot}
+            title="No agent calls yet"
+            description="Connect an agent and its calls show up here, with who made them and anything Scalar refused."
+            action={
+              <Button variant="outline" asChild>
+                <Link href="/connect">Connect an agent</Link>
+              </Button>
+            }
+          />
         ) : (
           <>
             <div className={styles.calls}>
@@ -107,12 +174,23 @@ export function AgentAccessSection() {
                       <td className="font-mono text-xs text-foreground">{c.tool}</td>
                       <td className="max-w-80">
                         <div className="flex min-w-0 items-center gap-1.5">
-                          <Badge variant={c.allowed ? "success" : "destructive"}>{c.allowed ? "Allowed" : "Refused"}</Badge>
-                          {c.reason && <span className="truncate text-xs text-fg-tertiary" title={c.reason}>{c.reason}</span>}
+                          <Badge variant={c.allowed ? "success" : "destructive"}>
+                            {c.allowed ? "Allowed" : "Refused"}
+                          </Badge>
+                          {c.reason && (
+                            <span className="truncate text-xs text-fg-tertiary" title={c.reason}>
+                              {c.reason}
+                            </span>
+                          )}
                         </div>
                       </td>
-                      <td className="whitespace-nowrap text-fg-secondary">{c.actorLabel ?? "Unknown agent"}</td>
-                      <td className="whitespace-nowrap text-right text-xs tabular-nums text-fg-tertiary" title={new Date(c.createdAt).toLocaleString()}>
+                      <td className="whitespace-nowrap text-fg-secondary">
+                        {c.actorLabel ?? "Unknown agent"}
+                      </td>
+                      <td
+                        className="whitespace-nowrap text-right text-xs tabular-nums text-fg-tertiary"
+                        title={new Date(c.createdAt).toLocaleString()}
+                      >
                         {ago(c.createdAt)}
                       </td>
                     </tr>
@@ -122,10 +200,20 @@ export function AgentAccessSection() {
             </div>
             <div className="flex items-center justify-end gap-2 border-t border-border px-3 py-2">
               <span className="mr-auto text-xs text-fg-tertiary">Page {cursors.length + 1}</span>
-              <Button variant="outline" size="sm" disabled={cursors.length === 0 || access.loading} onClick={() => setCursors((c) => c.slice(0, -1))}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={cursors.length === 0 || access.loading || Boolean(busy)}
+                onClick={() => setCursors((c) => c.slice(0, -1))}
+              >
                 Newer
               </Button>
-              <Button variant="outline" size="sm" disabled={!d.nextBefore || access.loading} onClick={() => d.nextBefore && setCursors((c) => [...c, d.nextBefore!])}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!d.nextBefore || access.loading || Boolean(busy)}
+                onClick={() => d.nextBefore && setCursors((c) => [...c, d.nextBefore!])}
+              >
                 Older
               </Button>
             </div>

@@ -42,6 +42,8 @@ import {
   registerThroughPage,
   setup,
   signInWithCode,
+  lastLink,
+  person,
 } from "@admetos/accounts/test/helpers.js";
 import { installationGrant, removedInstallationGrant } from "@admetos/accounts/src/installations.js";
 import { createApp as createBus } from "@admetos/events/src/app.js";
@@ -61,6 +63,7 @@ import { testD1 as billingD1 } from "../../../apps/billing/test/d1.js";
 import { createApp as createBilling } from "../../../apps/billing/src/app.js";
 import { importLegacy } from "../../../apps/billing/src/topups.js";
 import { readWallet } from "../../../apps/billing/src/wallet.js";
+const gatewayBase = process.env.SCALAR_LAB_MOUNT === "1" ? ISSUER + "/mcp/workspaces" : MCP_ORIGIN;
 const billingUrl = "https://billing.test";
 const eventsUrl = "https://events.test";
 const researchUrl = "https://research.test";
@@ -165,7 +168,7 @@ async function meteredResearch({ install, jwks, accountsFetch }) {
   };
 }
 async function setupPlatform() {
-  const env = await setup();
+  const env = await setup({ mcpOrigin: gatewayBase });
   const accountsFetch = (input, init) => Promise.resolve(env.app.request(String(input), init));
   const jwks = createLocalJWKSet(await (await accountsFetch(ISSUER + "/.well-known/jwks.json")).json());
   const { d1 } = testD1();
@@ -394,17 +397,38 @@ function cookies(res) {
     .map((s) => s.split(";")[0])
     .join("; ");
 }
-async function signIn(w, application, orgId, switching = false, pick) {
+async function productLaunch(w) {
+  const page = await w.owner.fetch("/dashboard/products/scalar?org=northwind");
+  const html = page.ok ? await page.text() : "";
+  const start = "/api/auth/admetos/login?org_hint=" + encodeURIComponent(w.orgId) + "&redirect_url=%2Fsales";
+  const card = html.includes("Open Sales desk");
+  if (card) expect(html.replaceAll("&amp;", "&")).toContain(config.homepage + start);
+  log("launch", { card, selectedOrganization: true, gatewayPath: new URL(gatewayBase).pathname });
+  if (!card || !process.env.SCALAR_LAB_CHROMIUM) return { start };
+  const css = {};
+  for (const match of html.matchAll(/href="(\/assets\/[a-z0-9-]+\.css)"/g)) {
+    const res = await w.owner.fetch(match[1]);
+    if (res.ok && res.headers.get("content-type")?.startsWith("text/css")) css[match[1]] = await res.text();
+    else css[match[1]] = readFileSync(join(process.env.SCALAR_LAB_ACCOUNTS, "public", match[1]), "utf8");
+  }
+  const fontResponse = await w.owner.fetch("/assets/geist-latin.woff2");
+  const font = fontResponse.ok ? Buffer.from(await fontResponse.arrayBuffer()).toString("base64") : null;
+  const logo = readFileSync(join(process.env.SCALAR_LAB_ACCOUNTS, "public/brand-mark-96.png"), "base64");
+  return { start, card: { html, css, logo, font, href: config.homepage + start } };
+}
+
+async function signIn(w, application, orgId, switching = false, pick, admin = true, launchPath) {
   const start = await application.call(
-    "/api/auth/admetos/login?redirect_url=%2Fsales" +
-      (switching ? "&switch=1" : "") +
-      (pick ? "&workspace=" + pick.id : ""),
+    launchPath ??
+      "/api/auth/admetos/login?redirect_url=%2Fsales" +
+        (switching ? "&switch=1" : "") +
+        (pick ? "&workspace=" + pick.id : ""),
     pick ? { headers: { cookie: pick.session } } : {},
   );
   expect(start.status).toBe(303);
   const url = start.headers.get("location");
   expect(new URL(url).origin).toBe(ISSUER);
-  if (pick) expect(new URL(url).searchParams.get("org_hint")).toBe(orgId);
+  if (pick || launchPath) expect(new URL(url).searchParams.get("org_hint")).toBe(orgId);
   const flow = cookies(start);
   let next = await follow(w.owner, url);
   for (let i = 0; i < 5 && new URL(next.url).origin === ISSUER; i++) {
@@ -432,7 +456,7 @@ async function signIn(w, application, orgId, switching = false, pick) {
     return r.json();
   };
   const result = await get();
-  expect(result.admin).toBe(true);
+  expect(result.admin).toBe(admin);
   const post = async (action, data, path = "/api/sales") => {
     const r = await application.call(path, {
       method: "POST",
@@ -446,7 +470,7 @@ async function signIn(w, application, orgId, switching = false, pick) {
 
 function gateway(w, app, policy = memoryPolicy(), approvalPort = {}) {
   const service = createGateway({
-    origin: MCP_ORIGIN,
+    origin: gatewayBase,
     issuer: ISSUER,
     verify: gatewayTokenVerifier({ issuer: ISSUER, jwks: w.jwks }),
     accounts: httpAccounts({
@@ -466,7 +490,7 @@ function gateway(w, app, policy = memoryPolicy(), approvalPort = {}) {
   });
   return async (token, method, params = {}, slug = "northwind") => {
     const res = await service.fetch(
-      new Request(MCP_ORIGIN + "/" + slug, {
+      new Request(gatewayBase + "/" + slug, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -699,7 +723,16 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
   const w = await setupPlatform();
   const app = await launch(w);
   try {
-    const seller = await signIn(w, app, w.orgId);
+    const launchPath = await productLaunch(w);
+    for (const hints of [
+      "org_hint=bad",
+      "org_hint=" + w.orgId + "&org_hint=" + w.second,
+      "org_hint=" + w.orgId + "&workspace=other",
+    ]) {
+      const refused = await app.call("/api/auth/admetos/login?" + hints);
+      expect(new URL(refused.headers.get("location")).searchParams.get("error")).toBe("admetos_workspace");
+    }
+    const seller = await signIn(w, app, w.orgId, false, undefined, true, launchPath.start);
     log("human", { login: true, admin: true });
     const token = (
       await mintAgentToken({
@@ -974,6 +1007,65 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect(late.status).toBe(401);
     expect((await seller.get("/api/sales?projectId=" + projectId)).counts.done).toBe(1);
     log("revocation", { leased: 1, held: 1, lateCompletionRefused: true });
+    // Join a second human through the actual Accounts invitation screen.
+    // Delivery and both sessions are confined to the in-memory Accounts lab.
+    const operatorMail = "seller-lab@example.com";
+    const invitation = await w.owner.post("/orgs/northwind/invite", { email: operatorMail, role: "member" });
+    expect(invitation.status).toBe(303);
+    const invited = await person(w.env, operatorMail);
+    const accept = new URL(lastLink(w.env, operatorMail, "invitation")).pathname;
+    expect(location(await invited.browser.post(accept, {}))).toBe(ISSUER + "/orgs/northwind");
+    const teammate = await signIn({ ...w, owner: invited.browser }, app, w.orgId, false, undefined, false);
+    const memberMarker = (
+      await app.call("/api/auth/admetos/status", { headers: { cookie: teammate.session } })
+    ).headers.get("x-scalar-view");
+    expect(memberMarker).toBeTruthy();
+    const memberHeaders = {
+      cookie: teammate.session,
+      origin: config.homepage,
+      "x-scalar-view": memberMarker,
+      "content-type": "application/json",
+    };
+    const restricted = [
+      ["GET", "/api/settings/voice"],
+      ["PATCH", "/api/settings/voice", { enabled: true }],
+      ["GET", "/api/texting/settings"],
+      ["GET", "/api/webhook-endpoints"],
+      ["POST", "/api/agent-access", { enabled: false }],
+      ["POST", "/api/keys", { name: "unapproved" }],
+      ["PATCH", "/api/keys/missing", { orbColor: "lagoon" }],
+      ["DELETE", "/api/keys/missing", {}],
+      ["PATCH", "/api/settings", { autoRadar: false }],
+      ["POST", "/api/billing/checkout", { plan: "pro" }],
+      ["POST", "/api/outreach/mailboxes", {}],
+      ["DELETE", "/api/outreach/mailboxes/missing", {}],
+      ["POST", "/api/outreach/settings/autopilot", { on: true, confirm: "autopilot" }],
+      ["POST", "/api/outreach/sending", { action: "resume" }],
+      ["GET", "/api/mail-oauth/google/start"],
+      ["GET", "/api/mail-oauth/microsoft/start"],
+    ];
+    for (const [method, path, body] of restricted) {
+      const check = await app.call(path, {
+        method,
+        headers: memberHeaders,
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      expect(check.status, method + " " + path).toBe(403);
+    }
+    expect((await teammate.get("/api/agent-access")).enabled).toBe(true);
+    expect((await teammate.get("/api/keys")).keys).toHaveLength(0);
+    expect(
+      (await teammate.post("", { action: "pause", reason: "operator stop" }, "/api/outreach/sending")).status,
+    ).toBe(200);
+    expect((await seller.get("/api/outreach/sending")).paused).toBe(true);
+    expect((await seller.post("", { action: "resume" }, "/api/outreach/sending")).status).toBe(200);
+    log("workspace-permissions", {
+      invited: true,
+      adminOnly: restricted.length,
+      memberStop: true,
+      adminResume: true,
+    });
+
     if (process.env.SCALAR_LAB_CHROMIUM) {
       const ui = spawn(process.execPath, [join(root, "scripts/admetos-lab/browser.mjs")], {
         env: {
@@ -987,7 +1079,14 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
         stdio: ["pipe", "inherit", "inherit"],
       });
       const end = once(ui, "exit");
-      ui.stdin.end(JSON.stringify({ origin: app.app, session: seller.session }));
+      ui.stdin.end(
+        JSON.stringify({
+          origin: app.app,
+          session: seller.session,
+          member: teammate.session,
+          card: launchPath.card,
+        }),
+      );
       const [code] = await end;
       expect(code).toBe(0);
       expect(e.catalog.calls).toHaveLength(3);
@@ -1024,6 +1123,34 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       }),
     });
     expect(stale.status).toBe(403);
+    const baseline = await other.get("/api/agent-access");
+    for (const [method, path, body] of [
+      ["GET", "/api/keys"],
+      ["GET", "/api/agent-access"],
+      ["POST", "/api/agent-access", { enabled: false }],
+      ["POST", "/api/keys", { name: "wrong workspace" }],
+      ["PATCH", "/api/settings", { autoRadar: false }],
+    ]) {
+      const result = await app.call(path, {
+        method,
+        headers: {
+          cookie: other.session,
+          "x-scalar-view": marker,
+          origin: config.homepage,
+          "content-type": "application/json",
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      expect(result.status, method + " " + path).toBe(403);
+      expect((await result.json()).error).toContain("workspace changed");
+    }
+    expect((await other.get("/api/agent-access")).enabled).toBe(baseline.enabled);
+    expect((await other.get("/api/keys")).keys).toHaveLength(0);
+    expect(
+      (await app.call("/api/keys", { headers: { cookie: teammate.session, "x-scalar-view": marker } }))
+        .status,
+    ).toBe(403);
+    log("workspace-view", { sales: 1, settings: 5, actor: 1, sideEffects: 0 });
     expect((await other.get()).projects).toHaveLength(0);
     const back = await signIn(w, app, w.orgId, true, { session: other.session, id: available.items[0].id });
     expect((await back.get()).projects.map((p) => p.id).sort()).toEqual(beforeSwitch);

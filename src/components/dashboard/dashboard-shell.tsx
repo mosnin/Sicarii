@@ -675,7 +675,7 @@ export function DashboardShell({
   return (
     <AccountControlsProvider admetos={admetos}>
       <MobileNavContext.Provider value={{ navOpen: false }}>
-        <div className="app-shell shell-win" data-side={sidebarOpen ? "shown" : "hidden"}>
+        <div className="app-shell shell-win" data-scalar-view={admetos?.marker} data-side={sidebarOpen ? "shown" : "hidden"}>
           {/* ── Sidebar, on the window (from 768px) ── */}
           <aside className="shell-side" aria-hidden={!sidebarOpen} inert={!sidebarOpen}>
             <Sidebar

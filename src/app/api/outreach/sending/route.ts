@@ -1,3 +1,4 @@
+import { OpError } from "@/lib/op-error";
 import { z } from "zod";
 import { humanRoute, parseBody } from "@/lib/outreach/send-routes";
 import { getOutreachSettings, updateOutreachSettings } from "@/lib/outreach/settings";
@@ -14,8 +15,9 @@ export async function GET() {
 
 // POST /api/outreach/sending { action: "pause" | "resume", reason? } - the one switch for all sending.
 export async function POST(req: Request) {
-  return humanRoute("POST /api/outreach/sending", "sending-switch", 20, async ({ userId }) => {
+  return humanRoute("POST /api/outreach/sending", "sending-switch", 20, async ({ userId, admin }) => {
     const { action, reason } = await parseBody(req, schema);
+    if (action === "resume" && !admin) throw new OpError("Only a workspace admin can resume sending.", 403);
     const s =
       action === "pause"
         ? await updateOutreachSettings(userId, { sendingPaused: true, sendingPausedAt: new Date(), sendingPausedReason: reason || "Paused by you" })

@@ -10,6 +10,10 @@ To include the Marketer consumer, provide a second checkout containing the Scala
 
     node scripts/admetos-lab/verify.mjs ../Admetos/platform ../autocontent
 
+For the shared-host check, apply Admetos PR 100 including its Accounts and contract changes. Set SCALAR_LAB_MOUNT=1 to route every gateway request under /mcp/workspaces. The default run covers the dedicated host. Both use disposable organizations. No DNS or public routing changes are required.
+
+The optional Accounts launch check runs when the checkout includes the Scalar product panel. Before the browser run, generate its local assets from Admetos/platform with `node apps/web/scripts/build-feedback.mjs`. The browser renders the actual Accounts markup and local styles without executing feedback scripts. The test follows the signed launch path with the same organization. No client credentials are written to screenshots.
+
 Set SCALAR_LAB_CHROMIUM to a local Chromium executable and SCALAR_LAB_SCREENS to an empty private directory for browser checks. These cover light and dark themes, narrow screens, research limits, review, the workspace picker and a two-account project. Each run uses synthetic data.
 
 ### Optional Glove round trip
@@ -30,6 +34,7 @@ The phone test runs the Glove Worker and its SQLite Durable Object locally in Mi
 * A private response produces no contact. A consented response delivered twice produces one contact and one attribution receipt. A stale human review is refused. The original close, corrected value, reopening and loss share an ordered history.
 * The event subscription and outbox jobs run Scalar's source functions. With Marketer supplied, its webhook receives the six signed commercial deliveries in reverse order and then again. The assertions check the ledger and the current deal separately.
 * A Treg fixture contains a conflicting name and a wrong company. The wallet must release the unused hold, capture the receipt amount and refuse an unfunded workspace before it reaches the provider.
+* An invited member can inspect the workspace, pause sending and read masked keys. Sixteen restricted operations refuse changes. The owner can resume. The browser checks failure and recovery for clipboard access, key revocation, provider rotation and role changes.
 * A real Accounts operator action inside the lab revokes an agent. The bus delivers the revocation to Scalar. The open lease must move to review, and a late completion must fail.
 
 ## Where the simulation ends

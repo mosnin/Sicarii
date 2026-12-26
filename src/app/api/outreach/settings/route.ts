@@ -1,7 +1,6 @@
-import { OpError } from "@/lib/op-error";
 import { z } from "zod";
-import { humanRoute, parseBody } from "@/lib/outreach/send-routes";
-import { getOutreachSettings, updateOutreachSettings } from "@/lib/outreach/settings";
+import { humanRoute, adminRoute, parseBody } from "@/lib/outreach/send-routes";
+import { getOutreachSettings, changeWorkspaceSettings } from "@/lib/outreach/settings";
 import { isValidZone } from "@/lib/outreach/send-window";
 
 // The row holds the sealed Twilio credentials and the hashed webhook key.
@@ -13,7 +12,9 @@ function forBrowser<T extends { twilioCredentials?: unknown; twilioWebhookKey?: 
 
 // GET /api/outreach/settings - every knob of the outbound loop.
 export async function GET() {
-  return humanRoute("GET /api/outreach/settings", "settings-read", 60, async ({ userId }) => ({ settings: forBrowser(await getOutreachSettings(userId)) }));
+  return humanRoute("GET /api/outreach/settings", "settings-read", 60, async ({ userId }) => ({
+    settings: forBrowser(await getOutreachSettings(userId)),
+  }));
 }
 
 const hour = z.number().int().min(0).max(24);
@@ -57,16 +58,19 @@ const patchSchema = z
   })
   .partial()
   .strict()
-  .refine((p) => p.sendWindowStart === undefined || p.sendWindowEnd === undefined || p.sendWindowStart < p.sendWindowEnd, {
-    message: "sendWindowStart must be before sendWindowEnd",
-  });
+  .refine(
+    (p) =>
+      p.sendWindowStart === undefined || p.sendWindowEnd === undefined || p.sendWindowStart < p.sendWindowEnd,
+    {
+      message: "sendWindowStart must be before sendWindowEnd",
+    },
+  );
 
 // PATCH /api/outreach/settings - human session only.
 export async function PATCH(req: Request) {
-  return humanRoute("PATCH /api/outreach/settings", "settings-write", 30, async ({ userId,admin }) => {
-    if(!admin) throw new OpError("Admin required",403);
+  return adminRoute("PATCH /api/outreach/settings", "settings-write", 30, async (_, ctx) => {
     const patch = await parseBody(req, patchSchema);
     if (patch.sendWindowDays) patch.sendWindowDays = [...new Set(patch.sendWindowDays)].sort();
-    return { settings: forBrowser(await updateOutreachSettings(userId, patch)) };
+    return { settings: forBrowser(await changeWorkspaceSettings(ctx, patch)) };
   });
 }

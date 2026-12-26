@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { humanRoute, parseBody } from "@/lib/outreach/send-routes";
+import { adminRoute, humanRoute, parseBody } from "@/lib/outreach/send-routes";
 import { connectSmtpMailbox, listMailboxes } from "@/lib/outreach/mailbox-operations";
 
 // GET /api/outreach/mailboxes - connected inboxes (never credentials), with today's sends and cap.
@@ -21,7 +21,7 @@ const smtpSchema = z.object({
 
 // POST /api/outreach/mailboxes - connect an SMTP/IMAP inbox (login is verified before saving).
 export async function POST(req: Request) {
-  return humanRoute("POST /api/outreach/mailboxes", "mailboxes-connect", 10, async ({ userId }) => {
+  return adminRoute("POST /api/outreach/mailboxes", "mailboxes-connect", 10, async ({ userId }) => {
     const input = await parseBody(req, smtpSchema);
     return { mailbox: await connectSmtpMailbox(userId, input) };
   });

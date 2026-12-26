@@ -71,6 +71,7 @@ try {
   } finally {
     await client.end();
   }
+  if (process.env.SCALAR_LAB_MOUNT === "1") handoff.SCALAR_LAB_MOUNT = "1";
   if (process.env.SCALAR_LAB_CHROMIUM) {
     handoff.SCALAR_LAB_CHROMIUM = resolve(process.env.SCALAR_LAB_CHROMIUM);
     handoff.SCALAR_LAB_PLAYWRIGHT = createRequire(import.meta.url).resolve("playwright");
@@ -93,6 +94,7 @@ try {
         MCPJAM_TELEMETRY_DISABLED: "1",
         ...handoff,
         SCALAR_LAB_ROOT: source,
+        SCALAR_LAB_ACCOUNTS: join(platform, "apps/accounts"),
         SCALAR_LAB_DB: dir,
       },
       stdio: "inherit",

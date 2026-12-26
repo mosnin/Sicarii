@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 /**
  * BreakupQueue - the review surface for stalled-deal breakup drafts. Scalar
  * notices a cold deal, writes a grounded "breakup" email, and holds it here
@@ -95,7 +97,7 @@ function DraftCard({
     setBusy("approve");
     setError(null);
     try {
-      const res = await fetch(`/api/breakup-drafts/${draft.id}/approve`, { method: "POST" });
+      const res = await workspaceFetch(`/api/breakup-drafts/${draft.id}/approve`, { method: "POST" });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(d.error ?? "Couldn't approve this draft.");
@@ -112,7 +114,7 @@ function DraftCard({
     setBusy("dismiss");
     setError(null);
     try {
-      const res = await fetch(`/api/breakup-drafts/${draft.id}/dismiss`, { method: "POST" });
+      const res = await workspaceFetch(`/api/breakup-drafts/${draft.id}/dismiss`, { method: "POST" });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(d.error ?? "Couldn't dismiss this draft.");
@@ -128,7 +130,7 @@ function DraftCard({
     setBusy("save");
     setError(null);
     try {
-      const res = await fetch(`/api/breakup-drafts/${draft.id}`, {
+      const res = await workspaceFetch(`/api/breakup-drafts/${draft.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ subject, body }),

@@ -12,14 +12,14 @@ const patchSchema = z.object({
 
 // PATCH /api/webhook-endpoints/[id] - change url, events, or turn it on/off.
 export async function PATCH(req: Request, { params }: Ctx) {
-  return humanRoute("PATCH /api/webhook-endpoints/[id]", { bucket: "webhook-endpoints-write", limit: 30 }, async (user) => ({
+  return humanRoute("PATCH /api/webhook-endpoints/[id]", { bucket: "webhook-endpoints-write", limit: 30, admin: true }, async (user) => ({
     endpoint: await updateWebhookEndpoint(user.id, (await params).id, await body(req, patchSchema)),
   }));
 }
 
 // DELETE /api/webhook-endpoints/[id] - remove it and its delivery log.
 export async function DELETE(_req: Request, { params }: Ctx) {
-  return humanRoute("DELETE /api/webhook-endpoints/[id]", { bucket: "webhook-endpoints-write", limit: 30 }, async (user) =>
+  return humanRoute("DELETE /api/webhook-endpoints/[id]", { bucket: "webhook-endpoints-write", limit: 30, admin: true }, async (user) =>
     deleteWebhookEndpoint(user.id, (await params).id),
   );
 }

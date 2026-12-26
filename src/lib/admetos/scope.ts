@@ -9,8 +9,13 @@ export function workspaceMarker(accountId: string, actorId: string) {
     .digest("base64url")
     .slice(0, 24);
 }
+export const CHANGED_WORKSPACE = "Your Admetos workspace changed. Reload Scalar before continuing.";
+
+export function matchesView(headers: Pick<Headers, "get">, accountId: string, actorId: string) {
+  const marker = headers.get("x-scalar-view");
+  return marker === null || marker === workspaceMarker(accountId, actorId);
+}
+
 export function requireSameView(req: Request, accountId: string, actorId: string) {
-  const marker = req.headers.get("x-scalar-view");
-  if (marker !== null && marker !== workspaceMarker(accountId, actorId))
-    throw new OpError("Your Admetos workspace changed. Reload Scalar before continuing.", 403);
+  if (!matchesView(req.headers, accountId, actorId)) throw new OpError(CHANGED_WORKSPACE, 403);
 }

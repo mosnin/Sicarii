@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -30,7 +32,7 @@ export function InsightsView({ builtIn, saved }: { builtIn: InsightItem[]; saved
     if (!item.id || !confirm(`Remove "${item.title}"?`)) return;
     playIconSound(Delete);
     setRemoved((s) => new Set(s).add(item.id!));
-    const res = await fetch(`/api/panels/${item.id}`, { method: "DELETE" }).catch(() => null);
+    const res = await workspaceFetch(`/api/panels/${item.id}`, { method: "DELETE" }).catch(() => null);
     if (!res?.ok) {
       setRemoved((s) => {
         const next = new Set(s);

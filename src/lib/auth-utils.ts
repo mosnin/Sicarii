@@ -1,6 +1,9 @@
+import { headers } from "next/headers";
+import { CHANGED_WORKSPACE, matchesView } from "@/lib/admetos/scope";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { User } from "@/generated/prisma/client";
+import { getOutreachSettings } from "@/lib/outreach/settings";
 import { authenticateApiKey, bearerFromRequest } from "@/lib/api-auth";
 import { isAdmetosEnabled } from "@/lib/admetos/config";
 import { currentAdmetosSession } from "@/lib/admetos/server";
@@ -33,6 +36,11 @@ function unauthorized(): NextResponse {
 async function admetosAuthContext(): Promise<AuthContext> {
   const session = await currentAdmetosSession();
   if (!session) throw unauthorized();
+  if (!matchesView(await headers(), session.workspaceId, session.userId))
+    throw NextResponse.json(
+      { error: CHANGED_WORKSPACE },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
   const [actor, account, membership] = await Promise.all([
     prisma.user.findUnique({ where: { id: session.userId } }),
     prisma.user.findUnique({ where: { id: session.workspaceId } }),
@@ -54,6 +62,14 @@ export async function getAuthContext(): Promise<AuthContext> {
   return admetosAuthContext();
 }
 
+/** Shared provider configuration belongs to the active Admetos workspace. */
+export async function getWorkspaceAdmin() {
+  const ctx = await getAuthContext();
+  if (ctx.workspaceRole !== "admin")
+    throw NextResponse.json({ error: "Workspace admin required." }, { status: 403 });
+  return ctx;
+}
+
 /** getAuthContext, with "signed out" as null instead of a thrown 401. */
 export async function getAuthContextOrNull(): Promise<AuthContext | null> {
   try {
@@ -66,7 +82,7 @@ export async function getAuthContextOrNull(): Promise<AuthContext | null> {
 
 /**
  * Get the authenticated DB account the request should scope to: the personal
- * row, or the workspace row when a team is the active Clerk context. Existing
+ * row, or the active Admetos workspace. Existing
  * call sites keep working unchanged - in team context they transparently
  * operate on the shared workspace data. Throws a NextResponse 401 when there
  * is no signed-in session.
@@ -90,20 +106,35 @@ export async function getAuthenticatedUser(): Promise<DbUser> {
  */
 export async function resolveRequestUser(req: Request): Promise<DbUser | null> {
   const token = bearerFromRequest(req);
+  if (req.headers.has("authorization") && !token) return null;
   if (token) {
     const byKey = await authenticateApiKey(token);
-    if (byKey) return byKey;
+    if (byKey) return (await canBuyForWorkspace(byKey.id)) ? byKey : null;
     const admetos = await resolveAdmetosBearer(prisma, admetosConfig(), token);
     if (admetos) {
       if (!admetos.ok) return null;
       const p = admetos.principal;
       if (!mayCall(p, "write") || p.role === "member") return null;
+      if (p.role === "agent" && !(await canBuyForWorkspace(p.accountId))) return null;
       return prisma.user.findUnique({ where: { id: p.accountId } });
     }
+    return null;
   }
   try {
-    return await getAuthenticatedUser();
+    return (await getWorkspaceAdmin()).account;
   } catch {
     return null;
   }
+}
+
+// Both direct x402 routes must honor the same workspace controls as an MCP
+// purchase. Unknown tokens never fall back to a human's browser session.
+async function canBuyForWorkspace(accountId: string) {
+  const binding = await prisma.admetosWorkspace.findUnique({
+    where: { workspaceId: accountId },
+    select: { endedAt: true },
+  });
+  if (binding?.endedAt) return false;
+  const settings = await getOutreachSettings(accountId);
+  return settings.agentAccessEnabled && settings.agentMayBuy;
 }

@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { adminChange } from "@/lib/admetos/admin";
+import { agentPhoneLast4 } from "@/lib/agentphone";
+import { OpError } from "@/lib/op-error";
 import { seal } from "@/lib/outreach/secret-box";
-import { getAuthContext } from "@/lib/auth-utils";
+import { getWorkspaceAdmin } from "@/lib/auth-utils";
 
 const patchSchema = z.object({
   productContext: z.string().max(20000).optional(),
@@ -24,14 +26,14 @@ const patchSchema = z.object({
 // (productContext = what you're selling; agentMailApiKey = connected email key).
 export async function PATCH(req: NextRequest) {
   try {
-    const {account:user, workspaceRole} = await getAuthContext();
-    if (workspaceRole !== "admin") return NextResponse.json({error:"Workspace admin required"}, {status:403});
+    const ctx = await getWorkspaceAdmin();
+    const user = ctx.account;
     const json = await req.json().catch(() => null);
     const parsed = patchSchema.safeParse(json);
     if (!parsed.success) {
       return NextResponse.json(
         { error: "Invalid settings", details: parsed.error.flatten() },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -39,6 +41,8 @@ export async function PATCH(req: NextRequest) {
       productContext?: string;
       agentMailApiKey?: string | null;
       agentPhoneApiKey?: string | null;
+      voiceEnabled?: boolean;
+      voiceInboundSecret?: null;
       taskWebhookUrl?: string | null;
       autoRadar?: boolean;
     } = {};
@@ -50,7 +54,10 @@ export async function PATCH(req: NextRequest) {
       data.agentMailApiKey = parsed.data.agentMailApiKey ? seal(parsed.data.agentMailApiKey) : null;
     }
     if (parsed.data.agentPhoneApiKey !== undefined) {
-      data.agentPhoneApiKey = parsed.data.agentPhoneApiKey || null;
+      data.agentPhoneApiKey = parsed.data.agentPhoneApiKey ? seal(parsed.data.agentPhoneApiKey) : null;
+      // A provider replacement invalidates the old webhook immediately.
+      data.voiceEnabled = false;
+      data.voiceInboundSecret = null;
     }
     if (parsed.data.taskWebhookUrl !== undefined) {
       data.taskWebhookUrl = parsed.data.taskWebhookUrl || null;
@@ -63,28 +70,29 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
     }
 
-    const updated = await prisma.user.update({ where: { id: user.id }, data });
-
-    // The autoRadar switch is a REAL off switch: flipping it pauses/resumes the
-    // ICP radar that was auto-seeded for this user (scoped to their own rows).
-    if (parsed.data.autoRadar !== undefined) {
-      await prisma.intentMonitor.updateMany({
-        where: { userId: user.id, autoSeeded: true },
-        data: { active: parsed.data.autoRadar },
-      });
-    }
+    const updated = await adminChange(ctx, async (tx) => {
+      const saved = await tx.user.update({ where: { id: user.id }, data });
+      if (data.autoRadar !== undefined) {
+        await tx.intentMonitor.updateMany({
+          where: { userId: user.id, autoSeeded: true },
+          data: { active: data.autoRadar },
+        });
+      }
+      return saved;
+    });
 
     return NextResponse.json({
       ok: true,
       productContext: updated.productContext ?? "",
       agentMailConnected: Boolean(updated.agentMailApiKey),
-      agentPhoneKeyLast4: updated.agentPhoneApiKey ? updated.agentPhoneApiKey.slice(-4) : null,
+      agentPhoneKeyLast4: agentPhoneLast4(updated.agentPhoneApiKey),
       taskWebhookUrl: updated.taskWebhookUrl ?? "",
       autoRadar: updated.autoRadar,
     });
   } catch (e) {
     if (e instanceof NextResponse) return e;
-    console.error("PATCH /api/settings", e);
+    if (e instanceof OpError) return NextResponse.json({ error: e.message }, { status: e.status });
+    console.error("PATCH /api/settings failed");
     return NextResponse.json({ error: "Failed to save settings" }, { status: 500 });
   }
 }

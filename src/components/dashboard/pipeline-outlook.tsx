@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useState } from "react";
 import type { PipelinePlan } from "@/lib/pipeline-forecast";
 import { Button } from "@/components/ui/button";
@@ -18,7 +20,7 @@ export function PipelineOutlook({ id, entries }: Props) {
     setPlan(null);
     setError("");
     try {
-      const res = await fetch("/api/pipelines/" + encodeURIComponent(id) + "/forecast", { cache: "no-store" });
+      const res = await workspaceFetch("/api/pipelines/" + encodeURIComponent(id) + "/forecast", { cache: "no-store" });
       const body = await res.json();
       if (res.ok) setPlan(body);
       else setError(body.error ?? "Could not load the pipeline.");

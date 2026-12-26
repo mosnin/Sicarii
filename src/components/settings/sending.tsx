@@ -59,22 +59,27 @@ const lines = (v: string) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
-export function SendingSection() {
+export function SendingSection({admin}: {admin:boolean}) {
   const s = useLoad<{ settings: OutreachSettings }>("/api/outreach/settings");
   if (s.loading && !s.data) return <Section title="Sending" flush><Loading label="Loading sending settings" /></Section>;
   if (s.error && !s.data) return <Section title="Sending" flush><LoadError message={s.error} onRetry={s.reload} /></Section>;
   if (!s.data) return null;
   return (
     <div className="space-y-8">
-      <SendingSwitch settings={s.data.settings} onChange={s.reload} />
-      <SendingForm settings={s.data.settings} onSaved={s.reload} />
+      <SendingSwitch admin={admin} settings={s.data.settings} onChange={s.reload} />
+      {admin ? <SendingForm settings={s.data.settings} onSaved={s.reload} /> : <Section title="Sending rules" description="You can pause sending or turn off autopilot. An Admetos workspace admin can edit rules or resume sending.">
+         <div className="space-y-1 text-sm text-fg-secondary">
+           <p>Sending hours {String(s.data.settings.sendWindowStart).padStart(2,"0")}:00 to {String(s.data.settings.sendWindowEnd).padStart(2,"0")}:00</p>
+           <p>{s.data.settings.sendWindowDays.map(day => DAYS[day]).join(", ")}</p>
+         </div>
+       </Section>}
     </div>
   );
 }
 
 /* --------------------------- Pause and autopilot ------------------------- */
 
-function SendingSwitch({ settings, onChange }: { settings: OutreachSettings; onChange: () => void }) {
+function SendingSwitch({ settings, onChange, admin }: { admin:boolean; settings: OutreachSettings; onChange: () => void }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -94,14 +99,14 @@ function SendingSwitch({ settings, onChange }: { settings: OutreachSettings; onC
   }
 
   return (
-    <Section title="Sending" description="One switch for everything Scalar sends. Pausing stops every inbox at once; nothing is lost." flush>
+    <Section title="Sending" description="Pause outbound email across all inboxes. Messages already accepted by a provider may still arrive." flush>
       <div className="divide-y divide-border">
         <Row label="Status" hint={settings.sendingPaused && settings.sendingPausedAt ? `Paused ${ago(settings.sendingPausedAt)}` : undefined}>
           {settings.sendingPaused ? (
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="warning">Paused</Badge>
               <span className="text-sm text-fg-secondary">{settings.sendingPausedReason}</span>
-              <Button size="sm" className="ml-auto" onClick={() => setResumeOpen(true)}>
+              <Button size="sm" className="ml-auto" disabled={!admin} onClick={() => setResumeOpen(true)}>
                 Resume sending
               </Button>
             </div>
@@ -128,6 +133,7 @@ function SendingSwitch({ settings, onChange }: { settings: OutreachSettings; onC
               On, Scalar approves first emails and follow-ups that pass every check and sends them without your click. Replies and lead answers always wait for you.
             </p>
             <Switch
+              disabled={!admin && !settings.autopilot}
               checked={settings.autopilot}
               aria-label="Autopilot"
               onCheckedChange={(next) => (next ? setAutoOnOpen(true) : setAutoOffOpen(true))}

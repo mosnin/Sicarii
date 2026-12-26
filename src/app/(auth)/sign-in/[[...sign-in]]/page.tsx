@@ -21,7 +21,8 @@ export default async function SignInPage({
     const params = await searchParams;
     const redirectUrl = one(params.redirect_url);
     // Already signed in: go where the person was headed.
-    if (await getAuthContextOrNull()) redirect(safeRedirectPath(redirectUrl, siteOrigin()));
+    // A failed workspace switch can leave a valid previous session in this browser.
+    if (!params.error && await getAuthContextOrNull()) redirect(safeRedirectPath(redirectUrl, siteOrigin()));
     if (!params.error) {
       const next = safeRedirectPath(redirectUrl, siteOrigin());
       redirect(`${ADMETOS_LOGIN_PATH}?redirect_url=${encodeURIComponent(next)}`);

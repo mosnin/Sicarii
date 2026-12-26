@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -37,7 +39,7 @@ export default function NewContactPage() {
   );
 
   useEffect(() => {
-    fetch("/api/entities")
+    workspaceFetch("/api/entities")
       .then((r) => (r.ok ? r.json() : { entities: [] }))
       .then((d) => setEntities(d.entities ?? []))
       .catch(() => setEntities([]));
@@ -63,7 +65,7 @@ export default function NewContactPage() {
     payload.source = "manual";
 
     try {
-      const res = await fetch("/api/contacts", {
+      const res = await workspaceFetch("/api/contacts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

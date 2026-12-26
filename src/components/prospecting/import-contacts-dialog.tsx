@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 // Import contacts from a CSV (pasted or uploaded). Dedupes by email, links
 // companies by domain, skips the never-email list, never sends anything.
 
@@ -66,7 +68,7 @@ export function ImportContactsDialog({ open, onOpenChange }: { open: boolean; on
     setBusy(true);
     setErr(null);
     try {
-      const r = await fetch(`/api/contacts/import${verify ? "?verify=1" : ""}`, { method: "POST", headers: { "Content-Type": "text/csv" }, body: csv });
+      const r = await workspaceFetch(`/api/contacts/import${verify ? "?verify=1" : ""}`, { method: "POST", headers: { "Content-Type": "text/csv" }, body: csv });
       const d = (await r.json().catch(() => ({}))) as Result & { error?: string };
       if (!r.ok) setErr(r.status === 429 ? "Too many imports. Wait a minute and try again." : d.error ?? "Import failed.");
       else {

@@ -6,18 +6,46 @@
 
 import { prisma } from "@/lib/prisma";
 import { clampListLimit } from "@/lib/crm-operations";
-import { getOutreachSettings, updateOutreachSettings } from "@/lib/outreach/settings";
+import type { AuthContext } from "@/lib/auth-utils";
+import { OpError } from "@/lib/op-error";
+import { getOutreachSettings, changeWorkspaceSettings } from "@/lib/outreach/settings";
 import { invalidateAgentAccess } from "@/lib/mcp/agent-access";
 
 export async function getAgentAccess(userId: string, opts: { limit?: number; before?: string | null } = {}) {
   const settings = await getOutreachSettings(userId);
   const take = clampListLimit(opts.limit);
-  const before = opts.before ? new Date(opts.before) : null;
+  // Older clients send an ISO instant. New cursors include the last ID
+  // so calls with the same millisecond can straddle a page boundary.
+  const [instant, id, extra] = (opts.before || "").split("~");
+  const before = instant ? new Date(instant) : null;
+  if (
+    opts.before &&
+    (extra !== undefined ||
+      !before ||
+      !Number.isFinite(before.getTime()) ||
+      (id !== undefined && !/^[A-Za-z0-9_-]{1,128}$/.test(id)))
+  )
+    throw new OpError("Invalid agent log cursor.", 400);
   const [calls, refusedCount, totalCount] = await Promise.all([
     prisma.agentCallLog.findMany({
-      where: { userId, ...(before && !Number.isNaN(before.getTime()) ? { createdAt: { lt: before } } : {}) },
-      select: { id: true, actorId: true, actorLabel: true, tool: true, allowed: true, reason: true, createdAt: true },
-      orderBy: { createdAt: "desc" },
+      where: {
+        userId,
+        ...(before
+          ? id
+            ? { OR: [{ createdAt: { lt: before } }, { createdAt: before, id: { lt: id } }] }
+            : { createdAt: { lt: before } }
+          : {}),
+      },
+      select: {
+        id: true,
+        actorId: true,
+        actorLabel: true,
+        tool: true,
+        allowed: true,
+        reason: true,
+        createdAt: true,
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: take + 1,
     }),
     prisma.agentCallLog.count({ where: { userId, allowed: false } }),
@@ -28,17 +56,21 @@ export async function getAgentAccess(userId: string, opts: { limit?: number; bef
     enabled: settings.agentAccessEnabled,
     mayBuy: settings.agentMayBuy,
     calls: page,
-    nextBefore: calls.length > take ? page[page.length - 1].createdAt.toISOString() : null,
+    nextBefore:
+      calls.length > take
+        ? page[page.length - 1].createdAt.toISOString() + "~" + page[page.length - 1].id
+        : null,
     refusedCount,
     totalCount,
   };
 }
 
-export async function setAgentAccess(userId: string, input: { enabled?: boolean; mayBuy?: boolean }) {
+export async function setAgentAccess(ctx: AuthContext, input: { enabled?: boolean; mayBuy?: boolean }) {
   const patch: { agentAccessEnabled?: boolean; agentMayBuy?: boolean } = {};
   if (input.enabled !== undefined) patch.agentAccessEnabled = input.enabled;
   if (input.mayBuy !== undefined) patch.agentMayBuy = input.mayBuy;
-  const s = await updateOutreachSettings(userId, patch);
+  const userId = ctx.account.id;
+  const s = await changeWorkspaceSettings(ctx, patch);
   invalidateAgentAccess(userId);
   return { enabled: s.agentAccessEnabled, mayBuy: s.agentMayBuy };
 }

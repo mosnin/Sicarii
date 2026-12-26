@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Key, Mail } from "@/components/jiggicons";
@@ -26,7 +28,7 @@ export function ContactAgentMail({ contactId }: { contactId: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/contacts/${contactId}/emails`)
+    workspaceFetch(`/api/contacts/${contactId}/emails`)
       .then((r) => r.json())
       .then((d: Resp) => { if (!cancelled) setData(d); })
       .catch(() => { if (!cancelled) setData({ connected: true, error: "Couldn't load AgentMail." }); })
