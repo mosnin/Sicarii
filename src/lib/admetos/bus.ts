@@ -125,7 +125,7 @@ export interface BusDeps {
  */
 export async function timedFetch(
   doFetch: typeof fetch, url: string, init: RequestInit, timeoutMs = TIMEOUT_MS,
-  service: "events" | "accounts" | "research" = "events",
+  service: "events" | "accounts" | "research" | "billing" = "events",
 ): Promise<Response> {
   return observed("scalar.integrations." + service, async () => {
     const parent = currentTraceparent()!;
@@ -164,9 +164,10 @@ export const RESEARCH_AUDIENCE = "urn:admetos:research";
 /** RESEARCH_SCOPES in @admetos/contracts, as one token asks for them. */
 export const RESEARCH_TOKEN_SCOPE = "research:read research:run catalog:call";
 
-export type Scope = "events:publish" | "events:subscribe" | "events:read" | typeof RESEARCH_TOKEN_SCOPE;
-/** The audience a machine token is for: the bus, or research. */
-export type Resource = typeof EVENTS_AUDIENCE | typeof RESEARCH_AUDIENCE;
+export const BILLING_AUDIENCE = "urn:admetos:billing";
+export type Scope = "wallet:read" | "wallet:charge" | "events:publish" | "events:subscribe" | "events:read" | typeof RESEARCH_TOKEN_SCOPE;
+/** Each machine token is scoped to one service. */
+export type Resource = typeof BILLING_AUDIENCE | typeof EVENTS_AUDIENCE | typeof RESEARCH_AUDIENCE;
 export const tokenKey = (cfg: BusConfig, orgId: string, scope: Scope, resource: Resource = EVENTS_AUDIENCE) =>
   `${cfg.issuer}|${cfg.clientId}|${orgId}|${resource}|${scope}`;
 
@@ -187,6 +188,7 @@ export async function machineToken(
   try {
     res = await timedFetch(deps.fetch, `${cfg.issuer}/oauth2/token`, {
       method: "POST",
+      redirect: "error",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
         accept: "application/json",

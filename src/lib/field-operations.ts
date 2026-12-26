@@ -7,7 +7,7 @@ import { removeWithDeals } from "@/lib/admetos/outbox";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/crm-operations";
 import { buildSegmentMatches } from "@/lib/segment-build";
-import { ensureCredits, spendCredits } from "@/lib/credits";
+import { withCredits } from "@/lib/credits";
 
 import { STAGES, CONVO } from "@/lib/deal-updates";
 
@@ -85,24 +85,25 @@ export async function buildSmartSegment(userId: string, input: { goal: string; q
   if (!process.env.OPENAI_API_KEY) throw new OpError("Segment building needs OPENAI_API_KEY", 501);
   const quantity = Math.min(Math.max(input.quantity ?? 20, 1), 100);
 
-  await ensureCredits(userId, "build_segment");
+  return withCredits(userId, "build_segment", async (pay) => {
 
-  const { matches, eligibleCount } = await buildSegmentMatches(userId, input.goal, quantity);
-  if (eligibleCount === 0) throw new OpError("No eligible prospects (segments only target enriched, not-yet-contacted leads)", 422);
-  if (matches.length === 0) throw new OpError("Couldn't match any prospects to that goal", 422);
+    const { matches, eligibleCount } = await buildSegmentMatches(userId, input.goal, quantity);
+    if (eligibleCount === 0) throw new OpError("No eligible prospects (segments only target enriched, not-yet-contacted leads)", 422);
+    if (matches.length === 0) throw new OpError("Couldn't match any prospects to that goal", 422);
 
-  const segment = await prisma.segment.create({
-    data: { userId, name: input.name || input.goal.slice(0, 80), goal: input.goal, source: "prompt" },
+    const segment = await prisma.segment.create({
+      data: { userId, name: input.name || input.goal.slice(0, 80), goal: input.goal, source: "prompt" },
+    });
+    await prisma.contactSegment.createMany({
+      data: matches.map((m) => ({ segmentId: segment.id, contactId: m.contactId, score: m.score })),
+      skipDuplicates: true,
+    });
+
+    // Debit only now - a real segment with real matches was built.
+    await pay();
+
+    return { segment, matched: matches.length, eligible: eligibleCount };
   });
-  await prisma.contactSegment.createMany({
-    data: matches.map((m) => ({ segmentId: segment.id, contactId: m.contactId, score: m.score })),
-    skipDuplicates: true,
-  });
-
-  // Debit only now - a real segment with real matches was built.
-  await spendCredits(userId, "build_segment");
-
-  return { segment, matched: matches.length, eligible: eligibleCount };
 }
 
 /* ----------------------------- Pipelines ---------------------------- */

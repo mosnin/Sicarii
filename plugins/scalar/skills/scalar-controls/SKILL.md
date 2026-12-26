@@ -9,7 +9,8 @@ Confirm the organization, actor, application, exact action, price ceiling and ap
 
 - Use `sales_operations` with hours 1, 6 or 24 to check the workspace. Request detail only when you need the affected project IDs and top tools. This read is unavailable to project-only keys. For your own queue use `sales_work` instead.
 - Investigate unconfirmed sends, unresolved research and failed event delivery before increasing throughput. Latency and success describe observed executions. An accepted call may have put an item on hold. Confirm each result against a receipt.
-- Separate Scalar credits from the Admetos wallet. `get_usage` describes credit prices and balance. `sales_budget` reports Scalar research limits in micro-USD. One USD is 1,000,000 micro-USD. Check the effective wallet, remaining project authority and current quote independently.
+- Use `get_balance` for wallet mode and exact available micro-USD. Ask `get_usage` once for prices. One Scalar credit is 10,000 micro-USD or 10 Admetos credits. `sales_budget` is a separate research ceiling. Verify the quote, agent grant and task limit.
+- After an interruption use `get_balance` with `recent: 3` for your receipts. Follow its cursor only if needed. A reservation is pending. Paid needs a ledger ID. A release costs zero. Reconcile Treg against the research receipt separately. Never substitute a local wallet.
 - Describe an action before using it. A read of external data may cost money. A plan, project lease, role or positive balance never grants payment authority.
 - For a permitted Treg call, use `sales_prospects` with a stable requestKey and explicit maxCostMicros. Keep the operation ID, input reference, ceiling, actual amount and receipt. Reuse the same request only after confirming retry safety.
 - While approval is pending use `admetos_approval` with the original ID and wait for the designated reviewers. Never self-approve or bypass a policy via a direct connection.

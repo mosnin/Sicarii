@@ -20,7 +20,7 @@ import { checkOutreach, eligibleContacts, outreachHistory } from "@/lib/outreach
 import { prisma } from "@/lib/prisma";
 import { Prisma, type BreakupDraftStatus, type ContactStatus, type ConversationStatus } from "@/generated/prisma/client";
 import { OpError, clampListLimit } from "@/lib/crm-operations";
-import { ensureCredits, spendCredits } from "@/lib/credits";
+import { withCredits } from "@/lib/credits";
 import { isSecretBoxConfigured } from "@/lib/outreach/secret-box";
 
 const MODEL = process.env.OPENAI_BREAKUP_MODEL ?? "gpt-5-mini";
@@ -190,68 +190,69 @@ export async function generateBreakupDraft(
 
   // Gate before the paid OpenAI call; debit below only on a successful,
   // persisted draft (never charge a miss).
-  await ensureCredits(userId, "breakup_draft");
+  return withCredits(userId, "breakup_draft", async (pay) => {
 
-  const history = await groundingHistory(contactId);
-  const historyText = formatHistoryForPrompt(history);
-  const staleFor = contact.lastContactedAt
-    ? Math.floor((Date.now() - contact.lastContactedAt.getTime()) / (24 * 60 * 60 * 1000))
-    : null;
+    const history = await groundingHistory(contactId);
+    const historyText = formatHistoryForPrompt(history);
+    const staleFor = contact.lastContactedAt
+      ? Math.floor((Date.now() - contact.lastContactedAt.getTime()) / (24 * 60 * 60 * 1000))
+      : null;
 
-  const { object: draft } = await generateObject({
-    model: openai(MODEL),
-    schema: draftSchema,
-    prompt: `You are Scalar's outreach agent, writing a "breakup" email for a stalled sales conversation. A breakup email is a polite pattern-interrupt: something like "I'll assume the timing isn't right and I'll close this out on my end - if that's wrong, just let me know" - it should sound human, brief, and low-pressure, never desperate or pushy.
+    const { object: draft } = await generateObject({
+      model: openai(MODEL),
+      schema: draftSchema,
+      prompt: `You are Scalar's outreach agent, writing a "breakup" email for a stalled sales conversation. A breakup email is a polite pattern-interrupt: something like "I'll assume the timing isn't right and I'll close this out on my end - if that's wrong, just let me know" - it should sound human, brief, and low-pressure, never desperate or pushy.
 
-HARD RULE: ground the email ONLY in the real stored history below. Never invent facts, meetings, promises, product names, or details that are not present in the history or the contact record. If the history is sparse, write a short, general breakup email rather than inventing specifics. Prefer omitting a detail over guessing it.
+  HARD RULE: ground the email ONLY in the real stored history below. Never invent facts, meetings, promises, product names, or details that are not present in the history or the contact record. If the history is sparse, write a short, general breakup email rather than inventing specifics. Prefer omitting a detail over guessing it.
 
-Contact: ${contact.name ?? "(no name on file)"}${contact.title ? `, ${contact.title}` : ""}${contact.company ? ` at ${contact.company}` : ""}
-Contact status: ${contact.status}
-Days since last contact: ${staleFor ?? "unknown"}
+  Contact: ${contact.name ?? "(no name on file)"}${contact.title ? `, ${contact.title}` : ""}${contact.company ? ` at ${contact.company}` : ""}
+  Contact status: ${contact.status}
+  Days since last contact: ${staleFor ?? "unknown"}
 
-Stored history with this contact (most recent first):
-${historyText}
+  Stored history with this contact (most recent first):
+  ${historyText}
 
-Write a short, specific, non-generic breakup email (subject + body) grounded in the above. Sign off simply (no invented sender name unless one appears in the history).`,
+  Write a short, specific, non-generic breakup email (subject + body) grounded in the above. Sign off simply (no invented sender name unless one appears in the history).`,
+    });
+
+    const generatedFrom = {
+      staleDays: staleFor,
+      lastContactedAt: contact.lastContactedAt ? contact.lastContactedAt.toISOString() : null,
+      contactStatus: contact.status,
+      reasoning: draft.reasoning,
+      groundedIn: {
+        activityIds: history.activities.map((a) => a.id),
+        emailIds: history.emails.map((e) => e.id),
+        socialMessageIds: history.socialMessages.map((s) => s.id),
+      },
+      model: MODEL,
+      generatedAt: new Date().toISOString(),
+    } satisfies Prisma.InputJsonValue;
+
+    const created = await prisma.breakupDraft.create({
+      data: {
+        userId,
+        contactId,
+        status: "PENDING",
+        subject: draft.subject,
+        body: draft.body,
+        generatedFrom,
+      },
+    });
+
+    // Debit only after the draft is generated AND persisted.
+    await pay({ ref: contactId });
+
+    return {
+      id: created.id,
+      contactId: created.contactId,
+      status: created.status,
+      subject: created.subject,
+      body: created.body,
+      createdAt: created.createdAt,
+      alreadyExisted: false,
+    };
   });
-
-  const generatedFrom = {
-    staleDays: staleFor,
-    lastContactedAt: contact.lastContactedAt ? contact.lastContactedAt.toISOString() : null,
-    contactStatus: contact.status,
-    reasoning: draft.reasoning,
-    groundedIn: {
-      activityIds: history.activities.map((a) => a.id),
-      emailIds: history.emails.map((e) => e.id),
-      socialMessageIds: history.socialMessages.map((s) => s.id),
-    },
-    model: MODEL,
-    generatedAt: new Date().toISOString(),
-  } satisfies Prisma.InputJsonValue;
-
-  const created = await prisma.breakupDraft.create({
-    data: {
-      userId,
-      contactId,
-      status: "PENDING",
-      subject: draft.subject,
-      body: draft.body,
-      generatedFrom,
-    },
-  });
-
-  // Debit only after the draft is generated AND persisted.
-  await spendCredits(userId, "breakup_draft", { ref: contactId });
-
-  return {
-    id: created.id,
-    contactId: created.contactId,
-    status: created.status,
-    subject: created.subject,
-    body: created.body,
-    createdAt: created.createdAt,
-    alreadyExisted: false,
-  };
 }
 
 export interface DraftBreakupsResult {

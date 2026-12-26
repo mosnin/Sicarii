@@ -1,51 +1,43 @@
 import Link from "next/link";
-import { FloatIn } from "@/components/ui/float-in";
-import { Button } from "@/components/ui/button";
 import { AutopilotPlanCard } from "@/components/dashboard/autopilot-plan-card";
-import { getDbUser } from "@/lib/server-user";
+import { Button } from "@/components/ui/button";
+import { getAuthContext } from "@/lib/auth-utils";
 import { listAutopilotPlans } from "@/lib/autopilot-operations";
 
 export const dynamic = "force-dynamic";
 
-// Server component: reads plans through the ops layer directly (no client
-// fetch-on-mount round trip). The Approve/Pause buttons live in the client
-// sub-component below and refresh this page's data via router.refresh().
 export default async function AutopilotPage() {
-  const user = await getDbUser();
-  const plans = user ? await listAutopilotPlans(user.id) : [];
-
+  const { account, workspaceRole } = await getAuthContext();
+  const admin = workspaceRole === "admin";
+  const plans = await listAutopilotPlans(account.id);
   return (
     <div className="space-y-5">
-      <FloatIn>
-        <div className="relative overflow-hidden rounded-[8px] border border-border bg-card">
-          <div className="relative z-10 px-4 py-6 sm:px-6 sm:py-8">
-            <p className="text-xs font-medium text-primary/80">Scalar // Autopilot</p>
-            <h1 className="mt-1 text-2xl font-semibold text-foreground">Autopilot</h1>
-            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Scalar proposes a spend budget up front, split across discovery,
-              enrichment, and outreach. Approve it once and it runs unsupervised
-              on a schedule, hard-stopping cleanly at the cap instead of
-              surprising you with an out-of-credits error mid-task.
-            </p>
-          </div>
-        </div>
-      </FloatIn>
-
-      {plans.length === 0 ? (
-        <div className="rounded-[8px] border border-dashed border-border p-8 text-center">
-          <p className="text-sm font-medium text-foreground">No autopilot plans yet</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Ask Scalar to propose a weekly budget for discovery and enrichment,
-            then approve it here.
-          </p>
-          <Button asChild size="sm" className="mt-4">
-            <Link href="/agent">Talk to Scalar</Link>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+        <h1 className="text-xl font-semibold">Autopilot</h1>
+        <div className="flex gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link href="/settings?tab=wallet">Wallet</Link>
           </Button>
+          <Button asChild size="sm">
+            <Link href="/agent">Ask for a plan</Link>
+          </Button>
+        </div>
+      </div>
+      <p className="max-w-2xl text-sm leading-5 text-fg-secondary">
+        Admins approve recurring budgets for discovery and enrichment. Anyone in the workspace can pause a
+        plan. Each paid step reserves credits first. Outreach steps flag follow-ups for review.
+      </p>
+      {!plans.length ? (
+        <div className="border-y border-border py-5 text-sm">
+          <p className="font-medium">No plans yet</p>
+          <p className="mt-1 text-fg-secondary">
+            Give Scalar a target market, a budget and a schedule to create a proposal.
+          </p>
         </div>
       ) : (
         <div className="space-y-2">
-          {plans.map((p, i) => (
-            <AutopilotPlanCard key={p.id} plan={p} delay={i * 0.05} />
+          {plans.map((p) => (
+            <AutopilotPlanCard key={p.id} plan={p} admin={admin} />
           ))}
         </div>
       )}

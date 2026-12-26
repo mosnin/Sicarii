@@ -80,9 +80,7 @@ import {
   requireNormalized,
 } from "@/lib/agent-enums";
 import {
-  spendCredits,
-  ensureCredits,
-  getBilling,
+  withCredits, getBilling,
   addCredits,
   alreadyCredited,
   applyPlan,
@@ -91,6 +89,8 @@ import {
   CREDIT_COSTS,
   type PaidPlanName,
 } from "@/lib/credits";
+import { agentBalance,receiptOptions } from "@/lib/wallet/status";
+import { beginFunding,closeFunding,noPlans,purchaseMode,topUpChallenge } from "@/lib/wallet/fund";
 import { storeMemory, recallMemory } from "@/lib/memory";
 import { getProvenanceMap } from "@/lib/provenance";
 import { verifyEntity } from "@/lib/enrich/verified-entity";
@@ -155,6 +155,7 @@ async function buyCreditsViaMcp(
   credits: number,
   xPayment?: string,
 ): Promise<unknown> {
+  if(await purchaseMode(userId)==="admetos")return topUpChallenge(userId,credits,xPayment!==undefined);
   if (!isX402Configured()) throw new OpError("Agent payments are not configured yet.", 501);
   const priceUsd = Math.round(credits * USD_PER_CREDIT * 100) / 100;
   const requirements = buildRequirements({
@@ -181,12 +182,17 @@ async function buyCreditsViaMcp(
   if (!ref) throw new OpError("Payment payload missing nonce - cannot process idempotently.", 400);
   const prior = await alreadyCredited(userId, ref);
   if (prior !== null) return { step: "settled", credited: 0, balance: prior, duplicate: true };
+  const funding=await beginFunding(userId,"x402",ref);
   const settled = await settlePayment(payload, requirements);
-  if (!settled.ok) throw new OpError(`Settlement failed: ${settled.reason}`, 402);
+  if (!settled.ok){
+    await closeFunding(userId,funding.id,"x402");
+    throw new OpError("The payment provider declined settlement.",402);
+  }
   const balance = await grantAfterSettle(
     () => addCredits(userId, credits, { action: "topup_x402", ref }),
     { transaction: settled.transaction, userId, ref, amount: String(credits) },
   );
+  await closeFunding(userId,funding.id,"x402");
   return { step: "settled", credited: credits, balance, network: x402Network(), transaction: settled.transaction };
 }
 
@@ -195,6 +201,7 @@ async function buyPlanViaMcp(
   plan: PaidPlanName,
   xPayment?: string,
 ): Promise<unknown> {
+  if(await purchaseMode(userId)==="admetos")throw noPlans();
   if (!isX402Configured()) throw new OpError("Agent payments are not configured yet.", 501);
   const requirements = buildRequirements({
     priceUsd: PLAN_USD[plan],
@@ -221,12 +228,17 @@ async function buyPlanViaMcp(
   if (!ref) throw new OpError("Payment payload missing nonce - cannot process idempotently.", 400);
   const seen = await alreadyCredited(userId, ref);
   if (seen !== null) return { step: "settled", plan, duplicate: true };
+  const funding=await beginFunding(userId,"x402",ref);
   const settled = await settlePayment(payload, requirements);
-  if (!settled.ok) throw new OpError(`Settlement failed: ${settled.reason}`, 402);
+  if (!settled.ok){
+    await closeFunding(userId,funding.id,"x402");
+    throw new OpError("The payment provider declined settlement.",402);
+  }
   await grantAfterSettle(
     () => applyPlan(userId, plan, { ref }),
     { transaction: settled.transaction, userId, ref, amount: `plan:${plan}` },
   );
+  await closeFunding(userId,funding.id,"x402");
   return { step: "settled", plan, credits: PLANS[plan].credits, period: "30 days", network: x402Network(), transaction: settled.transaction };
 }
 
@@ -700,14 +712,15 @@ const createProfileHandler = (profile: KeyProfile) => createMcpHandler(
         gated(extra, "search_web", 30, async (userId) => {
           if (!isTavilyConfigured())
             throw new OpError("Web search is not configured (TAVILY_API_KEY missing).", 501);
-          await ensureCredits(userId, "web_search");
-          const results = await tavilySearch(query, { maxResults });
-          // Debit only after the search succeeded AND returned something - a
-          // dry search is free, same policy as every other metered tool.
-          // (enrich/find tools debit inside the shared ops layer - never
-          // double-charge here.)
-          if (results.length > 0) await spendCredits(userId, "web_search");
-          return results;
+          return withCredits(userId, "web_search", async (pay) => {
+            const results = await tavilySearch(query, { maxResults });
+            // Debit only after the search succeeded AND returned something - a
+            // dry search is free, same policy as every other metered tool.
+            // (enrich/find tools debit inside the shared ops layer - never
+            // double-charge here.)
+            if (results.length > 0) await pay();
+            return results;
+          });
         }),
     );
 
@@ -1098,42 +1111,41 @@ const createProfileHandler = (profile: KeyProfile) => createMcpHandler(
     /* --------------------------- Billing -------------------------- */
     server.tool(
       "get_balance",
-      "Your current Scalar usage balance: credits remaining, plan, and when the meter next resets. Free and read-only. Call it at the start of a session and after an insufficient_credits error.",
-      {},
+      "Current wallet, whole Scalar credits available, exact microdollars held and available, plan and reset. One Scalar credit equals 10 Admetos credits. Free.",
+      receiptOptions,
       { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      async (_args, extra) =>
+      async (opts, extra) =>
         run(async () => {
-          const b = await getBilling(userIdFrom(extra));
-          return { ...b, usdPerCredit: USD_PER_CREDIT, paymentsConfigured: isX402Configured() };
+          const b = await agentBalance(userIdFrom(extra),opts);
+          return { ...b, usdPerCredit: USD_PER_CREDIT, paymentsConfigured: b.wallet==="admetos"?null:isX402Configured() };
         }),
     );
     server.tool(
       "get_usage",
-      "The Scalar price list: how many credits each metered action costs, the plans you can buy, top-up limits, and your current balance. Free and read-only. Use it to plan spend and pick what to buy when low.",
+      "Current wallet, exact balance, prices in Scalar credits, purchase limits and available plans. Free. The shared wallet is priced in microdollars.",
       {},
       { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       async (_args, extra) =>
         run(async () => {
           const b = await getBilling(userIdFrom(extra));
           return {
-            creditsRemaining: b.creditsRemaining,
-            plan: b.plan,
+            ...b,
             usdPerCredit: USD_PER_CREDIT,
             actionCosts: CREDIT_COSTS,
-            plans: (Object.keys(PLAN_USD) as PaidPlanName[]).map((plan) => ({
+            plans:b.wallet==="admetos"?[]:(Object.keys(PLAN_USD) as PaidPlanName[]).map((plan) => ({
               plan,
               usd: PLAN_USD[plan],
               credits: PLANS[plan].credits,
               period: "30 days",
             })),
             topUp: { minCredits: 100, maxCredits: 100000 },
-            paymentsConfigured: isX402Configured(),
+            paymentsConfigured:b.wallet==="admetos"?null:isX402Configured(),
           };
         }),
     );
     server.tool(
       "buy_credits",
-      "Buy more Scalar usage credits with USDC over x402 (pay as you go, $0.01 per credit). TWO STEPS: (1) call with { credits } and NO xPayment to get a quote (the payment requirements); (2) have your x402 client sign a USDC payment for those requirements and call again with the same { credits } plus xPayment set to the base64 X-PAYMENT header. Returns the new balance. Call this when a tool returns insufficient_credits, then retry the failed call. Safe to retry: a settled payment is never charged twice (idempotent on the on-chain nonce).",
+      "Request authorized funding in Scalar credits ($0.01 each). For Admetos, pay only the resource of the returned x402 challenge with an authorized client. Never pass that payment to Scalar. For local wallets, request a quote then repeat with the same credits and signed xPayment. Check balance after payment. No blind retries.",
       { credits: z.number().int().min(100).max(100000).default(1000), xPayment: z.string().optional() },
       { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       async ({ credits, xPayment }, extra) =>
@@ -1141,7 +1153,7 @@ const createProfileHandler = (profile: KeyProfile) => createMcpHandler(
     );
     server.tool(
       "buy_plan",
-      "Buy a Scalar plan for 30 days with USDC over x402 (starter, pro, or business; cheaper per credit than top-ups for sustained work). TWO STEPS: (1) call with { plan } and NO xPayment for a quote; (2) sign the USDC payment with your x402 client and call again with the same { plan } plus xPayment (base64 X-PAYMENT). Activates the plan and refills credits to its allotment. Idempotent on the on-chain nonce; not recurring (re-buy after 30 days).",
+      "Local wallets only. Request a 30-day plan quote then, with authorization, repeat with the same plan and signed xPayment. No automatic renewal.",
       { plan: z.enum(["starter", "pro", "business", "team"]), xPayment: z.string().optional() },
       { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       async ({ plan, xPayment }, extra) =>

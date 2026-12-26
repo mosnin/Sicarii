@@ -1217,7 +1217,7 @@
       "name": "build_smart_segment"
     },
     {
-      "description": "Buy more Scalar usage credits with USDC over x402 (pay as you go, $0.01 per credit). TWO STEPS: (1) call with { credits } and NO xPayment to get a quote (the payment requirements); (2) have your x402 client sign a USDC payment for those requirements and call again with the same { credits } plus xPayment set to the base64 X-PAYMENT header. Returns the new balance. Call this when a tool returns insufficient_credits, then retry the failed call. Safe to retry: a settled payment is never charged twice (idempotent on the on-chain nonce).",
+      "description": "Request authorized funding in Scalar credits ($0.01 each). For Admetos, pay only the resource of the returned x402 challenge with an authorized client. Never pass that payment to Scalar. For local wallets, request a quote then repeat with the same credits and signed xPayment. Check balance after payment. No blind retries.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
@@ -1236,7 +1236,7 @@
       "name": "buy_credits"
     },
     {
-      "description": "Buy a Scalar plan for 30 days with USDC over x402 (starter, pro, or business; cheaper per credit than top-ups for sustained work). TWO STEPS: (1) call with { plan } and NO xPayment for a quote; (2) sign the USDC payment with your x402 client and call again with the same { plan } plus xPayment (base64 X-PAYMENT). Activates the plan and refills credits to its allotment. Idempotent on the on-chain nonce; not recurring (re-buy after 30 days).",
+      "description": "Local wallets only. Request a 30-day plan quote then, with authorization, repeat with the same plan and signed xPayment. No automatic renewal.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
@@ -2123,10 +2123,22 @@
       "name": "get_autopilot_status"
     },
     {
-      "description": "Your current Scalar usage balance: credits remaining, plan, and when the meter next resets. Free and read-only. Call it at the start of a session and after an insufficient_credits error.",
+      "description": "Current wallet, whole Scalar credits available, exact microdollars held and available, plan and reset. One Scalar credit equals 10 Admetos credits. Free.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "properties": {},
+        "properties": {
+          "before": {
+            "description": "Use the returned cursor with recent.",
+            "maxLength": 80,
+            "type": "string"
+          },
+          "recent": {
+            "description": "Own charge receipts (default none).",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "name": "get_balance"
@@ -2373,7 +2385,7 @@
       "name": "get_swarm_run"
     },
     {
-      "description": "The Scalar price list: how many credits each metered action costs, the plans you can buy, top-up limits, and your current balance. Free and read-only. Use it to plan spend and pick what to buy when low.",
+      "description": "Current wallet, exact balance, prices in Scalar credits, purchase limits and available plans. Free. The shared wallet is priced in microdollars.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {},

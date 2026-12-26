@@ -38,9 +38,10 @@ export interface ToolDeclaration {
   observe?: ToolCallTemplate;
 }
 
-const tools = (effect: ToolEffect, names: string[]): ToolDeclaration[] => names.map((name) => ({ name, effect }));
+const tools = (effect: ToolEffect, names: string[]): ToolDeclaration[] =>
+  names.map((name) => ({ name, effect }));
 
-export const SCALAR_MCP_TOOLS: readonly ToolDeclaration[] = [
+const base: readonly ToolDeclaration[] = [
   ...tools("read", [
     "list_entities",
     "get_entity",
@@ -149,8 +150,39 @@ export const SCALAR_MCP_TOOLS: readonly ToolDeclaration[] = [
   { name: "buy_plan", effect: "external", areas: ["billing"] },
 ];
 
+// Conditional provider calls still require the spending policy. The gateway
+// makes its approval decision before any untrusted tool arguments are run.
+const metered = new Set([
+  "remember",
+  "enrich_entity",
+  "enrich_contact",
+  "find_socials",
+  "search_web",
+  "find_companies",
+  "maps_leads",
+  "swarm_discover",
+  "extract_contact_details",
+  "google_search",
+  "build_smart_segment",
+  "place_call",
+  "draft_breakups",
+  "detect_signals",
+  "add_lead",
+  "draft_reply",
+  "write_email",
+  "suggest_offers",
+  "preview_email",
+  "draft_mention_reply",
+  "verify_email",
+]);
+export const SCALAR_MCP_TOOLS: readonly ToolDeclaration[] = base.map((t) =>
+  metered.has(t.name) ? { ...t, areas: ["billing"] } : t,
+);
+
 /** Tools an Admetos token with `context:read` alone may call. */
-export const READ_TOOLS: ReadonlySet<string> = new Set(SCALAR_MCP_TOOLS.filter((t) => t.effect === "read").map((t) => t.name));
+export const READ_TOOLS: ReadonlySet<string> = new Set(
+  SCALAR_MCP_TOOLS.filter((t) => t.effect === "read").map((t) => t.name),
+);
 
 /** Tools that spend money (credits, a plan, the Admetos wallet): a workspace admin's, as checkout is in the app. */
 export const BILLING_TOOLS: ReadonlySet<string> = new Set(

@@ -88,7 +88,7 @@ export interface SchedulerReport {
   tenantsCapped: string[];
 }
 
-/** One scheduler pass. Safe to run concurrently with itself only under the Inngest concurrency limit of 1. */
+/** The per-tenant cap applies to this pass. Reservations also fence each enrollment step. */
 export async function runCampaignScheduler(now = new Date()): Promise<SchedulerReport> {
   const report: SchedulerReport = { scanned: 0, written: 0, completed: 0, stopped: 0, unusable: 0, waiting: 0, errors: 0, tenantsCapped: [] };
 
@@ -158,7 +158,7 @@ export async function runCampaignScheduler(now = new Date()): Promise<SchedulerR
       }
       draftsByTenant.set(e.userId, count + 1);
 
-      const res = await writeStepForEnrollment(e.userId, e.id, { step: next.step, notBefore: next.notBefore, settings });
+      const res = await writeStepForEnrollment(e.userId, e.id, { step: next.step, scheduled:true, notBefore: next.notBefore, settings });
       if (res.status === "written") report.written++;
       else if (res.status === "stopped") report.stopped++;
       else if (res.status === "unusable") report.unusable++;
@@ -169,8 +169,9 @@ export async function runCampaignScheduler(now = new Date()): Promise<SchedulerR
         outOfCredits.add(e.userId);
         continue;
       }
+      if(err instanceof OpError && err.status===409) { report.waiting++; continue; }
       report.errors++;
-      console.error("campaign scheduler: enrollment failed", e.id, err);
+      console.error("campaign scheduler: enrollment failed", e.id, err instanceof OpError?err.status:500);
     }
   }
   return report;

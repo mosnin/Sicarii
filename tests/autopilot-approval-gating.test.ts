@@ -1,14 +1,4 @@
-// Approval gating: an agent (holding only an API key) must never be able to
-// approve its own autopilot plan - only a human, from a Clerk session. There
-// is no MCP tool for approval at all (grepped below), and the REST route only
-// resolves the caller via getAuthenticatedUser(), which src/lib/auth-utils.ts
-// implements strictly from the Clerk session cookie (auth() from
-// @clerk/nextjs/server) with NO Authorization: Bearer / API-key fallback -
-// unlike resolveRequestUser(), which routes like x402 payments use
-// specifically because BOTH humans and agents may call them. Mirrors the
-// source-inspection style of the "does not debit credits before..." test in
-// tests/credits.test.ts.
-
+// A signed-in Admetos admin must approve before a plan can spend.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
@@ -20,7 +10,8 @@ function read(relPath: string): string {
 describe("autopilot approval is human-only", () => {
   it("the approve route resolves the caller ONLY via the session-gated helper, never a bearer/API-key path", () => {
     const route = read("src/app/api/autopilot-plans/[id]/approve/route.ts");
-    expect(route).toContain("getAuthenticatedUser");
+    expect(route).toContain("getWorkspaceAdmin()");
+    expect(route).toContain("id: actor.id");
     expect(route).not.toContain("resolveRequestUser");
     expect(route).not.toContain("authenticateApiKey");
     expect(route).not.toContain("bearerFromRequest");
@@ -29,7 +20,7 @@ describe("autopilot approval is human-only", () => {
   it("getAuthenticatedUser itself has no Authorization/Bearer fallback (it is Admetos-session-only)", () => {
     const authUtils = read("src/lib/auth-utils.ts");
     // getAuthContext (which getAuthenticatedUser wraps) must resolve strictly
-    // from auth() (the Clerk session). If a bearer/API-key path were ever
+    // from auth() (the Admetos session). If a bearer/API-key path were ever
     // added to this helper, every route built on it - including approve -
     // would silently become agent-callable. Guard the invariant at its
     // source: isolate just the getAuthContext function body (up to the next

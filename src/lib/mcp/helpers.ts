@@ -8,6 +8,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { withResearchCaller } from "@/lib/sales/research-ledger";
 import { withActingAgent } from "@/lib/admetos/corrections";
 import { isX402Configured, topUpHint } from "@/lib/x402";
+import { BillingError } from "@/lib/wallet/client";
 import { OpError } from "@/lib/op-error";
 
 export type McpExtra = { authInfo?: AuthInfo };
@@ -43,6 +44,7 @@ export function actorFrom(extra: { authInfo?: AuthInfo }): { id: string; label: 
 // the failure is "out of credits" (402) and agent payments are configured, so a
 // connected agent can pay its own way and retry instead of stalling.
 export function opErrorMessage(e: OpError): string {
+  if (e.status === 402 && e instanceof BillingError && e.payment) return JSON.stringify(e.payment);
   if (e.status === 402 && e.wallet === "admetos") {
     return JSON.stringify({
       error: "admetos_wallet_refused",

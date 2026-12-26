@@ -26,12 +26,13 @@ import { TextingSection } from "@/components/settings/texting";
 import { SignalsSection } from "@/components/settings/signals";
 import { getAuthContextOrNull } from "@/lib/auth-utils";
 import { isAdmetosEnabled, siteOrigin } from "@/lib/admetos/config";
-import { getBilling } from "@/lib/credits";
+import { displayBalance } from "@/lib/wallet/status";
+import { WalletSettings } from "@/components/settings/wallet";
 import { getOutreachSettings } from "@/lib/outreach/settings";
 
 export const dynamic = "force-dynamic";
 
-const PAID_PLANS = ["starter", "pro", "business"];
+const PAID_PLANS = ["starter", "pro", "business","team"];
 
 /** Twenty settings section: a heading and a muted description over a bordered
  *  panel. Purely presentational. */
@@ -105,6 +106,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     );
   } else
     switch (tab) {
+      case "wallet":
+        body=<WalletSettings/>;
+        break;
       case "inboxes":
         body = (
           <InboxesSection
@@ -183,7 +187,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         break;
       default: {
         const personName = [person?.firstName, person?.lastName].filter(Boolean).join(" ");
-        const billing = user ? await getBilling(user.id) : null;
+        const billing = user ? await displayBalance(user.id) : null;
         const planLabel = billing ? billing.plan.charAt(0).toUpperCase() + billing.plan.slice(1) : null;
         body = (
           <div className="space-y-8">
@@ -236,27 +240,24 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
             <SettingsSection
               title="Billing"
-              description="Your plan and credit meter. Credits are spent only when an agent pulls real data from the outside world; CRM reads and writes are free, and a miss is never charged."
+              description="Basic CRM reads and edits are free. Paid lookups reserve their maximum cost before starting."
               flush
             >
               <div className="divide-y divide-border">
-                <FieldRow label="Plan">{planLabel ?? "Free"}</FieldRow>
+                <FieldRow label="Plan">{planLabel ?? user?.plan ?? "Unavailable"}</FieldRow>
                 <FieldRow label="Credits remaining">
                   <span className="font-medium tabular-nums text-primary">
-                    {billing ? billing.creditsRemaining.toLocaleString() : "0"}
+                    {billing ? billing.creditsRemaining.toLocaleString("en-US") : user?.walletState==="frozen"?"Frozen":"Unavailable"}
                   </span>
                 </FieldRow>
-                <FieldRow label="Resets">
-                  {billing?.creditsResetAt
-                    ? new Date(billing.creditsResetAt).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })
-                    : "On your first metered action"}
+                <FieldRow label="Wallet">
+                  <Link className="underline" href="/settings?tab=wallet">{user?.walletState==="shared"?"Admetos balance and receipts":"Balance and receipts"}</Link>
                 </FieldRow>
+                {billing?.creditsResetAt&&<FieldRow label="Resets">
+                  {billing.creditsResetAt.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}
+                </FieldRow>}
               </div>
-              {admin && billing && !PAID_PLANS.includes(billing.plan) && (
+              {admin && billing?.wallet==="local" && !PAID_PLANS.includes(billing.plan) && (
                 <div className="border-t border-border p-3">
                   <p className="mb-3 text-sm text-fg-tertiary">
                     Upgrade for a bigger monthly allotment and scheduled monitors.

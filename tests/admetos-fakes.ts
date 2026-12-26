@@ -406,7 +406,7 @@ export class FakeDb {
 
   client(): PrismaClient {
     const api = {
-      user: this.table("users", [["id"], ["clerkId"]], { accountType: "user", workspaceName: null }),
+      user: this.table("users", [["id"], ["clerkId"]], { accountType: "user", workspaceName: null,walletState:"local",reservedCredits:0 }),
       admetosIdentity: this.table("identities", [["issuer", "subject"], ["userId", "issuer"]]),
       admetosWorkspace: this.table("workspaces", [["issuer", "orgId"], ["workspaceId"]]),
       teamMember: this.table("members", [["workspaceId", "userId"]]),

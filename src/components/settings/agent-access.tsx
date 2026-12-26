@@ -112,16 +112,16 @@ export function AgentAccessSection({ admin }: { admin: boolean }) {
                 />
               </div>
             </Row>
-            <Row label="Agents may buy credits" hint={d.mayBuy ? "On" : "Off"}>
+            <Row label="Allow agent spending" hint={d.mayBuy ? "On" : "Off"}>
               <div className="flex items-start justify-between gap-3">
                 <p className="text-sm text-fg-secondary">
-                  Allow eligible agents to buy credits or a plan with USDC. Admetos policy and research limits
-                  still apply.
+                  Allow paid lookups, drafts, agent purchases and scheduled shared wallet charges.
+                  Admetos approvals and budget limits still apply.
                 </p>
                 <Switch
                   disabled={disabled || !d.enabled}
                   checked={d.mayBuy}
-                  aria-label="Agents may buy credits"
+                  aria-label="Allow agent spending"
                   aria-busy={busy === "mayBuy"}
                   onCheckedChange={(next) => void set({ mayBuy: next }, "mayBuy")}
                 />

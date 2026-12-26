@@ -17,7 +17,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
-import { ensureCredits, spendCredits, type CreditAction } from "@/lib/credits";
+import { withCredits, type CreditAction } from "@/lib/credits";
 import { bouncerVerify, isBouncerConfigured, type EmailVerdict } from "@/lib/providers/bouncer";
 import { recordProvenance, CONFIDENCE } from "@/lib/provenance";
 import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
@@ -91,56 +91,57 @@ export async function verifyEmail(userId: string, contactId: string) {
   if (!address) throw new OpError("This contact has no email or guessed email to verify.", 400);
   if (!isBouncerConfigured()) throw new OpError("Email verification is not configured (set BOUNCER_API_KEY).", 501);
 
-  await ensureCredits(userId, VERIFY_CREDIT_ACTION);
-  const verdict = await bouncerVerify(address);
-  const status = statusFromVerdict(verdict);
-  if (!status) {
-    // No definite answer: nothing changes and nothing is charged.
-    return { contactId, address, status: contact.emailStatus ?? null, verdict, charged: false, message: "The verifier could not give a definite answer. Try again later." };
-  }
-
-  const now = new Date();
-  let result: { email: string | null; emailStatus: string | null; promoted: boolean };
-  if (guess) {
-    const enrichment = asObject(contact.enrichment);
-    if (status === "verified") {
-      // The guess is real: promote it to the record's email.
-      enrichment.emailGuess = { ...guess, checkedAt: now.toISOString() };
-      await withEvents(
-        (tx) =>
-          tx.contact.update({
-            where: { id: contactId },
-            data: { email: address, emailStatus: "verified", emailCheckedAt: now, enrichment: enrichment as Prisma.InputJsonValue },
-          }),
-        (tx, _c, cfg) => queueContactEvent(tx, cfg, contactId, "contact.updated"),
-        prisma,
-      );
-      await recordProvenance({ recordType: "contact", recordId: contactId, field: "email", source: "bouncer", confidence: CONFIDENCE.bouncer, value: address });
-      result = { email: address, emailStatus: "verified", promoted: true };
-    } else if (status === "risky") {
-      enrichment.emailGuess = { ...guess, risky: true, checkedAt: now.toISOString() };
-      await prisma.contact.update({ where: { id: contactId }, data: { emailStatus: "guess", emailCheckedAt: now, enrichment: enrichment as Prisma.InputJsonValue } });
-      result = { email: null, emailStatus: "guess", promoted: false };
-    } else {
-      // Invalid guess: drop it so nobody ever sends to it.
-      delete enrichment.emailGuess;
-      enrichment.emailGuessRejected = { address, at: now.toISOString() };
-      await prisma.contact.update({ where: { id: contactId }, data: { emailStatus: null, emailCheckedAt: now, enrichment: enrichment as Prisma.InputJsonValue } });
-      result = { email: null, emailStatus: null, promoted: false };
+  return withCredits(userId, VERIFY_CREDIT_ACTION, async (pay) => {
+    const verdict = await bouncerVerify(address);
+    const status = statusFromVerdict(verdict);
+    if (!status) {
+      // No definite answer: nothing changes and nothing is charged.
+      return { contactId, address, status: contact.emailStatus ?? null, verdict, charged: false, message: "The verifier could not give a definite answer. Try again later." };
     }
-  } else {
-    await prisma.contact.update({ where: { id: contactId }, data: { emailStatus: status, emailCheckedAt: now } });
-    result = { email: address, emailStatus: status, promoted: false };
-  }
 
-  await spendCredits(userId, VERIFY_CREDIT_ACTION, { ref: `verify:${contactId}` });
-  await recordProvenance({ recordType: "contact", recordId: contactId, field: "emailStatus", source: "bouncer", confidence: CONFIDENCE.bouncer, value: status });
-  if (contact.entityId) {
-    // Lazy import: fit-score reads guesses from this module.
-    const { recomputeFit } = await import("@/lib/prospecting/fit-score");
-    await recomputeFit(userId, contact.entityId).catch(() => null);
-  }
-  return { contactId, address, verdict, status, ...result, charged: true };
+    const now = new Date();
+    let result: { email: string | null; emailStatus: string | null; promoted: boolean };
+    if (guess) {
+      const enrichment = asObject(contact.enrichment);
+      if (status === "verified") {
+        // The guess is real: promote it to the record's email.
+        enrichment.emailGuess = { ...guess, checkedAt: now.toISOString() };
+        await withEvents(
+          (tx) =>
+            tx.contact.update({
+              where: { id: contactId },
+              data: { email: address, emailStatus: "verified", emailCheckedAt: now, enrichment: enrichment as Prisma.InputJsonValue },
+            }),
+          (tx, _c, cfg) => queueContactEvent(tx, cfg, contactId, "contact.updated"),
+          prisma,
+        );
+        await recordProvenance({ recordType: "contact", recordId: contactId, field: "email", source: "bouncer", confidence: CONFIDENCE.bouncer, value: address });
+        result = { email: address, emailStatus: "verified", promoted: true };
+      } else if (status === "risky") {
+        enrichment.emailGuess = { ...guess, risky: true, checkedAt: now.toISOString() };
+        await prisma.contact.update({ where: { id: contactId }, data: { emailStatus: "guess", emailCheckedAt: now, enrichment: enrichment as Prisma.InputJsonValue } });
+        result = { email: null, emailStatus: "guess", promoted: false };
+      } else {
+        // Invalid guess: drop it so nobody ever sends to it.
+        delete enrichment.emailGuess;
+        enrichment.emailGuessRejected = { address, at: now.toISOString() };
+        await prisma.contact.update({ where: { id: contactId }, data: { emailStatus: null, emailCheckedAt: now, enrichment: enrichment as Prisma.InputJsonValue } });
+        result = { email: null, emailStatus: null, promoted: false };
+      }
+    } else {
+      await prisma.contact.update({ where: { id: contactId }, data: { emailStatus: status, emailCheckedAt: now } });
+      result = { email: address, emailStatus: status, promoted: false };
+    }
+
+    await pay({ ref: `verify:${contactId}` });
+    await recordProvenance({ recordType: "contact", recordId: contactId, field: "emailStatus", source: "bouncer", confidence: CONFIDENCE.bouncer, value: status });
+    if (contact.entityId) {
+      // Lazy import: fit-score reads guesses from this module.
+      const { recomputeFit } = await import("@/lib/prospecting/fit-score");
+      await recomputeFit(userId, contact.entityId).catch(() => null);
+    }
+    return { contactId, address, verdict, status, ...result, charged: true };
+  });
 }
 
 /**

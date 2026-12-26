@@ -24,7 +24,7 @@ export interface AutopilotPlanCardProps {
     discoveryQuery: string | null;
     pausedReason: string | null;
     lastRunAt: Date | string | null;
-    allocations: { category: Category; allocated: number; spent: number }[];
+    allocations: { category: Category; allocated: number; spent: number;held:number }[];
     runs: {
       id: string;
       category: Category;
@@ -34,6 +34,7 @@ export interface AutopilotPlanCardProps {
       createdAt: Date | string;
     }[];
   };
+  admin:boolean;
   delay?: number;
 }
 
@@ -59,7 +60,7 @@ const STATUS_STYLE: Record<Status, string> = {
 // (active/approved -> paused). Both POST to session-gated REST routes and
 // then router.refresh() the server-rendered parent instead of managing local
 // fetched state here.
-export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
+export function AutopilotPlanCard({ plan, admin, delay = 0 }: AutopilotPlanCardProps) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -79,7 +80,8 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
     };
   }, [approvedNow]);
 
-  const canApprove = plan.status === "draft" || plan.status === "paused" || plan.status === "exhausted";
+  const held=plan.allocations.reduce((n,a)=>n+a.held,0);
+  const canApprove=admin&&held===0&&["draft","paused","exhausted"].includes(plan.status);
   const canPause = plan.status === "active" || plan.status === "approved";
   const totalSpent = plan.allocations.reduce((s, a) => s + a.spent, 0);
 
@@ -109,7 +111,7 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
       transition={{ duration: 0.2, delay }}
     >
       <div className="rounded-[8px] border border-border bg-card">
-        <div className="flex items-start justify-between gap-4 p-3">
+        <div className="flex flex-col justify-between gap-3 p-3 sm:flex-row sm:items-start">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="truncate text-sm font-medium text-foreground">{plan.name}</p>
@@ -135,6 +137,7 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
             )}
             <p className="mt-1 text-xs tabular-nums text-muted-foreground">
               {totalSpent.toLocaleString()} / {plan.totalCredits.toLocaleString()} credits this window
+              {held>0&&` · ${held.toLocaleString()} held`}
               {plan.lastRunAt ? ` · last ran ${new Date(plan.lastRunAt).toLocaleDateString()}` : ""}
             </p>
           </div>
@@ -154,6 +157,7 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
             <button
               type="button"
               onClick={() => setExpanded((e) => !e)}
+              aria-expanded={expanded}
               aria-label="Budget and run history"
               className="inline-flex size-7 items-center justify-center rounded-[4px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
@@ -213,21 +217,22 @@ export function AutopilotPlanCard({ plan, delay = 0 }: AutopilotPlanCardProps) {
   );
 }
 
-function BudgetBar({ allocation }: { allocation: { category: Category; allocated: number; spent: number } }) {
+function BudgetBar({ allocation }: { allocation: { category: Category; allocated: number; spent: number;held:number } }) {
   const pct = allocation.allocated > 0 ? Math.min(100, Math.round((allocation.spent / allocation.allocated) * 100)) : 0;
   return (
     <div>
       <div className="mb-1 flex items-center justify-between text-sm">
         <span className="font-medium text-foreground">{CATEGORY_LABEL[allocation.category]}</span>
         <span className="tabular-nums text-muted-foreground">
-          {allocation.spent.toLocaleString()} / {allocation.allocated.toLocaleString()}
+          {allocation.spent.toLocaleString()} / {allocation.allocated.toLocaleString()}{allocation.held>0&&` · ${allocation.held.toLocaleString()} held`}
         </span>
       </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+      <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
         <div
           className={cn("h-full rounded-full transition-all", pct >= 100 ? "bg-warning" : "bg-primary")}
           style={{ width: `${pct}%` }}
         />
+        {allocation.held>0&&allocation.allocated>0&&<div className="h-full bg-warning" style={{width:`${100*allocation.held/allocation.allocated}%`}}/>}
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { getAuthenticatedUser } from "@/lib/auth-utils";
+import { getAuthenticatedUser,getWorkspaceAdmin } from "@/lib/auth-utils";
 import { prisma } from "@/lib/prisma";
 import { createExaMonitor, deleteExaMonitor, isExaConfigured, exaWebhookToken } from "@/lib/exa";
 import { planFor } from "@/lib/credits";
@@ -26,7 +26,7 @@ export async function GET() {
 // Registers it with Exa (if configured) and saves locally.
 export async function POST(req: NextRequest) {
   try {
-    const user = await getAuthenticatedUser();
+    const {account:user} = await getWorkspaceAdmin();
     const body = (await req.json().catch(() => null)) as {
       name?: string;
       query?: string;

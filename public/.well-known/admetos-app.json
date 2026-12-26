@@ -27,6 +27,8 @@
       "events:read",
       "context:read",
       "context:write",
+      "wallet:read",
+      "wallet:charge",
       "research:read",
       "research:run",
       "catalog:call"
@@ -203,7 +205,10 @@
       },
       {
         "name": "remember",
-        "effect": "write"
+        "effect": "write",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "log_call",
@@ -251,43 +256,73 @@
       },
       {
         "name": "enrich_entity",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "enrich_contact",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "find_socials",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "search_web",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "find_companies",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "maps_leads",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "swarm_discover",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "extract_contact_details",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "google_search",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "build_smart_segment",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "verify_entity",
@@ -299,7 +334,10 @@
       },
       {
         "name": "place_call",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "sync_call",
@@ -307,7 +345,10 @@
       },
       {
         "name": "draft_breakups",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "research_web",
@@ -370,7 +411,10 @@
           "arguments": {
             "urn": "/arguments/urn"
           }
-        }
+        },
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "save_panel",
@@ -455,11 +499,17 @@
       },
       {
         "name": "add_lead",
-        "effect": "write"
+        "effect": "write",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "draft_reply",
-        "effect": "write"
+        "effect": "write",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "list_campaigns",
@@ -499,15 +549,24 @@
       },
       {
         "name": "write_email",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "suggest_offers",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "preview_email",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "list_meetings",
@@ -563,11 +622,17 @@
       },
       {
         "name": "draft_mention_reply",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "verify_email",
-        "effect": "external"
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
       },
       {
         "name": "guess_email",

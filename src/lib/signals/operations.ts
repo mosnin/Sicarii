@@ -111,14 +111,6 @@ async function defaultGraph(db: Db, userId: string, cfg: BusConfig | null): Prom
   return httpGraphReader(cfg, orgId, deps);
 }
 
-async function defaultCredits() {
-  const { ensureCredits, spendCredits } = await import("@/lib/credits");
-  return {
-    ensure: (userId: string) => ensureCredits(userId, "company_aspect"),
-    spend: (userId: string, ref: string) => spendCredits(userId, "company_aspect", { ref }),
-  };
-}
-
 /** The contact's own activity the Scalar detector reads: the last 180 days, bounded. */
 async function contactActivity(db: Db, contactId: string, since: Date) {
   const [emails, social, calls] = await Promise.all([
@@ -170,7 +162,7 @@ export async function detectSignals(userId: string, urn: string, ports: DetectPo
   const cfg = busConfig();
   const notes: string[] = [];
   const detectors: DetectResult["detectors"] = { scalar: "not_applicable", graph: "off", enrichment: "not_applicable" };
-  const candidates = [];
+  const candidates:Parameters<typeof admit>[1][number][] = [];
 
   if (target.type === "contact") {
     const since = new Date(now.getTime() - 180 * 24 * 60 * 60 * 1000);
@@ -196,24 +188,19 @@ export async function detectSignals(userId: string, urn: string, ports: DetectPo
     notes.push("The Admetos Graph is off: this workspace is not connected to an Admetos org.");
   }
 
-  let enrichmentRan = false;
-  if (target.type === "company") {
-    const source = ports.enrichment !== undefined ? ports.enrichment : exploriumEnrichmentSource();
-    if (!source) {
-      detectors.enrichment = "off";
-      notes.push("The enrichment provider is not configured.");
-    } else if (!target.domain) {
-      detectors.enrichment = "off";
-      notes.push("The company has no domain, so the enrichment provider was not asked.");
-    } else {
-      const credits = ports.credits ?? (await defaultCredits());
-      await credits.ensure(userId);
-      candidates.push(...(await detectFromEnrichment(target, source)));
-      detectors.enrichment = "ran";
-      enrichmentRan = true;
+  const source=target.type==="company"?
+    (ports.enrichment!==undefined?ports.enrichment:exploriumEnrichmentSource()):null;
+  const run=async(charge?:()=>Promise<void>)=>{
+    if(target.type==="company"){
+      if(!source||!target.domain){
+        detectors.enrichment="off";
+        notes.push(!source?"The enrichment provider is not configured.":"The company has no domain, so the enrichment provider was not asked.");
+      }else{
+        if(!charge)throw new OpError("Enrichment spending was not authorized.",403);
+        candidates.push(...(await detectFromEnrichment(target,source)));
+        detectors.enrichment="ran";
+      }
     }
-  }
-
   const keysOf = admit(target, candidates, new Set(), now).map((c) => c.dedupeKey);
   const known = keysOf.length
     ? new Set((await db.signal.findMany({ where: { userId, dedupeKey: { in: keysOf } }, select: { dedupeKey: true } })).map((r) => r.dedupeKey))
@@ -249,11 +236,18 @@ export async function detectSignals(userId: string, urn: string, ports: DetectPo
     db,
   );
 
-  if (enrichmentRan && attached.some((r) => r.detector === "enrichment")) {
-    await (ports.credits ?? (await defaultCredits())).spend(userId, `signals:${target.id}:${now.toISOString()}`);
-  }
-
+  if(charge&&attached.some(r=>r.detector==="enrichment"))await charge();
   return { urn: formatUrn(target.type, target.id), attached: attached.map(signalView), detectors, notes };
+  };
+  if(target.type!=="company"||!source||!target.domain)return run();
+  const ref=`signals:${target.id}:${now.toISOString()}`;
+  const supplied=ports.credits;
+  if(supplied){
+    await supplied.ensure(userId);
+    return run(()=>supplied.spend(userId,ref));
+  }
+  const {withCredits}=await import("@/lib/credits");
+  return withCredits(userId,"company_aspect",pay=>run(()=>pay({ref})));
 }
 
 /** A record's signals, or the tenant's newest, highest first within a day. */

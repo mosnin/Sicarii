@@ -62,10 +62,10 @@ vi.mock("@/lib/prisma", () => {
   };
 });
 
-vi.mock("@/lib/credits", () => ({
-  ensureCredits: vi.fn().mockResolvedValue(undefined),
-  spendCredits: vi.fn().mockResolvedValue(undefined),
-}));
+vi.mock("@/lib/credits", async () => {
+  const f=(await import("./wallet-doubles")).fakeCredits;
+  return f(vi.fn().mockResolvedValue(undefined),vi.fn().mockResolvedValue(undefined));
+});
 
 vi.mock("ai", () => ({
   generateObject: vi.fn().mockResolvedValue({

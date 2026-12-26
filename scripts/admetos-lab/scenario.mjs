@@ -61,6 +61,8 @@ import { httpMeter } from "../../../apps/research/src/meter.js";
 import { localMail } from "./mail.mjs";
 import { localCatalog } from "./treg.mjs";
 import { testD1 as researchD1 } from "../../../apps/research/test/d1.js";
+import { X402 as testPayments } from "../../../apps/billing/test/harness.js";
+import { mockFacilitator } from "../../../apps/billing/src/x402.js";
 import { testD1 as billingD1 } from "../../../apps/billing/test/d1.js";
 import { createApp as createBilling } from "../../../apps/billing/src/app.js";
 import { importLegacy } from "../../../apps/billing/src/topups.js";
@@ -90,10 +92,10 @@ async function meteredResearch({ install, jwks, accountsFetch }) {
   const billing = createBilling({
     db: bill.d1,
     verify: (token) => billVerifier.verifyAccessToken(token),
-    x402: null,
-    facilitator: null,
+    x402: {...testPayments,publicUrl:billingUrl},
+    facilitator: mockFacilitator(),
     card: null,
-    importApps: [],
+    importApps: ["scalar"],
     operators: [],
   });
   const meter = httpMeter({
@@ -133,7 +135,7 @@ async function meteredResearch({ install, jwks, accountsFetch }) {
     },
   });
   return {
-    catalog,
+    catalog,billing,web:[],
     research,
     read: (orgId) => readWallet(bill.d1, orgId),
     fund: (orgId) =>
@@ -271,6 +273,12 @@ async function launch(w) {
   const router = await listener(async (path, init) => {
     if (path.startsWith("/inbox/") || path.startsWith("/registrar/")) return mail.request(path, init);
     if (path.startsWith("/accounts/")) return w.accountsFetch(ISSUER + path.slice(9), init);
+    if(path.startsWith("/billing/"))return w.economy.billing.request(billingUrl+path.slice(8),init);
+    if(path==="/web/search"){
+      const {query}=JSON.parse(init.body.toString());
+      w.economy.web.push(query);
+      return Response.json({results:query==="known"?[{title:"Fixture",url:"https://example.test",content:"Single result"}]:[]});
+    }
     if (path.startsWith("/events/")) return w.bus.request(eventsUrl + path.slice(7), init);
     if (path.startsWith("/research/")) return w.economy.research.request(researchUrl + path.slice(9), init);
     if (path.startsWith("/collector/")) {
@@ -317,6 +325,8 @@ async function launch(w) {
     SCALAR_REGISTRAR_ACCOUNT: "lab",
     MAIL_OAUTH_STATE_SECRET: key(),
     RESEARCH_URL: researchUrl,
+    ADMETOS_BILLING_URL:billingUrl,
+    TAVILY_API_KEY:"local-only",
     OTEL_EXPORTER_OTLP_ENDPOINT: "https://collector.test",
     OTEL_TRACES_SAMPLER_ARG: "1",
   };
@@ -1166,6 +1176,33 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect(proof.dependents[0].state).toBe("ready");
     expect((await e.read(w.orgId)).balanceMicros).toBe(200000 - 2300);
     log("verified-task", { approvals: 2, providerCalls: 1, unlocked: 1, rawFields: 0, ceilingMicros: 500 });
+    const transfer=action=>seller.post(null,{action,credits:200,confirmed:true},"/api/billing/wallet");
+    expect((await seller.get("/api/billing/wallet")).transfer.enabled).toBe(true);
+    expect(await transfer("freeze")).toMatchObject({status:200});
+    expect((await seller.get("/api/billing/wallet")).mode).toBe("frozen");
+    expect(await transfer("cancel")).toMatchObject({status:200});
+    expect(await transfer("freeze")).toMatchObject({status:200});
+    expect(await transfer("transfer")).toMatchObject({status:200});
+    expect(await transfer("transfer")).toMatchObject({status:200});
+    expect((await e.read(w.orgId)).balanceMicros).toBe(2197700);
+    expect(await tool("get_balance",{})).toMatchObject({wallet:"admetos",creditsRemaining:219,availableMicros:2197700,admetosCredits:2197});
+    const paidHandle=await approve(null,"scalar_search_web",{query:"known"});
+    expect(e.web).toEqual([]);
+    const doneWeb=await follow(paidHandle);
+    expect(doneWeb.result.isError).not.toBe(true);
+    expect((await follow(paidHandle)).result.isError).not.toBe(true);
+    expect(e.web).toEqual(["known"]);
+    expect((await follow(await approve(null,"scalar_search_web",{query:"miss"}))).result.isError).not.toBe(true);
+    expect(e.web).toEqual(["known","miss"]);
+    const afterCharges=await tool("get_balance",{recent:5});
+    expect(afterCharges).toMatchObject({wallet:"admetos",creditsRemaining:217,availableMicros:2177700,heldMicros:0});
+    expect(afterCharges.receipts.items.map(r=>r.state)).toEqual(["released","paid"]);
+    expect(afterCharges.receipts.items[1].ledgerId).toMatch(/^led_/);
+    expect(JSON.stringify(afterCharges.receipts)).not.toMatch(/known|miss|example.test/);
+    const quote=await seller.post(null,{action:"fund",credits:250},"/api/billing/wallet");
+    expect(quote.status).toBe(200);
+    expect((await e.read(w.orgId)).balanceMicros).toBe(2177700);
+    log("shared-wallet",{imported:2000000,imports:1,replays:2,calls:2,charges:1,charged:20000,free:1,held:0,available:2177700});
     const address = { username: "tess", domain: "northwind.test" };
     const req = await tool("sales_request_mailbox", address);
     expect(req.state).toBe("requested");
@@ -1268,6 +1305,10 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       ["PATCH", "/api/keys/missing", { orbColor: "lagoon" }],
       ["DELETE", "/api/keys/missing", {}],
       ["PATCH", "/api/settings", { autoRadar: false }],
+      ["POST", "/api/billing/wallet", {action:"transfer",credits:200,confirmed:true}],
+      ["POST", "/api/billing/wallet", {action:"reconcile",id:req.id}],
+      ["POST", "/api/billing/wallet", {action:"fund",credits:200}],
+      ["POST", "/api/autopilot-plans/"+req.id+"/approve", {}],
       ["POST", "/api/billing/checkout", { plan: "pro" }],
       ["POST", "/api/outreach/mailboxes", {}],
       ["DELETE", "/api/outreach/mailboxes/missing", {}],
@@ -1325,7 +1366,7 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       expect(code).toBe(0);
       expect(e.catalog.calls).toHaveLength(12);
       expect(new Set(e.catalog.calls.map((r) => r.id)).size).toBe(6);
-      expect((await e.read(w.orgId)).balanceMicros).toBe(200000 - 6180);
+      expect((await e.read(w.orgId)).balanceMicros).toBe(2180000 - 6180);
       expect((await seller.get("/api/sales?view=research")).research).toMatchObject({
         spent: 6180,
         held: 0,
@@ -1433,6 +1474,11 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       ...(process.env.SCALAR_LAB_CHROMIUM ? ["scalar.integrations.registrar"] : []),
       "scalar.integrations.accounts",
       "scalar.integrations.research",
+      "scalar.integrations.billing",
+      "scalar.wallet.reserve",
+      "scalar.wallet.capture",
+      "scalar.wallet.release",
+      "scalar.wallet.transfer",
       "scalar.integrations.events",
       "scalar.events.publish",
       "scalar.sales.read",

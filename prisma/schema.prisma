@@ -59,6 +59,11 @@ model User {
   // refill; stripeCustomerId links to the Stripe customer once they pay.
   plan               String         @default("beta")
   creditsRemaining   Int            @default(10000)
+  reservedCredits    Int            @default(0)
+  walletState        String         @default("local")
+  walletTransfer     SalesWalletTransfer?
+  salesMeters        SalesMeter[]
+  funding            SalesFunding[]
   creditsResetAt     DateTime?
   stripeCustomerId   String?
   // Stamped on every dashboard load; the prior value is the "while you were
@@ -147,8 +152,8 @@ model TeamMember {
 }
 
 // Append-only record of every credit movement (debits from metered actions,
-// refills on plan change). Best-effort: the atomic decrement on User is the
-// source of truth; this is the audit trail.
+// refills on plan change). Local settlement and its ledger entry commit
+// together. Shared settlement keeps the Admetos ledger ID on SalesMeter.
 model CreditLedger {
   id           String   @id @default(uuid())
   userId       String
@@ -1049,6 +1054,7 @@ model AutopilotAllocation {
   category  AutopilotCategory
   allocated Int
   spent     Int               @default(0)
+  held      Int               @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2361,4 +2367,73 @@ model ScalarRateWindow {
 
   @@index([untilMs])
   @@map("scalar_rate_windows")
+}
+// One local balance can move only to its original, active Admetos organization.
+// The original User balance and ledger become read-only after the transfer.
+model SalesWalletTransfer {
+  userId          String   @id
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  issuer          String
+  orgId           String
+  approvedBy      String
+  credits         Int
+  ledgerId        String?  @unique
+  frozenAt        DateTime @default(now())
+  importStartedAt DateTime?
+  migratedAt      DateTime?
+  updatedAt       DateTime @updatedAt
+
+  @@unique([issuer, orgId])
+  @@map("scalar_wallet_transfers")
+}
+
+// Journal of individual paid operations. No provider inputs, contact names,
+// model outputs or signed payment headers. Credits are integer legacy cents.
+model SalesMeter {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId         String?
+  issuer        String?
+  agentId       String?
+  surface       String
+  actorHash     String?
+  allocationId  String?
+  requestHash   String?
+  action        String
+  ceiling       Int
+  price         Int
+  units         Int?
+  state         String
+  holdId        String?  @unique
+  ledgerId      String?  @unique
+  ref           String?
+  expiresAt     DateTime
+  nextCheckAt   DateTime?
+  retries       Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([userId, requestHash])
+  @@index([userId, createdAt, id])
+  @@index([userId, state])
+  @@index([state, nextCheckAt])
+  @@index([state, expiresAt])
+  @@map("scalar_sales_meters")
+}
+
+// Keep the migration closed while a local purchase is in flight. No payer,
+// checkout URL or payment material is retained.
+model SalesFunding {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider    String
+  requestHash String? @unique
+  validUntil  DateTime?
+  closedAt    DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([userId, closedAt])
+  @@map("scalar_wallet_funding")
 }

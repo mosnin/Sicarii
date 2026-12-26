@@ -1,13 +1,13 @@
-// The credit meter - the single module that makes the /pricing claims real.
-// 1 credit = $0.01. CRM reads/writes are free; credits are spent only when an
-// action pulls real data from the outside world.
-// Policy: never charge for a miss - callers debit AFTER a paid lookup actually
-// returns data. The atomic decrement on User is the source of truth; the
-// CreditLedger row is a best-effort audit trail.
-
+// Price in legacy Scalar cents. Holds are durable before paid work begins.
+// Settlement is atomic with the local ledger or backed by an Admetos receipt.
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { OpError } from "@/lib/crm-operations";
+import { OpError } from "@/lib/op-error";
+import { metered, type Limits, type Pay } from "@/lib/wallet/meter";
+import { account, currentTarget, localOnly, paused } from "@/lib/wallet/authority";
+import { billing, asMicros, unit } from "@/lib/wallet/client";
+import { balance } from "@/lib/wallet/receipts";
+import { exhausted } from "@/lib/wallet/meter-store";
 
 export const PLANS = {
   free: { credits: 200, monitors: 0, seats: 1 },
@@ -113,58 +113,27 @@ export type CreditAction = keyof typeof CREDIT_COSTS;
 
 const RESET_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
-/**
- * Pre-flight gate: throw OpError 402 BEFORE doing paid work when the balance
- * can't cover the action. Call this at the top of a metered path so an
- * out-of-credits user is blocked before any provider cost is incurred and
- * before any data is saved (otherwise they would get the result for free and
- * only see a 402 after the fact). The real debit still happens via spendCredits
- * only on success, so a genuine miss is never charged.
- */
-export async function hasCredits(userId: string, action: CreditAction): Promise<boolean> {
-  await maybeReset(userId);
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { creditsRemaining: true },
-  });
-  return Boolean(user) && user!.creditsRemaining >= CREDIT_COSTS[action];
+// A quote is advisory. The actual paid operation always reserves first.
+export async function hasCredits(userId: string, action: CreditAction) {
+  return (await getBilling(userId)).creditsRemaining >= CREDIT_COSTS[action];
 }
 
-export async function ensureCredits(userId: string, action: CreditAction): Promise<void> {
-  if (!(await hasCredits(userId, action))) {
-    throw new OpError(
-      "Out of credits. Upgrade your plan or wait for your monthly reset.",
-      402,
-    );
-  }
+export async function ensureCredits(userId: string, action: CreditAction) {
+  if (!(await hasCredits(userId, action))) throw exhausted();
+}
+export async function ensureCreditsForCount(userId: string, action: CreditAction, count: number) {
+  if (!Number.isSafeInteger(count) || count < 0) throw new OpError("Invalid action count.", 400);
+  if ((await getBilling(userId)).creditsRemaining < CREDIT_COSTS[action] * count) throw exhausted();
 }
 
-/**
- * Pre-flight gate for a fan-out of `count` repetitions of `action` in one call
- * (e.g. a discovery swarm's N search angles, each billed at that action's
- * rate). Throws OpError 402 when the balance can't cover the WORST case
- * (every repetition hits) BEFORE any paid work starts - so a caller always
- * knows the ceiling up front. The real spend still happens per repetition via
- * spendCredits on each actual hit, so a swarm is gated for N but only ever
- * billed for the repetitions that actually returned data (never a miss).
- */
-export async function ensureCreditsForCount(
+export async function withCredits<T>(
   userId: string,
   action: CreditAction,
-  count: number,
-): Promise<void> {
+  fn: (pay: Pay) => Promise<T>,
+  opts?: Limits,
+) {
   await maybeReset(userId);
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { creditsRemaining: true },
-  });
-  const need = CREDIT_COSTS[action] * Math.max(count, 0);
-  if (!user || user.creditsRemaining < need) {
-    throw new OpError(
-      `Out of credits for this run (needs up to ${need} credits for ${count} step${count === 1 ? "" : "s"}). Upgrade your plan or wait for your monthly reset.`,
-      402,
-    );
-  }
+  return metered(userId, action, CREDIT_COSTS[action], fn, opts);
 }
 
 // The plan->allotment CASE, built from PLANS so the SQL never drifts from the
@@ -195,103 +164,17 @@ async function maybeReset(userId: string): Promise<void> {
           (CASE "plan" ${ALLOTMENT_CASE} ELSE ${PLANS.free.credits} END)::int
         ),
         "creditsResetAt" = ${next}
-    WHERE id = ${userId}
+    WHERE id = ${userId} AND "walletState" = 'local'
       AND ("creditsResetAt" IS NULL OR "creditsResetAt" < ${now})
   `);
 }
 
-/**
- * Refill to the plan allotment at a paid renewal WITHOUT destroying purchased
- * top-ups (GREATEST), starting a fresh 30-day window. Used by the Stripe
- * invoice.paid cycle-renewal handler so a subscriber who topped up mid-cycle
- * keeps those credits at renewal.
- *
- * GREATEST alone is only idempotent when re-run immediately; if the user SPENDS
- * between a first apply and a redelivery of the same event, a second refill
- * would top them back up (a small double-grant). Pass `idempotencyRef` (e.g. the
- * Stripe event id) to gate the refill exactly-once: the key insert and the
- * refill run in one transaction, and a redelivery collides on the key (P2002)
- * and is skipped.
- */
-export async function refillToAllotment(
-  userId: string,
-  plan: string,
-  idempotencyRef?: string,
-): Promise<void> {
-  const allotment = planFor(plan).credits;
-  const next = new Date(Date.now() + RESET_INTERVAL_MS);
-
-  if (idempotencyRef) {
-    const key = `refill:${userId}:${idempotencyRef}`;
-    try {
-      await prisma.$transaction(async (tx) => {
-        await tx.idempotencyKey.create({ data: { key, userId } });
-        await tx.$executeRaw`
-          UPDATE users
-          SET "creditsRemaining" = GREATEST("creditsRemaining", ${allotment}),
-              "creditsResetAt" = ${next}
-          WHERE id = ${userId}
-        `;
-      });
-    } catch (e) {
-      if (isUniqueViolation(e)) return; // already refilled for this event
-      throw e;
-    }
-    return;
-  }
-
-  await prisma.$executeRaw`
-    UPDATE users
-    SET "creditsRemaining" = GREATEST("creditsRemaining", ${allotment}),
-        "creditsResetAt" = ${next}
-    WHERE id = ${userId}
-  `;
+export async function refillToAllotment(userId: string, plan: string, idempotencyRef?: string) {
+  return grantAllotment(userId, plan, idempotencyRef, false);
 }
 
-/**
- * Debit credits for a successful metered action. Throws OpError 402 when the
- * balance can't cover the cost. Call this only AFTER the paid lookup returned
- * data (never charge a miss).
- */
-export async function spendCredits(
-  userId: string,
-  action: CreditAction,
-  opts: { ref?: string } = {},
-): Promise<void> {
-  const cost = CREDIT_COSTS[action];
-
-  await maybeReset(userId);
-
-  // Atomic conditional decrement: only succeeds when the balance covers it.
-  const { count } = await prisma.user.updateMany({
-    where: { id: userId, creditsRemaining: { gte: cost } },
-    data: { creditsRemaining: { decrement: cost } },
-  });
-  if (count === 0) {
-    throw new OpError(
-      "Out of credits. Upgrade your plan or wait for your monthly reset.",
-      402,
-    );
-  }
-
-  // Best-effort audit trail; a ledger failure never fails the action.
-  try {
-    const after = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { creditsRemaining: true },
-    });
-    await prisma.creditLedger.create({
-      data: {
-        userId,
-        delta: -cost,
-        balanceAfter: after?.creditsRemaining ?? 0,
-        action,
-        ref: opts.ref,
-      },
-    });
-  } catch (e) {
-    console.warn("[credits] ledger write failed", e);
-  }
+export async function spendCredits(userId: string, action: CreditAction, opts: { ref?: string } = {}) {
+  return withCredits(userId, action, (pay) => pay(opts));
 }
 
 // Monthly list price (USD) for each paid plan. The single source of truth for
@@ -312,10 +195,7 @@ export type PaidPlanName = keyof typeof PLAN_USD;
  * behind, or null if never seen. Used to make paid top-ups idempotent against a
  * client that retries after a settlement already went through.
  */
-export async function alreadyCredited(
-  userId: string,
-  ref: string,
-): Promise<number | null> {
+export async function alreadyCredited(userId: string, ref: string): Promise<number | null> {
   const row = await prisma.creditLedger.findFirst({
     where: { userId, ref },
     select: { balanceAfter: true },
@@ -325,11 +205,7 @@ export async function alreadyCredited(
 
 // A P2002 unique-constraint violation (the idempotency key already exists).
 function isUniqueViolation(e: unknown): boolean {
-  return (
-    typeof e === "object" &&
-    e !== null &&
-    (e as { code?: string }).code === "P2002"
-  );
+  return typeof e === "object" && e !== null && (e as { code?: string }).code === "P2002";
 }
 
 /**
@@ -351,25 +227,13 @@ export async function addCredits(
     throw new OpError("credits must be a positive integer", 400);
   }
 
-  // No ref => not a payment (no idempotency needed); plain increment.
-  if (!opts.ref) {
-    const updated = await prisma.user.update({
-      where: { id: userId },
-      data: { creditsRemaining: { increment: credits } },
-      select: { creditsRemaining: true },
-    });
-    await prisma.creditLedger.create({
-      data: { userId, delta: credits, balanceAfter: updated.creditsRemaining, action: opts.action },
-    });
-    return updated.creditsRemaining;
-  }
-
   const key = `${userId}:${opts.ref}`;
   try {
     return await prisma.$transaction(async (tx) => {
       // The key insert is the gate: if this ref was already credited it throws
       // P2002 and the whole transaction (including the increment) is discarded.
-      await tx.idempotencyKey.create({ data: { key, userId } });
+      if (opts.ref) await tx.idempotencyKey.create({ data: { key, userId } });
+      if ((await account(tx, userId)).walletState !== "local") throw localOnly();
       const updated = await tx.user.update({
         where: { id: userId },
         data: { creditsRemaining: { increment: credits } },
@@ -387,7 +251,7 @@ export async function addCredits(
       return updated.creditsRemaining;
     });
   } catch (e) {
-    if (isUniqueViolation(e)) {
+    if (opts.ref && isUniqueViolation(e)) {
       // Already credited (benign retry): return the current balance, no charge.
       const prior = await alreadyCredited(userId, opts.ref);
       if (prior !== null) return prior;
@@ -401,75 +265,98 @@ export async function addCredits(
   }
 }
 
-/**
- * Apply a paid plan: set the plan, refill to its allotment, and start a fresh
- * 30-day window. Mirrors the Stripe upgrade path, for the x402 subscribe route
- * (USDC is not recurring, so this grants a 30-day pass the agent re-pays).
- * Idempotent on `ref` so a retried payment does not refill twice.
- */
-export async function applyPlan(
-  userId: string,
-  plan: PaidPlanName,
-  opts: { ref?: string } = {},
-): Promise<void> {
-  const credits = PLANS[plan].credits;
-  const next = new Date(Date.now() + RESET_INTERVAL_MS);
-
-  // Exactly-once on ref: the idempotency-key insert gates the refill. A retried
-  // settlement collides on the key (P2002) and rolls the whole thing back.
-  if (opts.ref) {
-    const key = `${userId}:${opts.ref}`;
-    try {
-      await prisma.$transaction(async (tx) => {
-        await tx.idempotencyKey.create({ data: { key, userId } });
-        await tx.$executeRaw`
-          UPDATE users
-          SET plan = ${plan},
-              "creditsRemaining" = GREATEST("creditsRemaining", ${credits}),
-              "creditsResetAt" = ${next}
-          WHERE id = ${userId}
-        `;
-        await tx.creditLedger.create({
-          data: { userId, delta: credits, balanceAfter: credits, action: `plan_${plan}`, ref: opts.ref },
-        });
-      });
-    } catch (e) {
-      if (isUniqueViolation(e)) return; // already applied, benign retry
-      throw e;
-    }
-    return;
-  }
-
-  // No ref (should not happen for paid plans, but keep it correct): non-idempotent.
-  await prisma.$executeRaw`
-    UPDATE users
-    SET plan = ${plan},
-        "creditsRemaining" = GREATEST("creditsRemaining", ${credits}),
-        "creditsResetAt" = ${next}
-    WHERE id = ${userId}
-  `;
-  await prisma.creditLedger.create({
-    data: {
-      userId,
-      delta: credits,
-      balanceAfter: credits,
-      action: `plan_${plan}`,
-      ref: opts.ref,
-    },
-  });
+export async function applyPlan(userId: string, plan: PaidPlanName, opts: { ref?: string } = {}) {
+  return grantAllotment(userId, plan, opts.ref, true);
 }
 
-/** Current plan + meter state for the billing UI (applies a due reset first). */
-export async function getBilling(userId: string): Promise<{
-  plan: string;
-  creditsRemaining: number;
-  creditsResetAt: Date | null;
-}> {
+export function checkoutAllotment(
+  userId: string,
+  plan: string,
+  event: string | undefined,
+  customer?: string,
+) {
+  return grantAllotment(userId, plan, event, true, customer);
+}
+
+async function grantAllotment(
+  userId: string,
+  plan: string,
+  ref: string | undefined,
+  changePlan: boolean,
+  customer?: string,
+) {
+  const key = (changePlan ? "" : "refill:") + userId + ":" + ref;
+  const next = new Date(Date.now() + RESET_INTERVAL_MS);
+  try {
+    await prisma.$transaction(async (tx) => {
+      if (ref) await tx.idempotencyKey.create({ data: { key, userId } });
+      const u = await account(tx, userId);
+      if (u.walletState !== "local") throw localOnly();
+      const after = Math.max(u.creditsRemaining, planFor(plan).credits);
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          ...(changePlan ? { plan } : {}),
+          ...(customer ? { stripeCustomerId: customer } : {}),
+          creditsRemaining: after,
+          creditsResetAt: next,
+        },
+      });
+      await tx.creditLedger.create({
+        data: {
+          userId,
+          delta: after - u.creditsRemaining,
+          balanceAfter: after,
+          action: (changePlan ? "plan_" : "refill_") + plan,
+          ref,
+        },
+      });
+    });
+  } catch (error) {
+    if (ref && isUniqueViolation(error)) return;
+    throw error;
+  }
+}
+
+export async function getBilling(userId: string) {
   await maybeReset(userId);
-  const user = await prisma.user.findUnique({
+  const u = await prisma.user.findUnique({
     where: { id: userId },
-    select: { plan: true, creditsRemaining: true, creditsResetAt: true },
+    select: {
+      plan: true,
+      walletState: true,
+      creditsRemaining: true,
+      reservedCredits: true,
+      creditsResetAt: true,
+    },
   });
-  if (!user) throw new OpError("User not found", 404);
-  return user;
+  if (!u) throw new OpError("Workspace unavailable.", 404);
+  const plan = u.plan;
+  if (u.walletState === "shared") {
+    const target = await prisma.$transaction((tx) => currentTarget(tx, userId));
+    const value = await balance(billing(target), target.orgId);
+    await prisma.$transaction((tx) => currentTarget(tx, userId, target));
+    return {
+      plan,
+      wallet: "admetos" as const,
+      creditsRemaining: Math.floor(value.availableMicros / unit),
+      creditsResetAt: null,
+      availableMicros: value.availableMicros,
+      heldMicros: value.heldMicros,
+      balanceMicros: value.balanceMicros,
+      admetosCredits: value.availableCredits,
+    };
+  }
+  if (u.walletState !== "local") throw paused();
+  const creditsRemaining = u.creditsRemaining - u.reservedCredits;
+  return {
+    plan,
+    wallet: "local" as const,
+    creditsRemaining,
+    creditsResetAt: u.creditsResetAt,
+    availableMicros: asMicros(creditsRemaining),
+    heldMicros: asMicros(u.reservedCredits),
+    balanceMicros: asMicros(u.creditsRemaining),
+    admetosCredits: null,
+  };
 }

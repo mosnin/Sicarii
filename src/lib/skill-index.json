@@ -40,6 +40,7 @@
     "tools": [
       "sales_operations",
       "sales_work",
+      "get_balance",
       "get_usage",
       "sales_budget",
       "sales_prospects",

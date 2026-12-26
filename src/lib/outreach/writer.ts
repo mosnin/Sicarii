@@ -22,7 +22,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import type { OutboundKind } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
-import { ensureCredits, spendCredits } from "@/lib/credits";
+import { withCredits } from "@/lib/credits";
 import { getOutreachSettings, type OutreachSettings } from "@/lib/outreach/settings";
 import { isSuppressed } from "@/lib/outreach/suppression";
 import { wrapUntrusted, UNTRUSTED_INSTRUCTION } from "@/lib/outreach/untrusted";
@@ -408,8 +408,9 @@ export type StepWriteResult =
   | { status: "stopped"; reason: "no_tip" | "write_failed" | BlockReason }
   | { status: "unusable"; attempts: number; violations: StyleViolation[] };
 
-async function stopEnrollment(id: string, reason: string) {
-  await prisma.campaignEnrollment.update({ where: { id }, data: { status: "STOPPED", stopReason: reason, nextDueAt: null } });
+async function stopEnrollment(row: {id:string;userId:string;updatedAt:Date}, reason: string) {
+  const {id,userId,updatedAt}=row;
+  await prisma.campaignEnrollment.updateMany({ where: { id,userId,updatedAt,status:"ACTIVE" }, data: { status: "STOPPED", stopReason: reason, nextDueAt: null } });
 }
 
 /**
@@ -421,17 +422,25 @@ async function stopEnrollment(id: string, reason: string) {
 export async function writeStepForEnrollment(
   userId: string,
   enrollmentId: string,
-  opts: { step: number; notBefore?: Date | null; createdBy?: string; settings?: OutreachSettings },
+  opts: { step: number; scheduled?:boolean; notBefore?: Date | null; createdBy?: string; settings?: OutreachSettings },
 ): Promise<StepWriteResult> {
   const enrollment = await prisma.campaignEnrollment.findFirst({
     where: { id: enrollmentId, userId },
     include: {
-      campaign: { select: { id: true, status: true, brief: true, sequenceLength: true } },
+      campaign: { select: { id: true, status: true, brief: true, sequenceLength: true, updatedAt:true } },
       contact: { select: { id: true, email: true, emailStatus: true, entity: { select: { fitScore: true } } } },
     },
   });
   if (!enrollment) throw new OpError("Enrollment not found", 404);
   if (enrollment.status !== "ACTIVE") return { status: "blocked", reason: "enrollment_not_active" };
+  if (enrollment.campaign.status === "ARCHIVED" || (opts.scheduled && enrollment.campaign.status !== "ACTIVE")) {
+    return {status:"blocked",reason:"campaign_not_active"};
+  }
+  const where = {
+    id:enrollment.id,userId,updatedAt:enrollment.updatedAt,status:"ACTIVE" as const,
+    campaign:{userId,status:enrollment.campaign.status,updatedAt:enrollment.campaign.updatedAt},
+    contact:{userId,email:enrollment.contact.email,emailStatus:enrollment.contact.emailStatus},
+  };
   const settings = opts.settings ?? (await getOutreachSettings(userId));
   const length = settings.followUps ? Math.max(1, enrollment.campaign.sequenceLength) : 1;
   const step = opts.step;
@@ -453,78 +462,82 @@ export async function writeStepForEnrollment(
   const block = contactBlockReason(contact, sup.suppressed, contact.entity?.fitScore, settings.minFitScore);
   if (block) {
     const reason = block === "suppressed" ? (/bounce/i.test(sup.reason ?? "") ? "bounce" : "opt_out") : block;
-    await stopEnrollment(enrollment.id, reason);
+    await stopEnrollment(enrollment, reason);
     return { status: "stopped", reason: block };
   }
 
-  await ensureCredits(userId, "email_draft");
-  const kind = kindForStep(step, length);
-  const grounding = await loadGrounding(userId, contact.id, { settings, brief: enrollment.campaign.brief });
-  const custom = await getCustomPlaybooks(userId);
-  const playbooks = selectPlaybooks({
-    kind,
-    signalCodes: grounding.signalCodes,
-    startup: grounding.startup,
-    hasFacts: grounding.siteFacts.length > 0,
-    custom,
-  });
-  const thread: PriorEmail[] = rows
-    .filter((r) => r.status === "SENT" && r.step < step)
-    .map((r) => ({ step: r.step, subject: r.subject, body: r.body, sentAt: r.sentAt }));
+  return withCredits(userId, "email_draft", async (pay) => {
+    const kind = kindForStep(step, length);
+    const grounding = await loadGrounding(userId, contact.id, { settings, brief: enrollment.campaign.brief });
+    const custom = await getCustomPlaybooks(userId);
+    const playbooks = selectPlaybooks({
+      kind,
+      signalCodes: grounding.signalCodes,
+      startup: grounding.startup,
+      hasFacts: grounding.siteFacts.length > 0,
+      custom,
+    });
+    const thread: PriorEmail[] = rows
+      .filter((r) => r.status === "SENT" && r.step < step)
+      .map((r) => ({ step: r.step, subject: r.subject, body: r.body, sentAt: r.sentAt }));
 
-  const out = await composeEmail({ grounding, kind, step, thread, playbooks, requireTip: settings.requireTip, humanizer: settings.humanizer });
+    const out = await composeEmail({ grounding, kind, step, thread, playbooks, requireTip: settings.requireTip, humanizer: settings.humanizer });
 
-  if (out.reason === "no_tip") {
-    await stopEnrollment(enrollment.id, "no_tip");
-    return { status: "stopped", reason: "no_tip" };
-  }
-  if (!out.draft) {
-    const attempts = enrollment.writeAttempts + 1;
-    if (attempts >= MAX_WRITE_ATTEMPTS) {
-      await prisma.campaignEnrollment.update({
-        where: { id: enrollment.id },
-        data: { writeAttempts: attempts, status: "STOPPED", stopReason: "write_failed", nextDueAt: null },
-      });
-      return { status: "stopped", reason: "write_failed" };
+    if (out.reason === "no_tip") {
+      await stopEnrollment(enrollment, "no_tip");
+      return { status: "stopped", reason: "no_tip" };
     }
-    await prisma.campaignEnrollment.update({ where: { id: enrollment.id }, data: { writeAttempts: attempts } });
-    return { status: "unusable", attempts, violations: out.violations };
-  }
+    if (!out.draft) {
+      const attempts = enrollment.writeAttempts + 1;
+      if (attempts >= MAX_WRITE_ATTEMPTS) {
+        await prisma.campaignEnrollment.updateMany({
+          where,
+          data: { writeAttempts: attempts, status: "STOPPED", stopReason: "write_failed", nextDueAt: null },
+        });
+        return { status: "stopped", reason: "write_failed" };
+      }
+      await prisma.campaignEnrollment.updateMany({ where, data: { writeAttempts: attempts } });
+      return { status: "unusable", attempts, violations: out.violations };
+    }
 
-  const last = [...thread].reverse()[0];
-  const lastRow = last ? rows.find((r) => r.step === last.step) : undefined;
-  const whyPicked = out.draft.whyPicked.trim().slice(0, 600) || enrollment.whyPicked;
-  const created = await prisma.outboundEmail.create({
-    data: {
-      userId,
-      contactId: contact.id,
-      campaignId: enrollment.campaign.id,
-      enrollmentId: enrollment.id,
-      kind: outboundKindFor(kind),
-      step,
-      status: "PENDING_APPROVAL",
-      toAddr: contact.email!,
-      subject: out.draft.subject,
-      body: out.draft.body,
-      whyPicked,
-      notBefore: opts.notBefore ?? null,
-      threadId: lastRow?.threadId ?? null,
-      inReplyTo: lastRow?.providerMessageId ?? null,
-      createdBy: opts.createdBy ?? "scalar",
-    },
-    select: { id: true },
-  });
-  await prisma.campaignEnrollment.update({
-    where: { id: enrollment.id },
-    data: {
-      nextStep: step,
-      nextDueAt: null,
-      writeAttempts: 0,
-      ...(step === 0 ? { whyPicked } : {}),
-    },
-  });
-  await spendCredits(userId, "email_draft", { ref: created.id });
-  return { status: "written", outboundId: created.id, step, kind: outboundKindFor(kind) };
+    const last = [...thread].reverse()[0];
+    const lastRow = last ? rows.find((r) => r.step === last.step) : undefined;
+    const whyPicked = out.draft.whyPicked.trim().slice(0, 600) || enrollment.whyPicked;
+    const draft = out.draft;
+    const created = await prisma.$transaction(async tx=>{
+      const accepted=await tx.campaignEnrollment.updateMany({
+        where:{...where,outbound:{none:{step}}},
+        data:{
+          nextStep:step,nextDueAt:null,writeAttempts:0,
+          ...(step === 0 ? { whyPicked } : {}),
+        }
+      });
+      if(accepted.count!==1)return null;
+      return tx.outboundEmail.create({
+      data: {
+        userId,
+        contactId: contact.id,
+        campaignId: enrollment.campaign.id,
+        enrollmentId: enrollment.id,
+        kind: outboundKindFor(kind),
+        step,
+        status: "PENDING_APPROVAL",
+        toAddr: contact.email!,
+        subject: draft.subject,
+        body: draft.body,
+        whyPicked,
+        notBefore: opts.notBefore ?? null,
+        threadId: lastRow?.threadId ?? null,
+        inReplyTo: lastRow?.providerMessageId ?? null,
+        createdBy: opts.createdBy ?? "scalar",
+      },
+      select: { id: true },
+    });
+    });
+    if(!created)return {status:"blocked",reason:"enrollment_changed"};
+    await pay({ ref: created.id });
+    return { status: "written", outboundId: created.id, step, kind: outboundKindFor(kind) };
+  },{requestKey:`enrollment:${enrollment.id}:${step}`});
 }
 
 /* ---------------------- One-off drafts and previews -------------------- */
@@ -579,36 +592,37 @@ export async function writeEmailForContact(
   const block = contactBlockReason(contact, sup.suppressed, contact.entity?.fitScore, settings.minFitScore);
   if (block) throw new OpError(`Not writing to this contact: ${block.replace(/_/g, " ")}.`, 409);
 
-  await ensureCredits(userId, "email_draft");
-  const grounding = await loadGrounding(userId, contactId, { settings, brief: opts.brief ?? null });
-  const playbooks = selectPlaybooks({
-    kind: "first",
-    signalCodes: grounding.signalCodes,
-    startup: grounding.startup,
-    hasFacts: grounding.siteFacts.length > 0,
-    custom: await getCustomPlaybooks(userId),
-  });
-  const out = await composeEmail({ grounding, kind: "first", step: 0, thread: [], playbooks, requireTip: settings.requireTip, humanizer: settings.humanizer });
-  if (out.reason === "no_tip") throw new OpError("Nothing grounded to write about for this contact yet (no tip). Enrich the company or analyze its site first.", 422);
-  if (!out.draft) throw new OpError(`The draft failed the style rules twice: ${out.violations.map((v) => v.code).join(", ")}`, 422);
+  return withCredits(userId, "email_draft", async (pay) => {
+    const grounding = await loadGrounding(userId, contactId, { settings, brief: opts.brief ?? null });
+    const playbooks = selectPlaybooks({
+      kind: "first",
+      signalCodes: grounding.signalCodes,
+      startup: grounding.startup,
+      hasFacts: grounding.siteFacts.length > 0,
+      custom: await getCustomPlaybooks(userId),
+    });
+    const out = await composeEmail({ grounding, kind: "first", step: 0, thread: [], playbooks, requireTip: settings.requireTip, humanizer: settings.humanizer });
+    if (out.reason === "no_tip") throw new OpError("Nothing grounded to write about for this contact yet (no tip). Enrich the company or analyze its site first.", 422);
+    if (!out.draft) throw new OpError(`The draft failed the style rules twice: ${out.violations.map((v) => v.code).join(", ")}`, 422);
 
-  const created = await prisma.outboundEmail.create({
-    data: {
-      userId,
-      contactId,
-      kind: "COLD",
-      step: 0,
-      status: "PENDING_APPROVAL",
-      toAddr: contact.email!,
-      subject: out.draft.subject,
-      body: out.draft.body,
-      whyPicked: out.draft.whyPicked.slice(0, 600),
-      createdBy: opts.createdBy ?? "scalar",
-    },
-    select: { id: true },
+    const created = await prisma.outboundEmail.create({
+      data: {
+        userId,
+        contactId,
+        kind: "COLD",
+        step: 0,
+        status: "PENDING_APPROVAL",
+        toAddr: contact.email!,
+        subject: out.draft.subject,
+        body: out.draft.body,
+        whyPicked: out.draft.whyPicked.slice(0, 600),
+        createdBy: opts.createdBy ?? "scalar",
+      },
+      select: { id: true },
+    });
+    await pay({ ref: created.id });
+    return { id: created.id, subject: out.draft.subject, body: out.draft.body, tip: out.draft.tip, whyPicked: out.draft.whyPicked };
   });
-  await spendCredits(userId, "email_draft", { ref: created.id });
-  return { id: created.id, subject: out.draft.subject, body: out.draft.body, tip: out.draft.tip, whyPicked: out.draft.whyPicked };
 }
 
 /** A sample first email for an offer (nothing saved). Uses a real contact when given or available. */
@@ -627,34 +641,35 @@ export async function previewDraft(
     });
     contactId = sample?.id ?? null;
   }
-  await ensureCredits(userId, "email_draft");
-  const offer = input.offer ?? (await getOffer(userId));
+  return withCredits(userId, "email_draft", async (pay) => {
+    const offer = input.offer ?? (await getOffer(userId));
 
-  let grounding: Grounding;
-  if (contactId) {
-    grounding = { ...(await loadGrounding(userId, contactId, { settings })), offer };
-  } else {
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { productContext: true } });
-    const sources=await approved(userId);
-    grounding = {
-      contact: { id: "sample", name: null, email: null, emailStatus: null, title: null, company: null, location: null, notes: null, enrichment: null },
-      entity: null,
-      crmFacts: ["(sample: no contact yet; write a short, honest example for a typical buyer of this product, inventing no facts about them)"],
-      siteFacts: [],
-      contactWebText: null,
-      signalCodes: [],
-      productContext: [user?.productContext?.trim(), ...sources.slice(0,5).map(s => "Reviewed fact: "+s.statement)].filter(Boolean).join("\n") || null,
-      offer,
-      brief: null,
-      emailRules: settings.emailRules?.trim() ? settings.emailRules.trim().slice(0, MAX_EMAIL_RULES_CHARS) : null,
-      startup: false,
-    };
-  }
-  const playbooks = selectPlaybooks({ kind: "first", signalCodes: grounding.signalCodes, startup: grounding.startup, hasFacts: grounding.siteFacts.length > 0 });
-  const out = await composeEmail({ grounding, kind: "first", step: 0, thread: [], playbooks, requireTip: false, humanizer: settings.humanizer });
-  if (!out.draft) {
-    return { subject: "", body: "", tip: null, whyPicked: "", contactId, violations: out.violations };
-  }
-  await spendCredits(userId, "email_draft", { ref: "preview" });
-  return { subject: out.draft.subject, body: out.draft.body, tip: out.draft.tip, whyPicked: out.draft.whyPicked, contactId, violations: [] };
+    let grounding: Grounding;
+    if (contactId) {
+      grounding = { ...(await loadGrounding(userId, contactId, { settings })), offer };
+    } else {
+      const user = await prisma.user.findUnique({ where: { id: userId }, select: { productContext: true } });
+      const sources=await approved(userId);
+      grounding = {
+        contact: { id: "sample", name: null, email: null, emailStatus: null, title: null, company: null, location: null, notes: null, enrichment: null },
+        entity: null,
+        crmFacts: ["(sample: no contact yet; write a short, honest example for a typical buyer of this product, inventing no facts about them)"],
+        siteFacts: [],
+        contactWebText: null,
+        signalCodes: [],
+        productContext: [user?.productContext?.trim(), ...sources.slice(0,5).map(s => "Reviewed fact: "+s.statement)].filter(Boolean).join("\n") || null,
+        offer,
+        brief: null,
+        emailRules: settings.emailRules?.trim() ? settings.emailRules.trim().slice(0, MAX_EMAIL_RULES_CHARS) : null,
+        startup: false,
+      };
+    }
+    const playbooks = selectPlaybooks({ kind: "first", signalCodes: grounding.signalCodes, startup: grounding.startup, hasFacts: grounding.siteFacts.length > 0 });
+    const out = await composeEmail({ grounding, kind: "first", step: 0, thread: [], playbooks, requireTip: false, humanizer: settings.humanizer });
+    if (!out.draft) {
+      return { subject: "", body: "", tip: null, whyPicked: "", contactId, violations: out.violations };
+    }
+    await pay({ ref: "preview" });
+    return { subject: out.draft.subject, body: out.draft.body, tip: out.draft.tip, whyPicked: out.draft.whyPicked, contactId, violations: [] };
+  });
 }

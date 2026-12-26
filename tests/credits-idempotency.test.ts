@@ -10,6 +10,7 @@ vi.mock("@/lib/prisma", () => {
   const state = { balance: 100 };
 
   const makeTx = () => ({
+    $queryRaw:vi.fn(async()=>[{id:"test",walletState:"local",creditsRemaining:state.balance,reservedCredits:0}]),
     idempotencyKey: {
       create: vi.fn(async ({ data }: { data: { key: string } }) => {
         if (seen.has(data.key)) {

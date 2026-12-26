@@ -18,7 +18,7 @@ const { ensureCredits, spendCredits, callOrder } = vi.hoisted(() => {
     }),
   };
 });
-vi.mock("@/lib/credits", () => ({ ensureCredits, spendCredits }));
+vi.mock("@/lib/credits", async () => (await import("./wallet-doubles")).fakeCredits(ensureCredits, spendCredits));
 
 const { buildSegmentMatches } = vi.hoisted(() => ({ buildSegmentMatches: vi.fn() }));
 vi.mock("@/lib/segment-build", () => ({ buildSegmentMatches }));

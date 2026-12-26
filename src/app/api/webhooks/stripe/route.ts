@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { PLANS, refillToAllotment } from "@/lib/credits";
+import { closeFunding } from "@/lib/wallet/fund";
+import { account,localOnly } from "@/lib/wallet/authority";
+import { PLANS, refillToAllotment,checkoutAllotment } from "@/lib/credits";
 import { planForPriceId, verifyStripeSignature } from "@/lib/stripe";
 import { maybeCleanupIdempotency } from "@/lib/maintenance";
 
@@ -28,9 +30,9 @@ function currentPriceId(obj: StripeObject): string | undefined {
   return typeof id === "string" ? id : undefined;
 }
 
-function metaOf(obj: StripeObject): { userId?: string; plan?: string } {
+function metaOf(obj: StripeObject): { userId?: string; plan?: string;fundingId?:string } {
   const m = obj.metadata;
-  return m && typeof m === "object" ? (m as { userId?: string; plan?: string }) : {};
+  return m && typeof m === "object" ? (m as { userId?: string; plan?: string;fundingId?:string }) : {};
 }
 
 export async function POST(req: Request) {
@@ -87,7 +89,7 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ received: true });
   } catch (error) {
-    console.error("Stripe webhook error:", error);
+    console.error("Stripe event pending",error instanceof Error?error.name:"unknown");
     return NextResponse.json({ error: "Webhook processing failed" }, { status: 500 });
   }
 }
@@ -98,19 +100,22 @@ export async function POST(req: Request) {
 // event processed until after this returns.
 async function applyStripeEvent(type: string, obj: StripeObject, eventId?: string): Promise<void> {
   // Initial purchase: a Checkout completed in subscription mode.
-  if (type === "checkout.session.completed") {
+  if(type==="checkout.session.expired"||type==="checkout.session.async_payment_failed"){
+    const {userId,fundingId}=metaOf(obj);
+    if(userId&&fundingId)await closeFunding(userId,fundingId,"stripe");
+    return;
+  }
+  if (type === "checkout.session.completed"||type==="checkout.session.async_payment_succeeded") {
+    if(type==="checkout.session.completed"&&obj.payment_status==="unpaid")return;
     const { userId, plan } = metaOf(obj);
-    if (!userId || !plan || !(plan in PLANS)) {
+    if (!userId || !plan || !Object.hasOwn(PLANS,plan)) {
       console.warn("[stripe] checkout.session.completed missing userId/plan metadata");
       return;
     }
     const customerId = customerIdOf(obj);
-    // Set plan + customer id; refill uses GREATEST so existing top-ups survive.
-    await prisma.user.updateMany({
-      where: { id: userId },
-      data: { plan, ...(customerId ? { stripeCustomerId: customerId } : {}) },
-    });
-    await refillToAllotment(userId, plan, eventId);
+    await checkoutAllotment(userId,plan,eventId,customerId);
+    const fundingId=metaOf(obj).fundingId;
+    if(fundingId)await closeFunding(userId,fundingId,"stripe");
     return;
   }
 
@@ -167,8 +172,7 @@ async function applyStripeEvent(type: string, obj: StripeObject, eventId?: strin
     });
     if (user && user.plan !== newPlan) {
       // Set new plan; refill uses GREATEST so mid-cycle top-ups are preserved.
-      await prisma.user.update({ where: { id: resolvedId }, data: { plan: newPlan } });
-      await refillToAllotment(resolvedId, newPlan, eventId);
+      await checkoutAllotment(resolvedId,newPlan,eventId,customerId);
     }
     return;
   }
@@ -191,18 +195,11 @@ async function applyStripeEvent(type: string, obj: StripeObject, eventId?: strin
       console.warn("[stripe] subscription.deleted with no resolvable user");
       return;
     }
-    const user = await prisma.user.findUnique({
-      where: { id: resolvedId },
-      select: { creditsRemaining: true },
+    await prisma.$transaction(async tx=>{
+      const u=await account(tx,resolvedId);
+      if(u.walletState!=="local")throw localOnly();
+      // Preserve purchased funds and any existing holds on plan cancellation.
+      await tx.user.update({where:{id:resolvedId},data:{plan:"free"}});
     });
-    if (user) {
-      await prisma.user.update({
-        where: { id: resolvedId },
-        data: {
-          plan: "free",
-          creditsRemaining: Math.min(user.creditsRemaining, PLANS.free.credits),
-        },
-      });
-    }
   }
 }

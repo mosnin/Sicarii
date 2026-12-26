@@ -12,6 +12,17 @@ function findCheck(report: ReturnType<typeof runEnvDoctor>, name: string) {
 }
 
 describe("runEnvDoctor", () => {
+  it("distinguishes accounts-only sign-in, incomplete and configured billing",()=>{
+    const auth={ADMETOS_ISSUER:"https://accounts.test",ADMETOS_CLIENT_ID:"scalar",ADMETOS_CLIENT_SECRET:"confidential"};
+    const status=(data:Record<string,string>)=>findCheck(runEnvDoctor({...auth,...data}),"Admetos wallet").status;
+    expect(status({})).toBe("missing");
+    expect(status({SCALAR_SHARED_WALLETS:"1"})).toBe("partial");
+    expect(status({SCALAR_WALLET_IMPORTS:"secret-import-list"})).toBe("partial");
+    expect(status({ADMETOS_BILLING_URL:"https://billing.test/route"})).toBe("partial");
+    expect(status({ADMETOS_BILLING_URL:"https://billing.test",SCALAR_SHARED_WALLETS:"true"})).toBe("partial");
+    expect(status({ADMETOS_BILLING_URL:"https://billing.test"})).toBe("pass");
+    expect(JSON.stringify(runEnvDoctor({...auth,SCALAR_WALLET_IMPORTS:"secret-import-list"}))).not.toMatch(/confidential|secret-import-list/);
+  });
   it("reports MISSING for every gated integration on a bare environment", () => {
     const report = runEnvDoctor({});
     expect(findCheck(report, "Tavily web search").status).toBe("missing");

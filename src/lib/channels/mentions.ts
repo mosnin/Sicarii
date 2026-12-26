@@ -14,7 +14,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
 import { clampListLimit, createContact, createEntity } from "@/lib/crm-operations";
-import { ensureCredits, spendCredits, type CreditAction } from "@/lib/credits";
+import { withCredits, type CreditAction } from "@/lib/credits";
 import { fetchWithTimeout } from "@/lib/http";
 import { isTavilyConfigured, tavilySearch } from "@/lib/tavily";
 import { emitEvent } from "@/lib/outreach/events";
@@ -386,26 +386,28 @@ const replySchema = z.object({ reply: z.string().min(1).max(2000) });
 export async function draftMentionReply(userId: string, id: string, input: { guidance?: string } = {}) {
   if (!process.env.OPENAI_API_KEY) throw new OpError("Reply drafting needs OPENAI_API_KEY configured.", 501);
   const m = await ownedMention(userId, id);
-  await ensureCredits(userId, REPLY_CREDIT_ACTION);
-  const relation =
-    m.watch.kind === "competitor"
-      ? "The post mentions a competitor. Be helpful and honest, never disparage them, and only mention our product if it truly answers the question."
-      : m.watch.kind === "topic"
-        ? "The post is about a topic we follow. Add something useful first; mention our product only if it is directly relevant."
-        : "The post mentions our brand. Thank, answer or clarify as fits, plainly.";
-  const { object } = await generateObject({
-    model: openai(MODEL),
-    schema: replySchema,
-    prompt: [
-      `Write a short public reply (under 600 characters) a founder could post under this ${m.source} item. ${relation}`,
-      "Sound like a person: plain words, no hype, no hashtags, no emoji, no em dashes. Never invent facts, numbers, customers or features. If unsure, ask a question instead of claiming.",
-      input.guidance ? `The founder's guidance: ${input.guidance.slice(0, 500)}` : "",
-      wrapUntrusted(`${m.title ?? ""}\n${m.snippet ?? ""}\nby ${m.author ?? "unknown"}`, `${m.source} post`),
-    ]
-      .filter(Boolean)
-      .join("\n\n"),
+  return withCredits(userId, REPLY_CREDIT_ACTION, async (pay) => {
+    const relation =
+      m.watch.kind === "competitor"
+        ? "The post mentions a competitor. Be helpful and honest, never disparage them, and only mention our product if it truly answers the question."
+        : m.watch.kind === "topic"
+          ? "The post is about a topic we follow. Add something useful first; mention our product only if it is directly relevant."
+          : "The post mentions our brand. Thank, answer or clarify as fits, plainly.";
+    const { object } = await generateObject({
+      model: openai(MODEL),
+      schema: replySchema,
+      prompt: [
+        `Write a short public reply (under 600 characters) a founder could post under this ${m.source} item. ${relation}`,
+        "Sound like a person: plain words, no hype, no hashtags, no emoji, no em dashes. Never invent facts, numbers, customers or features. If unsure, ask a question instead of claiming.",
+        input.guidance ? `The founder's guidance: ${input.guidance.slice(0, 500)}` : "",
+        wrapUntrusted(`${m.title ?? ""}\n${m.snippet ?? ""}\nby ${m.author ?? "unknown"}`, `${m.source} post`),
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+    });
+    const reply = object.reply.replace(LONG_DASHES, "-").trim();
+    const saved=await prisma.mention.update({ where: { id,userId }, data: { replyDraft: reply, status: "replied" }, select: mentionSelect });
+    await pay({ ref: `mention:${id}` });
+    return saved;
   });
-  const reply = object.reply.replace(LONG_DASHES, "-").trim();
-  await spendCredits(userId, REPLY_CREDIT_ACTION, { ref: `mention:${id}` });
-  return prisma.mention.update({ where: { id }, data: { replyDraft: reply, status: "replied" }, select: mentionSelect });
 }

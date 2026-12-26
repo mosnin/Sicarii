@@ -12,7 +12,7 @@
 import { generateObject } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
-import { ensureCredits, spendCredits } from "@/lib/credits";
+import { withCredits } from "@/lib/credits";
 import { OpError } from "@/lib/op-error";
 import { parseBounce, type BounceInfo } from "@/lib/outreach/bounce";
 import { detectAutoReply, type AutoReplyResult } from "@/lib/outreach/auto-reply";
@@ -88,12 +88,7 @@ export async function classifyIntentWithModel(
 ): Promise<ModelClassification> {
   if (!process.env.OPENAI_API_KEY) return { intent: "other", reason: "Reply classifier is not configured (OPENAI_API_KEY).", modelUsed: false };
   try {
-    await ensureCredits(userId, "reply_ai");
-  } catch (e) {
-    if (e instanceof OpError) return { intent: "other", reason: "Out of credits, so this reply was not classified.", modelUsed: false };
-    throw e;
-  }
-  try {
+    return await withCredits<ModelClassification>(userId,"reply_ai",async pay=>{
     const { object } = await generateObject({
       model: openai(REPLY_MODEL),
       schema: intentSchema,
@@ -118,10 +113,12 @@ Their newest message (quoted history removed):
 ${wrapUntrusted("reply", input.latestClean.slice(0, 6000))}
 ${input.threadText ? `\nEarlier thread for context:\n${wrapUntrusted("thread", input.threadText.slice(0, 8000))}` : ""}`,
     });
-    await spendCredits(userId, "reply_ai", { ref: "classify" }).catch(() => undefined);
+    await pay({ref:"classify"});
     return { intent: object.intent, reason: object.reason.slice(0, 300), modelUsed: true };
+    });
   } catch (e) {
-    console.warn("[classify] model call failed", e instanceof Error ? e.message : e);
+    if(e instanceof OpError)return {intent:"other",reason:"Review this reply. Classification could not be authorized.",modelUsed:false};
+    console.warn("[classify] model call failed");
     return { intent: "other", reason: "The classifier could not read this reply.", modelUsed: false };
   }
 }
@@ -233,17 +230,13 @@ export interface WriteAnswerInput {
  */
 export async function writeAnswer(userId: string, input: WriteAnswerInput): Promise<{ body: string; reasoning: string } | null> {
   if (!process.env.OPENAI_API_KEY) return null;
-  try {
-    await ensureCredits(userId, "reply_ai");
-  } catch {
-    return null;
-  }
   const now = input.now ?? new Date();
   const task =
     input.kind === "lead"
       ? "Write a first answer to someone who filled in a contact form. Thank them briefly, answer what they asked if the context allows, and move to the next step."
       : `Write the answer to their newest reply. Their intent looks like: ${input.intent ?? "unknown"}. For wrong_person, thank them and ask who the right person is. For an objection, acknowledge it honestly and answer it in one or two sentences. For a question, answer it only from the context given; if the answer is not in the context, say you will check rather than invent.`;
   try {
+    return await withCredits(userId,"reply_ai",async pay=>{
     const { object } = await generateObject({
       model: openai(REPLY_MODEL),
       schema: answerSchema,
@@ -266,10 +259,11 @@ ${input.thread ? `Earlier conversation, oldest first:\n${wrapUntrusted("thread",
 Their newest message:
 ${wrapUntrusted(input.kind === "lead" ? "form submission" : "reply", input.latest.slice(0, 8000))}`,
     });
-    await spendCredits(userId, "reply_ai", { ref: `draft:${input.kind}` }).catch(() => undefined);
+    await pay({ref:`draft:${input.kind}`});
     return { body: capWords(noDashes(object.body)), reasoning: noDashes(object.reasoning).slice(0, 300) };
-  } catch (e) {
-    console.warn("[classify] writer call failed", e instanceof Error ? e.message : e);
+    });
+  } catch {
+    console.warn("[classify] writer unavailable");
     return null;
   }
 }

@@ -12,6 +12,8 @@
 // module never calls spendCredits itself, it only measures and caps it.
 
 import { Prisma, type AutopilotCategory, type AutopilotStatus } from "@/generated/prisma/client";
+import { measureSpend } from "@/lib/wallet/context";
+import { authorizeWork } from "@/lib/sales/authority";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/crm-operations";
 import type { ActivityActor } from "@/lib/crm-operations";
@@ -72,10 +74,7 @@ export async function proposeAutopilotPlan(userId: string, input: ProposeInput) 
   }));
   const sum = allocations.reduce((s, a) => s + a.allocated, 0);
   if (sum !== input.totalCredits) {
-    throw new OpError(
-      `allocations (${sum}) must sum exactly to totalCredits (${input.totalCredits})`,
-      400,
-    );
+    throw new OpError(`allocations (${sum}) must sum exactly to totalCredits (${input.totalCredits})`, 400);
   }
   if (sum === 0) throw new OpError("at least one category must have a nonzero allocation", 400);
 
@@ -121,8 +120,7 @@ export async function getAutopilotPlan(userId: string, id: string) {
   return plan;
 }
 
-/** Status + budget summary for an agent to check before/instead of a full
- *  get. When id is omitted, returns the most recently updated plans. */
+/** Inspect the most recent plan without authorizing work. */
 export async function getAutopilotStatus(userId: string, id?: string) {
   if (id) return getAutopilotPlan(userId, id);
   return listAutopilotPlans(userId, 10);
@@ -130,13 +128,8 @@ export async function getAutopilotStatus(userId: string, id?: string) {
 
 /* ------------------------------- Approve ------------------------------- */
 
-/** Flip a draft/paused/exhausted plan to active and open a fresh window.
- *  HUMAN-ONLY: callers must resolve `approvedBy` from a Clerk session, never
- *  an API key - enforced by the caller (the REST route uses
- *  getAuthenticatedUser(), which only reads the Clerk session cookie; there is
- *  no MCP tool for this operation at all). Resets spent counters to 0 so a
- *  re-approval after a pause/exhaustion starts a clean window rather than
- *  inheriting a stale one. */
+// One verified Admetos admin opens a fresh window. Outstanding reservations
+// remain charged against the old window until every receipt is resolved.
 export async function approveAutopilotPlan(
   userId: string,
   id: string,
@@ -150,10 +143,17 @@ export async function approveAutopilotPlan(
   const now = new Date();
   const windowEnd = new Date(now.getTime() + cadenceMs(plan.cadence));
 
-  const [, updated] = await prisma.$transaction([
-    prisma.autopilotAllocation.updateMany({ where: { planId: id }, data: { spent: 0 } }),
-    prisma.autopilotPlan.update({
-      where: { id },
+  return prisma.$transaction(async (tx) => {
+    await authorizeWork(tx, { userId, actor: "human:" + approvedBy.id }, true);
+    const [fresh] = await tx.$queryRaw<{ status: AutopilotStatus }[]>`
+      SELECT status::text FROM autopilot_plans WHERE id=${id} AND "userId"=${userId} FOR UPDATE`;
+    if (!fresh || !APPROVABLE_FROM.has(fresh.status))
+      throw new OpError("This plan changed. Review it again.", 409);
+    if (await tx.autopilotAllocation.findFirst({ where: { planId: id, held: { gt: 0 } } }))
+      throw new OpError("Reconcile pending charges before opening a new plan window.", 409);
+    await tx.autopilotAllocation.updateMany({ where: { planId: id }, data: { spent: 0 } });
+    return tx.autopilotPlan.update({
+      where: { id, userId },
       data: {
         status: "active",
         approvedAt: now,
@@ -161,14 +161,11 @@ export async function approveAutopilotPlan(
         pausedReason: null,
         windowStart: now,
         windowEnd,
-        // Run soon so the human sees value quickly; the scheduler will roll
-        // the window forward by cadence after each successful tick.
         nextRunAt: now,
       },
       include: { allocations: true },
-    }),
-  ]);
-  return updated;
+    });
+  });
 }
 
 /* -------------------------------- Pause -------------------------------- */
@@ -199,15 +196,8 @@ export async function pauseAutopilotPlan(
 
 /* ---------------------------- Budget guard ------------------------------ */
 //
-// The core engineering: when the autopilot loop wants to run a metered
-// action, it must (a) check the plan's remaining allocation for that
-// category, (b) hard-stop cleanly (never throw a raw 402) when the category
-// is exhausted, and (c) record the spend against the plan atomically. This
-// composes with spendCredits - the real user meter - rather than replacing
-// it: runAutopilotStep below calls the real op (which debits the real meter
-// itself) and then charges the PLAN's ceiling with the amount actually
-// observed to have been spent, never a guess.
-
+// Availability includes in-flight reservations. The wallet atomically
+// reserves a plan allocation before a provider can start.
 export interface AllocationRemaining {
   allocated: number;
   spent: number;
@@ -223,7 +213,11 @@ export async function autopilotAllocationRemaining(
 ): Promise<AllocationRemaining | null> {
   const row = await prisma.autopilotAllocation.findFirst({ where: { planId, category } });
   if (!row) return null;
-  return { allocated: row.allocated, spent: row.spent, remaining: Math.max(0, row.allocated - row.spent) };
+  return {
+    allocated: row.allocated,
+    spent: row.spent,
+    remaining: Math.max(0, row.allocated - row.spent - row.held),
+  };
 }
 
 /**
@@ -247,28 +241,10 @@ export async function chargeAutopilotCategory(
     SET spent = spent + ${amount}, "updatedAt" = now()
     WHERE "planId" = ${planId}
       AND category = ${category}::"AutopilotCategory"
-      AND spent + ${amount} <= allocated
+      AND allocated - spent - held >= ${amount}
     RETURNING id
   `);
   return { ok: rows.length > 0 };
-}
-
-/** Unconditionally record a charge that already happened in reality (real
- *  credits were already debited from the user's meter by the underlying op,
- *  so this can never be "undone" - hiding it would make the plan's ledger
- *  dishonest). Used only in the narrow race where a concurrent tick consumed
- *  the remaining headroom between the pre-flight peek and the real spend. */
-async function forceChargeAutopilotCategory(
-  planId: string,
-  category: Category,
-  amount: number,
-): Promise<void> {
-  if (amount <= 0) return;
-  await prisma.$executeRaw(Prisma.sql`
-    UPDATE autopilot_allocations
-    SET spent = spent + ${amount}, "updatedAt" = now()
-    WHERE "planId" = ${planId} AND category = ${category}::"AutopilotCategory"
-  `);
 }
 
 /** Hard-stop the plan: "exhausted" when the whole approved budget for this
@@ -276,7 +252,12 @@ async function forceChargeAutopilotCategory(
  *  (other categories may still have room this window). Guarded to only
  *  transition FROM active, so it never clobbers a plan a human already
  *  paused/completed out from under them (idempotent no-op otherwise). */
-async function hardStopPlan(planId: string, triggeredCategory: Category): Promise<void> {
+async function hardStopPlan(
+  planId: string,
+  triggeredCategory: Category,
+  userId: string,
+  windowStart?: Date | null,
+): Promise<void> {
   const allocations = await prisma.autopilotAllocation.findMany({ where: { planId } });
   if (allocations.length === 0) return;
   const totalAllocated = allocations.reduce((s, a) => s + a.allocated, 0);
@@ -284,15 +265,16 @@ async function hardStopPlan(planId: string, triggeredCategory: Category): Promis
   const allExhausted = allocations.every((a) => a.spent >= a.allocated);
 
   const trigger = allocations.find((a) => a.category === triggeredCategory);
+  if (trigger?.held) return;
   const status: AutopilotStatus = allExhausted || totalSpent >= totalAllocated ? "exhausted" : "paused";
   const reason =
     status === "exhausted"
       ? `Full budget spent for this window (${totalSpent}/${totalAllocated} credits).`
       : `${triggeredCategory} allocation exhausted (${trigger?.spent ?? 0}/${trigger?.allocated ?? 0} credits). ` +
-        `Other categories may still have room; re-approve to open a fresh window.`;
+        `Other categories may still have room. Re-approve to open a fresh window.`;
 
   await prisma.autopilotPlan.updateMany({
-    where: { id: planId, status: "active" },
+    where: { id: planId, userId, windowStart, status: "active" },
     data: { status, pausedReason: reason },
   });
 }
@@ -320,41 +302,17 @@ export async function recordAutopilotRun(input: {
   });
 }
 
-export type StepResult<T> =
-  | { ran: true; result: T; creditsSpent: number }
-  | { ran: false; reason: string };
+export type StepResult<T> = { ran: true; result: T; creditsSpent: number } | { ran: false; reason: string };
 
-/**
- * Run one metered autopilot step under the budget guard, and log it.
- *
- * Order of operations (why this is atomic and never over-spends):
- * 1. Pre-flight peek: if `cost` would exceed the category's remaining room,
- *    hard-stop the plan and return WITHOUT calling `run()` at all - an
- *    exhausted category never even reaches the paid provider.
- * 2. Call `run()`. The underlying op (findCompanies, enrichEntity, ...) does
- *    its own ensureCredits/spendCredits against the REAL user meter,
- *    completely unchanged - this function never touches that path.
- * 3. Measure the ACTUAL amount spent by reading the user's real balance
- *    before/after, rather than assuming `run()` always spends exactly `cost`
- *    (idempotent enrich, a dry discovery search, and a "miss" all spend 0).
- *    This is the source of truth for what to charge the plan.
- * 4. Atomically charge the plan's category allocation with the observed
- *    amount (step ➋ under chargeAutopilotCategory). Because every metered
- *    action costs a FIXED amount (CREDIT_COSTS[action] is a constant, never
- *    variable), and the peek in step 1 already confirmed that fixed amount
- *    fits, this charge succeeds by construction in the normal (single-tick,
- *    non-concurrent) case. The only way it can fail is a genuine concurrent
- *    tick racing the same plan between steps 1 and 4 - real credits were
- *    already spent by then, so this function records the true spend anyway
- *    (never hides a real cost) and immediately hard-stops the plan so no
- *    further steps run this cycle.
- */
+// Observe confirmed receipts for this step, including when its caller fails
+// after a successful charge. Concurrent balance changes are irrelevant.
 export async function runAutopilotStep<T>(opts: {
   userId: string;
   planId: string;
   category: Category;
   action: string;
   cost: number;
+  windowStart?: Date | null;
   ref?: string;
   run: () => Promise<T>;
   summaryFor: (result: T) => string;
@@ -364,35 +322,36 @@ export async function runAutopilotStep<T>(opts: {
   if (cost > 0) {
     const remaining = await autopilotAllocationRemaining(planId, category);
     if (!remaining || remaining.remaining < cost) {
-      await hardStopPlan(planId, category);
+      await hardStopPlan(planId, category, userId, opts.windowStart);
       return { ran: false, reason: `${category} budget exhausted` };
     }
   }
 
-  const before = cost > 0 ? await creditsRemainingFor(userId) : 0;
+  let spent = 0;
   let result: T;
   try {
-    result = await run();
-  } catch (e) {
-    if (e instanceof OpError) return { ran: false, reason: e.message };
-    throw e;
-  }
-
-  let spent = 0;
-  if (cost > 0) {
-    const after = await creditsRemainingFor(userId);
-    spent = Math.max(0, before - after);
-  }
-
-  if (spent > 0) {
-    const charge = await chargeAutopilotCategory(planId, category, spent);
-    if (!charge.ok) {
-      // Real credits were already spent for real (see doc comment above) - a
-      // same-tick race consumed the remaining room between the peek and here.
-      // Record it honestly and hard-stop; never silently drop a real charge.
-      await forceChargeAutopilotCategory(planId, category, spent);
-      await hardStopPlan(planId, category);
-    }
+    result = await measureSpend(
+      userId,
+      cost,
+      run,
+      (n) => {
+        spent = n;
+      },
+      { planId, category, windowStart: opts.windowStart },
+    );
+  } catch (error) {
+    if (spent)
+      await recordAutopilotRun({
+        planId,
+        userId,
+        category,
+        action,
+        creditsSpent: spent,
+        ref,
+        summary: "Work stopped after a confirmed charge. Check the result before retrying.",
+      });
+    if (error instanceof OpError) return { ran: false, reason: error.message };
+    throw error;
   }
 
   await recordAutopilotRun({
@@ -408,25 +367,35 @@ export async function runAutopilotStep<T>(opts: {
   return { ran: true, result, creditsSpent: spent };
 }
 
-async function creditsRemainingFor(userId: string): Promise<number> {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { creditsRemaining: true } });
-  return user?.creditsRemaining ?? 0;
-}
-
-/** Reset spent=0 and open a fresh window; called by the scheduler after a
- *  tick completes with the plan still active (i.e. it did not hard-stop). */
-export async function rolloverAutopilotWindow(
-  planId: string,
-  windowStart: Date,
-  windowEnd: Date,
-): Promise<void> {
-  await prisma.$transaction([
-    prisma.autopilotAllocation.updateMany({ where: { planId }, data: { spent: 0 } }),
-    prisma.autopilotPlan.updateMany({
-      where: { id: planId, status: "active" },
-      data: { windowStart, windowEnd, lastRunAt: windowStart, nextRunAt: windowEnd },
-    }),
-  ]);
+// Claim and advance under the same row lock. A restarted scheduler cannot
+// issue the same tick again. Keep the spent bar visible until the next window.
+export async function claimAutopilotTick(userId: string, id: string, now: Date) {
+  const plan = await prisma.autopilotPlan.findFirst({
+    where: { id, userId, status: "active", nextRunAt: { lte: now } },
+  });
+  if (!plan) return null;
+  return prisma.$transaction(async (tx) => {
+    if (!plan.approvedById || !plan.approvedAt) throw new OpError("This plan needs admin approval.", 403);
+    await authorizeWork(tx, { userId, actor: "human:" + plan.approvedById }, true);
+    const [locked] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM autopilot_plans WHERE id=${id} AND "userId"=${userId} AND status='active'
+        AND "approvedAt"=${plan.approvedAt} AND "approvedById"=${plan.approvedById}
+        AND "nextRunAt"<=${now} FOR UPDATE`;
+    if (!locked) return null;
+    if (await tx.autopilotAllocation.findFirst({ where: { planId: id, held: { gt: 0 } } })) return null;
+    const nextRunAt = new Date(now.getTime() + cadenceMs(plan.cadence));
+    const renew = !plan.windowStart || !plan.windowEnd || +plan.windowEnd <= +now;
+    if (renew) await tx.autopilotAllocation.updateMany({ where: { planId: id }, data: { spent: 0 } });
+    return tx.autopilotPlan.update({
+      where: { id },
+      data: {
+        lastRunAt: now,
+        nextRunAt,
+        ...(renew ? { windowStart: now, windowEnd: nextRunAt } : {}),
+      },
+      include: { allocations: true },
+    });
+  });
 }
 
 export { cadenceMs };

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { OpError } from "@/lib/op-error";
+import { beginFunding,closeFunding,noPlans } from "@/lib/wallet/fund";
 import { getWorkspaceAdmin } from "@/lib/auth-utils";
 import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { createCheckoutSession, priceIdFor, stripeConfigured } from "@/lib/stripe";
@@ -39,6 +41,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if(user.walletState!=="local")throw noPlans();
     if (!stripeConfigured()) {
       return NextResponse.json({ error: "Billing is not configured yet." }, { status: 501 });
     }
@@ -52,7 +55,9 @@ export async function POST(req: NextRequest) {
     }
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://tryscalar.xyz";
+    const pending=await beginFunding(user.id,"stripe");
     const result = await createCheckoutSession({
+      fundingId:pending.id,
       priceId,
       userId: user.id,
       plan,
@@ -61,12 +66,14 @@ export async function POST(req: NextRequest) {
     });
 
     if ("error" in result) {
+      if(result.declined)await closeFunding(user.id,pending.id,"stripe");
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
     return NextResponse.json({ url: result.url });
   } catch (e) {
     if (e instanceof NextResponse) return e;
-    console.error("POST /api/billing/checkout", e);
+    if(e instanceof OpError)return NextResponse.json({error:e.message},{status:e.status});
+    console.error("Checkout could not be confirmed");
     return NextResponse.json({ error: "Checkout failed" }, { status: 500 });
   }
 }

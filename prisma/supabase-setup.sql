@@ -143,6 +143,8 @@ CREATE TABLE IF NOT EXISTS "users" (
     "autoRadar" BOOLEAN NOT NULL DEFAULT true,
     "plan" TEXT NOT NULL DEFAULT 'beta',
     "creditsRemaining" INTEGER NOT NULL DEFAULT 10000,
+    "reservedCredits" INTEGER NOT NULL DEFAULT 0,
+    "walletState" TEXT NOT NULL DEFAULT 'local',
     "creditsResetAt" TIMESTAMP(3),
     "stripeCustomerId" TEXT,
     "lastSeenAt" TIMESTAMP(3),
@@ -641,6 +643,7 @@ CREATE TABLE IF NOT EXISTS "autopilot_allocations" (
     "category" "AutopilotCategory" NOT NULL,
     "allocated" INTEGER NOT NULL,
     "spent" INTEGER NOT NULL DEFAULT 0,
+    "held" INTEGER NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -1557,6 +1560,63 @@ CREATE TABLE IF NOT EXISTS "scalar_rate_windows" (
     CONSTRAINT "scalar_rate_windows_pkey" PRIMARY KEY ("bucket")
 );
 
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_wallet_transfers" (
+    "userId" TEXT NOT NULL,
+    "issuer" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "approvedBy" TEXT NOT NULL,
+    "credits" INTEGER NOT NULL,
+    "ledgerId" TEXT,
+    "frozenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "importStartedAt" TIMESTAMP(3),
+    "migratedAt" TIMESTAMP(3),
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_wallet_transfers_pkey" PRIMARY KEY ("userId")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_meters" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "orgId" TEXT,
+    "issuer" TEXT,
+    "agentId" TEXT,
+    "surface" TEXT NOT NULL,
+    "actorHash" TEXT,
+    "allocationId" TEXT,
+    "requestHash" TEXT,
+    "action" TEXT NOT NULL,
+    "ceiling" INTEGER NOT NULL,
+    "price" INTEGER NOT NULL,
+    "units" INTEGER,
+    "state" TEXT NOT NULL,
+    "holdId" TEXT,
+    "ledgerId" TEXT,
+    "ref" TEXT,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "nextCheckAt" TIMESTAMP(3),
+    "retries" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_sales_meters_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_wallet_funding" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "provider" TEXT NOT NULL,
+    "requestHash" TEXT,
+    "validUntil" TIMESTAMP(3),
+    "closedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_wallet_funding_pkey" PRIMARY KEY ("id")
+);
+
 -- Columns added to tables after they were first created: a no-op on a fresh
 -- database, the catch-up on an older one.
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "firstName" TEXT;
@@ -1572,6 +1632,8 @@ ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "taskWebhookUrl" TEXT;
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "autoRadar" BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "plan" TEXT NOT NULL DEFAULT 'beta';
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "creditsRemaining" INTEGER NOT NULL DEFAULT 10000;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "reservedCredits" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "walletState" TEXT NOT NULL DEFAULT 'local';
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "creditsResetAt" TIMESTAMP(3);
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "stripeCustomerId" TEXT;
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "lastSeenAt" TIMESTAMP(3);
@@ -1764,6 +1826,7 @@ ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "lastRunAt" TIMESTAMP(3);
 ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "nextRunAt" TIMESTAMP(3);
 ALTER TABLE "autopilot_plans" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "autopilot_allocations" ADD COLUMN IF NOT EXISTS "spent" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "autopilot_allocations" ADD COLUMN IF NOT EXISTS "held" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "autopilot_allocations" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "autopilot_runs" ADD COLUMN IF NOT EXISTS "creditsSpent" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "autopilot_runs" ADD COLUMN IF NOT EXISTS "ref" TEXT;
@@ -2074,6 +2137,27 @@ ALTER TABLE "scalar_research_imports" ADD COLUMN IF NOT EXISTS "companyRequestId
 ALTER TABLE "scalar_research_imports" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_account_imports" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_rate_windows" ADD COLUMN IF NOT EXISTS "granted" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_wallet_transfers" ADD COLUMN IF NOT EXISTS "ledgerId" TEXT;
+ALTER TABLE "scalar_wallet_transfers" ADD COLUMN IF NOT EXISTS "frozenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_wallet_transfers" ADD COLUMN IF NOT EXISTS "importStartedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_wallet_transfers" ADD COLUMN IF NOT EXISTS "migratedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_meters" ADD COLUMN IF NOT EXISTS "orgId" TEXT;
+ALTER TABLE "scalar_sales_meters" ADD COLUMN IF NOT EXISTS "issuer" TEXT;
+ALTER TABLE "scalar_sales_meters" ADD COLUMN IF NOT EXISTS "agentId" TEXT;
+ALTER TABLE "scalar_sales_meters" ADD COLUMN IF NOT EXISTS "actorHash" TEXT;
+ALTER TABLE "scalar_sales_meters" ADD COLUMN IF NOT EXISTS "allocationId" TEXT;
+ALTER TABLE "scalar_sales_meters" ADD COLUMN IF NOT EXISTS "requestHash" TEXT;
+ALTER TABLE "scalar_sales_meters" ADD COLUMN IF NOT EXISTS "units" INTEGER;
+ALTER TABLE "scalar_sales_meters" ADD COLUMN IF NOT EXISTS "holdId" TEXT;
+ALTER TABLE "scalar_sales_meters" ADD COLUMN IF NOT EXISTS "ledgerId" TEXT;
+ALTER TABLE "scalar_sales_meters" ADD COLUMN IF NOT EXISTS "ref" TEXT;
+ALTER TABLE "scalar_sales_meters" ADD COLUMN IF NOT EXISTS "nextCheckAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_meters" ADD COLUMN IF NOT EXISTS "retries" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_sales_meters" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_wallet_funding" ADD COLUMN IF NOT EXISTS "requestHash" TEXT;
+ALTER TABLE "scalar_wallet_funding" ADD COLUMN IF NOT EXISTS "validUntil" TIMESTAMP(3);
+ALTER TABLE "scalar_wallet_funding" ADD COLUMN IF NOT EXISTS "closedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_wallet_funding" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "users_clerkId_key" ON "users"("clerkId");
@@ -2603,6 +2687,39 @@ CREATE INDEX IF NOT EXISTS "scalar_account_imports_entityId_idx" ON "scalar_acco
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_rate_windows_untilMs_idx" ON "scalar_rate_windows"("untilMs");
 
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_wallet_transfers_ledgerId_key" ON "scalar_wallet_transfers"("ledgerId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_wallet_transfers_issuer_orgId_key" ON "scalar_wallet_transfers"("issuer", "orgId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_meters_holdId_key" ON "scalar_sales_meters"("holdId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_meters_ledgerId_key" ON "scalar_sales_meters"("ledgerId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_meters_userId_createdAt_id_idx" ON "scalar_sales_meters"("userId", "createdAt", "id");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_meters_userId_state_idx" ON "scalar_sales_meters"("userId", "state");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_meters_state_nextCheckAt_idx" ON "scalar_sales_meters"("state", "nextCheckAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_meters_state_expiresAt_idx" ON "scalar_sales_meters"("state", "expiresAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_meters_userId_requestHash_key" ON "scalar_sales_meters"("userId", "requestHash");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_wallet_funding_requestHash_key" ON "scalar_wallet_funding"("requestHash");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_wallet_funding_userId_closedAt_idx" ON "scalar_wallet_funding"("userId", "closedAt");
+
 -- AddForeignKey
 DO $$ BEGIN
   ALTER TABLE "team_members" ADD CONSTRAINT "team_members_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -2998,6 +3115,21 @@ DO $$ BEGIN
   ALTER TABLE "scalar_account_imports" ADD CONSTRAINT "scalar_account_imports_requestId_fkey" FOREIGN KEY ("requestId") REFERENCES "scalar_research_requests"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_wallet_transfers" ADD CONSTRAINT "scalar_wallet_transfers_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sales_meters" ADD CONSTRAINT "scalar_sales_meters_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_wallet_funding" ADD CONSTRAINT "scalar_wallet_funding_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
 -- The replacement unique index above keeps imported entries idempotent.
 -- Drop the old pair restriction only after the replacement has been installed.
 DROP INDEX IF EXISTS "pipeline_entries_pipelineId_contactId_key";
@@ -3100,6 +3232,9 @@ ALTER TABLE "scalar_research_decisions" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_research_imports" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_account_imports" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_rate_windows" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_wallet_transfers" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_meters" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_wallet_funding" ENABLE ROW LEVEL SECURITY;
 
 -- Any other table this role owns in public, so none is ever left open.
 DO $$

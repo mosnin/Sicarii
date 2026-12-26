@@ -38,6 +38,8 @@ The phone test runs the Glove Worker and its SQLite Durable Object locally in Mi
 
 ## What the test proves
 
+* A member cannot initiate an import. The admin freezes and cancels, then transfers the exact eligible amount once. Real Billing code receives the import and agent reservations. A duplicate approval cannot charge twice. A fixture search with a result costs 20,000 microdollars. An empty search releases its hold. After the 2,000,000 microdollar import and 2,300 in research usage, the 200,000 initial test balance ends at 2,177,700 with nothing held. Browser tests inspect the admin receipt and the narrower member view.
+
 * The Accounts registration form accepts Scalar's published manifest. A person can complete the code exchange, switch organizations and read the work an agent did.
 * The gateway can enumerate every declared tool across pages and use search, describe and call in compact mode. A policy refusal has no side effect. A repeated submission creates one task and a repeated completion has one result.
 * A project with two research prerequisites releases one review after one atomic report. Repeating the report cannot release it twice. Switching organizations isolates projects and an old tab cannot write into the newly selected workspace.
@@ -50,7 +52,7 @@ The phone test runs the Glove Worker and its SQLite Durable Object locally in Mi
 
 ## Where the simulation ends
 
-The lab uses the Admetos Workers and their local D1 test adapters. Govern policy, the Treg provider, the mailer, the realtime service, DNS and the telemetry sink use fixtures. The TellMe sender is a synthetic, registered publisher. The test neither provisions an installation in production nor certifies external delivery. It makes no domain purchases, real charges or outreach requests. Do not publish raw test logs. Use the lines prefixed with LAB for aggregate evidence.
+The lab uses the Admetos Workers and their local D1 test adapters. Govern policy, web search, the Treg provider, the mailer, the realtime service, DNS and the telemetry sink use fixtures. The TellMe sender is a synthetic, registered publisher. The test neither provisions an installation in production nor certifies external delivery. It makes no domain purchases, real charges or outreach requests. Do not publish raw test logs. Use the lines prefixed with LAB for aggregate evidence.
 ## Inbox setup
 
 The gateway requests the same address twice and checks the filtered list. An admin verifies a synthetic owned domain. The lab exercises the sensitive-action approval votes, creates one paused inbox and replays the approval. A member cannot purchase a registration, read private history, authorize, inspect DNS, withdraw or provision.

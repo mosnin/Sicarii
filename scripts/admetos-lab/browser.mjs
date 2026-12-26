@@ -53,7 +53,10 @@ try {
   page.on("pageerror", (e) => failures.push(e.name));
   page.on("response", (r) => {
     const u = new URL(r.url());
-    if (u.origin === origin && r.status() >= 400) failures.push(r.status() + " " + u.pathname);
+    if (u.origin === origin && r.status() >= 400) {
+      const view=u.searchParams.get("view");
+      failures.push([r.status(),r.request().method(),u.pathname,/^[a-z_]+$/.test(view??"")?view:"",stage].join(" "));
+    }
   });
   if (card) {
     // Render the Accounts HTML, font, icon and CSS. Disable unrelated product
@@ -606,6 +609,37 @@ try {
   await capture("Connections-admin");
   assert.ok(requestChecks.length >= 7 && requestChecks.every((r) => r.scoped), "Unscoped settings request");
   assert.deepEqual(failures, []);
+  stage="wallet controls";
+  await page.goto(origin+"/settings?tab=wallet",{waitUntil:"domcontentloaded"});
+  await text("Scalar charges").waitFor();
+  const chargeFilter=name=>page.getByRole("tab",{name,exact:true});
+  await chargeFilter("Paid").click();
+  const paidWeb=page.getByRole("button",{name:/web search.*Paid/i});
+  await paidWeb.waitFor();
+  await paidWeb.click();
+  await page.getByText(/^led_/).last().waitFor();
+  await capture("Wallet-receipt");
+  await chargeFilter("Pending").click();
+  await text("No matching charges.").waitFor();
+  await chargeFilter("Pending").press("Home");
+  await page.getByRole("tab",{name:"All",selected:true,exact:true}).waitFor();
+  await paidWeb.waitFor();
+  await page.setViewportSize({width:320,height:780});
+  await capture("Wallet-small");
+  await paidWeb.click();
+  await text("Ledger receipt").scrollIntoViewIfNeeded();
+  await capture("Wallet-small-detail");
+  await text("Funding and transfer details").click();
+  const instructions=button("Request instructions");
+  await instructions.waitFor();
+  allowCapture=false;
+  await instructions.click();
+  await page.getByText(/USDC · base-sepolia · 1,000 Admetos credits/).first().waitFor();
+  await page.getByRole("spinbutton",{name:"Scalar credits"}).fill("250");
+  assert.equal(await page.getByText(/USDC · base-sepolia/).count(),0);
+  await text("Funding and transfer details").click();
+  allowCapture=true;
+  await page.setViewportSize({width:1280,height:900});
   stage="sound preferences";
   await page.goto(origin + "/settings?tab=general", { waitUntil:"domcontentloaded" });
   const sounds=page.getByRole("switch",{name:"Sounds",exact:true});
@@ -711,6 +745,9 @@ try {
   await text("Paused").first().waitFor();
   assert.equal(await text("Paused").count(),2);
   assert.deepEqual(failures,[]);
+  // End the admin page's live subscriptions before starting the second
+  // person's session. The scenario tests cross-session markers separately.
+  await page.goto("about:blank");
   stage = "member controls";
   const memberCookie = member.split("; ").find((v) => v.startsWith("scalar_admetos_session="));
   assert.ok(memberCookie);
@@ -766,6 +803,11 @@ try {
   await text("Managed by your Admetos workspace admin.").waitFor();
   assert.equal(await section.inputValue(), "connections");
   await capture("Settings-picker");
+  await section.selectOption("wallet");
+  await text("Treg receipts").first().waitFor();
+  assert.equal(await text("Scalar charges").count(),0);
+  assert.equal(await text("Funding and transfer details").count(),0);
+  await capture("Wallet-member");
   stage = "skills";
   await page.setViewportSize({ width: 1280, height: 850 });
   await page.goto(origin + "/skills", { waitUntil: "domcontentloaded" });

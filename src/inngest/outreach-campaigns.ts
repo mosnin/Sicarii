@@ -3,6 +3,7 @@
 // Nothing here sends. One run at a time, so two runs can never write the
 // same step twice.
 
+import { backgroundWork } from "@/lib/wallet/context";
 import { inngest } from "@/lib/inngest";
 import { runCampaignScheduler } from "@/lib/outreach/campaign-scheduler";
 
@@ -15,7 +16,7 @@ export const writeCampaignDrafts = inngest.createFunction(
   },
   async () => {
     if (!process.env.OPENAI_API_KEY) return { skipped: "OPENAI_API_KEY not configured" };
-    return runCampaignScheduler();
+    return backgroundWork("campaigns", () => runCampaignScheduler());
   },
 );
 

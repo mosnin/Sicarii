@@ -46,7 +46,7 @@ const storedKey = () => {
 };
 const licensed = Boolean(process.env.JIGGICONS_LICENSE_KEY?.trim()) || storedKey();
 const stamp = join(dir, ".jiggicons-stamp");
-const wanted = JSON.stringify({ ids, variants, runtime, licensed, fallback: 2 });
+const wanted = JSON.stringify({ ids, variants, runtime, licensed, fallback: 3 });
 if (existsSync(stamp) && readFileSync(stamp, "utf8") === wanted) process.exit(0);
 
 rmSync(dir, { recursive: true, force: true });
@@ -140,7 +140,7 @@ if (licensed) {
     open: "↗",
     "panel-left": "›",
     "panel-left-contract": "‹",
-    pause: "Ⅱ",
+    pause: "II",
     "person-add": "+",
     "re-order-dots-vertical": "≡",
     "spinner-arc": "↻",

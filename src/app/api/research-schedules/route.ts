@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/auth-utils";
+import { getAuthenticatedUser,getWorkspaceAdmin } from "@/lib/auth-utils";
 import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 
@@ -22,7 +22,7 @@ export async function GET() {
 // POST /api/research-schedules - create a new scheduled research job.
 export async function POST(req: NextRequest) {
   try {
-    const user = await getAuthenticatedUser();
+    const {account:user} = await getWorkspaceAdmin();
     const body = (await req.json().catch(() => null)) as {
       name?: string;
       query?: string;

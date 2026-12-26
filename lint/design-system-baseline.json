@@ -63,7 +63,6 @@
   },
   "no-raw-values": {
     "src/app/(dashboard)/agent/page.tsx": 5,
-    "src/app/(dashboard)/autopilot/page.tsx": 2,
     "src/app/(dashboard)/crm/[id]/actions.tsx": 1,
     "src/app/(dashboard)/crm/[id]/agentmail.tsx": 3,
     "src/app/(dashboard)/crm/[id]/agentphone.tsx": 3,

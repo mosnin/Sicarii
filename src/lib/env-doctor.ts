@@ -60,6 +60,28 @@ export function rateLimitBackend(env: Env): "postgres" | "upstash" | "memory" | 
   return hasDb ? "postgres" : "unavailable";
 }
 
+function walletCheck(env: Env): EnvCheck {
+  const vars = ["ADMETOS_BILLING_URL", "ADMETOS_ISSUER", "ADMETOS_CLIENT_ID", "ADMETOS_CLIENT_SECRET", "SCALAR_SHARED_WALLETS", "SCALAR_WALLET_IMPORTS"];
+  const enabled = anySet(env, [vars[0],vars[5]]) || (isSet(env, vars[4]) && env.SCALAR_SHARED_WALLETS!=="0");
+  function origin(value: string | undefined) {
+    const clean = value?.trim().replace(/\/+$/, "");
+    if(!clean)return false;
+    try {
+      const url = new URL(clean);
+      return url.origin===clean && (url.protocol==="https:" ||
+        (url.protocol==="http:" && ["localhost","127.0.0.1"].includes(url.hostname)));
+    } catch { return false; }
+  }
+  const complete = allSet(env, vars.slice(0,4)) && origin(env.ADMETOS_ISSUER) && origin(env.ADMETOS_BILLING_URL)
+    && ["","1","0"].includes(env.SCALAR_SHARED_WALLETS??"");
+  return {
+    name: "Admetos wallet",
+    vars,
+    status: !enabled?"missing":complete?"pass":"partial",
+    detail: "Requires the app's billing grants and a verified organization. Verify holds, captures, releases and any approved imports with Billing.",
+  };
+}
+
 function rateStoreCheck(env: Env): EnvCheck {
   const backend = rateLimitBackend({ ...env, NODE_ENV: "production" });
   const vars = ["SCALAR_RATE_LIMIT_BACKEND", "POSTGRES_PRISMA_URL", ...redisVars];
@@ -151,6 +173,7 @@ export function runEnvDoctor(env: Env = process.env): DoctorReport {
     {
       group: "Sales platform",
       checks: [
+        walletCheck(env),
         allOrNothing("Admetos event delivery", ["ADMETOS_EVENTS_URL", "ADMETOS_WEBHOOK_SECRET_KEY"], env,
           "Requires an installed workspace with subscriptions and a reachable callback."),
         optionalKey("Treg via Research", "RESEARCH_URL", env,

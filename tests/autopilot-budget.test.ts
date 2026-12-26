@@ -5,6 +5,7 @@
 // spent + amount <= allocated) are exercised exactly as chargeAutopilotCategory
 // issues them, not just the happy path.
 
+import { track } from "@/lib/wallet/context";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // A tiny in-memory stand-in for the one allocation row under test, with the
@@ -13,7 +14,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // step (no interleaving) - exactly what a single Postgres UPDATE statement
 // guarantees under its row lock.
 function makeAllocationRow(allocated: number) {
-  return { planId: "plan-1", category: "discovery", allocated, spent: 0 };
+  return { planId: "plan-1", category: "discovery", allocated, spent: 0, held:0 };
 }
 
 let allocationRow: ReturnType<typeof makeAllocationRow>;
@@ -178,9 +179,12 @@ describe("runAutopilotStep - the budget guard around a real action", () => {
     expect(runFn).toHaveBeenCalledTimes(1);
   });
 
-  it("charges the plan the exact real spend observed via the user's credit delta", async () => {
+  it("counts the confirmed step receipt across a concurrent top-up", async () => {
     const runFn = vi.fn(async () => {
-      userCredits -= 12; // simulate the real op's own spendCredits() debit
+      const paid=track("user-A",12);
+      userCredits+=200;
+      allocationRow.spent+=12;
+      paid(12);
       return { added: 3 };
     });
 

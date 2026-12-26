@@ -1,5 +1,6 @@
 // All replicas consult the durable switch for every invocation. An agent can
 // never change the switch. Only the human admin route can change this policy.
+import { withMeterPrincipal } from "@/lib/wallet/context";
 import { prisma } from "@/lib/prisma";
 import { getOutreachSettings } from "@/lib/outreach/settings";
 import { BILLING_TOOLS } from "@/lib/admetos/mcp-tools";
@@ -28,7 +29,7 @@ export async function accessReason(userId: string, tool: string): Promise<string
     if (!settings.agentAccessEnabled)
       return "Agent access is switched off for this workspace. A person can turn it back on in Scalar under Settings, Agent.";
     if (!settings.agentMayBuy && BILLING_TOOLS.has(tool))
-      return "Buying credits or a plan is turned off for agents in this workspace. A person can buy in the app.";
+      return "Agent spending is off for this workspace. An admin can review the setting in Scalar.";
     return null;
   } catch {
     return "Workspace access could not be verified. Retry after settings are available.";
@@ -97,7 +98,9 @@ export function runAgentCall<T, R>(
         outcome = "denied";
         return refuse(reason);
       }
-      const result = await execute();
+      const result = await withMeterPrincipal(
+        {userId:c.userId,actor:c.surface==="mcp"?"mcp:"+c.actor.id:c.actor.id,surface:c.surface},execute
+      );
       outcome = failedTool(result) ? "failed" : "succeeded";
       return result;
     } finally {

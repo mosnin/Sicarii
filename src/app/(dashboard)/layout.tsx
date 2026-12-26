@@ -1,6 +1,7 @@
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { AgentIsland } from "@/components/dashboard/agent-island";
 import { NoticeStack, type Notice } from "@/components/dashboard/notice-stack";
+import {displayBalance} from "@/lib/wallet/status";
 import { planFor } from "@/lib/credits";
 import { redirect } from "next/navigation";
 import { getAuthContextOrNull } from "@/lib/auth-utils";
@@ -19,6 +20,7 @@ export default async function DashboardLayout({
   const ctx = await getAuthContextOrNull();
   if (!ctx) redirect("/sign-in");
   const user = ctx.account;
+  const funds=displayBalance(user.id);
   const admetos =
     ctx && isAdmetosEnabled() ? { workspaceName: workspaceDisplayName(ctx.account),role:ctx.workspaceRole==="admin"?"Admin":"Member",marker:workspaceMarker(ctx.account.id,ctx.actor.id) } : null;
   const isStaff = user?.role === "admin" || user?.role === "team";
@@ -47,11 +49,12 @@ export default async function DashboardLayout({
   // Notices that need a person: an autopilot plan stopped at its budget, and
   // credits under a tenth of the plan's allowance.
   const notices: Notice[] = [];
-  if (user && user.creditsRemaining < planFor(user.plan).credits / 10) {
+  const billing=await funds;
+  if(billing && billing.creditsRemaining < (billing.wallet==="local"?planFor(user.plan).credits/10:1)){
     notices.push({
-      id: `credits-low:${user.plan}`,
-      text: `Credits running low: ${user.creditsRemaining.toLocaleString("en-US")} left`,
-      action: { label: "Top up", href: "/settings" },
+      id: `credits-low:${user.id}:${user.plan}`,
+      text: `Credits running low: ${billing.creditsRemaining.toLocaleString("en-US")} left`,
+      action: { label: "Wallet", href: "/settings?tab=wallet" },
     });
   }
   if (exhaustedPlans > 0) {
@@ -69,7 +72,8 @@ export default async function DashboardLayout({
       status={
         user && (
           <AgentIsland
-            credits={user.creditsRemaining}
+            key={user.id+":"+(billing?.creditsRemaining??"unavailable")}
+            credits={billing?.creditsRemaining??null}
             plan={user.plan}
             radarActive={radarActive}
           />

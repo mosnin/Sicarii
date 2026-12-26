@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 
 export const SETTINGS_TABS = [
   { id: "general", label: "General", hint: "Account, billing, sounds" },
+  { id: "wallet",label:"Wallet",hint:"Balance, holds and charge receipts" },
   { id: "inboxes", label: "Inboxes", hint: "Where email sends from" },
   { id: "sending", label: "Sending", hint: "Hours, limits, autopilot" },
   { id: "offer", label: "Offer and product", hint: "What emails ask for" },

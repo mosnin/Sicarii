@@ -19,7 +19,10 @@ flowchart TD
   M --> O
   D --> O
   O --> W[(Postgres records, leases and receipts)]
-  O --> R[Admetos Research and wallet]
+  O --> R[Admetos Research]
+  R --> W[Admetos Billing]
+  O --> M[Scalar reservations and settlement]
+  M --> W
   R --> T[Treg companies, people and work email]
   W --> J[Scheduled send and inbox sync]
   J --> G{Current authority, suppression, hours and capacity}
@@ -42,6 +45,7 @@ flowchart TD
 | What is the objective? | Sales desk, Projects | sales_project, sales_enqueue, sales_work | [Project guide](../operations/projects.md). Acyclic prerequisites, state counts, slot comparisons and a critical path via sales_plan. See the [paired scheduling study](queue-experiment.md). Operators pause or resize projects. |
 | Who owns the next step? | Claim next, Report, Requeue | sales_task, sales_claim, sales_renew, sales_finish, sales_report | A claim is an expiring lease. A worker supplies the revision and a concise result. Expired leases appear under review immediately. The next claim persists the hold. Reconcile side effects before release. |
 | Which claim has evidence? | Projects, Account review, Research evidence | sales_run_research | [Verified tasks](../operations/projects.md#require-a-treg-receipt). A named task, fixed target and ceiling, one lease, a matching provider receipt and current eligible evidence control completion. The reviewer can inspect matches separately. |
+| How much is available? | Settings > Wallet | get_balance and get_usage | [Shared wallet](../operations/shared-wallet.md). Scalar reserves the approved maximum, captures successful units and tracks uncertain settlements. Existing local workspaces need explicit migration. |
 | What can we spend? | Research, Edit limits, Request history | sales_budget and Admetos approval | [Research policy](../operations/research.md). Shared daily cap, agent share, per-request ceiling and unreconciled holds. Admetos owns the wallet. |
 | Which companies match? | Research, Find companies, Check a company | sales_accounts | Review a search by industry, country, technology or domain. Only a separate exact-domain result can create a new company. [Company checks](../../src/lib/sales/research-company.ts) |
 | What does the email evidence mean? | Research, Find work email, Verify an address | sales_email | Require the full name and matching work domain. Delivery checks never authorize outreach. [Work address rules](../../src/lib/sales/work-email.ts) |
@@ -62,6 +66,7 @@ The [installation manifest](../../public/.well-known/admetos-app.json) is author
 | Product or service | Implemented boundary | What must still be proven |
 |---|---|---|
 | Accounts, Govern, MCP | PKCE login, org binding, membership events, revocation, scoped tool effects and agent attribution | Run through the real gateway as a reader, writer and revoked agent. Validate access immediately after switching tenants. |
+| Billing | A signed lab imported 200 Scalar credits once, held two web searches, settled one for $0.02 and released the miss. The final balance was 2,177,700 microdollars after 2,300 microdollars of research. Verify the Billing deployment, installation grants, import approvals, funding and scheduled recovery before admitting real spend. |
 | Research, wallet, Treg | Six synchronous read routes cover company and buyer research, work address discovery and mailbox checks. Each call has its own ceiling up to 250,000 micro-USD. Existing enrichment providers remain for prior workflows. | Capture a real quote, hold, charge and result. Refuse unsupported or ambiguous identity. Reconcile unknown charges before retry. |
 | TellMe | Signed response intake, deduplication, consent and attribution | Replay an accepted submission and its withdrawal. Confirm suppression and one resulting attribution. |
 | Podium | [Advisory evaluator](../../src/lib/commercial/podium.ts) binds a commercial review to a turn, revision, grant and account. | Confirm a real authorized resolver and delivery path. A call ending grants no authority to email. |

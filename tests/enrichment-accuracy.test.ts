@@ -29,10 +29,10 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/crm-operations", async () => ({
   OpError: (await import("@/lib/op-error")).OpError,
 }));
-vi.mock("@/lib/credits", () => ({
-  ensureCredits: vi.fn(async () => undefined),
-  spendCredits: vi.fn(async () => undefined),
-}));
+vi.mock("@/lib/credits", async () => {
+  const f=(await import("./wallet-doubles")).fakeCredits;
+  return f(vi.fn().mockResolvedValue(undefined),vi.fn().mockResolvedValue(undefined));
+});
 vi.mock("@/lib/provenance", () => ({
   CONFIDENCE: {},
   recordProvenance: vi.fn(async () => undefined),
@@ -205,6 +205,26 @@ describe("email and phone: the company domain", () => {
     );
   });
 
+  it.each([
+    {name:"Jane Smith",company_domain:"acme.com",phone:"+15550100"},
+    {name:"Emily Doe",company_domain:"acme.com",phone:"+15550100"},
+    {name:"Jane Doe",company_domain:"globex.com",phone:"+15550100"},
+    {person:{name:"Jane Doe",company_domain:"acme.com"},phone:"+15550100"},
+    {name:"Jane Doe",company_domain:"acme.com",phone:"+15550100",mobile:"+15550101"},
+    [{name:"Jane Doe",company_domain:"acme.com"},{name:"Emily Doe",company_domain:"acme.com",phone:"+15550100"}]
+  ].map(value=>({value})))("rejects mixed or ambiguous phone evidence %#",async({value})=>{
+    contact({entity:{domain:"acme.com",website:null,name:"Acme"}});
+    m.providerConfigured.pipe0=true;
+    m.pipe0Mobile.mockResolvedValue(value);
+    await expect(enrichContactField(USER,"c1","phone")).rejects.toMatchObject({status:404});
+    expect(m.update).not.toHaveBeenCalled();
+  });
+  it("accepts one exact phone identity on the employer domain",async()=>{
+    contact({entity:{domain:"acme.com",website:null,name:"Acme"}});
+    m.providerConfigured.pipe0=true;
+    m.pipe0Mobile.mockResolvedValue([{first_name:"Jane",last_name:"Doe",company_domain:"acme.com",mobile:"+15550100"}]);
+    expect((await enrichContactField(USER,"c1","phone")).value).toBe("+15550100");
+  });
   it("prefers null over a phone record that is not about this person", async () => {
     contact({ entity: { domain: "acme.com", website: null, name: "Acme" } });
     m.providerConfigured.pipe0 = true;

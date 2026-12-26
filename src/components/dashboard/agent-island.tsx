@@ -16,6 +16,7 @@ import {
   DynamicContainer,
   useDynamicIslandSize,
 } from "@/components/ui/dynamic-island";
+import { workspaceFetch } from "@/lib/workspace-fetch";
 import { LiveNumber } from "@/components/number-flow/LiveNumber";
 
 function IslandBody({
@@ -23,7 +24,7 @@ function IslandBody({
   plan,
   radarActive,
 }: {
-  credits: number;
+  credits: number|null;
   plan: string;
   radarActive: number;
 }) {
@@ -76,7 +77,7 @@ function IslandBody({
       {state.size === "compact" ? (
         <DynamicContainer className="flex size-full items-center justify-center gap-2 px-3">
           <span className="text-sm font-medium tabular-nums text-foreground">
-            <LiveNumber value={credits} locales="en-US" /> credits
+            {credits===null?"Check wallet":<><LiveNumber value={credits} locales="en-US" /> credits</>}
           </span>
         </DynamicContainer>
       ) : (
@@ -86,7 +87,7 @@ function IslandBody({
               {plan} plan
             </span>
             <span className="text-sm font-semibold tabular-nums text-foreground">
-              <LiveNumber value={credits} locales="en-US" /> credits
+              {credits===null?"Check wallet":<><LiveNumber value={credits} locales="en-US" /> credits</>}
             </span>
           </div>
           <div className="flex flex-col items-end gap-0.5">
@@ -94,7 +95,7 @@ function IslandBody({
               {radarActive} radar{radarActive === 1 ? "" : "s"} live
             </span>
             <Link
-              href="/settings"
+              href="/settings?tab=wallet"
               onClick={(e) => e.stopPropagation()}
               className="text-xs font-medium text-primary hover:underline"
             >
@@ -112,10 +113,33 @@ export function AgentIsland({
   plan,
   radarActive,
 }: {
-  credits: number;
+  credits: number|null;
   plan: string;
   radarActive: number;
 }) {
+  const [latest,setLatest]=useState<number|null>(credits);
+  useEffect(()=>{
+    let live=true,loading=false;
+    const controller=new AbortController();
+    const refresh=async()=>{
+      if(!live||loading||document.visibilityState!=="visible")return;
+      loading=true;
+      try{
+        const res=await workspaceFetch("/api/billing/wallet?view=balance",{signal:controller.signal,cache:"no-store"});
+        const value=res.ok?(await res.json()).creditsRemaining:null;
+        if(live)setLatest(Number.isSafeInteger(value)?value:null);
+      }catch{if(live)setLatest(null)}
+      finally{loading=false}
+    };
+    document.addEventListener("visibilitychange",refresh);
+    const timer=setInterval(refresh,60000);
+    return ()=>{
+      live=false;
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange",refresh);
+    };
+  },[]);
   return (
     // Sits at the right of the 52px view header (from 768px), so it never
     // floats over the card's content. The compact chip holds a fixed 148x32
@@ -127,7 +151,7 @@ export function AgentIsland({
             id="agent-island"
             className="rounded-lg border-border bg-background text-foreground shadow-none"
           >
-            <IslandBody credits={credits} plan={plan} radarActive={radarActive} />
+            <IslandBody credits={latest} plan={plan} radarActive={radarActive} />
           </DynamicIsland>
         </DynamicIslandProvider>
       </div>

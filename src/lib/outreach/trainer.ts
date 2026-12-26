@@ -15,7 +15,7 @@ import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
-import { ensureCredits, spendCredits } from "@/lib/credits";
+import { withCredits } from "@/lib/credits";
 import { isBlockedHost, resolvesToPublicIp, safeHttpUrl } from "@/lib/ssrf";
 import { fetchWithTimeout } from "@/lib/http";
 import { isFirecrawlConfigured } from "@/lib/firecrawl";
@@ -251,28 +251,29 @@ export async function trainFromWebsite(userId: string, rawUrl: string) {
   const start = normalizeSiteUrl(rawUrl);
   if (!start) throw new OpError("Enter a public website address, like acme.com.", 400);
   if (!process.env.OPENAI_API_KEY) throw new OpError("Training needs OPENAI_API_KEY", 501);
-  await ensureCredits(userId, "train_from_site");
+  return withCredits(userId, "train_from_site", async (pay) => {
 
-  const pages = await crawlSite(start);
-  const corpus = pages.map((p) => wrapUntrusted(`page ${p.url}`, p.text)).join("\n\n");
+    const pages = await crawlSite(start);
+    const corpus = pages.map((p) => wrapUntrusted(`page ${p.url}`, p.text)).join("\n\n");
 
-  const { object } = await generateObject({
-    model: openai(MODEL),
-    schema: summarySchema,
-    prompt: `You are reading a company's own website to learn what it sells, so a sales assistant can write accurate emails for it.
+    const { object } = await generateObject({
+      model: openai(MODEL),
+      schema: summarySchema,
+      prompt: `You are reading a company's own website to learn what it sells, so a sales assistant can write accurate emails for it.
 
-${UNTRUSTED_INSTRUCTION}
+  ${UNTRUSTED_INSTRUCTION}
 
-Use only what these pages say. Never invent customers, numbers, prices or competitors. When something is not stated, leave the list empty or the field null. No dashes used as punctuation.
+  Use only what these pages say. Never invent customers, numbers, prices or competitors. When something is not stated, leave the list empty or the field null. No dashes used as punctuation.
 
-${corpus}`,
+  ${corpus}`,
+    });
+
+    const productContext = summaryToProductContext(object, start.toString());
+    const trainedAt = new Date();
+    await prisma.user.update({ where: { id: userId }, data: { productContext } });
+    await updateOutreachSettings(userId, { trainedFromUrl: start.toString(), trainedAt });
+    await pay({ ref: start.hostname });
+
+    return { productContext, summary: object, pages: pages.map((p) => ({ url: p.url, chars: p.text.length })), trainedAt };
   });
-
-  const productContext = summaryToProductContext(object, start.toString());
-  const trainedAt = new Date();
-  await prisma.user.update({ where: { id: userId }, data: { productContext } });
-  await updateOutreachSettings(userId, { trainedFromUrl: start.toString(), trainedAt });
-  await spendCredits(userId, "train_from_site", { ref: start.hostname });
-
-  return { productContext, summary: object, pages: pages.map((p) => ({ url: p.url, chars: p.text.length })), trainedAt };
 }

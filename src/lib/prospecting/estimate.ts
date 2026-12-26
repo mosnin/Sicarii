@@ -2,8 +2,7 @@
 // computed from CREDIT_COSTS BEFORE anything runs. Spends nothing.
 // Credits are only ever charged on a hit, so the real cost is at most this.
 
-import { prisma } from "@/lib/prisma";
-import { CREDIT_COSTS, type CreditAction } from "@/lib/credits";
+import { getBilling, CREDIT_COSTS, type CreditAction } from "@/lib/credits";
 import { VERIFY_CREDIT_ACTION } from "@/lib/prospecting/email-status";
 
 export type DiscoveryKind = "find_companies" | "maps_leads" | "swarm";
@@ -56,7 +55,6 @@ export function estimateLines(input: EstimateInput): { lines: EstimateLine[]; ma
 
 export async function estimateDiscovery(userId: string, input: EstimateInput) {
   const est = estimateLines(input);
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { creditsRemaining: true } });
-  const balance = user?.creditsRemaining ?? 0;
+  const {creditsRemaining:balance} = await getBilling(userId);
   return { ...est, balance, enough: balance >= est.maxCredits, note: "Worst case: every search and lookup hits. Misses are never charged." };
 }

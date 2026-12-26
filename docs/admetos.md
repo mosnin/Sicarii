@@ -68,8 +68,9 @@ email.
 - Two human rows with that email: refused.
 - A row already linked to a different subject: refused ("This Scalar account
   is linked to a different Admetos account.").
-- No match: a new human row (`clerkId` `admetos:<uuid>`, free plan, 200
-  credits, the same grant a Clerk sign-up gets).
+- A new subject receives a human record. An organization has a separate workspace.
+  New workspaces start with 200 local credits unless shared billing is enabled
+  for new installations. In shared mode only the organization wallet funds work.
 
 Scalar copies a user's email from Clerk without checking that Clerk verified
 it, so an account may have been registered under someone else's address. With
@@ -459,10 +460,9 @@ workspace and is named in Activity by its Govern name.
 What a caller may do is the lesser of two answers:
 
 - Role: Scalar's membership role and the token's org role, admin only when
-  both say so. Buying credits or a plan (`buy_credits`, `buy_plan`, the x402
-  routes) and research paid from the Admetos wallet (`research_web`,
-  `research_start`, `catalog_call`) are admin only, as billing checkout is in
-  the app.
+  both say so. Every tool in the billing area requires a human admin role
+  for human callers. Agent calls must satisfy the gateway decision, local
+  spending switch, installation grants and provider budget.
 - Scope: read tools need `context:read` or `context:write`; every tool that
   writes, spends credits or calls a paid provider needs `context:write`. A
   tool not on the read list is treated as a write. A token granting neither
@@ -472,12 +472,21 @@ What a caller may do is the lesser of two answers:
 Every tool is declared, with what it does, in `src/lib/admetos/mcp-tools.ts`:
 `read` changes nothing, `write` changes records and can be changed back,
 `destructive` deletes for good, `external` reaches outside Scalar (a paid
-provider, a call, a payment), and `buy_credits`, `buy_plan`, `research_web`,
-`research_start` and `catalog_call` also name the `billing` area, so the
+provider, a call, a payment). The 31 tools that can spend money, including
+conditional lookups and drafting, declare the `billing` area, so the
 gateway asks a person before an agent spends. The manifest's `mcp.tools` is that list, field for field, so
 the Admetos gateway can apply its policy (ADR 0025) without trusting the
 caller, and the MCP route takes its read list and its admin only billing
 tools from the same declaration.
+
+## Wallet and settlement
+
+See [the transfer and recovery procedure](operations/shared-wallet.md). With
+`ADMETOS_BILLING_URL` configured, Scalar uses separate org-bound machine
+tokens for `urn:admetos:billing`. Require `wallet:read` for balances and
+funding challenges and `wallet:charge` for holds, settlement and approved
+imports. A shared organization cannot use a local balance on a billing error.
+A Treg charge settles inside Research. Use its original receipt.
 
 ## Signals
 

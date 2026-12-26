@@ -20,7 +20,7 @@
       "description": "Check Admetos authority, track billable operations and recover safely after ambiguous outcomes.",
       "type": "skill-md",
       "url": "./scalar-controls/SKILL.md",
-      "digest": "sha256:2a8f99a6e87a28645dc5174bce24d50ab035be375c5961c522fb3b60f34ba342"
+      "digest": "sha256:8a73d48230f29dbda2b8840f95933d3b0d1bc726a5fa204e389f79ac6703c71f"
     },
     {
       "name": "scalar-discover",

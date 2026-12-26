@@ -9,6 +9,8 @@ const services = new Map([
   [process.env.ADMETOS_ISSUER, "/accounts"],
   [process.env.ADMETOS_EVENTS_URL, "/events"],
   [process.env.RESEARCH_URL, "/research"],
+  [process.env.ADMETOS_BILLING_URL,"/billing"],
+  ["https://api.tavily.com","/web"],
   ["https://collector.test", "/collector"],
   ["https://api.cloudflare.com", "/registrar"],
   ["https://api.agentmail.to", "/inbox"],
@@ -30,7 +32,13 @@ globalThis.fetch = async (input, init) => {
         'SELECT "workspaceId" FROM admetos_workspaces WHERE "orgId"=$1 AND issuer=$2',
         [process.env.SCALAR_LAB_ORG, process.env.ADMETOS_ISSUER],
       );
-      if (rows.length === 1) process.env.SCALAR_REGISTRAR_WORKSPACE = rows[0].workspaceId;
+      if (rows.length === 1){
+        process.env.SCALAR_REGISTRAR_WORKSPACE = rows[0].workspaceId;
+        process.env.SCALAR_WALLET_IMPORTS=JSON.stringify([{
+          userId:rows[0].workspaceId,issuer:process.env.ADMETOS_ISSUER,orgId:process.env.SCALAR_LAB_ORG,credits:200,
+          validUntil:new Date(Date.now()+3600000).toISOString()
+        }]);
+      }
     } finally {
       await db.end();
     }

@@ -220,6 +220,7 @@ export function prismaAdmetosStore(
       });
       return mapped.workspaceId;
     }
+    const shared=process.env.SCALAR_SHARED_WALLETS==="1";
     const workspace = await tx.user.create({
       data: {
         clerkId: admetosClerkId(),
@@ -227,13 +228,21 @@ export function prismaAdmetosStore(
         email: "",
         workspaceName: input.org.name,
         plan: "free",
-        creditsRemaining: 200,
+        creditsRemaining: shared?0:200,
+        walletState: shared?"shared":"local",
       },
       select: { id: true },
     });
     await tx.admetosWorkspace.create({
       data: { issuer: input.issuer, orgId: input.org.id, workspaceId: workspace.id },
     });
+    if(shared){
+      const time=clock();
+      await tx.salesWalletTransfer.create({data:{
+        userId:workspace.id,issuer:input.issuer,orgId:input.org.id,approvedBy:"admetos:installation",credits:0,
+        frozenAt:time,migratedAt:time
+      }});
+    }
     return workspace.id;
   }
 
