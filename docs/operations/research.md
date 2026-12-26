@@ -22,6 +22,12 @@ For example, set a daily workspace limit of $2, an agent share of $0.60 and a pe
 
 Daily accounting uses the authorization date in UTC. Unsettled promises carry over midnight. The local check reserves the entire proposed maximum. An admin changing a stale version must reopen the latest limits before saving again.
 
+## Check the upstream contract
+
+Run `node scripts/check-treg-contract.mjs` with Node 24 to inspect the public descriptions of the two people routes, two company routes and two work email routes. It reads six unauthenticated descriptions. It never calls a data provider. A listing can change, including a zero base price. Request the smallest useful row count and always set a hard cost ceiling. Live settlement requires the configured Admetos organization, provider access and wallet receipt.
+
+Research wraps the provider response at `result.output`. For routed Treg reads, take only the normalized `output` inside that response. The provider body in `raw` and routing metadata are excluded. Older flat responses remain readable. A missing canonical match, an ambiguous owner or a contradictory employer cannot establish identity.
+
 ## Let an agent research one person
 
 Use the `scalar-prospect` skill. Discover `scalar_sales_budget` and `scalar_sales_prospects` through Admetos. Direct Scalar MCP uses the same names without the `scalar_` prefix. Read the allowance once per batch. Submit only after the workspace is known and the maximum cost is authorized.
@@ -61,7 +67,7 @@ Manual reconciliation records evidence locally. It cannot refund, charge or chan
 
 ## Run the isolated journey
 
-Use sibling checkouts of Scalar, Admetos and optionally Marketer. Install the applications' locked dependencies, build Scalar, and provide PostgreSQL with pgvector. Leave application environment files out of the test checkouts. Run as an unprivileged user. Marketer needs its development virtual environment. The test supplies local clients, synthetic participants, an in-memory policy service, event signatures, test billing and a Treg provider fixture. It cannot validate a production catalog account or its contractual rights.
+Use sibling checkouts of Scalar, Admetos and optionally Marketer. Install the applications' locked dependencies, build Scalar, and provide PostgreSQL with pgvector. Leave application environment files out of the test checkouts. Run as an unprivileged user. Marketer needs its development virtual environment. The test supplies local clients, synthetic participants, an in-memory policy service, event signatures, test billing and the real Admetos Treg adapter with a local transport fixture. It cannot validate a production catalog account or its contractual rights.
 
 ```sh
 pnpm exec next build --webpack

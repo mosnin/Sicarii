@@ -1,3 +1,4 @@
+import { agentCatalog } from "@/lib/sales/research-agent";
 import { requestKey as researchKey } from "@/lib/sales/research-ledger";
 import { observed } from "@/lib/admetos/observability";
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
@@ -14,7 +15,6 @@ import { mayCall, resolveAdmetosBearer } from "@/lib/admetos/bearer";
 import { BILLING_TOOLS, READ_TOOLS } from "@/lib/admetos/mcp-tools";
 import {
   SCALAR_PROCESSORS,
-  catalogCall,
   catalogDescribe,
   catalogSearch,
   getResearch,
@@ -684,7 +684,7 @@ const createProfileHandler = (profile: KeyProfile) => createMcpHandler(
         maxCostMicros: z.number().int().min(1).max(250_000).optional(),
       },
       { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-      async (q, extra) => gated(extra, "catalog_call", 30, (userId) => catalogCall(userId, q)),
+      async (q, extra) => gated(extra, "catalog_call", 30, (userId) => agentCatalog(userId, q)),
     );
 
     server.tool(

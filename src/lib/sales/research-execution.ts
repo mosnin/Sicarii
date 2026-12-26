@@ -4,7 +4,7 @@ import type { ResearchAnswer, ResearchRequest } from "@/lib/admetos/research";
 import type { SalesResearchRequest } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
 import { prisma } from "@/lib/prisma";
-import { candidates, lookup, object } from "./candidates";
+import { candidates, fullIdentity, lookup, object } from "./candidates";
 import { fingerprint, researchCaller, reserve, settle } from "./research-ledger";
 
 const route = z.enum(["treg.people.search", "treg.people.enrich"]);
@@ -15,7 +15,7 @@ const retention = 6 * 60 * 60 * 1000;
 const price: Record<string, number> = { fast: 1000, advanced: 5000, lite: 5000, base: 10000, core: 25000 };
 const key = () => {
   const encoded = process.env.SCALAR_RESEARCH_CACHE_KEY?.trim();
-  if (!encoded||!/^[A-Za-z0-9+/]{43}=$/.test(encoded)) return null;
+  if (!encoded || !/^[A-Za-z0-9+/]{43}=$/.test(encoded)) return null;
   const value = Buffer.from(encoded, "base64");
   return value.length === 32 ? value : null;
 };
@@ -35,10 +35,11 @@ function sealMatches(row: SalesResearchRequest, req: ResearchRequest, value: unk
   const query = lookup.safeParse({
     mode: enrich ? "enrich" : "source",
     domain: enrich ? args.domain : args.company_domain,
-    fullName: enrich ? args.full_name : undefined,
+    fullName: args.full_name,
+    limit: enrich ? undefined : args.limit,
     maxCostMicros: row.ceilingMicros,
   });
-  if (!query.success || (enrich && !query.data.fullName?.trim().includes(" "))) return {};
+  if (!query.success || (enrich && !fullIdentity(query.data.fullName))) return {};
   const people = candidates(value, query.data).people;
   const output = {
     people: people.map((p) => ({
@@ -177,6 +178,7 @@ export async function runPaid(
   if (
     !checked.success ||
     checked.data.costMicros > ceilingMicros ||
+    (route.safeParse(operation).success && object(value.result).tool !== operation) ||
     (asyncTask && (!taskId?.success || value.state !== "running" || checked.data.costMicros !== 0))
   ) {
     await settle(row, { state: "uncertain", reason: "receipt_mismatch" });

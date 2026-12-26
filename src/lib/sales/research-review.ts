@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
-import { normalize, type candidates } from "./candidates";
+import { blockedFields, verifyResult } from "./research-access";
+import { normalize, fullIdentity, type candidates } from "./candidates";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
@@ -21,25 +22,12 @@ async function decorate(
 ) {
   const emails = preview.people.flatMap((p) => (p.email ? [p.email] : []));
   const domains = [...new Set(preview.people.map((p) => p.domain))];
-  const [contacts, rules] = await Promise.all([
-    tx.contact.findMany({
-      where: { userId: c.userId, email: { in: emails, mode: "insensitive" } },
-      select: { id: true, email: true, name: true, website: true },
-      take: 101,
-    }),
-    tx.suppression.findMany({
-      where: {
-        userId: c.userId,
-        undoneAt: null,
-        OR: [
-          { kind: "EMAIL", value: { in: emails } },
-          { kind: "DOMAIN", value: { in: domains } },
-        ],
-      },
-      select: { value: true },
-    }),
-  ]);
-  const blocked = new Set(rules.map((r) => r.value));
+  const contacts = await tx.contact.findMany({
+    where: { userId: c.userId, email: { in: emails, mode: "insensitive" } },
+    select: { id: true, email: true, name: true, website: true },
+    take: 101,
+  });
+  const blocked = await blockedFields(tx, c.userId, domains, emails);
   const imports: { position: number; contactId: string }[] = [];
   const unavailable: { position: number; reason: string }[] = [];
   // Keep stable positions. Never turn a later row into the target of an
@@ -82,7 +70,7 @@ async function decorate(
 
 export function annotate(c: ResearchCaller, preview: Preview) {
   return prisma.$transaction(async (tx) => {
-    await authorizedOrg(tx, c, true);
+    await verifyResult(tx, c, preview, true);
     const previous = preview.operationId
       ? await tx.salesResearchImport.findMany({
           where: { requestId: preview.operationId, request: { userId: c.userId } },
@@ -130,7 +118,7 @@ export async function accept(c: ResearchCaller, input: z.infer<typeof acceptMatc
       return { contactId: contact.id, replayed: true };
     }
     const match = readMatches(row)?.preview.people[position];
-    if (!match || !match.name.trim().includes(" ") || !match.email?.endsWith("@" + match.domain))
+    if (!match || !fullIdentity(match.name) || !match.email?.endsWith("@" + match.domain))
       throw new OpError("A reviewed full name, employer and matching work email are required.", 409);
     const suppression = await tx.suppression.findFirst({
       where: {

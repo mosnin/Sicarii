@@ -91,6 +91,7 @@ try {
   }
   const dest = join(fixture, "scalar.test.ts");
   copyFileSync(join(here, "scenario.mjs"), dest);
+  copyFileSync(join(here, "treg.mjs"), join(fixture, "treg.mjs"));
   const test = spawnSync(
     vitest,
     ["run", dest, "--testTimeout=300000", "--hookTimeout=30000", "--reporter=verbose"],

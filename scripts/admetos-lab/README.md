@@ -20,6 +20,8 @@ The optional Accounts launch check runs when the checkout includes the Scalar pr
 
 Set SCALAR_LAB_CHROMIUM to a local Chromium executable and SCALAR_LAB_SCREENS to an empty private directory for browser checks. These cover light and dark themes, narrow screens, research limits, review, the workspace picker and a two-account project. Each run uses synthetic data.
 
+The lab passes the real Admetos Research Treg adapter a local fetch implementation. It checks the org and agent tags, a unique idempotency key, a decimal USD ceiling, the lack of an end-user header and the returned provider charge. The upstream fixture follows the routed envelope. Verify the public route descriptions separately with `node scripts/check-treg-contract.mjs`.
+
 ### Optional MCP payload measurement
 
 Set SCALAR_LAB_TOKENIZER to an absolute local path to a trusted js-tiktoken installation. The reference run uses version 1.0.21. The lab counts o200k_base tokens in the compact tool definitions, in one sales_work search and description response, and across all pages of full definitions. Only counts enter the log. The check compares serialized tool and content arrays. Total model billing also depends on client wrappers, caching and the work requested.

@@ -58,7 +58,7 @@ import { memoryPolicy } from "@admetos/mcp/src/policy.js";
 
 import { createApp as createResearch } from "../../../apps/research/src/app.js";
 import { httpMeter } from "../../../apps/research/src/meter.js";
-import { fakeCatalog } from "../../../apps/research/src/catalog.js";
+import { localCatalog } from "./treg.mjs";
 import { testD1 as researchD1 } from "../../../apps/research/test/d1.js";
 import { testD1 as billingD1 } from "../../../apps/billing/test/d1.js";
 import { createApp as createBilling } from "../../../apps/billing/src/app.js";
@@ -107,31 +107,7 @@ async function meteredResearch({ install, jwks, accountsFetch }) {
       throw new Error("No network in lab");
     },
   });
-  const entries = ["treg.people.enrich", "treg.people.search"].map((id) => ({
-    id,
-    title: "Work lookup",
-    description: "Find verified work identity",
-    kind: "routed",
-    ownAccount: false,
-    method: "POST",
-    costMicros: 1000,
-    async: false,
-  }));
-  const catalog = fakeCatalog(entries, () => ({
-    costMicros: 800,
-    output: {
-      people: [
-        {
-          full_name: "Alex Green",
-          company_domain: "acme.test",
-          work_email: "alex@acme.test",
-          job_title: "Director",
-        },
-        { full_name: "Alex Green", company_domain: "unrelated.test", work_email: "alex@unrelated.test" },
-        { full_name: "Jules Green", company_domain: "acme.test", work_email: "jules@acme.test" },
-      ],
-    },
-  }));
+  const catalog = localCatalog();
   const researchVerifier = admetosVerifier({ issuer: ISSUER, audience: RESEARCH_AUDIENCE, jwks });
   const researchDb = researchD1();
   const { app: research } = createResearch({
@@ -386,9 +362,21 @@ async function launch(w) {
   });
   const call = (path, init = {}) => fetch(app + path, { ...init, redirect: "manual" });
   async function stop() {
-    if (child.exitCode === null && !child.killed) child.kill("SIGTERM");
-    router.closeAllConnections();
+    const closed = once(router, "close");
     router.close();
+    router.closeAllConnections();
+    if (child.exitCode === null && child.signalCode === null) {
+      const exited = once(child, "exit");
+      child.kill("SIGTERM");
+      const terminate = setTimeout(() => child.kill("SIGKILL"), 4000);
+      terminate.unref();
+      try {
+        await exited;
+      } finally {
+        clearTimeout(terminate);
+      }
+    }
+    await closed;
   }
   for (let i = 0; i < 120; i++) {
     if (child.exitCode !== null) break;
@@ -969,6 +957,12 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect(look.body.people).toHaveLength(1);
     expect(look.body.people[0].email).toBe("alex@acme.test");
     expect(look.body.saved).toBe(false);
+    expect(JSON.stringify(look.body)).not.toMatch(/hidden-upstream|Private Decoy|_treg/);
+    expect(e.catalog.calls[0]).toMatchObject({
+      id: "treg.people.enrich",
+      ceilingMicros: 2000,
+      meta: { org: w.orgId },
+    });
     expect(look.body.reviewUntil).toBeTruthy();
     const replay = await seller.post("prospects", query);
     expect(replay.status).toBe(200);

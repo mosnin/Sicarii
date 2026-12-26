@@ -1,6 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
+import { agentPeople } from "@/lib/sales/research-agent";
+import { checkResearchTarget } from "@/lib/sales/research-access";
 import { candidates } from "@/lib/sales/candidates";
 import { accept, review } from "@/lib/sales/research-review";
 import {
@@ -126,6 +128,77 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("research against disp
       where: { recordType: "contact", recordId: { in: saved.map((c) => c.id) } },
     });
     await prisma.user.delete({ where: { id: userId } });
+  });
+  it("rechecks the exact actor and suppression at display time, even on replay", async () => {
+    const actor = machine();
+    await configureResearch(admin(), policy);
+    const key = unique();
+    const run = () => withResearchCaller(actor, () => runPaid(userId, orgId, req, key, incoming));
+    const preview = candidates(await run(), { ...query, mode: "enrich", fullName: match.full_name });
+    expect((await agentPeople(actor, preview)).people[0].email).toEqual(match.work_email);
+    await expect(agentPeople(machine(), preview)).rejects.toMatchObject({ status: 403 });
+    await expect(
+      agentPeople(actor, { ...preview, receipt: { ...preview.receipt, costMicros: 1 } }),
+    ).rejects.toMatchObject({ status: 403 });
+    await prisma.suppression.create({
+      data: { userId, kind: "EMAIL", value: match.work_email, reason: "manual" },
+    });
+    const hidden = await agentPeople(actor, candidates(await run(), query));
+    expect(hidden).toMatchObject({ people: [], withheld: 1, replayed: true });
+    expect(JSON.stringify(hidden)).not.toContain(match.work_email);
+    await prisma.suppression.create({
+      data: { userId, kind: "DOMAIN", value: match.company_domain, reason: "manual" },
+    });
+    await expect(checkResearchTarget(actor, match.company_domain)).rejects.toMatchObject({ status: 409 });
+    await prisma.outreachSettings.upsert({
+      where: { userId },
+      create: { userId, agentAccessEnabled: false },
+      update: { agentAccessEnabled: false },
+    });
+    await expect(agentPeople(actor, preview)).rejects.toMatchObject({ status: 403 });
+  });
+  it("preserves positions when a sourced list has a full name and explicit row count", async () => {
+    const tool = "treg.people.search";
+    const request = {
+      ...req,
+      body: {
+        tool,
+        maxCostMicros: 1000,
+        arguments: { company_domain: "acme.test", full_name: match.full_name, limit: 1 },
+      },
+    };
+    const people = [{ ...match, full_name: "Other Name", work_email: "other@acme.test" }, match];
+    const call = vi.fn(
+      async (): Promise<ResearchAnswer> => ({
+        ok: true,
+        value: {
+          result: { tool, output: { output: { people }, raw: people } },
+          receipt: { id: ref(), costMicros: 0 },
+        },
+      }),
+    );
+    const key = unique();
+    const q = { ...query, fullName: match.full_name, limit: 1 };
+    const first = candidates(await paid(key, call, request), q);
+    const repeat = candidates(await paid(key, call, request), q);
+    const reopened = await review(admin(), first.operationId!);
+    expect(first.people[0].email).toEqual(match.work_email);
+    expect(repeat.people).toEqual(first.people);
+    expect(reopened.people).toEqual(first.people);
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(await accept(admin(), { id: first.operationId!, position: 0, confirmed: true })).toHaveProperty(
+      "contactId",
+    );
+    expect((await prisma.contact.findMany({ where: { userId } })).map((c) => c.email)).toEqual([
+      match.work_email,
+    ]);
+  });
+  it("holds a response for another route even if the envelope includes a receipt", async () => {
+    const p = payload();
+    p.result.tool = "treg.people.search";
+    await expect(paid(unique(), async () => ({ ok: true, value: p }))).rejects.toMatchObject({ status: 502 });
+    const row = await prisma.salesResearchRequest.findFirstOrThrow({ where: { userId } });
+    expect(row).toMatchObject({ state: "uncertain", sealedResult: null });
   });
   it("serializes 48 parallel reservations, carries outstanding holds across midnight, and caps humans too", async () => {
     await expect(reserve(machine(), input())).rejects.toMatchObject({ status: 403 });

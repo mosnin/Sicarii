@@ -2,7 +2,8 @@ import { researchSummary,withResearchCaller, requestKey as researchKey } from "@
 import * as sales from "@/lib/sales/work";
 import { operations, operatingWindow, operationsDescription } from "@/lib/sales/operations";
 import { guide, guideDescription, salesGuide } from "@/lib/sales/guide";
-import {lookup,prospects} from "@/lib/sales/treg";
+import {agentCatalog,agentProspects} from "@/lib/sales/research-agent";
+import {lookup} from "@/lib/sales/treg";
 import {approved} from "@/lib/sales/knowledge";
 import { admitTurn } from "@/lib/mcp/agent-access";
 import { guardInternalTools } from "@/lib/mcp/internal-tools";
@@ -43,7 +44,6 @@ import {
 import { tavilySearch, isTavilyConfigured } from "@/lib/tavily";
 import {
   SCALAR_PROCESSORS,
-  catalogCall,
   catalogDescribe,
   catalogSearch,
   getResearch,
@@ -253,7 +253,7 @@ async function turn(req: Request) {
     sales_report: tool({description:"Atomically finish or hold 1 to 20 owned tasks by revision. Reuse the same report on retry.",inputSchema:sales.report,execute:q=>exec(()=>sales.reportTasks({userId,actor},q))}),
     sales_sources: tool({description:"Read approved messaging evidence.",inputSchema:z.object({}),execute:()=>exec(()=>approved(userId))}),
     sales_prospects: tool({description:"Preferred sourcing and enrichment via Treg. Requires explicit per-call authorization, company domain and micro-USD ceiling. Never auto-save.",inputSchema:lookup,execute:q=>exec(async()=>{
-      return wallet(()=>prospects(userId,q));
+      return wallet(()=>agentProspects(userId,q));
     })}),
     recall: tool({
       description:
@@ -333,7 +333,7 @@ async function turn(req: Request) {
         arguments: z.record(z.string(), z.unknown()).optional(),
         maxCostMicros: z.number().int().min(1).max(250_000).optional(),
       }),
-      execute: (q) => exec(() => wallet(()=>catalogCall(userId,q))),
+      execute: (q) => exec(() => wallet(()=>agentCatalog(userId,q))),
     }),
     maps_leads: tool({
       description:

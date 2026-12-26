@@ -4277,6 +4277,11 @@
             "minLength": 3,
             "type": "string"
           },
+          "limit": {
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer"
+          },
           "maxCostMicros": {
             "exclusiveMinimum": 0,
             "maximum": 250000,

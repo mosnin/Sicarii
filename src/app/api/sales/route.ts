@@ -12,6 +12,7 @@ import * as kb from "@/lib/sales/knowledge";
 import * as budget from "@/lib/sales/research-ledger";
 import * as review from "@/lib/sales/research-review";
 import { cacheEnabled } from "@/lib/sales/research-execution";
+import { checkResearchTarget } from "@/lib/sales/research-access";
 import { lookup, prospects } from "@/lib/sales/treg";
 
 const readViews = new Set([
@@ -166,11 +167,14 @@ export function POST(req: Request) {
             return mail.approveMailbox(c, parse(byId).id);
           case "provision":
             return mail.provision(c, parse(byId).id);
-          case "prospects":
+          case "prospects": {
+            const input = parse(lookup);
+            await checkResearchTarget(c, input.domain);
             return review.annotate(
               c,
-              await budget.withResearchCaller(c, () => prospects(userId, parse(lookup))),
+              await budget.withResearchCaller(c, () => prospects(userId, input)),
             );
+          }
           case "limits":
             return budget.configureResearch(c, parse(budget.limits));
           case "reconcile":

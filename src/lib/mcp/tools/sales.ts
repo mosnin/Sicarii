@@ -8,7 +8,8 @@ import * as work from "@/lib/sales/work";
 import * as mail from "@/lib/sales/domains";
 import { approved } from "@/lib/sales/knowledge";
 import { researchSummary } from "@/lib/sales/research-ledger";
-import { lookup, prospects } from "@/lib/sales/treg";
+import { agentProspects } from "@/lib/sales/research-agent";
+import { lookup } from "@/lib/sales/treg";
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
@@ -113,7 +114,7 @@ export function registerSalesTools(server: McpServer) {
     "Treg via Admetos wallet. Supply domain, title for sourcing or fullName for enrichment, and a micro-USD ceiling. Use a stable requestKey. Review only.",
     lookup.shape,
     EXTERNAL,
-    (q, e) => call(e, "sales_prospects", (c) => prospects(c.userId, q), 10),
+    (q, e) => call(e, "sales_prospects", (c) => agentProspects(c.userId, q), 10),
   );
   server.tool(
     "sales_mailboxes",
