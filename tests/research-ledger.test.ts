@@ -163,6 +163,139 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("research against disp
     };
   };
   const confirmAccount = () => bill("treg.companies.enrich", { domain: account.domain }, account);
+  const pair = async () => {
+    const firm = await confirmAccount();
+    const { entityId } = await saveCompany(admin(), firm.approve);
+    const person = await paid();
+    const approval = { id: person.operationId, position: 0, confirmed: true as const };
+    const employer = { requestId: firm.id, entityId };
+    return { firm, person, approval, employer, linked: { ...approval, employer } };
+  };
+  it("binds one reviewed contact to one company and emits one canonical relationship", async () => {
+    const { firm, person, employer, linked, approval } = await pair();
+    expect(await review(admin(), person.operationId)).toMatchObject({
+      employer: { ...employer, name: account.name, domain: account.domain },
+    });
+    await expect(accept(machine(), linked)).rejects.toMatchObject({ status: 403 });
+    const results = await Promise.all(Array.from({ length: 12 }, () => accept(admin(), linked)));
+    expect(results.filter((row) => !row.replayed)).toHaveLength(1);
+    const contactId = results[0].contactId;
+    expect(results.every((row) => row.contactId === contactId && row.entityId === employer.entityId)).toBe(
+      true,
+    );
+    expect(await prisma.contact.findUnique({ where: { id: contactId } })).toMatchObject({
+      userId,
+      name: match.full_name,
+      company: account.name,
+      entityId: employer.entityId,
+    });
+    expect(await prisma.salesResearchImport.findMany({ where: { requestId: approval.id } })).toMatchObject([
+      { contactId, companyId: employer.entityId, companyRequestId: employer.requestId },
+    ]);
+    const proof = await get(firm.id);
+    const provenance = await prisma.fieldProvenance.findMany({
+      where: { recordType: "contact", recordId: contactId },
+    });
+    expect(provenance).toHaveLength(6);
+    expect(provenance.filter((row) => ["entityId", "company"].includes(row.field))).toMatchObject([
+      { source: "treg", retrievedAt: proof.createdAt, verifiedAt: expect.any(Date) },
+      { source: "treg", retrievedAt: proof.createdAt, verifiedAt: expect.any(Date) },
+    ]);
+    const notes = await prisma.activity.findMany({
+      where: { userId, contactId, entityId: employer.entityId },
+    });
+    expect(notes).toHaveLength(1);
+    expect(notes[0].body).toContain(proof.receiptId);
+    expect(notes[0].body).toContain((await get(approval.id)).receiptId);
+    const urn = "urn:admetos:scalar:company:" + employer.entityId;
+    const events = await prisma.admetosOutbox.findMany({ where: { orgId } });
+    expect(events).toHaveLength(1);
+    expect(events[0].envelope).toMatchObject({
+      orgid: orgId,
+      data: { object: { organization: { urn } }, links: [{ rel: "part_of", urn }] },
+    });
+    expect(JSON.stringify(events)).not.toContain(proof.receiptId);
+    expect(await prisma.campaignEnrollment.count({ where: { contactId } })).toBe(0);
+    await expect(accept(admin(), approval)).rejects.toMatchObject({ status: 409 });
+    await prisma.contact.update({ where: { id: contactId }, data: { entityId: null } });
+    await expect(accept(admin(), linked)).rejects.toMatchObject({ status: 409 });
+    expect((await prisma.contact.findUnique({ where: { id: contactId } }))?.entityId).toBeNull();
+  });
+  it("keeps a standalone approval independent and refuses a changed replay", async () => {
+    const { linked, approval } = await pair();
+    const { contactId } = await accept(admin(), approval);
+    await expect(accept(admin(), linked)).rejects.toMatchObject({ status: 409 });
+    expect(await prisma.contact.findUnique({ where: { id: contactId } })).toMatchObject({
+      entityId: null,
+      company: null,
+    });
+    expect(await review(admin(), approval.id)).not.toHaveProperty("employer");
+  });
+  it("rejects substituted IDs, another organization, another employer and client supplied fields", async () => {
+    const { linked, employer, approval } = await pair();
+    for (const invalid of [
+      { ...employer, entityId: randomUUID() },
+      { ...employer, requestId: randomUUID() },
+      { ...employer, requestId: approval.id },
+    ])
+      await expect(accept(admin(), { ...linked, employer: invalid })).rejects.toMatchObject({ status: 409 });
+    const wrong = { ...employer, name: "Different" };
+    await expect(accept(admin(), { ...linked, employer: wrong })).rejects.toThrow();
+    const elsewhere = await bill(
+      "treg.people.enrich",
+      { domain: "other.test", full_name: match.full_name },
+      {
+        people: [{ ...match, company_domain: "other.test", work_email: "alex@other.test" }],
+      },
+    );
+    await expect(accept(admin(), { ...elsewhere.approve, employer })).rejects.toMatchObject({ status: 409 });
+    await prisma.salesResearchRequest.update({ where: { id: employer.requestId }, data: { orgId: org() } });
+    expect(await review(admin(), approval.id)).not.toHaveProperty("employer");
+    await expect(accept(admin(), linked)).rejects.toMatchObject({ status: 409 });
+    expect(await prisma.contact.count({ where: { userId } })).toBe(0);
+  });
+  it.each([
+    "domain",
+    "name",
+    "website",
+    "archived",
+    "duplicate",
+    "deleted",
+    "expired",
+    "suppressed",
+    "seal",
+    "source",
+  ])("withdraws the company choice on %s and leaves no partial contact", async (cause) => {
+    const { employer, linked } = await pair();
+    const where = { id: employer.entityId };
+    const request = { id: employer.requestId };
+    if (cause === "deleted") await prisma.entity.delete({ where });
+    else if (cause === "duplicate")
+      await prisma.entity.create({
+        data: { userId, name: "Different", website: "HTTPS://www.acme.test/about" },
+      });
+    else if (cause === "expired")
+      await prisma.salesResearchRequest.update({ where: request, data: { purgeAt: new Date(0) } });
+    else if (cause === "seal")
+      await prisma.salesResearchRequest.update({ where: request, data: { sealedResult: null } });
+    else if (cause === "suppressed")
+      await prisma.suppression.create({
+        data: { userId, kind: "EMAIL", value: match.work_email, reason: "manual" },
+      });
+    else
+      await prisma.entity.update({
+        where,
+        data:
+          cause === "archived"
+            ? { status: "ARCHIVED" }
+            : { [cause]: cause === "website" ? "https://other.test" : "other.test" },
+      });
+    expect(await review(admin(), linked.id)).not.toHaveProperty("employer");
+    await expect(accept(admin(), linked)).rejects.toMatchObject({ status: 409 });
+    expect(await prisma.contact.count({ where: { userId } })).toBe(0);
+    expect(await prisma.salesResearchImport.count({ where: { requestId: linked.id } })).toBe(0);
+    expect(await prisma.admetosOutbox.count({ where: { orgId } })).toBe(0);
+  });
   it("keeps company discovery separate from an authorized exact-domain import", async () => {
     const source = await bill(
       "treg.companies.search",

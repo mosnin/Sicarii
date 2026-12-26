@@ -1,6 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import type { Reply, Act } from "./research-controls";
 import type { Prepare } from "./research-lookup";
@@ -148,5 +149,99 @@ export function CompanyRows({ data, act, prepare }: { data: Reply; act: Act; pre
         })}
       </div>
     </>
+  );
+}
+
+export function ContactApproval({
+  person,
+  employer,
+  id,
+  position,
+  act,
+  cancel,
+  onSaved,
+}: {
+  person: NonNullable<Reply["people"]>[number];
+  employer: Reply["employer"];
+  id: string;
+  position: number;
+  act: Act;
+  cancel: () => void;
+  onSaved: (id: string) => void;
+}) {
+  const [linked, choose] = useState(false);
+  const [saving, submit] = useState(false);
+  const [now, tick] = useState(() => Date.now());
+  const expiry = employer ? new Date(employer.reviewUntil).getTime() : 0;
+  const expired = !expiry || expiry <= now;
+  useEffect(() => {
+    if (!expiry) return;
+    const timer = setTimeout(() => tick(Date.now()), Math.max(1, expiry - Date.now() + 1));
+    return () => clearTimeout(timer);
+  }, [expiry]);
+  const company = employer?.domain === person.domain ? employer : undefined;
+  const save = async () => {
+    if (saving || (linked && (!company || expired))) return;
+    submit(true);
+    try {
+      const result = await act(
+        "accept",
+        {
+          id,
+          position,
+          confirmed: true,
+          ...(linked && company
+            ? { employer: { entityId: company.entityId, requestId: company.requestId } }
+            : {}),
+        },
+        linked
+          ? "Contact linked to company. No enrollment or email sent."
+          : "Contact saved. No enrollment or email sent.",
+      );
+      if (result?.contactId) onSaved(result.contactId);
+    } finally {
+      submit(false);
+    }
+  };
+  return (
+    <div className={ui.approval}>
+      <p>
+        Confirm {person.name} works at {person.domain}.
+      </p>
+      {company && (
+        <div className={ui.actions}>
+          <label className={ui.check}>
+            <Switch
+              checked={linked}
+              onCheckedChange={choose}
+              disabled={saving || (expired && !linked)}
+              aria-label={"Link to " + company.name}
+            />
+            Link to {company.name}
+          </label>
+          <Link className={ui.contact} href={"/crm/entity/" + encodeURIComponent(company.entityId)}>
+            View company
+          </Link>
+        </div>
+      )}
+      {company && expired && (
+        <p role="alert">Company review expired. Save without a link or review the company again.</p>
+      )}
+      <div className={ui.save}>
+        <Button type="button" variant="outline" size="sm" disabled={saving} onClick={cancel}>
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className={styles.primary}
+          size="sm"
+          disabled={saving || (linked && (!company || expired))}
+          onClick={() => void save()}
+        >
+          {saving ? "Saving..." : linked ? "Save and link" : "Confirm and save"}
+        </Button>
+      </div>
+    </div>
   );
 }

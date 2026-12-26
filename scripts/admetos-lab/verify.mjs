@@ -114,6 +114,38 @@ try {
     },
   );
   if (test.status !== 0) process.exitCode = 1;
+  else if (handoff.SCALAR_LAB_CHROMIUM) {
+    // Prove the two reviewed IDs and the canonical Admetos edge were
+    // committed together. Never print contact or CRM identifiers.
+    const verify = new Client({ host: dir, port: 54213, database: "postgres", user: "scalar" });
+    await verify.connect();
+    try {
+      const { rows } = await verify.query(`
+        SELECT count(*)::int AS relationships
+        FROM contacts c
+        JOIN entities e ON e.id=c."entityId" AND e."userId"=c."userId"
+        JOIN scalar_research_imports p ON p."contactId"=c.id AND p."companyId"=e.id
+        JOIN scalar_account_imports a ON a."entityId"=e.id AND a."requestId"=p."companyRequestId"
+        JOIN scalar_research_requests firm ON firm.id=a."requestId" AND firm."userId"=c."userId"
+        JOIN scalar_research_requests person ON person.id=p."requestId" AND person."userId"=c."userId"
+        JOIN admetos_outbox b ON b."orgId"=firm."orgId"
+        WHERE c.email='jordan@acme.test' AND e.domain='acme.test'
+          AND firm."orgId"=person."orgId" AND person.operation='treg.people.email.find'
+          AND firm.operation='treg.companies.enrich'
+          AND b.envelope->>'subject'=CONCAT('urn:admetos:scalar:contact:',c.id)
+          AND b.envelope#>>'{data,links,0,rel}'='part_of'
+          AND b.envelope#>>'{data,links,0,urn}'=CONCAT('urn:admetos:scalar:company:',e.id)
+          AND NOT EXISTS (SELECT 1 FROM campaign_enrollments x WHERE x."contactId"=c.id)`);
+      if (rows[0]?.relationships !== 1)
+        throw new Error("Expected one reviewed company relationship without enrollment.");
+      console.log(
+        "LAB crm-relationship",
+        JSON.stringify({ receipts: 2, contacts: 1, companies: 1, links: 1, enrolled: 0 }),
+      );
+    } finally {
+      await verify.end();
+    }
+  }
 } finally {
   if (started) ctl("-m", "fast", "-w", "stop");
   rmSync(fixture, { recursive: true, force: true });

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Lookup, type Prepare, type ResearchSeed } from "./research-lookup";
-import { CompanyRows, DeliveryCheck } from "./research-results";
+import { CompanyRows, DeliveryCheck, ContactApproval } from "./research-results";
 import { useWorkspaceMarker } from "@/components/dashboard/account-controls";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -57,6 +57,7 @@ export type Reply = {
   reviewUntil?: string | null;
   replayed?: boolean;
   people?: Match[];
+  employer?: { entityId: string; requestId: string; name: string; domain: string; reviewUntil: string };
   source?: string;
   companies?: { name: string; domain: string; industry?: string; employees?: string; country?: string }[];
   entityId?: string;
@@ -313,34 +314,19 @@ function Matches({
                     Add to People
                   </Button>
                 ) : (
-                  <div className={styles.row}>
-                    <p>
-                      Confirm {person.name} works at {person.domain}.
-                    </p>
-                    <Button variant="outline" size="sm" onClick={() => ask(undefined)}>
-                      Cancel
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className={styles.primary}
-                      size="sm"
-                      onClick={() => {
-                        void act(
-                          "accept",
-                          { id, position, confirmed: true },
-                          "Contact saved. No enrollment or email sent.",
-                        ).then((r) => {
-                          const contactId = r?.contactId;
-                          if (contactId) {
-                            store((current) => ({ ...current, [position]: contactId }));
-                            ask(undefined);
-                          }
-                        });
-                      }}
-                    >
-                      Confirm and save
-                    </Button>
-                  </div>
+                  <ContactApproval
+                    key={data.employer?.requestId ?? "alone"}
+                    person={person}
+                    employer={data.employer}
+                    id={id}
+                    position={position}
+                    act={act}
+                    cancel={() => ask(undefined)}
+                    onSaved={(contactId) => {
+                      store((current) => ({ ...current, [position]: contactId }));
+                      ask(undefined);
+                    }}
+                  />
                 )}
               </div>
             ))}

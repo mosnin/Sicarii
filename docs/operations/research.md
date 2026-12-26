@@ -45,6 +45,14 @@ Use `limit` on each source operation, beginning with the smallest useful sample.
 
 A workspace administrator can add a reviewed company or person during the six-hour review window when encrypted review is enabled. The browser submits a receipt-bound position and a confirmation. The server reads the sealed evidence and rechecks workspace, suppression and existing CRM records. A retry returns the existing ID while the identity is still current. Removing a company or person does not let a retry resurrect it. An import never overwrites a record, enrolls a contact, proves consent or starts a sequence.
 
+### Link a reviewed person to a reviewed company
+
+After saving a company from an exact-domain check, choose **Find people** or **Find work email**. Open **Add to People**. When exactly one approved employer still matches, Scalar offers **Link to** with its name. Open **View company** to check the record. Leave the switch off to save a standalone contact. Turning it on changes the final action to **Save and link**. Cancel clears that choice.
+
+Both results must still be reviewable in the same organization. An archived company, an expired receipt, a changed name, a second company with the same domain or a suppression prevents linking. If evidence changes during confirmation, the entire save fails. Reopen the result. An existing contact must be edited separately in CRM.
+
+A linked import saves both source references, the company relationship and a note in one database transaction. When Admetos Events is configured, the contact event carries the stable company URN in a `part_of` link. Provider receipts stay in Scalar. A replay cannot change the approved relationship.
+
 ## Let an agent research one person
 
 Use the `scalar-prospect` skill. Discover `scalar_sales_budget` and `scalar_sales_prospects` through Admetos. Direct Scalar MCP uses the same names without the `scalar_` prefix. Read the allowance once per batch. Submit only after the workspace is known and the maximum cost is authorized.

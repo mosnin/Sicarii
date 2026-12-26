@@ -2286,6 +2286,10 @@ model SalesResearchImport {
   position  Int
   actorId   String
   contactId String
+  // Keep the two authorization IDs even if CRM records later move or disappear.
+  // A replay must never attach another employer or restore a removed link.
+  companyId        String?
+  companyRequestId String?
   createdAt DateTime @default(now())
 
   @@id([requestId, position])
@@ -2303,6 +2307,7 @@ model SalesAccountImport {
   createdAt DateTime @default(now())
 
   @@id([requestId, position])
+  @@index([entityId])
   @@map("scalar_account_imports")
 }
 

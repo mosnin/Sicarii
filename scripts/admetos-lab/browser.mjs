@@ -219,7 +219,8 @@ try {
   await button("Confirm and save").click();
   const linkCompany = page.getByRole("link", { name: "View company", exact: true });
   await linkCompany.waitFor();
-  assert.ok((await linkCompany.getAttribute("href")).startsWith("/crm/entity/"));
+  const savedCompanyUrl = await linkCompany.getAttribute("href");
+  assert.ok(savedCompanyUrl.startsWith("/crm/entity/"));
   await page.setViewportSize({ width: 360, height: 760 });
   await linkCompany.scrollIntoViewIfNeeded();
   await capture("Companies-mobile");
@@ -237,6 +238,28 @@ try {
   await button("Add to People").waitFor();
   addProof("accepted",await button("Add to People").innerText());
   await capture("Email-find");
+  await button("Add to People").click();
+  const employer = page.getByRole("switch", { name: "Link to Acme", exact: true });
+  await employer.waitFor();
+  assert.equal(await employer.getAttribute("aria-checked"), "false");
+  assert.equal(await page.getByRole("link", { name: "View company",exact:true }).getAttribute("href"), savedCompanyUrl);
+  await employer.click();
+  await button("Save and link").waitFor();
+  await button("Cancel").click();
+  await button("Add to People").click();
+  assert.equal(await employer.getAttribute("aria-checked"), "false");
+  await employer.click();
+  await button("Save and link").scrollIntoViewIfNeeded();
+  await capture("People-link-mobile");
+  await page.setViewportSize({width:1280, height:860});
+  await employer.scrollIntoViewIfNeeded();
+  await capture("People-link");
+  await button("Save and link").click();
+  await page.getByRole("status").filter({hasText:"Contact linked to company. No enrollment or email sent."}).waitFor();
+  const personUrl = await page.getByRole("link", {name:"View contact", exact:true}).getAttribute("href");
+  assert.match(personUrl,/^\/crm\/[A-Za-z0-9-]+$/);
+  await capture("People-linked");
+  await page.setViewportSize({width:360,height:760});
   await page
     .locator("#match-header")
     .locator("../..")

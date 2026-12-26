@@ -24,7 +24,7 @@ async function known(tx: Tx, userId: string, domains: string[]) {
         ...domains.map((host) => ({ website: { contains: host, mode: "insensitive" as const } })),
       ],
     },
-    select: { id: true, name: true, domain: true, website: true },
+    select: { id: true, name: true, domain: true, website: true, status: true },
     take: 101,
   });
 }
@@ -36,6 +36,7 @@ function aligned(records: Awaited<ReturnType<typeof known>>, match: Preview["com
   if (!current && records.length <= 100) return null;
   if (
     !current ||
+    current.status === "ARCHIVED" ||
     records.length > 100 ||
     found.length !== 1 ||
     (current.domain && current.domain.trim().toLowerCase() !== match.domain) ||
@@ -45,6 +46,36 @@ function aligned(records: Awaited<ReturnType<typeof known>>, match: Preview["com
     return false;
   return current.id;
 }
+// Contact reviews can offer one optional employer for the entire
+// single-domain result. Require the original approved company receipt,
+// not just another CRM row with a similar name or a matching website.
+export async function reviewedEmployer(tx: Tx, userId: string, orgId: string, domain: string) {
+  const rows = await tx.$queryRaw<{ entityId: string; requestId: string }[]>`
+    SELECT a."entityId", a."requestId"
+    FROM entities e JOIN scalar_account_imports a ON a."entityId"=e.id
+    JOIN scalar_research_requests r ON r.id=a."requestId"
+    WHERE e."userId"=${userId} AND e.domain=${domain}
+      AND e.status <> 'ARCHIVED' AND e.source='treg'
+      AND r."userId"=e."userId" AND r."orgId"=${orgId}
+      AND r.operation='treg.companies.enrich' AND a.position=0
+      AND r.state='settled' AND r."receiptId" IS NOT NULL
+      AND r."purgeAt" > (clock_timestamp() AT TIME ZONE 'UTC')
+    LIMIT 2 FOR SHARE OF e, a, r`;
+  if (rows.length !== 1) return null;
+  const selected = rows[0];
+  const request = await tx.salesResearchRequest.findUnique({ where: { id: selected.requestId } });
+  const value = request && readMatches(request);
+  const match = value?.kind === "company" ? value.preview.companies[0] : undefined;
+  if (!request?.receiptId || !request.purgeAt || match?.domain !== domain) return null;
+  // Include legacy CRM rows with only a website when checking ambiguity.
+  if (aligned(await known(tx, userId, [domain]), match) !== selected.entityId) return null;
+  return {
+    choice: { ...selected, name: match.name, domain, reviewUntil: request.purgeAt },
+    receiptId: request.receiptId,
+    retrievedAt: request.createdAt,
+  };
+}
+
 export async function companyReview(tx: Tx, c: ResearchCaller, preview: Preview) {
   const hosts = preview.companies.map((p) => p.domain);
   const blocked = await blockedFields(tx, c.userId, hosts);

@@ -393,3 +393,38 @@ button.nextLookup[type="button"]:not([role="switch"]) {
     min-height: 32px;
   }
 }
+
+.review div.approval {
+  flex: 1 1 320px;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  color: var(--foreground);
+}
+.approval .actions .check {
+  flex: 1 1 150px;
+  font-size: 13px;
+  min-width: 0;
+  cursor: pointer;
+}
+.approval .actions .check button[role="switch"] {
+  margin: 0;
+  order: 0;
+}
+.approval .save {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.approval .save button {
+  margin-left: 0;
+}
+.approval p[role="alert"] {
+  color: var(--destructive);
+}
+@media (max-width: 620px) {
+  .review div.approval {
+    padding-top: 6px;
+    flex-basis: 100%;
+  }
+}

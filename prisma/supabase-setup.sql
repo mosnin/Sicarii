@@ -1500,6 +1500,8 @@ CREATE TABLE IF NOT EXISTS "scalar_research_imports" (
     "position" INTEGER NOT NULL,
     "actorId" TEXT NOT NULL,
     "contactId" TEXT NOT NULL,
+    "companyId" TEXT,
+    "companyRequestId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "scalar_research_imports_pkey" PRIMARY KEY ("requestId","position")
@@ -2021,6 +2023,8 @@ ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "revision" INTE
 ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "operation" TEXT;
 ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "evidence" TEXT;
 ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_research_imports" ADD COLUMN IF NOT EXISTS "companyId" TEXT;
+ALTER TABLE "scalar_research_imports" ADD COLUMN IF NOT EXISTS "companyRequestId" TEXT;
 ALTER TABLE "scalar_research_imports" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_account_imports" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_rate_windows" ADD COLUMN IF NOT EXISTS "granted" INTEGER NOT NULL DEFAULT 0;
@@ -2534,6 +2538,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_requests_userId_startReceiptI
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_research_decisions_userId_createdAt_idx" ON "scalar_research_decisions"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_account_imports_entityId_idx" ON "scalar_account_imports"("entityId");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_rate_windows_untilMs_idx" ON "scalar_rate_windows"("untilMs");

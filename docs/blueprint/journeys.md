@@ -45,7 +45,7 @@ flowchart TD
 
 Use `sales_accounts` to narrow the market. A company search is a shortlist. Check the exact domain before adding a company. Use `sales_prospects` for people and `sales_email` for work address discovery or a separate mailbox check. Each paid lookup has its own ceiling, authorization and receipt. A catch-all result can apply to a nonexistent person.
 
-A workspace administrator reviews the import. If evidence conflicts, keep the records separate. If the provider is unavailable, work from an existing verified record or hold the task. An unresolved charge stays on the ledger. [Research and receipts](../operations/research.md) explains the six-hour review window and the UTC spending day.
+A workspace administrator reviews the import. When both receipts are current, the administrator can link a new contact to the exact company. Leave the link off to save independently. If evidence conflicts, keep the records separate. If the provider is unavailable, work from an existing verified record or hold the task. An unresolved charge stays on the ledger. [Research and receipts](../operations/research.md) explains the six-hour review window and the UTC spending day.
 
 **Finish when** each accepted record has a source, the task has a concise result, and the next reviewer can see what remains uncertain. Saving an address gives no permission to send.
 

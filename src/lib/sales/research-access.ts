@@ -50,6 +50,7 @@ export async function verifyResult(
     select: { id: true },
   });
   if (!found) throw new OpError("Research result unavailable in this workspace.", 403);
+  return orgId;
 }
 
 export async function blockedFields(tx: Tx, userId: string, domains: string[], emails: string[] = []) {
