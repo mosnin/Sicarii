@@ -5,7 +5,8 @@ import { completeSignIn, FLOW_COOKIE, FLOW_COOKIE_PATH } from "@/lib/admetos/flo
 import { admetosRuntime, jwksFor } from "@/lib/admetos/server";
 import { SESSION_COOKIE, sessionCookieOptions, signSessionToken } from "@/lib/admetos/session";
 import { ACCOUNT_LINKED_ELSEWHERE } from "@/lib/admetos/store";
-import { currentTraceparent, TRACEPARENT_HEADER, traceIdOf, withTraceparent } from "@/lib/admetos/trace";
+import { currentTraceparent, TRACEPARENT_HEADER, traceIdOf } from "@/lib/admetos/trace";
+import { observed } from "@/lib/admetos/observability";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
  * caller's trace (traceparent), so the code exchange carries it on.
  */
 export function GET(request: NextRequest) {
-  return withTraceparent(request.headers.get(TRACEPARENT_HEADER), () => handle(request));
+  return observed("scalar.session.login", () => handle(request), request.headers.get(TRACEPARENT_HEADER), 2);
 }
 
 async function handle(request: NextRequest) {

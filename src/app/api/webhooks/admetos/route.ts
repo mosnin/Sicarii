@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { consumerConfig, MAX_BODY_BYTES, parseEnvelope, WEBHOOK_SIGNATURE_HEADER } from "@/lib/admetos/bus";
 import { receiveDelivery } from "@/lib/admetos/inbound";
-import { currentTraceparent, TRACEPARENT_HEADER, traceIdOf, withTraceparent } from "@/lib/admetos/trace";
+import { currentTraceparent, TRACEPARENT_HEADER, traceIdOf } from "@/lib/admetos/trace";
+import { observed } from "@/lib/admetos/observability";
 
 // POST /api/webhooks/admetos - deliveries from the Admetos event bus.
 //
@@ -18,7 +19,7 @@ export const runtime = "nodejs";
 // Runs inside the delivery's trace (the bus's traceparent header), so the
 // contact events this delivery causes join it.
 export function POST(req: NextRequest) {
-  return withTraceparent(req.headers.get(TRACEPARENT_HEADER), () => handle(req));
+  return observed("scalar.events.receive", () => handle(req), req.headers.get(TRACEPARENT_HEADER), 5);
 }
 
 async function handle(req: NextRequest) {

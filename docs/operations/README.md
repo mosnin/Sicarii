@@ -5,4 +5,5 @@
 - [Sales projects, dispatch and receipts](projects.md)
 - [Rate limits and release schema](rate-limits.md)
 - [Admetos research, review and reconciliation](research.md)
+- [Admetos traces and operational monitoring](telemetry.md)
 - [Platform release gates](../blueprint/README.md#release-gates)

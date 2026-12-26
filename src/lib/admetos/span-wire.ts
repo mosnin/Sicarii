@@ -1,0 +1,100 @@
+// Shared by the application and the dedicated Cloudflare receiver. ADR 0029.
+// Do not derive a label, path or attribute from a record or caller text.
+import app from "../../../public/.well-known/admetos-app.json";
+
+export const TRACE_BATCH = 128;
+export const TRACE_QUEUE = 2048;
+export const AUDIENCE = "https://admetos-scalar-telemetry.mosninco.workers.dev";
+export const INGEST = AUDIENCE + "/v1/traces";
+export const APP = { key: "admetos.app", value: { stringValue: "scalar" } } as const;
+export const SCOPE = { name: "scalar.sales" } as const;
+export const RESOURCE = {
+  attributes: [
+    { key: "service.name", value: { stringValue: "scalar" } },
+    { key: "service.namespace", value: { stringValue: "admetos" } },
+  ],
+} as const;
+export const OPERATIONS = new Set([
+  "scalar.health",
+  "scalar.mcp.request",
+  "scalar.session.logout",
+  "scalar.events.glove",
+  "scalar.session.login",
+  "scalar.session.switch",
+  "scalar.events.receive",
+  "scalar.events.publish",
+  "scalar.events.drain",
+  "scalar.graph.sync",
+  "scalar.research.reconcile",
+  "scalar.outreach.drain",
+  "scalar.outreach.reply",
+  "scalar.fleet.sweep",
+  "scalar.agent.turn",
+  "scalar.sales.read",
+  "scalar.sales.history",
+  "scalar.sales.plan",
+  "scalar.sales.task",
+  "scalar.sales.sources",
+  "scalar.sales.research",
+  "scalar.sales.domains",
+  "scalar.sales.matches",
+  "scalar.sales.create",
+  "scalar.sales.batch",
+  "scalar.sales.claim",
+  "scalar.sales.finish",
+  "scalar.sales.report",
+  "scalar.sales.renew",
+  "scalar.sales.request",
+  "scalar.sales.publish",
+  "scalar.sales.revoke",
+  "scalar.sales.configure",
+  "scalar.sales.graph",
+  "scalar.sales.release",
+  "scalar.sales.quote",
+  "scalar.sales.buy",
+  "scalar.sales.approve",
+  "scalar.sales.provision",
+  "scalar.sales.prospects",
+  "scalar.sales.limits",
+  "scalar.sales.reconcile",
+  "scalar.sales.accept",
+  "scalar.integrations.accounts",
+  "scalar.integrations.events",
+  "scalar.integrations.research",
+  "scalar.integrations.glove",
+  "scalar.integrations.treg",
+  "scalar.integrations.mail",
+  ...app.mcp.tools.flatMap(({ name }) => ["scalar.mcp." + name, "scalar.agent." + name]),
+]);
+export const ERRORS = [
+  "denied",
+  "missing",
+  "invalid",
+  "conflict",
+  "throttled",
+  "unavailable",
+  "deadline",
+  "exception",
+  "tool_error",
+] as const;
+export type TraceError = (typeof ERRORS)[number];
+
+export type Span = {
+  traceId: string;
+  spanId: string;
+  parentSpanId?: string;
+  name: string;
+  kind: 1 | 2 | 3 | 4 | 5;
+  startTimeUnixNano: string;
+  endTimeUnixNano: string;
+  attributes: (
+    | typeof APP
+    | { key: "http.response.status_code"; value: { intValue: string } }
+    | { key: "error.type"; value: { stringValue: TraceError } }
+  )[];
+  status: { code: 1 | 2 };
+};
+
+export function packet(spans: readonly Span[]) {
+  return { resourceSpans: [{ resource: RESOURCE, scopeSpans: [{ scope: SCOPE, spans }] }] };
+}

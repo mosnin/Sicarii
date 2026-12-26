@@ -13,7 +13,13 @@ import * as review from "@/lib/sales/research-review";
 import { cacheEnabled } from "@/lib/sales/research-execution";
 import { lookup, prospects } from "@/lib/sales/treg";
 
+const readViews = new Set(["graph", "sources", "domains", "research", "history", "matches", "plan", "task"]);
 export function GET(req: Request) {
+  const view = new URL(req.url).searchParams.get("view");
+  const name = view && readViews.has(view) ? view : "read";
+  return observed("scalar.sales." + name, () => readSales(req), req.headers.get("traceparent"), 2);
+}
+function readSales(req: Request) {
   return humanRoute("GET sales", "sales-read", 90, async ({ userId, actorId, admin }) => {
     requireSameView(req, userId, actorId);
     const c = { userId, actor: "human:" + actorId };
@@ -154,6 +160,7 @@ export function POST(req: Request) {
         }
       },
       req.headers.get("traceparent"),
+      2,
     );
   });
 }

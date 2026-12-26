@@ -21,7 +21,7 @@ import {
   researchWeb,
   startResearch,
 } from "@/lib/research-operations";
-import { TRACEPARENT_HEADER, withTraceparent } from "@/lib/admetos/trace";
+import { TRACEPARENT_HEADER } from "@/lib/admetos/trace";
 import {
   isX402Configured,
   buildRequirements,
@@ -1517,7 +1517,7 @@ export function OPTIONS() {
 // Every request runs inside the caller's trace (W3C traceparent), so calls to
 // Admetos and events this request queues join it.
 function traced(original: Request): Promise<Response> {
-  return withTraceparent(original.headers.get(TRACEPARENT_HEADER), async () => {
+  return observed("scalar.mcp.request", async () => {
     // One JSON-RPC message is small; a body over 1 MiB is never read (ADR 0062).
     const req = original.method === "POST" ? await cappedRequest(original, MCP_BODY_CAP) : original;
     if (!req) return withCors(bodyTooLarge());
@@ -1532,7 +1532,7 @@ function traced(original: Request): Promise<Response> {
       { error, error_description: insufficient ? "The token grants neither context:read nor context:write for Scalar." : "This token may not use Scalar." },
       { status: 403, headers: { ...CORS, "WWW-Authenticate": `Bearer error="${error}"` } },
     );
-  });
+  }, original.headers.get(TRACEPARENT_HEADER), 2);
 }
 
 export { traced as GET, traced as POST, traced as DELETE };

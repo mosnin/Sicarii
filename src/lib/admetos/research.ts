@@ -98,6 +98,7 @@ export async function callResearch(cfg: ResearchConfig, orgId: string, req: Rese
           redirect: "manual",
         },
         RESEARCH_TIMEOUT_MS,
+        "research",
       );
     } catch {
       const message = req.method === "POST"

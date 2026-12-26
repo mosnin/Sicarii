@@ -1,0 +1,11 @@
+{
+  "name": "admetos-scalar-telemetry",
+  "main": "index.ts",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "analytics_engine_datasets": [
+    { "binding": "TRACES", "dataset": "admetos_scalar_traces" }
+  ]
+}

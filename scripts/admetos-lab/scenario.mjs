@@ -287,6 +287,8 @@ async function listener(fn) {
 }
 const hostOf = (srv) => "http://127.0.0.1:" + srv.address().port;
 async function launch(w) {
+  const { parse } = await import(join(root, "workers/telemetry/parse.ts"));
+  const traceCheck = { accepted: 0, rejected: 0, largest: 0 };
   const spans = [];
   const router = await listener(async (path, init) => {
     if (path.startsWith("/accounts/")) return w.accountsFetch(ISSUER + path.slice(9), init);
@@ -294,6 +296,13 @@ async function launch(w) {
     if (path.startsWith("/research/")) return w.economy.research.request(researchUrl + path.slice(9), init);
     if (path.startsWith("/collector/")) {
       const msg = JSON.parse(init.body.toString());
+      const points = parse(msg, "preview");
+      if (!points) {
+        traceCheck.rejected++;
+        return new Response(null, { status: 400 });
+      }
+      traceCheck.accepted++;
+      traceCheck.largest = Math.max(traceCheck.largest, points.length);
       spans.push(...msg.resourceSpans.flatMap((r) => r.scopeSpans.flatMap((s) => s.spans)));
       return Response.json({});
     }
@@ -384,7 +393,8 @@ async function launch(w) {
   for (let i = 0; i < 120; i++) {
     if (child.exitCode !== null) break;
     try {
-      if ((await call("/.well-known/admetos-app.json")).ok) return { app, call, stop, jobs, spans, errors };
+      if ((await call("/.well-known/admetos-app.json")).ok)
+        return { app, call, stop, jobs, spans, traceCheck, errors };
     } catch {}
     await delay(100);
   }
@@ -1192,6 +1202,32 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect((await back.get()).projects.map((p) => p.id).sort()).toEqual(beforeSwitch);
     expect((await back.get("/api/sales?projectId=" + projectId)).counts).toEqual({ done: 1, held: 1 });
     log("workspaces", { available: available.items.length, confirmedByIssuer: true, staleTabRejected: true });
+    const ops = new Set(app.spans.map((s) => s.name));
+    const byId = new Map(app.spans.map((s) => [s.traceId + "/" + s.spanId, s]));
+    const linked = app.spans.filter((s) => s.parentSpanId && byId.has(s.traceId + "/" + s.parentSpanId));
+    log("traces", {
+      ...app.traceCheck,
+      total: app.spans.length,
+      operations: ops.size,
+      linked: linked.length,
+    });
+    expect(app.traceCheck.rejected).toBe(0);
+    expect(byId.size).toBe(app.spans.length);
+    for (const op of [
+      "scalar.session.login",
+      "scalar.mcp.request",
+      "scalar.mcp.sales_guide",
+      "scalar.mcp.sales_claim",
+      "scalar.integrations.accounts",
+      "scalar.integrations.research",
+      "scalar.integrations.events",
+      "scalar.events.publish",
+      "scalar.sales.read",
+    ]) {
+      expect(ops.has(op), op).toBe(true);
+    }
+    expect(linked.some((s) => s.name === "scalar.mcp.sales_guide")).toBe(true);
+    expect(linked.some((s) => s.name === "scalar.integrations.research")).toBe(true);
     log("journey", { replay: true, done: 1, switch: true, deniedOtherOrg: true, spans: app.spans.length });
   } catch (error) {
     console.error("Application", app.errors.slice(-6));
