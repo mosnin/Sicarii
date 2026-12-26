@@ -151,6 +151,12 @@ describe("sendOne", () => {
     for(let i=0;i<2;i++) expect((await sendOne(USER,"e1",settings as never,NOW)).outcome).toBe("held");
     expect(send).not.toHaveBeenCalled();
   });
+  it("holds a cold send without sender disclosure",async()=>{
+    const result=await sendOne(USER,"e1",{...settings,postalAddress:null} as never,NOW);
+    expect(result.outcome).toBe("held");
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("never retries an accepted provider effect after a database error",async()=>{
     p.outboundEmail.update.mockRejectedValueOnce(new Error("write lost"));
     const outcome=await sendOne(USER,"e1",settings as never,NOW);

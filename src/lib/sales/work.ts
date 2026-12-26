@@ -1,3 +1,4 @@
+import { audience } from "./live";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
@@ -47,10 +48,12 @@ export async function createProject(c: Caller, input: z.infer<typeof create>) {
   const row = await prisma.salesProject.upsert({
     where: { userId_requestKey: { userId: c.userId, requestKey } },
     create: { userId: c.userId, requestKey, ...data },
-    update: {},
+    update: { requestKey },
     select: fields,
   });
   if (row.name !== input.name) throw new OpError("Project key already used.", 409);
+  if (process.env.SCALAR_LIVE_POSTGRES_URL)
+    await prisma.$executeRaw`SELECT pg_notify('scalar_sales_changed',${audience(c.userId)})`.catch(() => {});
   return row;
 }
 
@@ -65,7 +68,10 @@ function locked<T>(
       { slots: number; paused: boolean }[]
     >`SELECT slots, paused FROM scalar_sales_projects WHERE id=${projectId} AND "userId"=${c.userId} FOR UPDATE`;
     if (!p) throw new OpError("Project not found.", 404);
-    return fn(tx, p);
+    const output = await fn(tx, p);
+    if (process.env.SCALAR_LIVE_POSTGRES_URL)
+      await tx.$executeRaw`SELECT pg_notify('scalar_sales_changed',${audience(c.userId)})`;
+    return output;
   });
 }
 export function addTasks(c: Caller, { projectId, tasks }: z.infer<typeof batch>) {

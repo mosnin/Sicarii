@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { audience, liveResponse } from "@/lib/sales/live";
 import { getOutreachSettings } from "@/lib/outreach/settings";
 import { prisma } from "@/lib/prisma";
 import * as work from "@/lib/sales/work";
@@ -27,7 +28,7 @@ it("never attaches a same-name prospect from another company", () => {
 });
 it("uses a fixed read-only Treg route, wallet ceiling and receipt", async () => {
   const catalogCall = vi.fn(async () => ({
-    receipt: { id: "r" },
+    receipt: { id: "r", costMicros: 999 },
     result: { tool: "treg.people.enrich", output: { name: q.fullName, company_domain: q.domain } },
   }));
   const catalogDescribe = vi.fn(async () => ({ id: "treg.people.enrich", callable: true, costMicros: 999 }));
@@ -80,6 +81,119 @@ it("traces actions without sending any customer payload", async () => {
 });
 
 describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fleet", () => {
+  it("invalidates exactly the workspace that committed a change", async () => {
+    const url = process.env.POSTGRES_PRISMA_URL!;
+    const tenant = crypto.randomUUID();
+    const stop = new AbortController();
+    const feed = liveResponse(tenant, url, stop.signal).body!.getReader();
+    const decode = async () => new TextDecoder().decode((await feed.read()).value);
+    try {
+      expect(await decode()).toContain("data: refresh");
+      await prisma.$executeRaw`SELECT pg_notify('scalar_sales_changed','other_tenant')`;
+      const next = decode();
+      expect(await Promise.race([next, new Promise((r) => setTimeout(() => r("quiet"), 450))])).toBe("quiet");
+      await prisma.$executeRaw`SELECT pg_notify('scalar_sales_changed',${audience(tenant)})`;
+      expect(await next).toBe("data: refresh\n\n");
+    } finally {
+      stop.abort();
+    }
+  });
+  it("binds a domain quote to one workspace and opens a paused, verified inbox", async () => {
+    const mail = await import("@/lib/sales/domains");
+    const { setMailboxStatus } = await import("@/lib/outreach/mailbox-operations");
+    const key = crypto.randomUUID();
+    const { id: userId } = await prisma.user.create({
+      data: { clerkId: "sim-" + key, email: key + "@example.invalid", agentMailApiKey: "test" },
+    });
+    const admin = { userId, actor: "human:admin" };
+    const agent = { userId, actor: "agent:research" };
+    const domain = "sender.example";
+    vi.stubEnv("SCALAR_REGISTRAR_WORKSPACE", userId);
+    vi.stubEnv("SCALAR_REGISTRAR_ACCOUNT", "fixture");
+    vi.stubEnv("SCALAR_REGISTRAR_TOKEN", "fixture");
+    vi.stubEnv("MAILBOX_SECRET_KEY", "f".repeat(64));
+    let purchases = 0;
+    let inboxes = 0;
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (path.endsWith("/registrar/domain-check"))
+        return Response.json({ success: true, result: { domains: [{ name: domain, registrable: true, tier: "standard",
+          pricing: { currency: "USD", registration_cost: "8.25" } }] } });
+      if (path.endsWith("/registrar/registrations")) {
+        purchases++;
+        expect(JSON.parse(String(init.body))).toMatchObject({ domain_name: domain, years: 1, auto_renew: false });
+        return Response.json({ success: true, result: { id: "fixture" } });
+      }
+      if (path.endsWith("/domains")) return Response.json({ domain, status: "PENDING" });
+      if (path.endsWith("/domains/" + domain) || path.endsWith("/verify")) return Response.json({ domain, status: "VERIFIED" });
+      if (path.endsWith("/inboxes")) {
+        inboxes++;
+        return Response.json({ inbox_id: "alice@" + domain });
+      }
+      throw new Error("Unexpected provider call");
+    });
+    try {
+      const { id } = await mail.requestDomain(agent, { domain, username: "alice" });
+      await expect(mail.quote({ ...admin, userId: key }, id)).rejects.toThrow("not found");
+      await expect(mail.buy(admin, { id, domain, cents: 100 })).rejects.toThrow("changed");
+      expect(purchases).toBe(0);
+      const order = { id, ...(await mail.quote(admin, id)) };
+      await Promise.allSettled([mail.buy(admin, order), mail.buy(admin, order)]);
+      expect(purchases).toBe(1);
+      expect(await mail.approveMailbox(admin, id)).toMatchObject({ state: "dns" });
+      await expect(mail.provision(agent, id)).rejects.toThrow("verify DNS");
+      expect(inboxes).toBe(0);
+      expect(await mail.approveMailbox(admin, id)).toMatchObject({ state: "approved" });
+      expect(await mail.provision(agent, id)).toMatchObject({ state: "connected", status: "PAUSED" });
+      await mail.provision(agent, id);
+      expect(inboxes).toBe(1);
+      const box = await prisma.mailbox.findFirstOrThrow({ where: { userId } });
+      expect(box.warmupStartedAt).toBeNull();
+      expect(box.credentials.startsWith("v1:")).toBe(true);
+      await setMailboxStatus(userId, box.id, "ACTIVE");
+      const active = await prisma.mailbox.findUniqueOrThrow({ where: { id: box.id } });
+      expect(active.warmupStartedAt).toBeInstanceOf(Date);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      await prisma.user.delete({ where: { id: userId } });
+    }
+  });
+  it("shares the last sending slot across concurrent claims and holds ambiguous sends", async () => {
+    const { claimRow, reserveSend } = await import("@/lib/outreach/sender");
+    const key = crypto.randomUUID();
+    const { id: userId } = await prisma.user.create({
+      data: { clerkId: "sim-" + key, email: key + "@example.invalid" },
+    });
+    try {
+      const now = new Date();
+      await prisma.outreachSettings.create({ data: { userId, maxDailySends: 1 } });
+      const box = await prisma.mailbox.create({
+        data: { userId, email: "test@example.invalid", provider: "AGENTMAIL", credentials: "fixture", dailyCap: 2 },
+      });
+      const { id: contactId } = await prisma.contact.create({ data: { userId } });
+      const rows = await Promise.all(Array.from({ length: 20 }, () =>
+        prisma.outboundEmail.create({
+          data: { userId, contactId, kind: "COLD", toAddr: "test@example.invalid", subject: key, body: "Test", status: "APPROVED" },
+        }),
+      ));
+      const claims = await Promise.all(rows.map((row) => claimRow(userId, row.id, now)));
+      expect(claims.every(Boolean)).toBe(true);
+      const race = (pending: typeof rows) =>
+        Promise.all(pending.map((row) => reserveSend(userId, row, box.id, now)));
+      const wins = await race(rows);
+      expect(wins.filter(Boolean)).toHaveLength(1);
+      const winner = rows[wins.indexOf(true)];
+      await prisma.outboundEmail.update({ where: { id: winner.id }, data: { status: "MAYBE_SENT" } });
+      const rest = rows.filter((row) => row.id !== winner.id);
+      expect((await race(rest)).filter(Boolean)).toHaveLength(0);
+      await prisma.outreachSettings.update({ where: { userId }, data: { maxDailySends: 20 } });
+      expect((await race(rest)).filter(Boolean)).toHaveLength(1);
+      await prisma.outreachSettings.update({ where: { userId }, data: { sendingPaused: true } });
+      expect(await reserveSend(userId, rest[0], box.id, now)).toBe(false);
+    } finally {
+      await prisma.user.delete({ where: { id: userId } });
+    }
+  }, 30000);
   it("bounds concurrent claims, fences old revisions and holds side effects", async () => {
     const key = crypto.randomUUID();
     const user = await prisma.user.create({ data: { clerkId: "sim-" + key, email: "sim@example.invalid" } });

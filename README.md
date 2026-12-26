@@ -1,9 +1,11 @@
 # Scalar
 
 The CRM your agents run. Next.js 16 (App Router), React 19, TypeScript,
-Tailwind v4, Prisma on Supabase Postgres, Clerk auth, Stripe + x402 billing.
+Tailwind v4, Prisma on Supabase Postgres, Admetos sign-in, Stripe + x402 billing.
 Agents operate the CRM over MCP; deep context lives in `CLAUDE.md` and
 `docs/README.md`.
+
+See the [sales platform map and release gates](docs/blueprint/README.md) for integration boundaries and testing.
 
 ## Local setup
 

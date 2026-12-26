@@ -77,7 +77,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       productContext: updated.productContext ?? "",
-      agentMailKeyLast4: updated.agentMailApiKey ? updated.agentMailApiKey.slice(-4) : null,
+      agentMailConnected: Boolean(updated.agentMailApiKey),
       agentPhoneKeyLast4: updated.agentPhoneApiKey ? updated.agentPhoneApiKey.slice(-4) : null,
       taskWebhookUrl: updated.taskWebhookUrl ?? "",
       autoRadar: updated.autoRadar,

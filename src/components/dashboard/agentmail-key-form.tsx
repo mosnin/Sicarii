@@ -6,9 +6,9 @@ import { Checkmark, Delete, Edit, SpinnerArc } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export function AgentMailKeyForm({ initialLast4 }: { initialLast4: string | null }) {
-  const [last4, setLast4] = useState<string | null>(initialLast4);
-  const [editing, setEditing] = useState(initialLast4 === null);
+export function AgentMailKeyForm({ initialConnected }: { initialConnected: boolean }) {
+  const [connected, setConnected] = useState(initialConnected);
+  const [editing, setEditing] = useState(!initialConnected);
   const [value, setValue] = useState("");
   const [status, setStatus] = useState<"idle" | "saving" | "done" | "error">("idle");
 
@@ -25,9 +25,9 @@ export function AgentMailKeyForm({ initialLast4 }: { initialLast4: string | null
         setStatus("error");
         return;
       }
-      setLast4(data.agentMailKeyLast4 ?? null);
+      setConnected(Boolean(data.agentMailConnected));
       setValue("");
-      setEditing(data.agentMailKeyLast4 ? false : true);
+      setEditing(!data.agentMailConnected);
       setStatus("done");
       setTimeout(() => setStatus("idle"), 1800);
     } catch {
@@ -38,7 +38,7 @@ export function AgentMailKeyForm({ initialLast4 }: { initialLast4: string | null
   return (
     <div className="space-y-3">
       <AnimatePresence mode="wait" initial={false}>
-        {!editing && last4 ? (
+        {!editing && connected ? (
           <motion.div
             key="connected"
             initial={{ opacity: 0, y: 4 }}
@@ -49,9 +49,9 @@ export function AgentMailKeyForm({ initialLast4 }: { initialLast4: string | null
           >
             <div className="flex items-center gap-3">
               <div>
-                <p className="text-sm font-medium text-success">Connected</p>
+                <p className="text-sm font-medium text-success">Configured</p>
                 <p className="font-mono text-xs text-muted-foreground">
-                  agm-••••••••••••{last4}
+                  AgentMail key saved
                 </p>
               </div>
             </div>
@@ -91,7 +91,7 @@ export function AgentMailKeyForm({ initialLast4 }: { initialLast4: string | null
                 {status === "saving" ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : null}
                 Save key
               </Button>
-              {last4 && (
+              {connected && (
                 <Button variant="ghost" onClick={() => setEditing(false)}>
                   Cancel
                 </Button>

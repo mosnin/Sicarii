@@ -68,6 +68,15 @@ describe("runEnvDoctor", () => {
     expect(JSON.stringify(report)).not.toContain(secret);
   });
 
+  it("distinguishes partial registration and graph config from a configured trace endpoint", () => {
+    const env = { SCALAR_REGISTRAR_TOKEN: "hidden", NEO4J_PASSWORD: "hidden", OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "https://hidden.invalid/v1/traces" };
+    const report = runEnvDoctor(env);
+    expect(findCheck(report, "Registrar").status).toBe("partial");
+    expect(findCheck(report, "Neo4j projection").status).toBe("partial");
+    expect(findCheck(report, "Admetos traces").status).toBe("pass");
+    expect(JSON.stringify(report)).not.toContain("hidden");
+  });
+
   it("formats a human-readable report without throwing", () => {
     const text = formatDoctorReport(runEnvDoctor({}));
     expect(text).toContain("Scalar environment doctor");

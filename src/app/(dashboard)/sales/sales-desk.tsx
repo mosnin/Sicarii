@@ -69,7 +69,7 @@ function formData(e: FormEvent<HTMLFormElement>) {
 const studio = "/sales";
 const link = (params: Record<string, string>) => studio + "?" + new URLSearchParams(params).toString();
 
-export function SalesDesk({ preferenceKey }: { preferenceKey: string }) {
+export function SalesDesk({ preferenceKey, stream }: { preferenceKey: string; stream: boolean }) {
   const search = useSearchParams();
   const view = tabs.find(([id]) => id === search.get("view"))?.[0] ?? "projects";
   const projectId = search.get("projectId") ?? "";
@@ -82,7 +82,7 @@ export function SalesDesk({ preferenceKey }: { preferenceKey: string }) {
   return (
     <Desk
       key={JSON.stringify(query)}
-      {...{ projectId, state, view, cursor, preferenceKey }}
+      {...{ projectId, state, view, cursor, preferenceKey, stream }}
       query={new URLSearchParams(query).toString()}
     />
   );
@@ -95,6 +95,7 @@ function Desk({
   cursor,
   query,
   preferenceKey,
+  stream,
 }: {
   view: string;
   projectId: string;
@@ -102,6 +103,7 @@ function Desk({
   cursor: string;
   query: string;
   preferenceKey: string;
+  stream: boolean;
 }) {
   const [snap, setSnap] = useState<Snapshot>();
   const [busy, setBusy] = useState(false);
@@ -125,9 +127,23 @@ function Desk({
     let alive = true;
     let pending = false;
     const controller = new AbortController();
+    let feed: EventSource | undefined;
+    function visibility() {
+      if (document.hidden) {
+        feed?.close();
+        feed = undefined;
+        return;
+      }
+      if (stream && view === "projects" && !feed) {
+        feed = new EventSource("/api/sales/stream");
+        feed.onmessage = () => void refresh();
+      }
+      void refresh();
+    }
+    let ticks = 0;
     const timer = setInterval(
       () => {
-        if (!document.hidden) void refresh();
+        if (!document.hidden && (feed?.readyState !== 1 || ++ticks % 5 === 0)) void refresh();
       },
       projectId ? 6000 : 20000,
     );
@@ -137,7 +153,7 @@ function Desk({
         if (!document.hidden) void refresh();
       };
     async function refresh() {
-      if (pending || lock.current) return;
+      if (pending || lock.current || !alive) return;
       pending = true;
       try {
         const res = await fetch("/api/sales?" + query, { cache: "no-store", signal: controller.signal });
@@ -158,16 +174,17 @@ function Desk({
         pending = false;
       }
     }
-    void refresh();
-    document.addEventListener("visibilitychange", refresh);
+    visibility();
+    document.addEventListener("visibilitychange", visibility);
     return () => {
       alive = false;
+      feed?.close();
       channel?.close();
       clearInterval(timer);
       controller.abort();
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", visibility);
     };
-  }, [query, projectId, version, alerts, preferenceKey]);
+  }, [query, projectId, version, alerts, preferenceKey, stream, view]);
   useEffect(() => {
     const timer = setTimeout(() => {
       setDense(localStorage.getItem(preferenceKey + ":density") === "compact");

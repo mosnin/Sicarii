@@ -13,17 +13,16 @@ Set all three, then redeploy:
 | `ADMETOS_CLIENT_ID` | Scalar's web client id. |
 | `ADMETOS_CLIENT_SECRET` | Its secret. Also the root of the session and flow cookie keys (HMAC-derived, one label per purpose), so rotating it signs everyone out. |
 
-`NEXT_PUBLIC_APP_URL` must be the public origin (`https://tryscalar.xyz`): the
+`NEXT_PUBLIC_APP_URL` must be the public origin (`https://www.tryscalar.xyz`): the
 redirect URI sent to Admetos is built from it. The client is registered from
 `public/.well-known/admetos-app.json`: redirect
 `/api/auth/admetos/callback`, post-logout `/`, back-channel logout
 `/api/auth/admetos/backchannel-logout`, and the MCP endpoint `/api/mcp/mcp`.
 
-Apply the schema (`pnpm db:deploy`) first: four new tables, `admetos_identities`,
-`admetos_workspaces`, `admetos_sessions`, `admetos_logout_tokens`. Nothing on
-`users` changes.
+Review the [release gates](blueprint/README.md) before applying migrations. Sign-in requires `admetos_identities`,
+`admetos_workspaces`, `admetos_sessions`, `admetos_logout_tokens`. Test on a restored copy of the actual database first.
 
-With any of the three unset, nothing changes: Clerk as before.
+Missing configuration closes the dashboard. Public pages remain available. Clerk can only support migration of existing records.
 
 With all three set, Admetos is the only sign-in:
 

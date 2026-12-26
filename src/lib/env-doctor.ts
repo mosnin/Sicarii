@@ -121,6 +121,29 @@ export function runEnvDoctor(env: Env = process.env): DoctorReport {
       ],
     },
     {
+      group: "Sales platform",
+      checks: [
+        allOrNothing("Admetos event delivery", ["ADMETOS_EVENTS_URL", "ADMETOS_WEBHOOK_SECRET_KEY"], env,
+          "Requires an installed workspace with subscriptions and a reachable callback."),
+        optionalKey("Treg via Research", "RESEARCH_URL", env,
+          "Check the org grant, wallet and actual catalog receipt separately."),
+        allOrNothing("Outreach", ["MAILBOX_SECRET_KEY", "MAIL_OAUTH_STATE_SECRET"], env,
+          "Requires verified senders and approved policy. Never switch these keys during an active send."),
+        allOrNothing("Registrar", ["SCALAR_REGISTRAR_ACCOUNT", "SCALAR_REGISTRAR_TOKEN", "SCALAR_REGISTRAR_WORKSPACE"], env,
+          "Optional. One authorized workspace. An admin must confirm each price."),
+        optionalKey("Live project updates", "SCALAR_LIVE_POSTGRES_URL", env,
+          "Optional session connection for LISTEN. The desk also refreshes by polling."),
+        allOrNothing("Neo4j projection", ["NEO4J_URI", "NEO4J_DATABASE", "NEO4J_USERNAME", "NEO4J_PASSWORD"], env,
+          "Optional pseudonymous work projection. Check projection lag separately."),
+        {
+          name: "Admetos traces",
+          vars: ["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT"],
+          status: anySet(env, ["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT"]) ? "pass" : "missing",
+          detail: "Use one HTTPS endpoint. Validate a sampled trace in the collector.",
+        },
+      ],
+    },
+    {
       group: "Database",
       checks: [
         allOrNothing(

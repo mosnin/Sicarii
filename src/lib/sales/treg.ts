@@ -59,7 +59,13 @@ export async function prospects(
       : { domain: q.domain, full_name: q.fullName };
   const answer = await port.catalogCall(userId, { tool, arguments: args, maxCostMicros: q.maxCostMicros });
   const data = candidates(answer, q);
-  if (data.source !== tool || !Object.keys(data.receipt).length)
+  if (
+    data.source !== tool ||
+    typeof data.receipt.id !== "string" ||
+    typeof data.receipt.costMicros !== "number" ||
+    data.receipt.costMicros < 0 ||
+    data.receipt.costMicros > q.maxCostMicros
+  )
     throw new OpError("Research receipt unavailable. Reconcile wallet before retrying.", 502);
   return data;
 }

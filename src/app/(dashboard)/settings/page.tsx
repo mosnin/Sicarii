@@ -142,7 +142,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       body = (
         <div className="space-y-8">
           <SettingsSection title="AgentMail" description="Connect your AgentMail account to send and sync email onto contacts.">
-            <AgentMailKeyForm initialLast4={user?.agentMailApiKey ? user.agentMailApiKey.slice(-4) : null} />
+            <AgentMailKeyForm initialConnected={Boolean(user?.agentMailApiKey)} />
           </SettingsSection>
           <SettingsSection
             title="AgentPhone"

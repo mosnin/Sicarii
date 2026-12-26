@@ -16,7 +16,7 @@ import { runGate } from "@/lib/outreach/gate";
 import { isInsideWindow, isWindowExempt, nextOpening, resolveZone } from "@/lib/outreach/send-window";
 import {startOfLocalDay} from "./send-window";
 import { COUNTED_KINDS,countsTowardCap, globalRoomToday, inboxRoomToday, pickInbox } from "@/lib/outreach/warmup";
-import { buildFooter, unsubscribeHeaders } from "@/lib/outreach/footer";
+import { needsFooter, buildFooter, unsubscribeHeaders } from "@/lib/outreach/footer";
 import { providerFor, MaybeSentError, MailAuthError } from "@/lib/outreach/providers";
 import { recordAuthFailure, sentTodayByMailbox } from "@/lib/outreach/mailbox-operations";
 import { emitEvent } from "@/lib/outreach/events";
@@ -277,6 +277,9 @@ export async function sendOne(userId: string, rowId: string, settings: OutreachS
     }
 
     const issues = await runGate(userId, row, row.contact, settings);
+    if(needsFooter(row.kind) && (!settings.postalAddress?.trim() || !settings.optOutLine?.trim())){
+      issues.push({code:"sender_details",message:"Configure a postal address and plain opt-out before sending."});
+    }
     if (issues.length) {
       await prisma.outboundEmail.update({ where: { id: row.id }, data: { status: "HELD", claimedAt: null, holdReasons: issues as unknown as object } });
       return { outcome: "held", detail: issues.map((i) => i.code).join(",") };
