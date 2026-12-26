@@ -218,6 +218,11 @@ model ApiKey {
   last4       String
   // For workspace keys: the human member (users.id) who minted it.
   createdById String?
+  // Existing unrestricted keys retain their original scope. The UI and API
+  // always set an expiry on issuance. Project IDs never grant a workspace.
+  accessProfile String @default("workspace")
+  projectId     String?
+  expiresAt     DateTime?
   lastUsedAt  DateTime?
   revokedAt   DateTime?
   createdAt   DateTime  @default(now())
@@ -226,6 +231,7 @@ model ApiKey {
   orbColor    String?
 
   @@index([userId])
+  @@index([expiresAt, id])
   @@map("api_keys")
 }
 
@@ -2086,6 +2092,7 @@ model SalesTask {
   @@index([projectId, state, ordinal, id])
   @@index([projectId, state, kind, ordinal, id])
   @@index([projectId, state, leaseUntil])
+  @@index([state, leaseUntil, id])
   @@map("scalar_sales_tasks")
 }
 

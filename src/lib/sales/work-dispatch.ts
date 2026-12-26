@@ -40,6 +40,7 @@ export async function allocate(
   actor: string,
   slots: number,
   { projectId, count, kind, taskId, requestKey }: z.infer<typeof claim>,
+  expiresAt: Date | null = null,
 ) {
   const identity = requestKey
     ? { projectId, actorHash: digest(actor), requestHash: digest(requestKey) }
@@ -83,7 +84,8 @@ export async function allocate(
     SELECT gen_random_uuid()::text,id,revision,'held','system:expiry' FROM stopped`;
   const active = await tx.salesTask.count({ where: { projectId, state: "leased" } });
   const room = Math.min(count, Math.max(0, slots - active));
-  const until = new Date(now.getTime() + 15 * 60000);
+  const until = new Date(Math.min(now.getTime() + 15 * 60000, expiresAt?.getTime() ?? Infinity));
+  if (+until <= +now) throw new OpError("Key expired. No work claimed.", 403);
   const tasks: Assignment[] = room
     ? await tx.$queryRaw<Assignment[]>`
     WITH candidates AS (

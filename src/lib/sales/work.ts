@@ -1,4 +1,4 @@
-import { authorizeWork } from "./authority";
+import { workAccess } from "./authority";
 import { audience } from "./live";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -37,7 +37,7 @@ type Tx = Prisma.TransactionClient;
 export async function createProject(c: Caller, input: z.infer<typeof create>) {
   const { key: requestKey, ...data } = input;
   const row = await prisma.$transaction(async (tx) => {
-    await authorizeWork(tx, c);
+    await workAccess(tx, c, { tool: "sales_project" });
     const saved = await tx.salesProject.upsert({
       where: { userId_requestKey: { userId: c.userId, requestKey } },
       create: { userId: c.userId, requestKey, initialSlots: data.slots, ...data },
@@ -59,9 +59,9 @@ const waiting = new Map<string, { tail: Promise<void>; depth: number }>();
 async function locked<T>(
   c: Caller,
   projectId: string,
-  fn: (tx: Tx, p: { slots: number; paused: boolean; revision: number }) => Promise<T>,
+  tool: "sales_enqueue" | "sales_claim" | "sales_report" | "sales_finish" | "sales_renew" | "admin",
+  fn: (tx: Tx, p: { slots: number; paused: boolean; revision: number; expiresAt: Date | null }) => Promise<T>,
   shouldNotify: (result: T) => boolean = () => true,
-  admin = false,
 ) {
   const key = JSON.stringify([c.userId, projectId]);
   const queue = waiting.get(key) ?? { tail: Promise.resolve(), depth: 0 };
@@ -83,9 +83,12 @@ async function locked<T>(
           { slots: number; paused: boolean; revision: number }[]
         >`SELECT slots, paused,revision FROM scalar_sales_projects WHERE id=${projectId} AND "userId"=${c.userId} FOR UPDATE`;
         if (!p) throw new OpError("Project not found.", 404);
-        const binding = await authorizeWork(tx, c);
-        if (admin && binding) await authorizeWork(tx, c, true);
-        const output = await fn(tx, p);
+        const { binding, key } = await workAccess(tx, c, {
+          projectId,
+          ...(tool === "admin" ? {} : { tool }),
+        });
+        if (tool === "admin" && binding) await workAccess(tx, c, { admin: true });
+        const output = await fn(tx, { ...p, expiresAt: key?.expiresAt ?? null });
         if (process.env.SCALAR_LIVE_POSTGRES_URL && shouldNotify(output))
           await tx.$executeRaw`SELECT pg_notify('scalar_sales_changed',${audience(c.userId)})`;
         return output;
@@ -101,6 +104,7 @@ export function addTasks(c: Caller, input: z.infer<typeof batch>) {
   return locked(
     c,
     input.projectId,
+    "sales_enqueue",
     (tx) => insertTasks(tx, c.actor, input),
     (v) => v.added > 0,
   );
@@ -131,9 +135,10 @@ export function claimTasks(c: Caller, input: z.infer<typeof claim>) {
   return locked(
     c,
     input.projectId,
+    "sales_claim",
     async (tx, p) => {
       if (p.paused) throw new OpError("Project paused.", 409);
-      return allocate(tx, c.actor, p.slots, input);
+      return allocate(tx, c.actor, p.slots, input, p.expiresAt);
     },
     (v) => !v.replayed && (v.expired > 0 || v.tasks.length > 0),
   );
@@ -143,6 +148,7 @@ export function reportTasks(c: Caller, input: z.infer<typeof report>) {
   return locked(
     c,
     input.projectId,
+    "sales_report",
     async (tx) => {
       const r = await recordTasks(tx, c.actor, input);
       return {
@@ -160,6 +166,7 @@ export function finishTask(c: Caller, input: z.infer<typeof finish>) {
   return locked(
     c,
     projectId,
+    "sales_finish",
     async (tx) => {
       const r = await recordTasks(tx, c.actor, { projectId, results: [result] });
       return { ...r.tasks[0], unlocked: r.unlocked, replayed: r.replayed > 0 };
@@ -171,9 +178,10 @@ export function extendTask(c: Caller, input: z.infer<typeof renew>) {
   return locked(
     c,
     input.projectId,
+    "sales_renew",
     async (tx, p) => {
       if (p.paused) throw new OpError("Project paused.", 409);
-      return renewLease(tx, c.actor, input);
+      return renewLease(tx, c.actor, input, p.expiresAt);
     },
     (v) => !v.replayed,
   );
@@ -183,6 +191,7 @@ export function returnTask(c: Caller, input: z.infer<typeof release>) {
   return locked(
     c,
     input.projectId,
+    "admin",
     async (tx) => {
       const t = await tx.salesTask.findFirst({
         where: { id: input.taskId, projectId: input.projectId, revision: input.revision },
@@ -205,13 +214,13 @@ export function returnTask(c: Caller, input: z.infer<typeof release>) {
       );
     },
     () => true,
-    true,
   );
 }
 export function configure(c: Caller, { projectId, revision, ...data }: z.infer<typeof controls>) {
   return locked(
     c,
     projectId,
+    "admin",
     async (tx, p) => {
       if (revision !== undefined && p.revision !== revision)
         throw new OpError("Project settings changed. Refresh first.", 409);
@@ -222,6 +231,5 @@ export function configure(c: Caller, { projectId, revision, ...data }: z.infer<t
       });
     },
     () => true,
-    true,
   );
 }

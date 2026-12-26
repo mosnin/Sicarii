@@ -2,7 +2,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
 import type { Prisma } from "@/generated/prisma/client";
-import { authorizeWork } from "./authority";
+import { workAccess } from "./authority";
 import { compact, databaseNow, expiredReason } from "./work-dispatch";
 import { kinds } from "./work-intake";
 import { planWork } from "./topology";
@@ -52,11 +52,16 @@ async function findProject(tx: Tx, c: Caller, projectId: string) {
   return project;
 }
 
-function snapshot<T>(c: Caller, fn: (tx: Tx) => Promise<T>) {
+function snapshot<T>(
+  c: Caller,
+  tool: "sales_work" | "sales_task" | "sales_plan",
+  projectId: string | undefined,
+  fn: (tx: Tx, restricted: string | null) => Promise<T>,
+) {
   return prisma.$transaction(
     async (tx) => {
-      await authorizeWork(tx, c);
-      return fn(tx);
+      const { key } = await workAccess(tx, c, { tool, projectId });
+      return fn(tx, key?.projectId ?? null);
     },
     { isolationLevel: "RepeatableRead", timeout: 8000 },
   );
@@ -86,11 +91,12 @@ export function readWork(
   const marker = position(cursor, action);
   if (marker && state && state !== actionOrder[marker.rank])
     throw new OpError("Start a new page for this filter.", 400);
-  return snapshot(c, async (tx) => {
+  return snapshot(c, "sales_work", projectId, async (tx, restricted) => {
     if (!projectId) {
       const projects = await tx.salesProject.findMany({
         where: {
           userId: c.userId,
+          ...(restricted ? { AND: { id: restricted } } : {}),
           ...(q ? { name: { contains: q, mode: "insensitive" as const } } : {}),
           ...(cursor ? { id: { gt: cursor } } : {}),
         },
@@ -192,7 +198,7 @@ const linked = {
   leaseUntil: true,
 } as const;
 export function detail(c: Caller, { projectId, taskId, before }: z.infer<typeof inspect>) {
-  return snapshot(c, async (tx) => {
+  return snapshot(c, "sales_task", projectId, async (tx) => {
     await findProject(tx, c, projectId);
     const now = await databaseNow(tx);
     const t = await tx.salesTask.findFirst({
@@ -249,7 +255,7 @@ export function detail(c: Caller, { projectId, taskId, before }: z.infer<typeof 
 export async function capacity(c: Caller, { projectId }: z.infer<typeof plan>) {
   // Read edges and remaining jobs in the same snapshot, then release the
   // connection before running the CPU-bound scheduling analysis.
-  const { project, tasks, edges, now } = await snapshot(c, async (tx) => {
+  const { project, tasks, edges, now } = await snapshot(c, "sales_plan", projectId, async (tx) => {
     const project = await findProject(tx, c, projectId);
     const now = await databaseNow(tx);
     const tasks = await tx.salesTask.findMany({

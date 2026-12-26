@@ -13,6 +13,7 @@ import { checkCreationBudget } from "@/lib/creation-guard";
 import { spendCredits } from "@/lib/credits";
 import { consumerConfig } from "@/lib/admetos/bus";
 import { pruneRateWindows } from "@/lib/rate-windows";
+import { sweepExpiredLeases } from "@/lib/sales/lease-sweep";
 import { sweepResearch } from "@/lib/sales/research-sweep";
 import { purgeResearchResults } from "@/lib/sales/research-execution";
 import { drainOutbox } from "@/lib/admetos/outbox";
@@ -314,6 +315,7 @@ export const drainAdmetosOutbox = inngest.createFunction(
     await step.run("expire-research",()=>purgeResearchResults());
     await step.run("research-receipts",()=>sweepResearch());
     await step.run("expired-rate-windows",()=>pruneRateWindows());
+    await step.run("expired-sales-leases",()=>sweepExpiredLeases());
     return sent;
   }
 );

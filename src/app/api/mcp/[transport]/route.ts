@@ -140,6 +140,7 @@ async function structured(result: Promise<ToolResult>): Promise<ToolResult> {
 
 import { fail, run, gated, userIdFrom, actorFrom } from "@/lib/mcp/helpers";
 import { registerExtraTools } from "@/lib/mcp/tools";
+import { keyAllows, keyInstructions, type KeyProfile, type KeyScope } from "@/lib/mcp/key-profiles";
 import { checkAgentAccess } from "@/lib/mcp/agent-access";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
@@ -274,13 +275,17 @@ function grantDenial(tool: string, extra: { authInfo?: AuthInfo }): string | nul
 type ToolCallback = (...args: unknown[]) => unknown;
 
 /** Put the Admetos fence, and the billing rule for OAuth grants, in front of every tool this server registers. */
-function fenceTools<S extends { tool: (...args: never[]) => unknown }>(server: S): S {
+function fenceTools<S extends { tool: (...args: never[]) => unknown }>(server: S, profile: KeyProfile): S {
   const register = server.tool.bind(server) as unknown as (...args: unknown[]) => unknown;
   (server as unknown as { tool: (...args: unknown[]) => unknown }).tool = (...args: unknown[]) => {
     const name = String(args[0]);
+    if (!keyAllows(profile, name, READ_TOOLS.has(name))) return;
     const cb = args[args.length - 1] as ToolCallback;
     args[args.length - 1] = (...callArgs: unknown[]) => {
       const extra = callArgs[callArgs.length - 1] as { authInfo?: AuthInfo };
+      const key = (extra.authInfo?.extra as { key?: KeyScope } | undefined)?.key;
+      if (key && !keyAllows(key.accessProfile, name, READ_TOOLS.has(name)))
+        return fail("This key does not permit that operation.");
       const denial = admetosDenial(name, extra) ?? grantDenial(name, extra);
       if (denial) return fail(denial);
       // The agent kill switch and call log (Card 0020): refused calls never run.
@@ -296,9 +301,11 @@ function fenceTools<S extends { tool: (...args: never[]) => unknown }>(server: S
   return server;
 }
 
-const handler = createMcpHandler(
+// One immutable registration set per profile, never one cache entry per
+// secret or project. Tool calls independently enforce the stored scope.
+const createProfileHandler = (profile: KeyProfile) => createMcpHandler(
   (rawServer) => {
-    const server = fenceTools(rawServer);
+    const server = fenceTools(rawServer, profile);
     registerExtraTools(server as unknown as McpServer);
     /* -------------------------- Entities -------------------------- */
     server.tool(
@@ -1359,13 +1366,25 @@ const handler = createMcpHandler(
   },
   {
     serverInfo: { name: "scalar", version: "0.1.0" },
-    instructions: `Scalar coordinates sales for the active workspace. Start with sales_work or search_crm. Read only the needed page. Use sales_project and sales_enqueue with stable keys. Use dependsOn for prerequisite keys. Pull up to 20 with sales_claim, fresh requestKey per pull and same key on retry. Use sales_task for evidence. Finish by revision via sales_finish or sales_report. Hold uncertain effects. Never retry an unknown charge or send.
+    instructions: keyInstructions(profile) ?? `Scalar coordinates sales for the active workspace. Start with sales_work or search_crm. Read only the needed page. Use sales_project and sales_enqueue with stable keys. Use dependsOn for prerequisite keys. Pull up to 20 with sales_claim, fresh requestKey per pull and same key on retry. Use sales_task for evidence. Finish by revision via sales_finish or sales_report. Hold uncertain effects. Never retry an unknown charge or send.
 Check sales_budget first. A paid tool can require independent approval including an admin. Follow pending calls with admetos_approval. Reuse requestKey on retries. Use sales_prospects for Treg people search or enrichment under an approved micro-USD ceiling. Verify full name AND employer domain before any save. Never invent data or switch paid providers on refusal.
 Use sales_sources and get_provenance. Check compliance_check and suppressions before queue_email. A draft is not a send. Anyone objecting must be suppressed. Only a human can enable automatic approval, authorize a mailbox, purchase a domain or approve an autopilot plan. Use pause_sending or pause_autopilot to stop. Spend only within a grant and an explicit budget.
 Use get_opportunity_review, get_opportunity_committee and pipeline_forecast before recommending a close. Track corrections. Compare qualified replies and meetings in numbers_summary, then report IDs, counts, cost and blockers.`,
   },
   { basePath: "/api/mcp" },
 );
+
+const handlers = new Map<KeyProfile, ReturnType<typeof createProfileHandler>>();
+function handler(req: Request) {
+  const key = (req.auth?.extra as { key?: KeyScope } | undefined)?.key;
+  const profile = key?.accessProfile ?? "workspace";
+  let serve = handlers.get(profile);
+  if (!serve) {
+    serve = createProfileHandler(profile);
+    handlers.set(profile, serve);
+  }
+  return serve(req);
+}
 
 // A valid Admetos token that the resolver refuses with 403 (no context scope,
 // not a member, ...) must not read as a missing credential. withMcpAuth turns
@@ -1386,7 +1405,9 @@ async function resolveBearer(req: Request, token: string): Promise<AuthInfo | "f
       token,
       clientId: detailed.user.id,
       scopes: [],
+      ...(detailed.scope.expiresAt ? { expiresAt: Math.floor(+detailed.scope.expiresAt / 1000) } : {}),
       extra: {
+        key: detailed.scope,
         userId: detailed.user.id,
         actorId: detailed.keyId,
         actorLabel: detailed.keyName,

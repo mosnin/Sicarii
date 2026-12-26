@@ -2,6 +2,7 @@
 import { httpBusPublisher } from "@admetos/accounts/src/outbox.js";
 import { handleQueue } from "@admetos/events/src/queue.js";
 import { promisify } from "node:util";
+import { createRequire } from "node:module";
 import { it, expect } from "vitest";
 import { createLocalJWKSet } from "jose";
 import { createServer } from "node:http";
@@ -747,6 +748,11 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     ).access_token;
     const rpc = gateway(w, app);
     const names = [];
+    const encoding = process.env.SCALAR_LAB_TOKENIZER
+      ? createRequire(import.meta.url)(process.env.SCALAR_LAB_TOKENIZER).getEncoding("o200k_base")
+      : null;
+    const countTokens = (value) => (encoding ? encoding.encode(JSON.stringify(value)).length : 0);
+    let fullTokens = 0;
     let cursor;
     let pages = 0;
     let fullBytes = 0;
@@ -756,6 +762,7 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       names.push(...tools.map((t) => t.name));
       cursor = all.result.nextCursor;
       fullBytes += Buffer.byteLength(JSON.stringify(tools));
+      fullTokens += countTokens(tools);
       expect(++pages).toBeLessThan(10);
     } while (cursor);
     const compact = (await rpc(token, "tools/list")).result.tools;
@@ -775,6 +782,15 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect(JSON.stringify(search.content)).toContain("scalar_sales_work");
     const definition = await invoke("admetos_describe", { name: "scalar_sales_work" });
     expect(JSON.stringify(definition.content)).toContain("projectId");
+    expect(compactBytes).toBeLessThan(fullBytes / 4);
+    if (encoding) {
+      const compactTokens = countTokens(compact);
+      const lookupTokens = countTokens(search.content) + countTokens(definition.content);
+      // Compare schema and content arrays only. Model wrappers, tool use
+      // charges, caching and the results of performing work vary by client.
+      log("tokens", { encoding: "o200k_base", fullTokens, compactTokens, lookupTokens });
+      expect(compactTokens + lookupTokens).toBeLessThan(fullTokens / 4);
+    }
     const initial = await invoke("admetos_call", { name: "scalar_sales_work", arguments: {} });
     expect(initial.isError).not.toBe(true);
     const deny = gateway(

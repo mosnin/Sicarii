@@ -78,10 +78,20 @@ try {
     const launch = page.getByRole("link", { name: "Open Sales desk", exact: true });
     assert.equal(await launch.getAttribute("href"), card.href);
     await launch.waitFor();
-    assert.ok(await launch.evaluate((node) => node.getBoundingClientRect().bottom <= window.innerHeight));
+    assert.ok(
+      await launch.evaluate(
+        (node) =>
+          node.hasAttribute("data-primary") && node.getBoundingClientRect().bottom <= window.innerHeight - 85,
+      ),
+    );
     await capture("Accounts-card");
     await page.setViewportSize({ width: 390, height: 844 });
-    assert.ok(await launch.evaluate((node) => node.getBoundingClientRect().bottom <= window.innerHeight));
+    assert.ok(
+      await launch.evaluate(
+        (node) =>
+          node.hasAttribute("data-primary") && node.getBoundingClientRect().bottom <= window.innerHeight - 85,
+      ),
+    );
     await capture("Accounts-card-mobile");
     await page.setViewportSize({ width: 1280, height: 860 });
   }
@@ -289,6 +299,31 @@ try {
   const keyName = page.getByRole("textbox", { name: "Key name" });
   await keyName.scrollIntoViewIfNeeded();
   await capture("Keys-small");
+  const access = page.getByRole("combobox", { name: "Access", exact: true });
+  const expiry = page.getByRole("combobox", { name: "Expires in", exact: true });
+  assert.equal(await access.inputValue(), "observer");
+  assert.equal(await expiry.inputValue(), "30");
+  await keyName.fill("Lab research");
+  await expiry.selectOption("7");
+  await access.selectOption("worker");
+  assert.ok(await button("Create key").isDisabled());
+  const searchProject = page.getByRole("combobox", { name: "Project", exact: true });
+  await searchProject.fill("Account val");
+  const projectOption = page.getByRole("option", { name: /Account validation/ });
+  await projectOption.waitFor();
+  await capture("Keys-choose-project");
+  await projectOption.click();
+  await button("Change project").waitFor();
+  assert.ok(await button("Create key").isEnabled());
+  await capture("Keys-project");
+  await button("Change project").click();
+  assert.ok(await button("Create key").isDisabled());
+  await searchProject.fill("Account validation");
+  await projectOption.waitFor();
+  await searchProject.press("ArrowDown");
+  await searchProject.press("Enter");
+  await button("Change project").waitFor();
+  await button("Create key").waitFor();
   // Exercise both browser clipboard paths locally without ever writing a
   // secret to the system clipboard or including one in a screenshot.
   allowCapture = false;
@@ -303,7 +338,6 @@ try {
       configurable: true,
     }),
   );
-  await keyName.fill("Lab research");
   await button("Create key").click();
   await button("Copy key").click();
   await text("Clipboard unavailable. Select the text and copy it manually.").waitFor();
@@ -317,6 +351,9 @@ try {
   await text("Copied").waitFor();
   await button("Done").click();
   await button("Copy key").waitFor({ state: "detached" });
+  await page.getByText(/^Work on one project · Account validation · /).waitFor();
+  assert.equal(await access.inputValue(), "observer");
+  assert.equal(await expiry.inputValue(), "30");
   await text("Key created. The secret is hidden.").waitFor();
   allowCapture = true;
   await capture("Keys-created");

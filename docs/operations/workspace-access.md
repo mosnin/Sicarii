@@ -32,7 +32,26 @@ The role comes from Admetos. Scalar checks current membership again in the same 
 
 Prefer Admetos MCP for new deployments. Request the minimum capabilities for the project, check the tool declaration and obtain the required approvals. The gateway, local permissions and [research limits](research.md) apply independently. A CRM record or an installed app does not imply consent to contact a person.
 
+### Choose direct access
+
 A workspace administrator can create a dedicated Scalar key for an integration that needs direct access. The secret appears once. Store it in the integration's secret manager. Leaving the page, selecting Done or waiting five minutes hides it. If a request times out, refresh the list and revoke any unexpected key before retrying. Color is only a visual identifier. Keep separate keys for unrelated integrations.
+
+| Access in Settings | API value | What the key can do |
+|---|---|---|
+| Read workspace | `observer` | Read workspace CRM, conversations, tasks and reports. This can expose sensitive records. |
+| Work on one project | `worker` | Inspect and plan one project, claim work, renew, finish and batch reports. |
+| Coordinate one project | `coordinator` | Worker access plus adding tasks and dependencies on the same project. |
+| Full workspace | `workspace` | Every declared Scalar operation, including external actions and deletion. Independent payment, delivery and approval checks still apply. |
+
+Use Settings, Agent, Workspace API keys. Select a duration of 1, 7, 30 or 90 days. Workers and coordinators require an exact project. Check the short ID where names match. Their first `sales_work` call takes no arguments and returns the granted project. Other projects are invisible. Direct key profiles remain fixed. Change scope by issuing a replacement and revoking the old one.
+
+Only a signed-in Admetos workspace administrator can submit `POST /api/keys`. A name alone now creates a read-only key for 30 days. Supply `accessProfile` and `days` to choose different permissions. Supply `projectId` only for a worker or coordinator. A successful response returns the plaintext once. Do not retain response bodies in traces, logs or tickets.
+
+Existing keys keep full workspace access and their original expiry. Review any key marked **No expiry**. Replace older keys with expiring ones, allow assigned work to finish or move it to review, then revoke the older credentials. Revocation takes effect across replicas. The next access to a removed Admetos installation fails even if the key itself is unexpired.
+
+### Handle a stop or an expiry
+
+A task lease ends at the earlier of its normal deadline or key expiry. A renewal never extends that deadline. When the deadline passes, reads show a hold immediately. The next dispatcher or the minute maintenance pass persists a single hold receipt. The original worker cannot finish it after expiry. An administrator must reconcile the effect before returning the task to the queue.
 
 1. To stop a particular integration, revoke its key in Settings, Agent. Revocation preserves the record. To stop all new agent calls, turn off agent access. Existing keys remain stored.
 2. If delivery should stop, also pause sending in Settings, Sending. These are independent controls. A provider can still complete a request it already accepted.

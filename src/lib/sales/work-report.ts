@@ -76,7 +76,12 @@ export async function recordTasks(tx: Tx, actor: string, { projectId, results }:
 }
 
 export const renew = z.object({ projectId: id, taskId: id, revision: z.number().int().positive() }).strict();
-export async function renewLease(tx: Tx, actor: string, input: z.infer<typeof renew>) {
+export async function renewLease(
+  tx: Tx,
+  actor: string,
+  input: z.infer<typeof renew>,
+  expiresAt: Date | null = null,
+) {
   const t = await tx.salesTask.findFirst({
     where: { id: input.taskId, projectId: input.projectId, owner: actor, state: "leased" },
     select: {
@@ -92,7 +97,13 @@ export async function renewLease(tx: Tx, actor: string, input: z.infer<typeof re
   if (t.revision !== input.revision) throw conflict();
   if (+t.leaseUntil - +now > 300000)
     throw new OpError("Renew during the last five minutes of an active lease.", 409);
-  const next = Math.min(+t.leaseUntil + 900000, +t.leaseStartedAt + 3600000);
+  if (expiresAt && +expiresAt <= +t.leaseUntil)
+    throw new OpError("This lease ends at key expiry. Finish or hold this task.", 409);
+  const next = Math.min(
+    +t.leaseUntil + 900000,
+    +t.leaseStartedAt + 3600000,
+    expiresAt?.getTime() ?? Infinity,
+  );
   if (next <= +t.leaseUntil)
     throw new OpError("One-hour lease limit reached. Finish or hold this task.", 409);
   const updated = await tx.salesTask.update({

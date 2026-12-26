@@ -71,6 +71,10 @@ try {
   } finally {
     await client.end();
   }
+  if (process.env.SCALAR_LAB_TOKENIZER)
+    handoff.SCALAR_LAB_TOKENIZER = createRequire(import.meta.url).resolve(
+      resolve(process.env.SCALAR_LAB_TOKENIZER),
+    );
   if (process.env.SCALAR_LAB_MOUNT === "1") handoff.SCALAR_LAB_MOUNT = "1";
   if (process.env.SCALAR_LAB_CHROMIUM) {
     handoff.SCALAR_LAB_CHROMIUM = resolve(process.env.SCALAR_LAB_CHROMIUM);

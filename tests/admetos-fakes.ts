@@ -446,11 +446,15 @@ export class FakeDb {
       salesResearchRequest: { groupBy: async () => [] },
       salesResearchPolicy: { findUnique: async () => null },
       pipeline: { findFirst: async () => null, findMany: async () => [], findUnique: async () => null },
-      $queryRaw: async (sql: TemplateStringsArray | { strings:string[] }, id: string) => {
+      $queryRaw: async (sql: TemplateStringsArray | { strings:string[] }, id: string, accountId?: string) => {
         if ("strings" in sql) return []; // Aggregate reports over the empty workspace.
+        // Key authorization includes the database clock in its projection.
+        if (sql[0].includes("FROM api_keys"))
+          return this.t.apiKeys.filter((k) => k.id === id && k.userId === accountId).map((k) => ({
+            accessProfile: "workspace", expiresAt: null, projectId: null, ...k, now: new Date(),
+          }));
         if (sql[0].includes("clock_timestamp()")) return [{ at: new Date() }];
         if (sql[0].includes("FROM outreach_settings")) return [];
-        if (sql[0].includes("FROM api_keys")) return this.t.apiKeys.filter(k=>k.id===id&&!k.revokedAt);
         if (sql[0].includes("FROM oauth_grants")) return this.t.grants.filter(g=>g.id===id&&!g.revokedAt);
         if (sql[0].includes("FROM admetos_workspaces"))
           return this.t.workspaces.filter(w => w.workspaceId === id);

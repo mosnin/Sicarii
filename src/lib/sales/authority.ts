@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
 import { audience } from "./live";
+import { keyAllows, keyScope, type KeyScope } from "@/lib/mcp/key-profiles";
 
 type Tx = Prisma.TransactionClient;
 type Caller = { userId: string; actor: string };
@@ -9,6 +10,34 @@ type Caller = { userId: string; actor: string };
 // commit. Revocation takes the exclusive lock on this same mapping. An agent
 // already queued on a project must pass this check after it gets its turn.
 export async function authorizeWork(tx: Tx, c: Caller, admin = false) {
+  return (await workAccess(tx, c, { admin })).binding;
+}
+
+type Target = {
+  admin?: boolean;
+  tool?:
+    | "sales_project"
+    | "sales_work"
+    | "sales_task"
+    | "sales_plan"
+    | "sales_enqueue"
+    | "sales_claim"
+    | "sales_renew"
+    | "sales_finish"
+    | "sales_report";
+  projectId?: string;
+};
+
+type KeyRecord = {
+  revokedAt: Date | null;
+  expiresAt: Date | null;
+  accessProfile: string;
+  projectId: string | null;
+  now: Date;
+};
+
+export async function workAccess(tx: Tx, c: Caller, { admin, tool, projectId }: Target) {
+  let key: KeyScope | null = null;
   const [binding] = await tx.$queryRaw<{ endedAt: Date | null; issuer: string; orgId: string }[]>`
     SELECT "endedAt", issuer, "orgId" FROM admetos_workspaces WHERE "workspaceId" = ${c.userId} FOR SHARE`;
   const agent = /^mcp:admetos:(agt_[A-Za-z0-9_]{8,64})$/.exec(c.actor)?.[1];
@@ -32,14 +61,23 @@ export async function authorizeWork(tx: Tx, c: Caller, admin = false) {
   } else if (c.actor.startsWith("mcp:") && !agent) {
     const principal = c.actor.slice(4);
     if (principal.includes(":")) throw new OpError("Invalid delegation.", 403);
-    const [valid] = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM api_keys WHERE id=${principal} AND "userId"=${c.userId} AND "revokedAt" IS NULL FOR SHARE`;
-    if (!valid) {
+    const [stored] = await tx.$queryRaw<KeyRecord[]>`
+      SELECT "revokedAt", "expiresAt", "accessProfile", "projectId", clock_timestamp() AT TIME ZONE 'UTC' AS now
+        FROM api_keys WHERE id=${principal} AND "userId"=${c.userId} FOR SHARE`;
+    if (stored) {
+      key = keyScope(stored, +stored.now);
+      if (!key || stored.revokedAt) throw new OpError("Key expired or revoked.", 403);
+      const read = tool === "sales_work" || tool === "sales_task" || tool === "sales_plan";
+      if (!keyAllows(key.accessProfile, tool ?? "", read))
+        throw new OpError("This key does not permit that operation.", 403);
+      if (key.projectId && key.projectId !== projectId && !(tool === "sales_work" && !projectId))
+        throw new OpError("This key is limited to another project.", 403);
+    } else {
       if (!binding) throw new OpError("Key access withdrawn.", 403);
       await member(tx, c.userId, principal);
     }
   }
-  if (!binding) return;
+  if (!binding) return { binding, key };
   if (agent) {
     const blocked = await tx.admetosAgentBlock.findUnique({
       where: { workspaceId_agentId: { workspaceId: c.userId, agentId: agent } },
@@ -51,7 +89,7 @@ export async function authorizeWork(tx: Tx, c: Caller, admin = false) {
   if (person) await member(tx, c.userId, person, admin);
   if (admin && !person) throw new OpError("Workspace admin required.", 403);
   if (!person && !c.actor.startsWith("mcp:")) throw new OpError("Unknown sales principal.", 403);
-  return binding;
+  return { binding, key };
 }
 
 async function member(tx: Tx, workspaceId: string, userId: string, admin = false) {

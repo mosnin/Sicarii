@@ -3,6 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { KeyProject, type ProjectChoice } from "@/components/settings/key-project";
+import {
+  KEY_LIFETIMES,
+  KEY_PROFILES,
+  PROFILE_DETAILS,
+  isProjectProfile,
+  type KeyProfile,
+} from "@/lib/mcp/key-profiles";
 import { Badge } from "@/components/ui/badge";
 import { AgentColorPicker, AgentFace } from "@/components/agent-orb/agent-face";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -22,6 +30,10 @@ type ApiKey = {
   id: string;
   name: string;
   prefix: string;
+  accessProfile: KeyProfile;
+  projectId: string | null;
+  projectName: string | null;
+  expiresAt: string | null;
   last4: string;
   lastUsedAt: string | null;
   revokedAt: string | null;
@@ -33,9 +45,30 @@ type KeyList = { keys: ApiKey[] };
 type Issued = { key: ApiKey; plaintext: string };
 type Notice = { tone: "ok" | "error"; text: string };
 
+const selectStyle =
+  "h-9 w-full min-w-0 rounded-lg border border-input bg-background px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50";
+function scopeLabel(key: ApiKey) {
+  const title = PROFILE_DETAILS[key.accessProfile]?.title ?? "Unavailable";
+  return key.projectId
+    ? title + " · " + (key.projectName ?? "Unknown project") + " · " + key.projectId.slice(0, 8)
+    : title;
+}
+function isExpired(key: ApiKey, now: number) {
+  return Boolean(key.expiresAt && Date.parse(key.expiresAt) <= now);
+}
+
 export function ApiKeysManager({ admin }: { admin: boolean }) {
   const list = useLoad<KeyList>("/api/keys");
   const [name, setName] = useState("");
+  const [profile, setProfile] = useState<KeyProfile>("observer");
+  const [days, setDays] = useState(30);
+  const [project, setProject] = useState<ProjectChoice | null>(null);
+  const [now, tick] = useState(() => Date.now());
+  const scoped = isProjectProfile(profile);
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<Issued | null>(null);
   const [selected, setSelected] = useState<ApiKey | null>(null);
@@ -44,8 +77,9 @@ export function ApiKeysManager({ admin }: { admin: boolean }) {
   const nameField = useRef<HTMLInputElement>(null);
   const locked = useRef(false);
   const keys = list.data?.keys ?? [];
-  const active = keys.filter((k) => !k.revokedAt);
-  const revoked = keys.length - active.length;
+  const active = keys.filter((k) => !k.revokedAt && !isExpired(k, now));
+  const inactive = keys.length - active.length;
+  const expired = keys.some((k) => !k.revokedAt && isExpired(k, now));
   const disabled = !admin || busy || list.loading || Boolean(list.error);
 
   // A returned secret lives only in this component, for this activation.
@@ -77,9 +111,17 @@ export function ApiKeysManager({ admin }: { admin: boolean }) {
   }
 
   async function create() {
-    if (issued || !name.trim()) return;
+    if (issued || !name.trim() || (scoped && !project)) return;
     await change(async () => {
-      const res = await api<Issued>("/api/keys", { method: "POST", json: { name: name.trim() } });
+      const res = await api<Issued>("/api/keys", {
+        method: "POST",
+        json: {
+          name: name.trim(),
+          accessProfile: profile,
+          days,
+          ...(scoped && project ? { projectId: project.id } : {}),
+        },
+      });
       if (!res.ok) {
         setNotice({
           tone: "error",
@@ -92,6 +134,9 @@ export function ApiKeysManager({ admin }: { admin: boolean }) {
       }
       setIssued(res.data);
       setName("");
+      setProfile("observer");
+      setDays(30);
+      setProject(null);
       list.setData((previous) => ({ keys: [res.data.key, ...(previous?.keys ?? [])] }));
     });
   }
@@ -144,8 +189,8 @@ export function ApiKeysManager({ admin }: { admin: boolean }) {
       title="Workspace API keys"
       description={
         admin
-          ? "Use a separate key for each integration. Keys grant access to this workspace's CRM. Use Admetos MCP for scoped access, governed spending and approval."
-          : "An Admetos workspace admin manages these keys. Only the key name, masked ID and usage are shown here."
+          ? "Use Admetos MCP for governed agents. For a direct integration, give each worker a separate key with only the access it needs."
+          : "An Admetos workspace admin manages these keys. Review their access, expiry and usage here."
       }
       action={
         <Button variant="outline" size="sm" disabled={busy || list.loading} onClick={list.reload}>
@@ -162,6 +207,10 @@ export function ApiKeysManager({ admin }: { admin: boolean }) {
             (issued ? (
               <div className="space-y-2 p-3" role="region" aria-label="New API key">
                 <p className="break-words text-sm font-medium">Save the key for {issued.key.name}</p>
+                <p className="break-words text-xs text-fg-secondary [overflow-wrap:anywhere]">
+                  {scopeLabel(issued.key)}
+                  {issued.key.expiresAt && " · Expires " + new Date(issued.key.expiresAt).toLocaleString()}
+                </p>
                 <p className="text-xs text-fg-secondary">
                   Store it in your secret manager. It disappears in five minutes or when you leave this page.
                 </p>
@@ -179,29 +228,77 @@ export function ApiKeysManager({ admin }: { admin: boolean }) {
               </div>
             ) : (
               <form
-                className="space-y-1.5 p-3"
+                className="space-y-3 p-3"
                 onSubmit={(e) => {
                   e.preventDefault();
                   void create();
                 }}
               >
-                <label htmlFor="scalar-key-name" className="text-sm font-medium">
-                  Key name
-                </label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Input
-                    id="scalar-key-name"
-                    ref={nameField}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Sales research"
-                    maxLength={80}
-                    required
-                    autoComplete="off"
-                    disabled={disabled}
-                    className="min-w-0 grow basis-40"
-                  />
-                  <Button type="submit" disabled={disabled || !name.trim()} size="sm" aria-busy={busy}>
+                <div className="grid min-w-0 grid-cols-1 items-end gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_6.5rem]">
+                  <label className="min-w-0 space-y-1 text-sm">
+                    <span className="block">Key name</span>
+                    <Input
+                      id="scalar-key-name"
+                      ref={nameField}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Sales research"
+                      maxLength={80}
+                      required
+                      autoComplete="off"
+                      disabled={disabled}
+                      className="h-9 min-w-0"
+                    />
+                  </label>
+                  <label className="min-w-0 space-y-1 text-sm">
+                    <span className="block">Access</span>
+                    <select
+                      className={selectStyle}
+                      value={profile}
+                      disabled={disabled}
+                      aria-describedby="key-scope-help"
+                      onChange={(e) => {
+                        const next = KEY_PROFILES.find((key) => key === e.target.value);
+                        if (next) {
+                          setProfile(next);
+                          setProject(null);
+                        }
+                      }}
+                    >
+                      {KEY_PROFILES.map((key) => (
+                        <option key={key} value={key}>
+                          {PROFILE_DETAILS[key].title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="min-w-0 space-y-1 text-sm">
+                    <span className="block">Expires in</span>
+                    <select
+                      className={selectStyle}
+                      value={days}
+                      disabled={disabled}
+                      onChange={(e) => setDays(Number(e.target.value))}
+                    >
+                      {KEY_LIFETIMES.map((n) => (
+                        <option key={n} value={n}>
+                          {n} {n === 1 ? "day" : "days"}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {scoped && <KeyProject disabled={disabled} choice={project} pick={setProject} />}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p id="key-scope-help" className="min-w-0 grow basis-64 text-xs text-fg-secondary">
+                    {PROFILE_DETAILS[profile].description}
+                  </p>
+                  <Button
+                    type="submit"
+                    disabled={disabled || !name.trim() || (scoped && !project)}
+                    size="sm"
+                    aria-busy={busy}
+                  >
                     Create key
                   </Button>
                 </div>
@@ -214,21 +311,27 @@ export function ApiKeysManager({ admin }: { admin: boolean }) {
           )}
           <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs text-fg-tertiary">
             <span>{active.length ? `${active.length} active` : "No active keys"}</span>
-            {revoked > 0 && (
+            {inactive > 0 && (
               <Button variant="ghost" size="sm" aria-expanded={history} onClick={() => setHistory(!history)}>
-                {history ? "Hide revoked" : `Show revoked (${revoked})`}
+                {history
+                  ? expired
+                    ? "Hide history"
+                    : "Hide revoked"
+                  : expired
+                    ? `Show history (${inactive})`
+                    : `Show revoked (${inactive})`}
               </Button>
             )}
           </div>
           {(history ? keys : active).map((key) => (
             <div key={key.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
               <div className="flex min-w-0 flex-[1_1_12rem] items-center gap-2">
-                {key.revokedAt || !admin ? (
+                {key.revokedAt || isExpired(key, now) || !admin ? (
                   <AgentFace
                     seed={key.id}
                     color={key.orbColor}
                     size={20}
-                    state={key.revokedAt ? "offline" : undefined}
+                    state={key.revokedAt || isExpired(key, now) ? "offline" : undefined}
                   />
                 ) : (
                   <Popover>
@@ -265,11 +368,22 @@ export function ApiKeysManager({ admin }: { admin: boolean }) {
                 )}
                 <div className="min-w-0">
                   <div className="break-words text-sm font-medium [overflow-wrap:anywhere]">{key.name}</div>
+                  <p className="break-words text-xs text-fg-secondary [overflow-wrap:anywhere]">
+                    {scopeLabel(key)}
+                  </p>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-fg-tertiary">
                     <code>
                       {key.prefix}...{key.last4}
                     </code>
                     <span title={new Date(key.createdAt).toLocaleString()}>Created {ago(key.createdAt)}</span>
+                    {key.expiresAt ? (
+                      <time dateTime={key.expiresAt} title={new Date(key.expiresAt).toLocaleString()}>
+                        {isExpired(key, now) ? "Expired" : "Expires"}{" "}
+                        {new Date(key.expiresAt).toLocaleDateString()}
+                      </time>
+                    ) : (
+                      <span>No expiry</span>
+                    )}
                     <span title={key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString() : undefined}>
                       {key.lastUsedAt ? `Used ${ago(key.lastUsedAt)}` : "Never used"}
                     </span>
@@ -278,6 +392,8 @@ export function ApiKeysManager({ admin }: { admin: boolean }) {
               </div>
               {key.revokedAt ? (
                 <Badge variant="secondary">Revoked</Badge>
+              ) : isExpired(key, now) ? (
+                <Badge variant="secondary">Expired</Badge>
               ) : (
                 admin && (
                   <Button

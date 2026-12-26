@@ -223,6 +223,9 @@ CREATE TABLE IF NOT EXISTS "api_keys" (
     "prefix" TEXT NOT NULL,
     "last4" TEXT NOT NULL,
     "createdById" TEXT,
+    "accessProfile" TEXT NOT NULL DEFAULT 'workspace',
+    "projectId" TEXT,
+    "expiresAt" TIMESTAMP(3),
     "lastUsedAt" TIMESTAMP(3),
     "revokedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1541,6 +1544,9 @@ ALTER TABLE "memory_chunks" ADD COLUMN IF NOT EXISTS "refId" TEXT;
 ALTER TABLE "memory_chunks" ADD COLUMN IF NOT EXISTS "embedding" vector(1536);
 ALTER TABLE "memory_chunks" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "createdById" TEXT;
+ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "accessProfile" TEXT NOT NULL DEFAULT 'workspace';
+ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "projectId" TEXT;
+ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "expiresAt" TIMESTAMP(3);
 ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "lastUsedAt" TIMESTAMP(3);
 ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "revokedAt" TIMESTAMP(3);
 ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
@@ -2033,6 +2039,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "api_keys_hashedKey_key" ON "api_keys"("hashed
 CREATE INDEX IF NOT EXISTS "api_keys_userId_idx" ON "api_keys"("userId");
 
 -- CreateIndex
+CREATE INDEX IF NOT EXISTS "api_keys_expiresAt_id_idx" ON "api_keys"("expiresAt", "id");
+
+-- CreateIndex
 CREATE INDEX IF NOT EXISTS "entities_userId_idx" ON "entities"("userId");
 
 -- CreateIndex
@@ -2442,6 +2451,9 @@ CREATE INDEX IF NOT EXISTS "scalar_sales_tasks_projectId_state_kind_ordinal_id_i
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_sales_tasks_projectId_state_leaseUntil_idx" ON "scalar_sales_tasks"("projectId", "state", "leaseUntil");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_tasks_state_leaseUntil_id_idx" ON "scalar_sales_tasks"("state", "leaseUntil", "id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_tasks_projectId_id_key" ON "scalar_sales_tasks"("projectId", "id");

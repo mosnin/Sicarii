@@ -16,6 +16,10 @@ The optional Accounts launch check runs when the checkout includes the Scalar pr
 
 Set SCALAR_LAB_CHROMIUM to a local Chromium executable and SCALAR_LAB_SCREENS to an empty private directory for browser checks. These cover light and dark themes, narrow screens, research limits, review, the workspace picker and a two-account project. Each run uses synthetic data.
 
+### Optional MCP payload measurement
+
+Set SCALAR_LAB_TOKENIZER to an absolute local path to a trusted js-tiktoken installation. The reference run uses version 1.0.21. The lab counts o200k_base tokens in the compact tool definitions, in one sales_work search and description response, and across all pages of full definitions. Only counts enter the log. The check compares serialized tool and content arrays. Total model billing also depends on client wrappers, caching and the work requested.
+
 ### Optional Glove round trip
 
 Run the separate Vitest check with SCALAR_LOCAL_FIXTURE=1, a disposable Scalar Postgres test database and SCALAR_GLOVE_SOURCE set to the absolute path of a trusted Glove checkout. Install Glove's development dependencies in both its root and workers directory first. The tested producer revision was 0055098. The fixture uses Glove's own Convex test adapter and local MCP code. A child process with no inherited credentials exchanges payloads through IPC. The fixture blocks outbound fetch. Keep it outside shared deployments.
