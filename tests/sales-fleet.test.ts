@@ -23,7 +23,10 @@ it("never attaches a same-name prospect from another company", () => {
       },
     },
   };
-  expect(candidates(raw, q)).toMatchObject({ saved: false, people: [{ name: q.fullName, domain: q.domain }] });
+  expect(candidates(raw, q)).toMatchObject({
+    saved: false,
+    people: [{ name: q.fullName, domain: q.domain }],
+  });
   expect(candidates(raw, q).people[0]).not.toHaveProperty("email");
 });
 it("uses a fixed read-only Treg route, wallet ceiling and receipt", async () => {
@@ -39,9 +42,9 @@ it("uses a fixed read-only Treg route, wallet ceiling and receipt", async () => 
     arguments: { full_name: q.fullName, domain: q.domain },
     maxCostMicros: 1000,
   });
-  await expect(prospects("local", { ...q, maxCostMicros: 500 }, { catalogCall, catalogDescribe })).rejects.toThrow(
-    "ceiling",
-  );
+  await expect(
+    prospects("local", { ...q, maxCostMicros: 500 }, { catalogCall, catalogDescribe }),
+  ).rejects.toThrow("ceiling");
   expect(catalogCall).toHaveBeenCalledTimes(1);
 });
 it("limits the remote graph to pseudonyms, revision and status", () => {
@@ -72,7 +75,11 @@ it("traces actions without sending any customer payload", async () => {
     const body = String(request.mock.calls[0][1].body);
     expect(body).toContain("scalar.sales.claim");
     expect(body).not.toContain("never-emit");
-    await observed("scalar.sales.claim", async () => true, "00-" + "1".repeat(32) + "-" + "2".repeat(16) + "-00");
+    await observed(
+      "scalar.sales.claim",
+      async () => true,
+      "00-" + "1".repeat(32) + "-" + "2".repeat(16) + "-00",
+    );
     expect(request).toHaveBeenCalledTimes(1);
   } finally {
     vi.unstubAllEnvs();
@@ -116,15 +123,31 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
     let inboxes = 0;
     vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
       if (path.endsWith("/registrar/domain-check"))
-        return Response.json({ success: true, result: { domains: [{ name: domain, registrable: true, tier: "standard",
-          pricing: { currency: "USD", registration_cost: "8.25" } }] } });
+        return Response.json({
+          success: true,
+          result: {
+            domains: [
+              {
+                name: domain,
+                registrable: true,
+                tier: "standard",
+                pricing: { currency: "USD", registration_cost: "8.25" },
+              },
+            ],
+          },
+        });
       if (path.endsWith("/registrar/registrations")) {
         purchases++;
-        expect(JSON.parse(String(init.body))).toMatchObject({ domain_name: domain, years: 1, auto_renew: false });
+        expect(JSON.parse(String(init.body))).toMatchObject({
+          domain_name: domain,
+          years: 1,
+          auto_renew: false,
+        });
         return Response.json({ success: true, result: { id: "fixture" } });
       }
       if (path.endsWith("/domains")) return Response.json({ domain, status: "PENDING" });
-      if (path.endsWith("/domains/" + domain) || path.endsWith("/verify")) return Response.json({ domain, status: "VERIFIED" });
+      if (path.endsWith("/domains/" + domain) || path.endsWith("/verify"))
+        return Response.json({ domain, status: "VERIFIED" });
       if (path.endsWith("/inboxes")) {
         inboxes++;
         return Response.json({ inbox_id: "alice@" + domain });
@@ -168,14 +191,30 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
       const now = new Date();
       await prisma.outreachSettings.create({ data: { userId, maxDailySends: 1 } });
       const box = await prisma.mailbox.create({
-        data: { userId, email: "test@example.invalid", provider: "AGENTMAIL", credentials: "fixture", dailyCap: 2 },
+        data: {
+          userId,
+          email: "test@example.invalid",
+          provider: "AGENTMAIL",
+          credentials: "fixture",
+          dailyCap: 2,
+        },
       });
       const { id: contactId } = await prisma.contact.create({ data: { userId } });
-      const rows = await Promise.all(Array.from({ length: 20 }, () =>
-        prisma.outboundEmail.create({
-          data: { userId, contactId, kind: "COLD", toAddr: "test@example.invalid", subject: key, body: "Test", status: "APPROVED" },
-        }),
-      ));
+      const rows = await Promise.all(
+        Array.from({ length: 20 }, () =>
+          prisma.outboundEmail.create({
+            data: {
+              userId,
+              contactId,
+              kind: "COLD",
+              toAddr: "test@example.invalid",
+              subject: key,
+              body: "Test",
+              status: "APPROVED",
+            },
+          }),
+        ),
+      );
       const claims = await Promise.all(rows.map((row) => claimRow(userId, row.id, now)));
       expect(claims.every(Boolean)).toBe(true);
       const race = (pending: typeof rows) =>
@@ -191,6 +230,80 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
       await prisma.outreachSettings.update({ where: { userId }, data: { sendingPaused: true } });
       expect(await reserveSend(userId, rest[0], box.id, now)).toBe(false);
     } finally {
+      await prisma.user.delete({ where: { id: userId } });
+    }
+  }, 30000);
+  it("serializes revocation with in-flight work and holds only matching leases", async () => {
+    const { applyMemberEvent, ACCOUNTS_AGENT_REVOKED, ACCOUNTS_INSTALLATION_REMOVED } =
+      await import("@/lib/admetos/members");
+    const key = crypto.randomUUID();
+    const user = await prisma.user.create({
+      data: { clerkId: "sim-" + key, email: key + "@example.invalid" },
+    });
+    const userId = user.id;
+    const issuer = "https://accounts.test";
+    const orgId = "org_" + key;
+    const agentId = "agt_synthetic_1234";
+    const agent = { userId, actor: "mcp:admetos:" + agentId };
+    const other = { userId, actor: "mcp:admetos:agt_other_123456" };
+    const revoke = (type: string, data: Record<string, string>) =>
+      applyMemberEvent(
+        prisma,
+        issuer,
+        {
+          id: crypto.randomUUID(),
+          orgid: orgId,
+          type,
+          source: "adm://accounts",
+          data: { org: orgId, ...data },
+        },
+        userId,
+      );
+    try {
+      await prisma.admetosWorkspace.create({ data: { workspaceId: userId, orgId, issuer } });
+      const projectId = (await work.createProject(agent, { name: "Subscription test", key, slots: 12 })).id;
+      const tasks = Array.from({ length: 16 }, (_, i) => ({
+        key: String(i),
+        kind: "research" as const,
+        title: "Synthetic " + i,
+      }));
+      await work.addTasks(agent, { projectId, tasks });
+      const [lease] = (await work.claimTasks(agent, { projectId, count: 1 })).tasks;
+      const [unrelated] = (await work.claimTasks(other, { projectId, count: 1 })).tasks;
+      const racers = Array.from({ length: 15 }, () => work.claimTasks(agent, { projectId, count: 1 }));
+      const [event] = await Promise.all([
+        revoke(ACCOUNTS_AGENT_REVOKED, { agentId }),
+        Promise.allSettled(racers),
+      ]);
+      expect(event.status).toBe("applied");
+      const live = await prisma.salesTask.findMany({ where: { projectId, state: "leased" } });
+      expect(live.map((t) => t.id)).toEqual([unrelated.id]);
+      const held = await prisma.salesTask.findMany({
+        where: { projectId, state: "held" },
+        include: { receipts: { orderBy: { revision: "desc" }, take: 1 } },
+      });
+      expect(held.length).toBeGreaterThan(0);
+      for (const t of held) {
+        expect(t.owner).toBe(agent.actor);
+        expect(t.leaseUntil).toBeNull();
+        expect(t.receipts[0]).toMatchObject({ actor: "system:admetos", state: "held", revision: t.revision });
+      }
+      await expect(
+        work.finishTask(agent, {
+          projectId,
+          taskId: lease.id,
+          revision: lease.revision,
+          state: "done",
+          result: "Late",
+        }),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(work.claimTasks(agent, { projectId, count: 1 })).rejects.toMatchObject({ status: 403 });
+      expect((await revoke(ACCOUNTS_INSTALLATION_REMOVED, { appId: "scalar" })).status).toBe("applied");
+      expect(await prisma.salesTask.count({ where: { projectId, state: "leased" } })).toBe(0);
+      await expect(work.claimTasks(other, { projectId, count: 1 })).rejects.toMatchObject({ status: 403 });
+    } finally {
+      await prisma.admetosAgentBlock.deleteMany({ where: { workspaceId: userId } });
+      await prisma.admetosInboundEvent.deleteMany({ where: { orgId } });
       await prisma.user.delete({ where: { id: userId } });
     }
   }, 30000);
@@ -220,14 +333,24 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
       expect(claims).toHaveLength(12);
       expect(new Set(claims.map((x) => x.t.id)).size).toBe(12);
       const { t, c } = claims[0];
-      const done = { projectId, taskId: t.id, revision: t.revision, state: "done" as const, result: "Evidence 1" };
+      const done = {
+        projectId,
+        taskId: t.id,
+        revision: t.revision,
+        state: "done" as const,
+        result: "Evidence 1",
+      };
       await expect(work.finishTask(admin, done)).rejects.toThrow("Lease");
-      await expect(work.claimTasks({ ...c, userId: key }, { projectId, count: 2 })).rejects.toThrow("not found");
+      await expect(work.claimTasks({ ...c, userId: key }, { projectId, count: 2 })).rejects.toThrow(
+        "not found",
+      );
       await work.configure(admin, { projectId, slots: 12, paused: true });
       const blocked = await Promise.allSettled(
         Array.from({ length: 129 }, () => work.claimTasks(admin, { projectId, count: 1 })),
       );
-      expect(blocked.filter((v) => v.status === "rejected" && v.reason.message === "Project paused.")).toHaveLength(128);
+      expect(
+        blocked.filter((v) => v.status === "rejected" && v.reason.message === "Project paused."),
+      ).toHaveLength(128);
       expect(blocked.at(-1)).toMatchObject({ status: "rejected", reason: { status: 429 } });
       await work.finishTask(c, done);
       await work.finishTask(c, done);

@@ -15,7 +15,7 @@ import {
 } from "@/lib/admetos/intake";
 import { cardChanged, drainOutbox, redriveDeadLetter, writeOutbox } from "@/lib/admetos/outbox";
 import { buildEnvelope, idempotencyKey, type Envelope } from "@/lib/admetos/objects";
-import { ensureSubscriptions } from "@/lib/admetos/subscriptions";
+import { ensureSubscriptions, mappedOrgs } from "@/lib/admetos/subscriptions";
 
 /**
  * A TellMe response becoming a Scalar contact, under the enrichment accuracy
@@ -545,6 +545,14 @@ describe("subscriptions", () => {
     };
     return { remote, calls, deps: { fetch: f, now: () => 0, cache: new TokenCache() } };
   }
+
+  it("does not renew a subscription for a withdrawn workspace", async () => {
+    db.t.admetosWorkspace!.push(
+      { orgId: "org_terminated", issuer: CONSUMER.issuer, endedAt: new Date() },
+      { orgId: "org_unrelated", issuer: "https://another.test", endedAt: null },
+    );
+    expect(await mappedOrgs(db.client, CONSUMER)).toEqual([ORG]);
+  });
 
   it("creates one subscription per consumed type and keeps its secret sealed", async () => {
     const b = remoteBus([]);

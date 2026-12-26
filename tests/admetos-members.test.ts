@@ -168,6 +168,9 @@ class FakeDb {
   get admetosAgentBlock() { return this.model("admetosAgentBlock"); }
   get admetosMembershipMark() { return this.model("admetosMembershipMark"); }
 
+  // Real workspace locks and the atomic task/receipt update run in sales-fleet.
+  async $executeRaw() { return 0; }
+
   async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> {
     const snapshot = structuredClone(this.t);
     try {
@@ -186,14 +189,16 @@ class FakeDb {
 let db: FakeDb;
 
 function subscribe(orgId: string, secret: string) {
-  const subscriptionId = `sub_${orgId}`;
-  db.t.admetosSubscription!.push({
-    orgId,
-    subscriptionId,
-    filter: ACCOUNTS_MEMBER_REMOVED,
-    endpoint: "https://www.tryscalar.xyz/api/webhooks/admetos",
-    sealedSecret: sealSecret(CFG.secretKey, secret, secretAad(orgId, subscriptionId)),
-  });
+  for (const filter of CONSUMED_EVENT_TYPES) {
+    const subscriptionId = "sub_" + orgId + "_" + filter;
+    db.t.admetosSubscription!.push({
+      orgId,
+      subscriptionId,
+      filter,
+      endpoint: "https://www.tryscalar.xyz/api/webhooks/admetos",
+      sealedSecret: sealSecret(CFG.secretKey, secret + filter, secretAad(orgId, subscriptionId)),
+    });
+  }
 }
 
 /** Ada and Grace are both in Acme's workspace; Ada is also in Initech's. */
@@ -260,7 +265,7 @@ function envelope(type: string, orgid: string, data: Row, id = randomUUID(), sub
 const removed = (orgid: string, userId: string, org = orgid) =>
   envelope(ACCOUNTS_MEMBER_REMOVED, orgid, { org, memberId: "mem_1", userId, role: "admin", reason: "removed", by: "adm_owner" });
 
-const deliver = (raw: string, secret: string, header?: string) => receiveDelivery(db.client, CFG, raw, header ?? signWebhook(secret, raw));
+const deliver = (raw: string, secret: string, header?: string) => receiveDelivery(db.client, CFG, raw, header ?? signWebhook(secret + JSON.parse(raw).type, raw));
 
 const member = (workspaceId: string, userId: string) => db.t.teamMember!.find((m) => m.workspaceId === workspaceId && m.userId === userId);
 const session = (workspaceId: string, userId: string) => db.t.admetosSession!.find((s) => s.id === `s-${workspaceId}-${userId}`)!;
@@ -307,14 +312,20 @@ describe("member.removed", () => {
     expect(db.t.admetosInboundEvent).toHaveLength(1);
   });
 
+  it("a valid signature for another event filter cannot remove a member", async () => {
+    const raw = removed(ORG_A, "adm_ada");
+    expect(await deliver(raw, SECRET_A, signWebhook(SECRET_A + ACCOUNTS_MEMBER_ROLE_CHANGED, raw))).toEqual({ status: 401 });
+    expect(member(WS_A, ADA)).toBeDefined();
+  });
+
   it("a wrong signature is 401 and changes nothing", async () => {
     const raw = removed(ORG_A, "adm_ada");
     const before = structuredClone(db.t);
     // Signed with another org's secret, signed over other bytes, unsigned, stale.
     expect(await deliver(raw, SECRET_B)).toEqual({ status: 401 });
-    expect(await deliver(raw, SECRET_A, signWebhook(SECRET_A, `${raw} `))).toEqual({ status: 401 });
+    expect(await deliver(raw, SECRET_A, signWebhook(SECRET_A + ACCOUNTS_MEMBER_REMOVED, `${raw} `))).toEqual({ status: 401 });
     expect(await receiveDelivery(db.client, CFG, raw, null)).toEqual({ status: 401 });
-    expect(await deliver(raw, SECRET_A, signWebhook(SECRET_A, raw, Math.floor(Date.now() / 1000) - 3600))).toEqual({ status: 401 });
+    expect(await deliver(raw, SECRET_A, signWebhook(SECRET_A + ACCOUNTS_MEMBER_REMOVED, raw, Math.floor(Date.now() / 1000) - 3600))).toEqual({ status: 401 });
     expect(await deliver(removed("org_unknown", "adm_ada"), SECRET_A)).toEqual({ status: 401 });
     expect(db.t).toEqual(before);
   });
@@ -593,6 +604,18 @@ describe("installation.removed and organization.deleted", () => {
 });
 
 describe("agents revoked, stopped or deleted", () => {
+  it("ignores stale and unsequenced resumptions after a numbered stop", async () => {
+    const status = (state: string, subjectseq?: number) => JSON.stringify({
+      ...JSON.parse(govern(GOVERN_AGENT_STATUS_CHANGED, { status: state })), subjectseq,
+    });
+    expect(await deliver(status("paused", 5), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(await deliver(status("active", 3), SECRET_A)).toEqual({ status: 200, result: "ignored" });
+    expect(await deliver(status("active"), SECRET_A)).toEqual({ status: 200, result: "ignored" });
+    expect(block()).toMatchObject({ reason: "govern_status" });
+    expect(await deliver(status("active", 6), SECRET_A)).toEqual({ status: 200, result: "applied" });
+    expect(block()).toBeUndefined();
+  });
+
   it("agent.revoked blocks the agent in the workspace, and nothing from Govern lifts it", async () => {
     expect(await deliver(lifecycle(ACCOUNTS_AGENT_REVOKED, ORG_A, { agentId: "scout" }), SECRET_A)).toEqual({ status: 200, result: "ignored" });
     expect(await deliver(lifecycle(ACCOUNTS_AGENT_REVOKED, ORG_A, { agentId: AGENT }), SECRET_A)).toEqual({ status: 200, result: "applied" });

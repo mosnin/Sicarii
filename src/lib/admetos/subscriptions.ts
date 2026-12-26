@@ -141,6 +141,6 @@ export async function ensureSubscriptions(
 
 /** Every org a workspace is mapped to under the configured issuer. */
 export async function mappedOrgs(db: PrismaClient, cfg: ConsumerConfig): Promise<string[]> {
-  const rows = await db.admetosWorkspace.findMany({ where: { issuer: cfg.issuer }, select: { orgId: true } });
+  const rows = await db.admetosWorkspace.findMany({ where: { issuer: cfg.issuer, endedAt: null }, select: { orgId: true } });
   return [...new Set(rows.map((r) => r.orgId))];
 }

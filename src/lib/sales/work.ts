@@ -1,3 +1,4 @@
+import { authorizeWork } from "./authority";
 import { audience } from "./live";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -27,7 +28,11 @@ export const query = z.object({
   cursor: id.optional(),
   state: z.enum(["ready", "leased", "done", "held"]).optional(),
 });
-export const controls = z.object({ projectId: id, paused: z.boolean(), slots: z.number().int().min(1).max(64) });
+export const controls = z.object({
+  projectId: id,
+  paused: z.boolean(),
+  slots: z.number().int().min(1).max(64),
+});
 export const release = z.object({ projectId: id, taskId: id, revision: z.number().int().min(1) });
 export type Caller = { userId: string; actor: string };
 type Tx = Prisma.TransactionClient;
@@ -45,11 +50,14 @@ const compact = {
 
 export async function createProject(c: Caller, input: z.infer<typeof create>) {
   const { key: requestKey, ...data } = input;
-  const row = await prisma.salesProject.upsert({
-    where: { userId_requestKey: { userId: c.userId, requestKey } },
-    create: { userId: c.userId, requestKey, ...data },
-    update: { requestKey },
-    select: fields,
+  const row = await prisma.$transaction(async (tx) => {
+    await authorizeWork(tx, c);
+    return tx.salesProject.upsert({
+      where: { userId_requestKey: { userId: c.userId, requestKey } },
+      create: { userId: c.userId, requestKey, ...data },
+      update: { requestKey },
+      select: fields,
+    });
   });
   if (row.name !== input.name) throw new OpError("Project key already used.", 409);
   if (process.env.SCALAR_LIVE_POSTGRES_URL)
@@ -70,23 +78,29 @@ async function locked<T>(
   if (queue.depth >= 128) throw new OpError("Project busy. Back off before retrying.", 429);
   const ahead = queue.tail;
   let done!: () => void;
-  queue.tail = new Promise<void>((resolve) => { done = resolve; });
+  queue.tail = new Promise<void>((resolve) => {
+    done = resolve;
+  });
   queue.depth++;
   waiting.set(key, queue);
   const deadline = Date.now() + 12000;
   try {
     await ahead;
     if (Date.now() > deadline) throw new OpError("Project busy. Back off before retrying.", 429);
-    return await prisma.$transaction(async (tx) => {
-      const [p] = await tx.$queryRaw<
-        { slots: number; paused: boolean }[]
-      >`SELECT slots, paused FROM scalar_sales_projects WHERE id=${projectId} AND "userId"=${c.userId} FOR UPDATE`;
-      if (!p) throw new OpError("Project not found.", 404);
-      const output = await fn(tx, p);
-      if (process.env.SCALAR_LIVE_POSTGRES_URL)
-        await tx.$executeRaw`SELECT pg_notify('scalar_sales_changed',${audience(c.userId)})`;
-      return output;
-    }, { maxWait: 5000, timeout: 10000 });
+    return await prisma.$transaction(
+      async (tx) => {
+        const [p] = await tx.$queryRaw<
+          { slots: number; paused: boolean }[]
+        >`SELECT slots, paused FROM scalar_sales_projects WHERE id=${projectId} AND "userId"=${c.userId} FOR UPDATE`;
+        if (!p) throw new OpError("Project not found.", 404);
+        await authorizeWork(tx, c);
+        const output = await fn(tx, p);
+        if (process.env.SCALAR_LIVE_POSTGRES_URL)
+          await tx.$executeRaw`SELECT pg_notify('scalar_sales_changed',${audience(c.userId)})`;
+        return output;
+      },
+      { maxWait: 5000, timeout: 10000 },
+    );
   } finally {
     done();
     if (--queue.depth === 0) waiting.delete(key);
@@ -99,7 +113,9 @@ export function addTasks(c: Caller, { projectId, tasks }: z.infer<typeof batch>)
       where: { projectId, requestKey: { in: tasks.map((t) => t.key) } },
     });
     if (
-      existing.some((t) => !tasks.some((e) => e.key === t.requestKey && e.title === t.title && e.kind === t.kind))
+      existing.some(
+        (t) => !tasks.some((e) => e.key === t.requestKey && e.title === t.title && e.kind === t.kind),
+      )
     )
       throw new OpError("A task key already belongs to different work.", 409);
     const rows = await tx.salesTask.createManyAndReturn({
@@ -158,7 +174,12 @@ export function claimTasks(c: Caller, { projectId, count }: z.infer<typeof claim
     const tasks = [];
     for (const t of rows)
       tasks.push(
-        await move(tx, c, t, "leased", { owner: c.actor, leaseUntil, attempts: { increment: 1 }, result: null }),
+        await move(tx, c, t, "leased", {
+          owner: c.actor,
+          leaseUntil,
+          attempts: { increment: 1 },
+          result: null,
+        }),
       );
     return { tasks, expired: expired.length };
   });
@@ -170,7 +191,13 @@ export function finishTask(c: Caller, input: z.infer<typeof finish>) {
     });
     if (t && t.revision === input.revision + 1 && t.state === input.state && t.result === input.result)
       return { id: t.id, state: t.state, revision: t.revision };
-    if (!t || t.state !== "leased" || t.revision !== input.revision || !t.leaseUntil || t.leaseUntil <= new Date())
+    if (
+      !t ||
+      t.state !== "leased" ||
+      t.revision !== input.revision ||
+      !t.leaseUntil ||
+      t.leaseUntil <= new Date()
+    )
       throw new OpError("Lease missing, expired or changed. Refresh work.", 409);
     // An in-flight owner can still leave a receipt during a pause.
     return move(tx, c, t, input.state, { leaseUntil: null, result: input.result });
@@ -187,7 +214,9 @@ export function returnTask(c: Caller, input: z.infer<typeof release>) {
   });
 }
 export function configure(c: Caller, { projectId, ...data }: z.infer<typeof controls>) {
-  return locked(c, projectId, (tx) => tx.salesProject.update({ where: { id: projectId }, data, select: fields }));
+  return locked(c, projectId, (tx) =>
+    tx.salesProject.update({ where: { id: projectId }, data, select: fields }),
+  );
 }
 
 export async function readWork(c: Caller, { projectId, cursor, state }: z.infer<typeof query>) {
@@ -215,17 +244,24 @@ export async function readWork(c: Caller, { projectId, cursor, state }: z.infer<
       : state === "leased"
         ? { state, leaseUntil: { gt: now } }
         : { state };
-  const countStates = prisma.salesTask.groupBy({ by: ["state"], where: { projectId }, _count: { _all: true } });
-  const [counts, overdue, rows] = await prisma.$transaction([
-    countStates,
-    prisma.salesTask.count({ where: { projectId, ...expired } }),
-    prisma.salesTask.findMany({
-      where: { projectId, ...filter, ...(cursor ? { id: { gt: cursor } } : {}) },
-      orderBy: { id: "asc" },
-      select: { ...compact, owner: true },
-      take: 31,
-    }),
-  ], { isolationLevel: "RepeatableRead" });
+  const countStates = prisma.salesTask.groupBy({
+    by: ["state"],
+    where: { projectId },
+    _count: { _all: true },
+  });
+  const [counts, overdue, rows] = await prisma.$transaction(
+    [
+      countStates,
+      prisma.salesTask.count({ where: { projectId, ...expired } }),
+      prisma.salesTask.findMany({
+        where: { projectId, ...filter, ...(cursor ? { id: { gt: cursor } } : {}) },
+        orderBy: { id: "asc" },
+        select: { ...compact, owner: true },
+        take: 31,
+      }),
+    ],
+    { isolationLevel: "RepeatableRead" },
+  );
   const totals = Object.fromEntries(counts.map((x) => [x.state, x._count._all]));
   if (overdue) {
     totals.leased -= overdue;
@@ -234,11 +270,13 @@ export async function readWork(c: Caller, { projectId, cursor, state }: z.infer<
   return {
     project,
     counts: totals,
-    tasks: rows.slice(0, 30).map(({ owner, ...t }) =>
-      t.state === "leased" && t.leaseUntil && t.leaseUntil <= now
-        ? { ...t, state: "held", leaseUntil: null, result: expiredReason, mine: false }
-        : { ...t, mine: owner === c.actor },
-    ),
+    tasks: rows
+      .slice(0, 30)
+      .map(({ owner, ...t }) =>
+        t.state === "leased" && t.leaseUntil && t.leaseUntil <= now
+          ? { ...t, state: "held", leaseUntil: null, result: expiredReason, mine: false }
+          : { ...t, mine: owner === c.actor },
+      ),
     next: rows.length > 30 ? rows[29].id : null,
   };
 }

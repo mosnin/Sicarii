@@ -13,8 +13,8 @@
 
 import type { PrismaClient } from "@/generated/prisma/client";
 
-import { checkSignature, MAX_BODY_BYTES, openSecret, parseEnvelope, peekOrg, secretAad, type ConsumerConfig } from "./bus";
-import { applyInboundEvent, TELLME_RESPONSE_SUBMITTED } from "./intake";
+import { checkSignature, MAX_BODY_BYTES, openSecret, parseEnvelope, secretAad, type ConsumerConfig } from "./bus";
+import { applyInboundEvent, CONSUMED_EVENT_TYPES } from "./intake";
 import { applyMemberEvent, isMemberEvent, readRetiredKey } from "./members";
 import { retireSigningKey } from "./tokens";
 
@@ -28,28 +28,20 @@ export async function receiveDelivery(
   nowSeconds = Math.floor(Date.now() / 1000),
 ): Promise<Delivery> {
   if (Buffer.byteLength(raw) > MAX_BODY_BYTES) return { status: 413 };
-  // Unsigned until checked: the org only says whose secrets to try.
-  const orgId = peekOrg(raw);
-  if (!orgId) return { status: 401 };
+  // Use the untrusted routing fields only to narrow the candidate keys.
+  // Each subscription has one filter and the signature covers the original bytes.
+  const envelope = parseEnvelope(raw);
+  if (!envelope || !CONSUMED_EVENT_TYPES.some((t) => t === envelope.type)) return { status: 401 };
+  const orgId = envelope.orgid;
   const subs = await db.admetosSubscription.findMany({
-    where: { orgId },
+    where: { orgId, filter: envelope.type },
     select: { subscriptionId: true, sealedSecret: true, filter: true },
   });
-  const secrets = (filter?: string) => subs
-    .filter(s => !filter || s.filter === filter)
+  const keys = subs
+    .filter((s) => s.filter === envelope.type)
     .map((s) => openSecret(cfg.secretKey, s.sealedSecret, secretAad(orgId, s.subscriptionId)))
     .filter((s): s is string => s !== null);
-  const keys = secrets();
   if (keys.length === 0 || checkSignature(keys, raw, signature, nowSeconds) !== "ok") return { status: 401 };
-
-  const envelope = parseEnvelope(raw);
-  if (!envelope) return { status: 401 };
-
-  // An attribution grant must arrive on the dedicated form subscription.
-  if (envelope.type === TELLME_RESPONSE_SUBMITTED && "attribution" in envelope.data) {
-    const scoped = secrets(envelope.type);
-    if (!scoped.length || checkSignature(scoped, raw, signature, nowSeconds) !== "ok") return { status: 401 };
-  }
 
   const retired = readRetiredKey(envelope);
   if (retired) {

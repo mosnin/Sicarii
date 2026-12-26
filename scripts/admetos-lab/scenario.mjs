@@ -1,0 +1,833 @@
+// This scenario runs from the Admetos e2e workspace. See verify.mjs.
+import { httpBusPublisher } from "@admetos/accounts/src/outbox.js";
+import { handleQueue } from "@admetos/events/src/queue.js";
+import { promisify } from "node:util";
+import { it, expect } from "vitest";
+import { createLocalJWKSet } from "jose";
+import { createServer } from "node:http";
+import { spawn, execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { join } from "node:path";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+import {
+  WEBHOOK_SIGNATURE_HEADER,
+  APP_ROLE,
+  RESEARCH_AUDIENCE,
+  BILLING_AUDIENCE,
+  researchPrices,
+  EVENTS_AUDIENCE,
+  MCP_AUDIENCE,
+  MCP_ORIGIN,
+} from "@admetos/contracts";
+import {
+  appToken,
+  eventsClient,
+  verifyWebhook,
+  createEvent,
+  admetosVerifier,
+  memoryProvider,
+  mintAgentToken,
+} from "@admetos/sdk";
+import {
+  Browser,
+  ISSUER,
+  follow,
+  location,
+  queryOf,
+  consent,
+  manifest,
+  operatorBrowser,
+  registerThroughPage,
+  setup,
+  signInWithCode,
+} from "@admetos/accounts/test/helpers.js";
+import { installationGrant, removedInstallationGrant } from "@admetos/accounts/src/installations.js";
+import { createApp as createBus } from "@admetos/events/src/app.js";
+import { importSecretKey } from "@admetos/events/src/secrets.js";
+import { testD1 } from "@admetos/events/test/d1.js";
+import { httpAccounts } from "@admetos/mcp/src/accounts.js";
+import { createGateway, gatewayTokenVerifier } from "@admetos/mcp/src/gateway.js";
+import { memoryPolicy } from "@admetos/mcp/src/policy.js";
+
+import { createApp as createResearch } from "../../../apps/research/src/app.js";
+import { httpMeter } from "../../../apps/research/src/meter.js";
+import { fakeCatalog } from "../../../apps/research/src/catalog.js";
+import { testD1 as researchD1 } from "../../../apps/research/test/d1.js";
+import { testD1 as billingD1 } from "../../../apps/billing/test/d1.js";
+import { createApp as createBilling } from "../../../apps/billing/src/app.js";
+import { importLegacy } from "../../../apps/billing/src/topups.js";
+import { readWallet } from "../../../apps/billing/src/wallet.js";
+const billingUrl = "https://billing.test";
+const eventsUrl = "https://events.test";
+const researchUrl = "https://research.test";
+const root = process.env.SCALAR_LAB_ROOT;
+const fixture = process.env.SCALAR_LAB_DB;
+const config = JSON.parse(readFileSync(join(root, "public/.well-known/admetos-app.json"), "utf8"));
+const key = () => randomBytes(32).toString("base64");
+const agent = { id: "agt_scalar_0001", name: "Sales research" };
+const me = "seller@example.invalid";
+const log = (name, result) => console.log("LAB", name, JSON.stringify(result));
+
+async function meteredResearch({ install, jwks, accountsFetch }) {
+  const client = await install(
+    manifest({
+      id: "research",
+      firstParty: true,
+      scopes: ["openid", "org:read", "events:publish", "wallet:charge"],
+    }),
+  );
+  const bill = billingD1();
+  const billVerifier = admetosVerifier({ issuer: ISSUER, audience: BILLING_AUDIENCE, jwks });
+  const billing = createBilling({
+    db: bill.d1,
+    verify: (token) => billVerifier.verifyAccessToken(token),
+    x402: null,
+    facilitator: null,
+    card: null,
+    importApps: [],
+    operators: [],
+  });
+  const meter = httpMeter({
+    issuer: ISSUER,
+    clientId: client.clientId,
+    clientSecret: client.clientSecret,
+    billingUrl,
+    fetch: async (input, init) => {
+      const url = new URL(String(input));
+      if (url.origin === ISSUER) return accountsFetch(input, init);
+      if (url.origin === billingUrl) return billing.request(url.toString(), init);
+      throw new Error("No network in lab");
+    },
+  });
+  const entries = ["treg.people.enrich", "treg.people.search"].map((id) => ({
+    id,
+    title: "Work lookup",
+    description: "Find verified work identity",
+    kind: "routed",
+    ownAccount: false,
+    method: "POST",
+    costMicros: 1000,
+    async: false,
+  }));
+  const catalog = fakeCatalog(entries, () => ({
+    costMicros: 800,
+    output: {
+      people: [
+        {
+          full_name: "Alex Green",
+          company_domain: "acme.test",
+          work_email: "alex@acme.test",
+          job_title: "Director",
+        },
+        { full_name: "Alex Green", company_domain: "unrelated.test", work_email: "alex@unrelated.test" },
+        { full_name: "Jules Green", company_domain: "acme.test", work_email: "jules@acme.test" },
+      ],
+    },
+  }));
+  const researchVerifier = admetosVerifier({ issuer: ISSUER, audience: RESEARCH_AUDIENCE, jwks });
+  const researchDb = researchD1();
+  const { app: research } = createResearch({
+    db: researchDb.d1,
+    provider: null,
+    catalog,
+    meter,
+    prices: researchPrices(),
+    webhookUrl: researchUrl + "/v1/webhooks/parallel",
+    webhookSecret: null,
+    verify: async (token) => {
+      const claims = await researchVerifier.verifyAccessToken(token);
+      const kind = claims.org.role === APP_ROLE ? "app" : "person";
+      return {
+        org: claims.org.id,
+        app: claims.app ?? null,
+        scopes: claims.scope.split(/\s+/).filter(Boolean),
+        kind,
+        id: kind === "app" ? (claims.app ?? claims.sub) : claims.sub,
+        agentId: null,
+      };
+    },
+  });
+  return {
+    catalog,
+    research,
+    read: (orgId) => readWallet(bill.d1, orgId),
+    fund: (orgId) =>
+      importLegacy(
+        bill.d1,
+        { orgId, app: "scalar" },
+        { idempotencyKey: "lab_credits", legacyWalletId: "synthetic", micros: 200000 },
+        Date.now(),
+      ),
+  };
+}
+async function setupPlatform() {
+  const env = await setup();
+  const accountsFetch = (input, init) => Promise.resolve(env.app.request(String(input), init));
+  const jwks = createLocalJWKSet(await (await accountsFetch(ISSUER + "/.well-known/jwks.json")).json());
+  const { d1 } = testD1();
+  const queueItems = [];
+  const queue = {
+    async send(message) {
+      queueItems.push(message);
+    },
+    async sendBatch(list) {
+      for (const msg of list) queueItems.push(msg.body);
+    },
+  };
+  const realtime = memoryProvider();
+  const verifier = admetosVerifier({ issuer: ISSUER, audience: EVENTS_AUDIENCE, jwks });
+  const busKey = key();
+  const secretKey = () => importSecretKey(busKey);
+  const db = (await env.auth.$context).adapter;
+  const installations = {
+    grant: (orgId, app) => installationGrant(db, orgId, app),
+    removedGrant: (orgId, app, id) => removedInstallationGrant(db, orgId, app, id),
+  };
+  const bus = createBus({
+    db: d1,
+    queue,
+    realtime,
+    verify: (t) => verifier.verifyAccessToken(t),
+    secretKey,
+    installations,
+  });
+  const operator = await operatorBrowser(env);
+  const install = (m) => registerThroughPage(env, m, { browser: operator });
+  const govern = await install(
+    manifest({
+      id: "govern",
+      firstParty: true,
+      scopes: ["openid", "profile", "email", "offline_access", "org:read", "agents:read", "agents:act"],
+    }),
+  );
+  const gatewayClient = await install(manifest({ id: "mcp", firstParty: true, scopes: ["openid"] }));
+  const tellme = await install(
+    manifest({ id: "tellme", firstParty: true, scopes: ["openid", "org:read", "events:publish"] }),
+  );
+  const marketer = await install(
+    manifest({
+      id: "marketer",
+      firstParty: true,
+      scopes: ["openid", "org:read", "events:subscribe"],
+      subscribes: shared,
+    }),
+  );
+  const economy = await meteredResearch({ install, jwks, accountsFetch });
+  const scalar = await install(config);
+  expect(scalar.appId).toBe("scalar");
+  log("manifest", { tools: config.mcp.tools.length, subscriptions: config.events.subscribes.length });
+  const owner = new Browser(env);
+  const login = await signInWithCode(env, owner, me, { name: "Morgan" });
+  await follow(owner, location(login));
+  const makeOrg = async (slug) => {
+    const r = await owner.post("/orgs", { name: "Lab " + slug, slug });
+    expect(r.status).toBe(303);
+    const orgId = env.sqlite.prepare('select "id" from "organization" where "slug" = ?').get(slug).id;
+    for (const app of ["govern", "scalar", "tellme", "marketer"]) {
+      const response = await owner.post("/install", { app, organizationId: orgId });
+      expect(response.status).toBe(303);
+    }
+    return orgId;
+  };
+  const orgId = await makeOrg("northwind");
+  const second = await makeOrg("saltwater");
+  return {
+    operator,
+    tellme,
+    marketer,
+    economy,
+    env,
+    accountsFetch,
+    jwks,
+    govern,
+    gatewayClient,
+    scalar,
+    owner,
+    orgId,
+    second,
+    bus,
+    queueItems,
+    queue,
+    realtime,
+    secretKey,
+    installations,
+    d1,
+  };
+}
+
+async function listener(fn) {
+  const server = createServer(async (req, res) => {
+    try {
+      const chunks = [];
+      for await (const part of req) chunks.push(part);
+      const headers = new Headers(req.headers);
+      headers.delete("host");
+      headers.delete("content-length");
+      const init = { method: req.method, headers, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) };
+      const reply = await fn(req.url, init);
+      res.writeHead(reply.status, Object.fromEntries(reply.headers));
+      return res.end(Buffer.from(await reply.arrayBuffer()));
+    } catch (e) {
+      console.error("Lab router failure", e.name);
+      res.writeHead(500);
+      res.end();
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return server;
+}
+const hostOf = (srv) => "http://127.0.0.1:" + srv.address().port;
+async function launch(w) {
+  const spans = [];
+  const router = await listener(async (path, init) => {
+    if (path.startsWith("/accounts/")) return w.accountsFetch(ISSUER + path.slice(9), init);
+    if (path.startsWith("/events/")) return w.bus.request(eventsUrl + path.slice(7), init);
+    if (path.startsWith("/research/")) return w.economy.research.request(researchUrl + path.slice(9), init);
+    if (path.startsWith("/collector/")) {
+      const msg = JSON.parse(init.body.toString());
+      spans.push(...msg.resourceSpans.flatMap((r) => r.scopeSpans.flatMap((s) => s.spans)));
+      return Response.json({});
+    }
+    return new Response(null, { status: 404 });
+  });
+  const reserve = await listener(() => new Response(""));
+  const app = hostOf(reserve);
+  const port = String(reserve.address().port);
+  reserve.close();
+  const url = "postgresql://scalar@localhost:54213/postgres?host=" + encodeURIComponent(fixture);
+  const isolated = {
+    PATH: process.env.PATH,
+    HOME: fixture,
+    TMPDIR: fixture,
+    NODE_ENV: "production",
+    NEXT_TELEMETRY_DISABLED: "1",
+    DO_NOT_TRACK: "1",
+    SCALAR_LAB_ROUTER: hostOf(router),
+    SCALAR_LAB_DB: fixture,
+    POSTGRES_PRISMA_URL: url,
+    POSTGRES_URL_NON_POOLING: url,
+    SCALAR_LIVE_POSTGRES_URL: url,
+    NEXT_PUBLIC_APP_URL: config.homepage,
+    ADMETOS_ISSUER: ISSUER,
+    ADMETOS_CLIENT_ID: w.scalar.clientId,
+    ADMETOS_CLIENT_SECRET: w.scalar.clientSecret,
+    ADMETOS_EVENTS_URL: eventsUrl,
+    ADMETOS_WEBHOOK_SECRET_KEY: key(),
+    MAILBOX_SECRET_KEY: key(),
+    MAIL_OAUTH_STATE_SECRET: key(),
+    RESEARCH_URL: researchUrl,
+    OTEL_EXPORTER_OTLP_ENDPOINT: "https://collector.test",
+    OTEL_TRACES_SAMPLER_ARG: "1",
+  };
+  const jobs = async () => {
+    try {
+      const { stdout } = await promisify(execFile)(
+        process.execPath,
+        [
+          "--import",
+          join(root, "scripts/admetos-lab/transport.mjs"),
+          join(root, "scripts/admetos-lab/jobs.mjs"),
+        ],
+        { cwd: root, env: isolated, timeout: 30000 },
+      );
+      const result = stdout.split("\n").find((s) => s.startsWith("JOB "));
+      return JSON.parse(result.slice(4));
+    } catch (err) {
+      const reason = String(err.stderr).match(/(?:Error|failed)[^\n]{0,135}/i)?.[0];
+      throw new Error(
+        "Local job failed: " + (reason?.replace(/[A-Za-z0-9._-]{24,}/g, "[id]") ?? "no output"),
+      );
+    }
+  };
+  const child = spawn(
+    process.execPath,
+    [
+      "--import",
+      join(root, "scripts/admetos-lab/transport.mjs"),
+      join(root, "node_modules/next/dist/bin/next"),
+      "start",
+      "-H",
+      "127.0.0.1",
+      "-p",
+      port,
+    ],
+    {
+      cwd: root,
+      env: isolated,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  const errors = [];
+  child.stdout.resume();
+  child.stderr.on("data", (chunk) => {
+    const safe = String(chunk).match(
+      /(?:sign-in refused|callback failed|subscription|discovery|ECONNREFUSED|PrismaClient|failed|Error)[^\n]{0,100}/i,
+    );
+    if (safe) errors.push(safe[0].replace(/[A-Za-z0-9._-]{24,}/g, "[id]"));
+  });
+  const call = (path, init = {}) => fetch(app + path, { ...init, redirect: "manual" });
+  async function stop() {
+    if (child.exitCode === null && !child.killed) child.kill("SIGTERM");
+    router.closeAllConnections();
+    router.close();
+  }
+  for (let i = 0; i < 120; i++) {
+    if (child.exitCode !== null) break;
+    try {
+      if ((await call("/.well-known/admetos-app.json")).ok) return { app, call, stop, jobs, spans, errors };
+    } catch {}
+    await delay(100);
+  }
+  await stop();
+  throw new Error("Next server unavailable");
+}
+
+function cookies(res) {
+  return res.headers
+    .getSetCookie()
+    .map((s) => s.split(";")[0])
+    .join("; ");
+}
+async function signIn(w, application, orgId, switching = false) {
+  const start = await application.call(
+    "/api/auth/admetos/login?redirect_url=%2Fsales" + (switching ? "&switch=1" : ""),
+  );
+  expect(start.status).toBe(303);
+  const url = start.headers.get("location");
+  expect(new URL(url).origin).toBe(ISSUER);
+  const flow = cookies(start);
+  let next = await follow(w.owner, url);
+  for (let i = 0; i < 5 && new URL(next.url).origin === ISSUER; i++) {
+    const path = new URL(next.url).pathname;
+    if (path === "/select-org") {
+      next = await follow(
+        w.owner,
+        location(
+          await w.owner.post("/select-org", { organizationId: orgId, oauth_query: queryOf(next.url) }),
+        ),
+      );
+    } else if (path === "/consent") {
+      next = await follow(w.owner, await consent(w.owner, next.url));
+    } else throw new Error("Unexpected account page " + path);
+  }
+  const dest = new URL(next.url);
+  expect(dest.pathname).toBe("/api/auth/admetos/callback");
+  const callback = await application.call(dest.pathname + dest.search, { headers: { cookie: flow } });
+  expect(callback.status).toBe(303);
+  expect(new URL(callback.headers.get("location")).pathname).toBe("/sales");
+  const session = cookies(callback);
+  const get = async (path = "/api/sales") => {
+    const r = await application.call(path, { headers: { cookie: session } });
+    expect(r.status).toBe(200);
+    return r.json();
+  };
+  const result = await get();
+  expect(result.admin).toBe(true);
+  const post = async (action, data, path = "/api/sales") => {
+    const r = await application.call(path, {
+      method: "POST",
+      headers: { cookie: session, "content-type": "application/json", origin: config.homepage },
+      body: JSON.stringify(path === "/api/sales" ? { action, data } : data),
+    });
+    return { status: r.status, body: await r.json() };
+  };
+  return { get, session, post };
+}
+
+function gateway(w, app, policy = memoryPolicy()) {
+  const service = createGateway({
+    origin: MCP_ORIGIN,
+    issuer: ISSUER,
+    verify: gatewayTokenVerifier({ issuer: ISSUER, jwks: w.jwks }),
+    accounts: httpAccounts({
+      issuer: ISSUER,
+      clientId: w.gatewayClient.clientId,
+      clientSecret: w.gatewayClient.clientSecret,
+      fetch: w.accountsFetch,
+    }),
+    fetch: async (input, init) => {
+      const url = new URL(String(input));
+      if (url.origin !== config.homepage) throw new Error("Unregistered app");
+      return app.call(url.pathname + url.search, init);
+    },
+    resolve: async () => ["93.184.216.34"],
+    policy,
+  });
+  return async (token, method, params = {}, slug = "northwind") => {
+    const res = await service.fetch(
+      new Request(MCP_ORIGIN + "/" + slug, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: "Bearer " + token,
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      }),
+    );
+    if (res.status !== 200) return { status: res.status };
+    const result = await res.json();
+    return { status: res.status, ...result };
+  };
+}
+const shared = [
+  "deal.won",
+  "deal.lost",
+  "deal.corrected",
+  "deal.reopened",
+  "response.attributed",
+  "opportunity.reviewed",
+].map((s) => "com.admetos.scalar." + s);
+async function handoff(w, app, seller, tool) {
+  const first = await app.jobs();
+  expect(first.created).toBe(config.events.subscribes.length);
+  const access = async (client, scopes) =>
+    (
+      await appToken({
+        issuer: ISSUER,
+        clientId: client.clientId,
+        clientSecret: client.clientSecret,
+        org: w.orgId,
+        resource: EVENTS_AUDIENCE,
+        scopes,
+        fetch: w.accountsFetch,
+      })
+    ).access_token;
+  const receive = await access(w.marketer, ["events:subscribe"]);
+  const endpoint = "https://marketer.example.com/events";
+  const secrets = new Map();
+  for (const filter of shared) {
+    const r = await w.bus.request("/v1/subscriptions", {
+      method: "POST",
+      headers: { authorization: "Bearer " + receive, "content-type": "application/json" },
+      body: JSON.stringify({ filter, endpoint }),
+    });
+    expect(r.status).toBe(201);
+    secrets.set(filter, (await r.json()).secret);
+  }
+  const received = [];
+  const signed = [];
+  const accepted = [];
+  const dispatch = async (input, init) => {
+    const url = new URL(String(input));
+    const request = new Request(String(input), init);
+    const body = await request.text();
+    if (url.origin === config.homepage) {
+      const deliver = () => app.call(url.pathname, { method: "POST", headers: request.headers, body });
+      const r = await deliver();
+      accepted.push(r.status);
+      if (r.ok) {
+        const duplicate = await deliver();
+        accepted.push(duplicate.status);
+      }
+      return r;
+    }
+    if (url.href !== endpoint) throw new Error("Unexpected destination");
+    const event = JSON.parse(body);
+    await verifyWebhook(secrets.get(event.type), body, request.headers.get(WEBHOOK_SIGNATURE_HEADER));
+    received.push(event);
+    signed.push({
+      body,
+      signature: request.headers.get(WEBHOOK_SIGNATURE_HEADER),
+      key: secrets.get(event.type),
+    });
+    return new Response(null, { status: 204 });
+  };
+  async function deliverAll() {
+    let retries = 0;
+    for (let i = 0; i < 20 && w.queueItems.length; i++) {
+      const messages = w.queueItems.splice(0).map((body) => ({
+        body,
+        attempts: 1,
+        ack() {},
+        retry() {
+          retries++;
+        },
+      }));
+      await handleQueue(
+        { messages },
+        {
+          db: w.d1,
+          queue: w.queue,
+          realtime: w.realtime,
+          fetch: dispatch,
+          resolve: async () => ["93.184.216.34"],
+          secretKey: w.secretKey,
+          installations: w.installations,
+        },
+      );
+    }
+    expect(retries).toBe(0);
+    expect(w.queueItems).toHaveLength(0);
+  }
+  const token = await access(w.tellme, ["events:publish"]);
+  const send = eventsClient({
+    baseUrl: eventsUrl,
+    token,
+    fetch: (url, init) => w.bus.request(String(url), init),
+  });
+  const report = (id, data) =>
+    createEvent({
+      source: "adm://tellme",
+      type: "com.admetos.tellme.response.submitted",
+      subject: "urn:admetos:tellme:response:" + id,
+      orgid: w.orgId,
+      actortype: "system",
+      actorid: "tellme",
+      data,
+    });
+  await send.publish(report("private", { object: { title: "Private response" } }));
+  await deliverAll();
+  expect(await tool("list_contacts", {})).toHaveLength(0);
+  const event = report("shared", {
+    respondent: { name: "Alex Green", email: "alex@acme.test", company: "Acme" },
+    attribution: {
+      reference: "94fe3c28-dcfb-43d8-8322-a8e19628351f",
+      purpose: "attribution",
+      granted: true,
+      policyVersion: "v1",
+    },
+  });
+  await send.publish(event);
+  await deliverAll();
+  expect(accepted).toEqual([200, 200, 200, 200]);
+  const contacts = await tool("list_contacts", { query: "alex@acme.test" });
+  expect(contacts).toHaveLength(1);
+  const pipelineId = (await tool("create_pipeline", { name: "Expansion" })).id;
+  expect((await tool("add_to_pipeline", { pipelineId, contactIds: [contacts[0].id] })).added).toBe(1);
+  const entryId = (await tool("get_pipeline", { id: pipelineId })).entries[0].id;
+  const route = "/api/opportunities/" + entryId + "/review";
+  const options = await seller.get(route);
+  expect(options.responses).toHaveLength(1);
+  const input = { expectedRevision: 0, decision: "pending", fit: false, responseId: options.responses[0].id };
+  expect((await seller.post("review", input, route)).status).toBe(201);
+  expect((await seller.post("review", input, route)).status).toBe(409);
+  for (const patch of [
+    { stage: "WON", amount: 250000, currency: "USD" },
+    { amount: 240000, currency: "USD" },
+    { stage: "ENGAGING" },
+    { stage: "LOST" },
+  ]) {
+    await tool("update_pipeline_entry", { entryId, pipelineId, ...patch });
+  }
+  const out = await app.jobs();
+  log("outbox", out);
+  expect(out.dropped + out.retried).toBe(0);
+  expect(out.kept).toBe(config.events.subscribes.length);
+  await deliverAll();
+  expect(received).toHaveLength(6);
+  expect(new Set(received.map((e) => e.type))).toEqual(new Set(shared));
+  expect(received.every((e) => e.orgid === w.orgId && e.source === "adm://scalar")).toBe(true);
+  const deals = received
+    .filter((e) => e.type.includes(".deal."))
+    .sort((a, b) => a.data.revision - b.data.revision);
+  expect(deals.map((e) => e.type.split(".").pop())).toEqual(["won", "corrected", "reopened", "lost"]);
+  expect(deals[1].data.amount).toBe(240000);
+  expect(deals[1].data.closedAt).toBe(deals[0].data.closedAt);
+  expect(new Set(deals.map((d) => d.data.revision)).size).toBe(4);
+  expect(new Set(received.map((e) => e.id)).size).toBe(6);
+  const marketer = process.env.SCALAR_LAB_MARKETER;
+  if (marketer) {
+    // Original bytes and one-time, in-memory lab keys travel over a pipe.
+    const consumer = spawn(
+      join(marketer, ".venv", "bin", "python"),
+      [
+        "-m",
+        "pytest",
+        "-s",
+        "-q",
+        "--tb=short",
+        "tests/integration/test_pg_revenue.py::test_admetos_bus_from_scalar",
+      ],
+      {
+        cwd: marketer,
+        env: {
+          HOME: fixture,
+          TMPDIR: fixture,
+          PATH: process.env.PATH,
+          SCALAR_ISOLATED_BUS: "1",
+          MARKETER_DATABASE_URL: process.env.MARKETER_DATABASE_URL,
+          PYTHONDONTWRITEBYTECODE: "1",
+        },
+        timeout: 50000,
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
+    const finished = once(consumer, "close");
+    let failure = "";
+    consumer.stdout.on("data", (part) => {
+      failure += String(part).slice(-4000);
+    });
+    consumer.stderr.resume();
+    consumer.stdin.on("error", () => {});
+    consumer.stdin.end(JSON.stringify(signed));
+    const [code] = await finished;
+    if (code !== 0 || !failure.includes("1 passed")) {
+      const reason = failure
+        .split("\n")
+        .filter((s) => /^E\s+|^FAILED|Error:/.test(s))
+        .join(" ")
+        .slice(0, 200)
+        .replace(/[A-Za-z0-9._-]{18,}/g, "[id]");
+      throw new Error("Marketer declined the handoff. " + reason);
+    }
+    log("marketer", { originalSignatures: 6, repeats: 6, order: "reversed", current: "lost", touches: 1 });
+  }
+  w.deliverAll = deliverAll;
+  log("commercial", {
+    privateIgnored: true,
+    replayedForms: 2,
+    contacts: 1,
+    revisionConflict: true,
+    deliveries: received.length,
+    ordered: true,
+  });
+}
+
+it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", async () => {
+  const w = await setupPlatform();
+  const app = await launch(w);
+  try {
+    const seller = await signIn(w, app, w.orgId);
+    log("human", { login: true, admin: true });
+    const token = (
+      await mintAgentToken({
+        issuer: ISSUER,
+        clientId: w.govern.clientId,
+        clientSecret: w.govern.clientSecret,
+        org: "northwind",
+        agent,
+        resource: MCP_AUDIENCE,
+        fetch: w.accountsFetch,
+      })
+    ).access_token;
+    const rpc = gateway(w, app);
+    const names = [];
+    let cursor;
+    let pages = 0;
+    let fullBytes = 0;
+    do {
+      const all = await rpc(token, "tools/list", cursor ? { cursor } : {}, "northwind/all");
+      const tools = all.result.tools;
+      names.push(...tools.map((t) => t.name));
+      cursor = all.result.nextCursor;
+      fullBytes += Buffer.byteLength(JSON.stringify(tools));
+      expect(++pages).toBeLessThan(10);
+    } while (cursor);
+    const compact = (await rpc(token, "tools/list")).result.tools;
+    const compactBytes = Buffer.byteLength(JSON.stringify(compact));
+    const local = names.filter((n) => n.startsWith("scalar_"));
+    log("discovery", {
+      pages,
+      scalar: local.length,
+      total: names.length,
+      compact: compact.length,
+      compactBytes,
+      fullBytes,
+    });
+    expect(new Set(local)).toEqual(new Set(config.mcp.tools.map((t) => "scalar_" + t.name)));
+    const invoke = async (name, args) => (await rpc(token, "tools/call", { name, arguments: args })).result;
+    const search = await invoke("admetos_search", { app: "scalar", query: "sales_work", limit: 4 });
+    expect(JSON.stringify(search.content)).toContain("scalar_sales_work");
+    const definition = await invoke("admetos_describe", { name: "scalar_sales_work" });
+    expect(JSON.stringify(definition.content)).toContain("projectId");
+    const initial = await invoke("admetos_call", { name: "scalar_sales_work", arguments: {} });
+    expect(initial.isError).not.toBe(true);
+    const deny = gateway(
+      w,
+      app,
+      memoryPolicy({ rule: () => ({ decision: "deny", reasons: [{ code: "policy.denied" }] }) }),
+    );
+    const refused = await deny(token, "tools/call", {
+      name: "scalar_sales_project",
+      arguments: { key: "blocked", name: "Must not exist", slots: 1 },
+    });
+    expect(refused.error.data.decision).toBe("deny");
+    expect((await seller.get()).projects).toHaveLength(0);
+    expect(names).toContain("scalar_sales_work");
+    const tool = async (name, args) => {
+      const r = await rpc(token, "tools/call", { name: "scalar_" + name, arguments: args });
+      if (r.error || r.result?.isError || !r.result?.content)
+        throw new Error("Gateway refused " + name + " " + (r.error?.message ?? r.status));
+      return JSON.parse(r.result.content[0].text);
+    };
+    const project = await tool("sales_project", { key: "first", name: "Research pilot", slots: 1 });
+    const projectId = project.id;
+    const input = { projectId, tasks: [{ key: "first", title: "Verify employer domain", kind: "research" }] };
+    expect((await tool("sales_enqueue", input)).added).toBe(1);
+    expect((await tool("sales_enqueue", input)).added).toBe(0);
+    const t = (await tool("sales_claim", { projectId, count: 1 })).tasks[0];
+    const finish = {
+      projectId,
+      taskId: t.id,
+      revision: t.revision,
+      state: "done",
+      result: "Reviewed employer domain",
+    };
+    await tool("sales_finish", finish);
+    await tool("sales_finish", finish);
+    const state = await seller.get("/api/sales?projectId=" + projectId);
+    expect(state.counts.done).toBe(1);
+    await handoff(w, app, seller, tool);
+    const e = w.economy;
+    expect((await e.fund(w.orgId)).ok).toBe(true);
+    const query = { mode: "enrich", domain: "acme.test", fullName: "Alex Green", maxCostMicros: 2000 };
+    const over = await seller.post("prospects", { ...query, maxCostMicros: 500 });
+    expect(over.status).toBe(409);
+    expect(e.catalog.calls).toHaveLength(0);
+    const look = await seller.post("prospects", query);
+    if (look.status !== 200)
+      log("research-refused", { status: look.status, error: String(look.body.error).slice(0, 100) });
+    expect(look.status).toBe(200);
+    expect(look.body.people).toHaveLength(1);
+    expect(look.body.people[0].email).toBe("alex@acme.test");
+    expect(look.body.saved).toBe(false);
+    const billed = look.body.receipt.costMicros;
+    const wallet = await e.read(w.orgId);
+    expect(wallet.balanceMicros).toBe(200000 - billed);
+    expect(wallet.heldMicros).toBe(0);
+    log("wallet", { funded: 200000, charged: billed, released: true, matches: 1 });
+    const stopped = {
+      projectId,
+      tasks: [{ key: "revocable", kind: "qualify", title: "Hold this if permission changes" }],
+    };
+    await tool("sales_enqueue", stopped);
+    const outstanding = (await tool("sales_claim", { projectId, count: 1 })).tasks[0];
+    const revoked = await w.operator.post("/operator/agents", { agentId: agent.id, status: "revoked" });
+    expect(revoked.status).toBe(303);
+    const publisher = httpBusPublisher({
+      eventsUrl,
+      token: async (org) => (await w.env.auth.api.platformBusToken({ body: { org } })).token,
+      fetch: (i, init) => Promise.resolve(w.bus.request(String(i), init)),
+    });
+    expect(await w.env.auth.security.outbox.drain(publisher)).toBeGreaterThan(0);
+    await w.deliverAll();
+    const after = await seller.get("/api/sales?projectId=" + projectId);
+    expect(after.counts.held).toBe(1);
+    const held = after.tasks.find((t) => t.id === outstanding.id);
+    expect(held.revision).toBe(outstanding.revision + 1);
+    const late = await rpc(token, "tools/call", {
+      name: "scalar_sales_finish",
+      arguments: { ...finish, taskId: outstanding.id, revision: outstanding.revision },
+    });
+    expect(late.status).toBe(401);
+    expect((await seller.get("/api/sales?projectId=" + projectId)).counts.done).toBe(1);
+    log("revocation", { leased: 1, held: 1, lateCompletionRefused: true });
+    const other = await signIn(w, app, w.second, true);
+    expect((await other.get()).projects).toHaveLength(0);
+    const empty = await other.post("prospects", query);
+    expect(empty.status).toBe(402);
+    expect(e.catalog.calls).toHaveLength(1);
+    expect((await e.read(w.second)).heldMicros).toBe(0);
+    expect((await rpc(token, "tools/list", {}, "saltwater")).status).toBe(403);
+    log("journey", { replay: true, done: 1, switch: true, deniedOtherOrg: true, spans: app.spans.length });
+  } catch (error) {
+    console.error("Application", app.errors.slice(-6));
+    throw error;
+  } finally {
+    await app.stop();
+  }
+});

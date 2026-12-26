@@ -42,6 +42,15 @@ export function actorFrom(extra: { authInfo?: AuthInfo }): { id: string; label: 
 // the failure is "out of credits" (402) and agent payments are configured, so a
 // connected agent can pay its own way and retry instead of stalling.
 export function opErrorMessage(e: OpError): string {
+  if (e.status === 402 && e.wallet === "admetos") {
+    return JSON.stringify({
+      error: "admetos_wallet_refused",
+      code: 402,
+      wallet: "admetos",
+      message: e.message,
+      retryAfterPurchase: false,
+    });
+  }
   if (e.status === 402) {
     // Structured, machine-actionable out-of-credits contract: an autonomous
     // agent parses this, calls buy_credits (USDC over x402, no human), then

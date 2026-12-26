@@ -441,6 +441,12 @@ export class FakeDb {
         droppedAt: null,
         lastError: null,
       })),
+      // This in-memory conformance fixture has no leases. Real lock contention
+      // and receipt insertion are exercised against Postgres in sales-fleet.
+      $executeRaw: async (sql: TemplateStringsArray) => {
+        if (sql[0].includes("FROM admetos_workspaces") || sql[0].includes("WITH revoked AS")) return 0;
+        throw new Error("Unexpected SQL in conformance fixture");
+      },
       $transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
         const snapshot = structuredClone(this.t);
         try {

@@ -9,6 +9,7 @@
 // contact or entity here, and the agent is told to verify name AND company or
 // domain before it saves anything that came from them.
 
+import { actingAgent } from "@/lib/admetos/corrections";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
 import { orgForTenant } from "@/lib/admetos/outbox";
@@ -47,8 +48,14 @@ async function ask(userId: string, req: ResearchRequest, ops: ResearchOps): Prom
   if (!ops.cfg) throw new OpError("Research isn't configured (RESEARCH_URL and the Admetos client are missing).", 501);
   const orgId = await ops.orgFor(userId);
   if (!orgId) throw new OpError("Research needs this workspace linked to an Admetos org. Sign in with Admetos to link it.", 409);
-  const out = await callResearch(ops.cfg, orgId, req, ops.deps);
-  if (!out.ok) throw new OpError(out.message, out.status);
+  // An app token can name an agent on the hold. Only use the principal
+  // authenticated by Scalar. Never trust the caller's body for this identity.
+  const agentId = actingAgent();
+  const call = req.method === "POST" && agentId
+    ? { ...req, body: { ...req.body as object, agentId } }
+    : req;
+  const out = await callResearch(ops.cfg, orgId, call, ops.deps);
+  if (!out.ok) throw new OpError(out.message, out.status, "admetos");
   return out.value;
 }
 
@@ -58,7 +65,8 @@ export function researchWeb(
   q: { objective: string; queries: string[]; mode?: "fast" | "advanced"; maxResults?: number },
   ops: ResearchOps = live(),
 ) {
-  return ask(userId, { method: "POST", path: "/v1/search", body: q }, ops);
+  const { objective, queries, mode, maxResults } = q;
+  return ask(userId, { method: "POST", path: "/v1/search", body: { objective, queries, mode, maxResults } }, ops);
 }
 
 /** Start a research task that answers with citations, reasoning and confidence per field. */

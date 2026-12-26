@@ -1,0 +1,96 @@
+// Start a private Postgres, run the actual Admetos components against a built
+// Scalar, then remove the generated test and database. No external mail or calls.
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, existsSync, rmSync, copyFileSync, readFileSync } from "node:fs";
+import { dirname, resolve, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import os from "node:os";
+import { Client } from "pg";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const source = resolve(here, "../..");
+if (
+  [".env", ".env.local", ".env.production", ".env.production.local"].some((name) =>
+    existsSync(join(source, name)),
+  )
+) {
+  throw new Error("Use a checkout without environment files for the isolated lab.");
+}
+const platform = resolve(process.argv[2] || join(source, "../Admetos/platform"));
+const marketer = process.argv[3] ? resolve(process.argv[3]) : null;
+const e2e = join(platform, "e2e");
+const pg = process.env.SCALAR_PG_BIN ?? execFileSync("pg_config", ["--bindir"], { encoding: "utf8" }).trim();
+const vitest = join(platform, "node_modules/.bin/vitest");
+if (!existsSync(vitest) || !existsSync(join(source, ".next/BUILD_ID"))) {
+  throw new Error("Install Admetos platform dependencies and build Scalar first.");
+}
+const dir = mkdtempSync(join(os.tmpdir(), "scalar-lab-"));
+const fixture = mkdtempSync(join(e2e, "test", "scalar-lab-"));
+const db = join(dir, "data");
+const ctl = (...args) => execFileSync(join(pg, "pg_ctl"), ["-D", db, ...args], { stdio: "inherit" });
+let started = false;
+try {
+  execFileSync(
+    join(pg, "initdb"),
+    ["-D", db, "-U", "scalar", "-A", "trust", "--no-sync", "-E", "UTF8", "--locale=C"],
+    { stdio: "ignore" },
+  );
+  ctl("-l", join(dir, "db.log"), "-o", "-p 54213 -h '' -k " + dir, "-w", "start");
+  started = true;
+  const client = new Client({ host: dir, port: 54213, database: "postgres", user: "scalar" });
+  await client.connect();
+  const handoff = {};
+  try {
+    if (marketer) {
+      const python = join(marketer, ".venv", "bin", "python");
+      if (!existsSync(python) || existsSync(join(marketer, ".env")))
+        throw new Error("Use a clean Marketer checkout with a dev virtualenv and no .env");
+      await client.query("CREATE DATABASE marketer_lab");
+      const dsn = "postgresql://scalar@/marketer_lab?host=" + encodeURIComponent(dir) + "&port=54213";
+      execFileSync(python, ["scripts/migrate.py", "up"], {
+        cwd: marketer,
+        stdio: "inherit",
+        env: {
+          PATH: process.env.PATH,
+          HOME: dir,
+          TMPDIR: dir,
+          PYTHONDONTWRITEBYTECODE: "1",
+          MARKETER_DATABASE_URL: dsn,
+          MARKETER_DATABASE_DIRECT_URL: dsn,
+        },
+      });
+      handoff.SCALAR_LAB_MARKETER = marketer;
+      handoff.MARKETER_DATABASE_URL = dsn;
+    }
+    await client.query(readFileSync(join(source, "prisma/supabase-setup.sql"), "utf8"));
+  } finally {
+    await client.end();
+  }
+  const dest = join(fixture, "scalar.test.ts");
+  copyFileSync(join(here, "scenario.mjs"), dest);
+  const test = spawnSync(
+    vitest,
+    ["run", dest, "--testTimeout=120000", "--hookTimeout=30000", "--reporter=verbose"],
+    {
+      cwd: e2e,
+      env: {
+        PATH: process.env.PATH,
+        HOME: dir,
+        TMPDIR: dir,
+        LANG: "C.UTF-8",
+        NEXT_TELEMETRY_DISABLED: "1",
+        DO_NOT_TRACK: "1",
+        MCPJAM_TELEMETRY_DISABLED: "1",
+        ...handoff,
+        SCALAR_LAB_ROOT: source,
+        SCALAR_LAB_DB: dir,
+      },
+      stdio: "inherit",
+    },
+  );
+  if (test.status !== 0) process.exitCode = 1;
+} finally {
+  if (started) ctl("-m", "fast", "-w", "stop");
+  rmSync(fixture, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true });
+}

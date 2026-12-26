@@ -67,6 +67,7 @@
 
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
+import { lockMembership, withdrawWork } from "../sales/authority";
 import type { InboundEnvelope } from "./bus";
 import { admitMembershipChange, readMembershipVersion } from "./membership";
 import { mapOrgRole } from "./store";
@@ -199,6 +200,7 @@ export async function applyMemberEvent(
   const action = readMemberAction(e);
   try {
     return await db.$transaction(async (tx: Prisma.TransactionClient) => {
+      if (workspaceId && action) await lockMembership(tx, workspaceId);
       const key = { orgId_eventId: { orgId: e.orgid, eventId: e.id } };
       if (await tx.admetosInboundEvent.findUnique({ where: key })) return { status: "duplicate" } as const;
       const ordered = e.subject && e.subjectseq ? { subject: e.subject, subjectSeq: e.subjectseq } : {};
@@ -272,6 +274,7 @@ export async function applyMemberEvent(
         await tx.oauthAuthCode.updateMany({ where: { grantId: { in: ids }, consumedAt: null }, data: { consumedAt: at } });
         return ids.length;
       };
+      await withdrawWork(tx, workspaceId, { person: userId });
       const removed = await tx.teamMember.deleteMany({ where: { workspaceId, userId } });
       const sessions = await tx.admetosSession.updateMany({
         where: { workspaceId, userId, revokedAt: null },
@@ -360,6 +363,7 @@ async function applyWorkspaceAction(
       where: { workspaceId, revokedAt: null },
       data: { revokedAt: at },
     });
+    await withdrawWork(tx, workspaceId, "workspace");
     let memberships = 0;
     let grants = 0;
     if (action.reason === "organization_deleted") {
@@ -387,6 +391,18 @@ async function applyWorkspaceAction(
     return { status: "applied" };
   }
 
+  // A delayed "active" event cannot undo a more recent stop. Explicit
+  // revocations and deletions take precedence over every status change.
+  if (e.type === GOVERN_AGENT_STATUS_CHANGED && e.subject) {
+    const latest = await tx.admetosInboundEvent.findFirst({
+      where: { orgId: e.orgid, subject: e.subject, type: e.type, subjectSeq: { gte: e.subjectseq ?? 1 } },
+      select: { id: true },
+    });
+    if (latest) {
+      await record({ applied: false, reason: "stale_agent_status", workspaceId });
+      return { status: "ignored" };
+    }
+  }
   const key = { workspaceId_agentId: { workspaceId, agentId: action.agentId } };
   const block = await tx.admetosAgentBlock.findUnique({ where: key, select: { reason: true } });
   if (action.kind === "agent_active") {
@@ -408,6 +424,7 @@ async function applyWorkspaceAction(
     await record({ applied: false, reason: "blocked", workspaceId, agentId: action.agentId });
     return { status: "ignored" };
   }
+  await withdrawWork(tx, workspaceId, { agent: action.agentId });
   await record({ applied: true, workspaceId, agentId: action.agentId, block: action.block });
   return { status: "applied" };
 }
