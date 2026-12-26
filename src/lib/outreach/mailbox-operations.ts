@@ -145,10 +145,11 @@ export async function testMailbox(userId: string, id: string): Promise<{ ok: boo
 }
 
 export async function setMailboxStatus(userId: string, id: string, status: Extract<MailboxStatus, "ACTIVE" | "PAUSED">, reason?: string | null) {
-  await getOwned(userId, id);
+  const prior=await getOwned(userId, id);
+  const firstActivation=prior.provider==="AGENTMAIL" && status==="ACTIVE" && !prior.warmupStartedAt;
   const box = await prisma.mailbox.update({
     where: { id },
-    data: { status, statusReason: status === "PAUSED" ? reason ?? "Paused by you" : null, ...(status === "ACTIVE" ? { readFailures: 0 } : {}) },
+    data: { ...(firstActivation?{warmupStartedAt:new Date()}:{}), status, statusReason: status === "PAUSED" ? reason ?? "Paused by you" : null, ...(status === "ACTIVE" ? { readFailures: 0 } : {}) },
   });
   return toPublic(box);
 }

@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { FloatIn } from "@/components/ui/float-in";
-import { AsciiField } from "@/components/dashboard/ascii-field";
 import { cn } from "@/lib/utils";
 
 type Tab = "segments" | "pipelines";
@@ -46,8 +45,6 @@ export default function FieldPage() {
     <div className="space-y-5">
       <FloatIn>
         <div className="relative overflow-hidden rounded-[8px] border border-border bg-card">
-          <AsciiField className="pointer-events-none absolute inset-0 size-full opacity-[0.12] dark:opacity-30" />
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_30%_0%,rgba(90,176,232,0.10),transparent_60%)]" />
           <div className="relative z-10 px-4 py-6 sm:px-6 sm:py-8">
             <p className="text-xs font-medium text-primary/80">Scalar // Field</p>
             <h1 className="mt-1 text-2xl font-semibold text-foreground">Field</h1>

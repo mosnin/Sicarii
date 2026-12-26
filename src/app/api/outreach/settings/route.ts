@@ -1,3 +1,4 @@
+import { OpError } from "@/lib/op-error";
 import { z } from "zod";
 import { humanRoute, parseBody } from "@/lib/outreach/send-routes";
 import { getOutreachSettings, updateOutreachSettings } from "@/lib/outreach/settings";
@@ -62,7 +63,8 @@ const patchSchema = z
 
 // PATCH /api/outreach/settings - human session only.
 export async function PATCH(req: Request) {
-  return humanRoute("PATCH /api/outreach/settings", "settings-write", 30, async ({ userId }) => {
+  return humanRoute("PATCH /api/outreach/settings", "settings-write", 30, async ({ userId,admin }) => {
+    if(!admin) throw new OpError("Admin required",403);
     const patch = await parseBody(req, patchSchema);
     if (patch.sendWindowDays) patch.sendWindowDays = [...new Set(patch.sendWindowDays)].sort();
     return { settings: forBrowser(await updateOutreachSettings(userId, patch)) };

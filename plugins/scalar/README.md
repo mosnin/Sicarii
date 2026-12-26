@@ -1,6 +1,6 @@
 # Scalar plugin for Claude Code
 
-Scalar is the CRM your agents run. This plugin bundles five Scalar skills and
+Scalar is the CRM your agents run. This plugin bundles eight Scalar skills and
 connects Scalar's remote MCP server so Claude can read and write every record:
 discover leads, enrich accurately, keep the CRM clean, schedule intent monitors,
 and operate the whole thing over MCP.
@@ -8,6 +8,9 @@ and operate the whole thing over MCP.
 ## What's inside
 
 - Skills (model-invoked, namespaced as `/scalar:<name>`):
+  - `scalar-fleet` - split projects into leased work and reconcile outcomes.
+  - `scalar-prospect` - source and verify via Treg through the Admetos wallet.
+  - `scalar-outbound` - prepare campaigns and handle safe recovery.
   - `scalar-discover` - find companies and people and add them to the CRM, deduped.
   - `scalar-enrich` - add firmographics, tech stack, funding, and verified contact
     info, without ever attaching the wrong record.

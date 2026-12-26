@@ -14,7 +14,8 @@ import type { Contact, Mailbox, OutboundEmail, OutreachSettings } from "@/genera
 import { getOutreachSettings, updateOutreachSettings } from "@/lib/outreach/settings";
 import { runGate } from "@/lib/outreach/gate";
 import { isInsideWindow, isWindowExempt, nextOpening, resolveZone } from "@/lib/outreach/send-window";
-import { countsTowardCap, globalRoomToday, inboxRoomToday, pickInbox } from "@/lib/outreach/warmup";
+import {startOfLocalDay} from "./send-window";
+import { COUNTED_KINDS,countsTowardCap, globalRoomToday, inboxRoomToday, pickInbox } from "@/lib/outreach/warmup";
 import { buildFooter, unsubscribeHeaders } from "@/lib/outreach/footer";
 import { providerFor, MaybeSentError, MailAuthError } from "@/lib/outreach/providers";
 import { recordAuthFailure, sentTodayByMailbox } from "@/lib/outreach/mailbox-operations";
@@ -52,7 +53,7 @@ export async function claimRow(userId: string, id: string, now = new Date()): Pr
 
 /** Give the row back untouched (still APPROVED), optionally deferring it. */
 export async function releaseRow(id: string, data: { notBefore?: Date | null; error?: string | null } = {}): Promise<void> {
-  await prisma.outboundEmail.update({ where: { id }, data: { status: "APPROVED", claimedAt: null, ...data } });
+  await prisma.outboundEmail.update({ where: { id }, data: { status: "APPROVED", claimedAt: null, sentAt:null, ...data } });
 }
 
 /** A worker that died mid-send leaves SENDING behind: that outcome is unknown. */
@@ -231,6 +232,26 @@ async function chooseInbox(userId: string, row: OutboundEmail, settings: Outreac
   return { mailbox: boxes.find((b) => b.id === pick.id)!, thread };
 }
 
+// Different messages can win independent claims simultaneously. Reserve a slot
+// under the workspace lock, then drop the lock before calling the provider.
+export async function reserveSend(userId:string,row:Pick<RowForSend,"id"|"kind">,mailboxId:string,now:Date){
+  return prisma.$transaction(async tx=>{
+    const lock=await tx.$queryRaw<{id:string}[]>`SELECT id FROM outreach_settings WHERE "userId"=${userId} FOR UPDATE`;
+    if(!lock.length) return false;
+    const settings=await tx.outreachSettings.findUnique({where:{userId}});
+    const box=await tx.mailbox.findFirst({where:{id:mailboxId,userId,status:"ACTIVE"}});
+    if(!settings || settings.sendingPaused || !box) return false;
+    if(countsTowardCap(row.kind)){
+      const rows=await tx.outboundEmail.groupBy({by:["mailboxId"],where:{userId,kind:{in:[...COUNTED_KINDS]},status:{in:["SENDING","SENT","MAYBE_SENT"]},sentAt:{gte:startOfLocalDay(now,settings.defaultTimezone)},id:{not:row.id}},_count:{_all:true}});
+      const total=rows.reduce((n,t)=>n+t._count._all,0);
+      const used=rows.find(r=>r.mailboxId===box.id)?._count._all??0;
+      if(total>=settings.maxDailySends || inboxRoomToday(box,used,now)<=0) return false;
+    }
+    const res=await tx.outboundEmail.updateMany({where:{userId,id:row.id,status:"SENDING",claimedAt:now},data:{mailboxId,sentAt:now}});
+    return res.count===1;
+  });
+}
+
 /* ---------------------------------- one row ---------------------------------- */
 
 export type RowOutcome = "sent" | "maybe_sent" | "failed" | "held" | "waiting" | "skipped";
@@ -290,6 +311,10 @@ export async function sendOne(userId: string, rowId: string, settings: OutreachS
       await prisma.outboundEmail.update({ where: { id: row.id }, data: { status: "HELD", claimedAt: null, error: error.message } });
       return { outcome: "held", detail: error.message };
     }
+    if(!await reserveSend(userId,row,mailbox.id,now)){
+      await prisma.outboundEmail.updateMany({where:{id:row.id,userId,status:"SENDING",claimedAt:now},data:{status:"APPROVED",claimedAt:null,sentAt:null}});
+      return {outcome:"waiting",detail:"Sending paused or capacity changed."};
+    }
     const text = row.body + buildFooter(row.kind, settings);
     try {
       attempted = true;
@@ -324,7 +349,7 @@ export async function sendOne(userId: string, rowId: string, settings: OutreachS
       }
       if (e instanceof MailAuthError) await recordAuthFailure(mailbox.id, e.message);
       const message = (e as Error).message?.slice(0, 1000) ?? "Send failed";
-      await prisma.outboundEmail.update({ where: { id: row.id }, data: { status: "FAILED", mailboxId: mailbox.id, error: message } });
+      await prisma.outboundEmail.update({ where: { id: row.id }, data: { status: "FAILED", sentAt:null, mailboxId: mailbox.id, error: message } });
       return { outcome: "failed", detail: message };
     }
   } catch (e) {

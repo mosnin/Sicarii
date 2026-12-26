@@ -48,7 +48,10 @@ export const OUTREACH_DEFAULTS: Omit<OutreachSettings, "id" | "userId" | "create
 
 export async function getOutreachSettings(userId: string): Promise<OutreachSettings> {
   const found = await prisma.outreachSettings.findUnique({ where: { userId } });
-  const row = found ?? (await prisma.outreachSettings.upsert({ where: { userId }, create: { userId }, update: {} }));
+  const row = found ?? (await prisma.outreachSettings.upsert({ where: { userId }, create: { userId }, update: {userId} }).catch(async error=>{
+    if(error?.code!=="P2002") throw error;
+    return prisma.outreachSettings.findUniqueOrThrow({where:{userId}});
+  }));
   const base = { id: "", userId, createdAt: new Date(0), updatedAt: new Date(0), ...OUTREACH_DEFAULTS };
   return { ...base, ...row };
 }

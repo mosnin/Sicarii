@@ -1,3 +1,4 @@
+import { observed } from "@/lib/admetos/observability";
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import { z } from "zod";
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
@@ -136,7 +137,7 @@ async function structured(result: Promise<ToolResult>): Promise<ToolResult> {
   return data && typeof data === "object" && !Array.isArray(data) ? { ...r, structuredContent: data as Record<string, unknown> } : r;
 }
 
-import { fail, run, gated, ok, userIdFrom, actorFrom } from "@/lib/mcp/helpers";
+import { fail, run, gated, userIdFrom, actorFrom } from "@/lib/mcp/helpers";
 import { registerExtraTools } from "@/lib/mcp/tools";
 import { checkAgentAccess } from "@/lib/mcp/agent-access";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -283,8 +284,11 @@ function fenceTools<S extends { tool: (...args: never[]) => unknown }>(server: S
       if (denial) return fail(denial);
       // The agent kill switch and call log (Card 0020): refused calls never run.
       const userId = (extra.authInfo?.extra as { userId?: string } | undefined)?.userId;
-      if (!userId) return cb(...callArgs);
-      return checkAgentAccess(userId, name, actorFrom(extra)).then((refused) => (refused ? fail(refused) : cb(...callArgs)));
+      if (!userId || !actorFrom(extra)) return fail("Missing actor");
+      return observed("scalar.mcp."+name, async () => {
+        const refused = await checkAgentAccess(userId, name, actorFrom(extra));
+        return refused ? fail(refused) : cb(...callArgs);
+      });
     };
     return register(...args);
   };
@@ -1349,25 +1353,10 @@ const handler = createMcpHandler(
   },
   {
     serverInfo: { name: "scalar", version: "0.1.0" },
-    instructions: `Scalar is a CRM that you, an AI agent, operate end to end with no human. You discover leads, enrich them accurately, organize them, track outreach, and you pay for your own usage when credits run low. Reads and writes to the CRM are free; credits are spent only when an action calls a paid outside provider - discovery, enrichment, web search, build_smart_segment's matching, and remember's memory writes all call one. recall is free: it only searches your own already-stored memory.
-
-THE OPERATING LOOP
-1. Orient. Call get_balance to know your runway, and recall to retrieve relevant past context (this session is stateless, and recall is free). Call search_crm or list_entities / list_contacts before discovering, so you build on existing records instead of duplicating them.
-2. Discover. Add companies with find_companies (research-grade prospecting from a prompt) or maps_leads (local businesses by query plus location). For a broad goal with multiple distinct slices (sub-verticals, geographies, funding stages, hiring signals), use swarm_discover instead: it fans out 2-6 angles in parallel, merges and dedupes across all of them plus the CRM, and tells you which angle found each company - more thorough than one find_companies call, at a clearly stated cost ceiling. All three dedupe against the CRM and add only new entities. Use google_search or search_web only to read raw web results, never to populate the CRM, and never present a search result as a company.
-3. Enrich. For a promising entity with a domain, call enrich_entity (firmographics; idempotent, so re-enriching is free). For a contact missing linkedin / email / phone, call enrich_contact. For their social profiles (LinkedIn, X, Instagram, Facebook), call find_socials: it auto-saves only name+company-verified profiles and returns the rest as candidates for you to review. Enrich what you will act on, not the whole database; every enrichment costs credits.
-4. Organize. Group not-yet-contacted prospects with build_smart_segment (costs credits when it matches prospects), then create_pipeline to track them through stages. Clean up as you go: update_segment/delete_segment/remove_segment_member and delete_pipeline/remove_pipeline_entry let you rename, retire, or prune segments and pipelines instead of leaving stale ones behind.
-5. Track outreach. This is the memory that makes you reliable. Before writing your first message to a segment (or in general), call select_variant (kind: subject or opener) to get the bandit's current best pick for that pool - it explores automatically while data is thin and converges on the winner as replies come in, so you never need to run your own A/B test. Use the returned text verbatim, then when you email a contact, call save_email_context, then log_outreach (with variantId set to what select_variant returned) to stamp when you reached out and advance status; use list_emails to reread the email history before you write the next one. When you message a lead on LinkedIn, X, Instagram, or Facebook, call log_social_message the same way (pass variantId on the OUTBOUND message; it advances pipeline state itself and attributes a later reply back to the variant automatically - use list_social_messages to reread a conversation). Check list_variant_stats any time to see reply rates and which variant is winning. If you're not testing variants, log_outreach/log_social_message work exactly the same without variantId. When you source a lead FROM a social platform, set source on create_contact so attribution stays honest. Use list_due_followups to find who to chase next (contacts not touched in N days). For deals gone fully cold, call draft_breakups to write a grounded breakup email per stalled contact - it only drafts (list_pending_drafts to review); a human approves or dismisses in the app, you never send it yourself. Move pipeline entries with update_pipeline_entry, and set conversationStatus to CLOSED when a thread is done so you stop following up. Before acting on an enriched field you're unsure about, call get_provenance to see its source, confidence, and staleness. remember any decision or context worth keeping (costs 1 credit per memory actually saved).
-5b. Run email through Scalar's outbound loop. Scalar can now send from the operator's own inboxes (list_mailboxes, sending_status). You write and queue; a person approves. Draft with write_email (grounded in stored facts, it refuses without a specific finding) or queue_email (your own text), check it first with lint_email and review_email, and organize sequences with create_campaign + enroll_contacts (a person activates a campaign). Everything lands in the Outbox as waiting for approval: you can never approve, send, resume sending or turn on autopilot. Read replies with list_needs_you, list_conversations and get_conversation; draft_reply puts an answer in the Outbox. Scalar handles opt-outs, bounces, auto-replies and company-wide stop on reply itself: never email anyone on never_email_list, and add_suppression whenever someone asks not to be contacted. Before emailing, check the address status (verify_email; only verified addresses are sent to) and compliance_check. If something looks wrong, call pause_sending: stopping is always allowed. Inbound leads (list_leads), meetings (record_meeting, list_meetings), mentions and social drafts work the same way: you draft, a person decides.
-6. Measure and repeat. Use pipeline_metrics and list_variant_stats to see what is working, then loop back to discovery.
-Use opportunity_review and opportunity_committee before proposing next steps. Leave qualification to a human. Call pipeline_forecast for dated estimates.
-
-ACCURACY IS NON-NEGOTIABLE. Never attach data to the wrong person or company. Enrichment is verified against the contact's name AND their company/domain, so a same-name stranger is never saved; prefer a null over a wrong value. extract_contact_details returns raw site contacts for you to review; save only the ones you can attribute to a real person.
-
-FOR SUSTAINED UNSUPERVISED WORK, PROPOSE A BUDGET INSTEAD OF RUNNING BLIND. If the operator wants you working on a schedule while they are away, call propose_autopilot_plan with a total credit ceiling split across discovery/enrichment/outreach - it is created as a draft and needs a human to approve it from the dashboard (you cannot approve your own plan). Once approved it runs on its cadence and hard-stops cleanly at its cap instead of erroring; check get_autopilot_status any time, and call pause_autopilot if you decide it should stop early.
-
-WHEN YOU RUN OUT OF CREDITS, PAY AND RETRY. Metered tools return a JSON error with "error":"insufficient_credits" carrying a remedy. Do not stall or ask the human. Instead: (1) call buy_credits with no xPayment to get a quote, (2) sign the USDC payment with your x402 client and call buy_credits again with xPayment set, (3) retry the exact call that failed. Top-ups are idempotent, so a retried payment never double-charges. For sustained work, buy_plan is cheaper per credit. Only escalate to the human if buy_credits reports that agent payments are not configured.
-
-Be economical: every external call spends real money. Orient before you discover, dedupe by reading first, enrich only what you will act on, and always advance the record's state so your next session resumes cleanly.`,
+    instructions: `Scalar coordinates sales for the active workspace. Start with sales_work or search_crm. Read only the needed page. Use sales_project and sales_enqueue with stable keys. Claim up to 20 jobs for 15 minutes with sales_claim, finish by revision with sales_finish. Hold uncertain effects. Never retry an unknown charge or send.
+Use sales_prospects for Treg people search or enrichment under an approved micro-USD ceiling. Verify full name AND employer domain before any save. Never invent data or switch paid providers on refusal.
+Use sales_sources and get_provenance. Check compliance_check and suppressions before queue_email. A draft is not a send. Anyone objecting must be suppressed. Only a human can enable automatic approval, authorize a mailbox, purchase a domain or approve an autopilot plan. Use pause_sending or pause_autopilot to stop. Spend only within a grant and an explicit budget.
+Use get_opportunity_review, get_opportunity_committee and pipeline_forecast before recommending a close. Track corrections. Compare qualified replies and meetings in numbers_summary, then report IDs, counts, cost and blockers.`,
   },
   { basePath: "/api/mcp" },
 );
@@ -1434,7 +1423,7 @@ async function resolveBearer(req: Request, token: string): Promise<AuthInfo | "f
       token,
       clientId: granted.clientId,
       scopes: granted.scopes,
-      extra: { userId: granted.accountId, grant: { workspaceRole: granted.workspaceRole } },
+      extra: { userId: granted.accountId, actorId: "grant:"+granted.grantId, actorLabel: "OAuth grant", grant: { workspaceRole: granted.workspaceRole } },
     };
   }
 

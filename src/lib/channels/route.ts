@@ -1,20 +1,21 @@
 // One wrapper for the channels REST routes: a signed-in human session
-// (getAuthenticatedUser), a per-user rate limit with the exact Retry-After,
+// (getAuthContext), a per-user rate limit with the exact Retry-After,
 // zod parsing, and OpError -> status. Keeps every route file to its own logic.
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getAuthenticatedUser, type DbUser } from "@/lib/auth-utils";
+import { getAuthContext, type DbUser } from "@/lib/auth-utils";
 import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { OpError } from "@/lib/op-error";
 
 export async function humanRoute(
   label: string,
-  rate: { bucket: string; limit: number },
+  rate: { bucket: string; limit: number; admin?:boolean },
   fn: (user: DbUser) => Promise<unknown>,
 ): Promise<Response> {
   try {
-    const user = await getAuthenticatedUser();
+    const {account:user,workspaceRole} = await getAuthContext();
+    if(rate.admin && workspaceRole!=="admin") throw new OpError("Workspace admin required.",403);
     const r = await checkRateLimit(`${rate.bucket}:${user.id}`, rate.limit, 60_000);
     if (!r.success) return refusal(r, { message: "Too many requests" });
     const out = await fn(user);

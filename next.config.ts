@@ -1,15 +1,10 @@
 import publicRoutes from "./website/routes.json";
 import type { NextConfig } from "next";
 
-// Clerk loads clerk-js from the Frontend API host. For a PRODUCTION instance
-// that is the app's own clerk.<domain> subdomain (here clerk.tryscalar.xyz),
-// NOT *.clerk.accounts.dev - so it must be whitelisted or the sign-in/sign-up
-// widget renders blank. Cloudflare Turnstile (challenges.cloudflare.com) powers
-// Clerk's bot protection. Both prod (*.tryscalar.xyz) and dev domains are kept.
 const cspHeader = [
   "default-src 'self'",
   // unsafe-eval is required by Next.js 16 (hot module replacement in dev; some
-  // bundler output in prod). unsafe-inline is required by Clerk and styled-jsx.
+  // bundler output in prod). unsafe-inline is required by styled-jsx.
   // A nonce-based policy would remove both but needs middleware-level nonce
   // injection - tracked as a future hardening task.
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.tryscalar.xyz https://*.clerk.accounts.dev https://challenges.cloudflare.com",
@@ -36,6 +31,7 @@ const cspHeader = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "blogger.googleusercontent.com" },

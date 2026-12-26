@@ -714,6 +714,66 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "sales_claim": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "sales_enqueue": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "sales_finish": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "sales_mailboxes": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "sales_project": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "sales_prospects": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "sales_provision_mailbox": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "sales_request_mailbox": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "sales_sources": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "sales_work": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "save_cohort_as_segment": {
       "destructiveHint": false,
       "idempotentHint": false,
@@ -851,8 +911,8 @@
     "transport": "streamable-http"
   },
   "instructions": {
-    "length": 7355,
-    "sha256": "875e16b1ef94b6c7800bce13c4cf31724284d65f315aa0e81d31a2a54f80003d"
+    "length": 1119,
+    "sha256": "81130ac8b4edea92303f7a3379a81550c2c1d1c3cb51dbcdc4a4d0c96dcd9e26"
   },
   "kind": "server-snapshot",
   "prompts": [],
@@ -3848,6 +3908,288 @@
         "type": "object"
       },
       "name": "review_email"
+    },
+    {
+      "description": "Claim up to 20 tasks for 15 minutes. No authority to send or spend. Check leases before acting.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "count": {
+            "default": 1,
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "projectId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "type": "object"
+      },
+      "name": "sales_claim"
+    },
+    {
+      "description": "Queue 1 to 100 tasks with distinct stable keys per project. Does not execute them.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "projectId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "properties": {
+                "key": {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "draft",
+                    "follow_up",
+                    "qualify",
+                    "research",
+                    "review"
+                  ],
+                  "type": "string"
+                },
+                "title": {
+                  "maxLength": 240,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "kind",
+                "title"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "projectId",
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "name": "sales_enqueue"
+    },
+    {
+      "description": "Finish your lease with revision and compact evidence, or hold an uncertain effect for a person.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "projectId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "result": {
+            "maxLength": 600,
+            "minLength": 1,
+            "type": "string"
+          },
+          "revision": {
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "done",
+              "held"
+            ],
+            "type": "string"
+          },
+          "taskId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "projectId",
+          "result",
+          "revision",
+          "state",
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "name": "sales_finish"
+    },
+    {
+      "description": "List provisioning requests with approval and DNS state. No credentials.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {},
+        "type": "object"
+      },
+      "name": "sales_mailboxes"
+    },
+    {
+      "description": "Create a sales project. Reuse key on retry. Slots cap active work, not spend.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "key": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 110,
+            "minLength": 1,
+            "type": "string"
+          },
+          "slots": {
+            "default": 3,
+            "maximum": 64,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "sales_project"
+    },
+    {
+      "description": "Treg via Admetos wallet. Supply domain, title for sourcing or fullName for enrichment, and a micro-USD ceiling. Review only, never auto-saves.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "domain": {
+            "maxLength": 253,
+            "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,24}$",
+            "type": "string"
+          },
+          "fullName": {
+            "maxLength": 120,
+            "minLength": 3,
+            "type": "string"
+          },
+          "maxCostMicros": {
+            "exclusiveMinimum": 0,
+            "maximum": 250000,
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "enrich",
+              "source"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain",
+          "maxCostMicros",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "name": "sales_prospects"
+    },
+    {
+      "description": "Create a paused AgentMail inbox for one human-approved request on a verified domain.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "sales_provision_mailbox"
+    },
+    {
+      "description": "Request one mailbox for a domain. Never buys a domain or activates sending.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "domain": {
+            "maxLength": 253,
+            "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,24}$",
+            "type": "string"
+          },
+          "username": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,48}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain",
+          "username"
+        ],
+        "type": "object"
+      },
+      "name": "sales_request_mailbox"
+    },
+    {
+      "description": "Read current human-approved facts, URLs and expiry dates for grounded messaging.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {},
+        "type": "object"
+      },
+      "name": "sales_sources"
+    },
+    {
+      "description": "List projects, or tasks with counts by projectId. Use next as cursor. One page is 30.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "cursor": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "done",
+              "held",
+              "leased",
+              "ready"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "sales_work"
     },
     {
       "description": "Save the contacts of every company in a cohort as a new segment (for a campaign or pipeline).",

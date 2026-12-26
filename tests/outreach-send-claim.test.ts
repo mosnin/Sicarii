@@ -5,6 +5,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const send = vi.fn();
+const compliance = vi.hoisted(()=>vi.fn(async()=>({verdict:"ok_to_email"})));
+vi.mock("@/lib/prospecting/compliance",()=>({complianceVerdict:compliance}));
 
 vi.mock("@/lib/prisma", () => {
   const fn = () => vi.fn();
@@ -122,7 +124,12 @@ beforeEach(() => {
   p.suppression.findFirst.mockResolvedValue(null);
   p.mailbox.findMany.mockResolvedValue([mailbox]);
   p.mailbox.findUnique.mockResolvedValue(mailbox);
-  p.$transaction.mockResolvedValue([]);
+  p.$transaction.mockImplementation(async action=>typeof action==="function"?action({
+    $queryRaw:async()=>[{id:USER}],
+    outreachSettings:{findUnique:async()=>settings},
+    mailbox:{findFirst:async()=>mailbox},
+    outboundEmail:p.outboundEmail,
+  }):[]);
   send.mockResolvedValue({ providerMessageId: "<m1@scalar.dev>", threadId: "t1" });
 });
 
@@ -139,6 +146,24 @@ describe("claimRow", () => {
 });
 
 describe("sendOne", () => {
+  it("holds when eligibility is unknown or the policy service fails", async()=>{
+    compliance.mockResolvedValueOnce({verdict:"unknown"}).mockRejectedValueOnce(new Error("service unavailable"));
+    for(let i=0;i<2;i++) expect((await sendOne(USER,"e1",settings as never,NOW)).outcome).toBe("held");
+    expect(send).not.toHaveBeenCalled();
+  });
+  it("never retries an accepted provider effect after a database error",async()=>{
+    p.outboundEmail.update.mockRejectedValueOnce(new Error("write lost"));
+    const outcome=await sendOne(USER,"e1",settings as never,NOW);
+    expect(outcome.outcome).toBe("maybe_sent");
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(p.outboundEmail.update.mock.calls.map(([x])=>x.data.status)).toEqual(["SENT","MAYBE_SENT"]);
+  });
+
+  it("holds a late withdrawal before the provider call",async()=>{
+    vi.mocked(prisma.contactSocialMessage.findMany).mockResolvedValueOnce([{body:"Stop emailing me. Unsubscribe."}] as never);
+    expect((await sendOne(USER,"e1",settings as never,NOW)).outcome).toBe("held");
+    expect(send).not.toHaveBeenCalled();
+  });
   it("never sends when another worker holds the claim", async () => {
     p.outboundEmail.updateMany.mockResolvedValueOnce({ count: 0 });
     const r = await sendOne(USER, "e1", settings as never, NOW);
@@ -156,7 +181,7 @@ describe("sendOne", () => {
     expect(p.outboundEmail.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: "e1" }, data: expect.objectContaining({ status: "SENT", providerMessageId: "<m1@scalar.dev>", threadId: "t1", mailboxId: "mb1" }) }),
     );
-    expect(p.$transaction).toHaveBeenCalledTimes(1);
+    expect(p.$transaction).toHaveBeenCalledTimes(2);
     expect((p.contact as Record<string, ReturnType<typeof vi.fn>>).update).toHaveBeenCalledWith({
       where: { id: "c1" },
       data: expect.objectContaining({ status: "CONTACTED" }),

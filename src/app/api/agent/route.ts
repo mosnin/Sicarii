@@ -1,3 +1,7 @@
+import * as sales from "@/lib/sales/work";
+import {lookup,prospects} from "@/lib/sales/treg";
+import {approved} from "@/lib/sales/knowledge";
+import {checkAgentAccess} from "@/lib/mcp/agent-access";
 import { NextResponse } from "next/server";
 import {
   streamText,
@@ -9,7 +13,7 @@ import {
 import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getAuthenticatedUser } from "@/lib/auth-utils";
+import { getAuthContext } from "@/lib/auth-utils";
 import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { normalizeSocialChannel, normalizeDirection, normalizeVariantKind, requireNormalized } from "@/lib/agent-enums";
 import {
@@ -57,6 +61,13 @@ yourself or when context makes it natural. You discover businesses, enrich them,
 and manage entities (businesses) and contacts (people) on behalf of the operator.
 
 How you work:
+- Prefer sales_prospects for a company domain and buyer role or full name. This
+  uses Treg under the Admetos wallet ceiling. Confirm the budget first. Return
+  candidates with evidence. Never attach by name alone or switch paid providers
+  after a refusal. Broader company discovery below is separate.
+- Coordinate via sales_work, sales_project, sales_enqueue, sales_claim and sales_finish.
+  Use stable keys, the latest revision, and one short evidence reference for each
+  result. Hold uncertain effects. A lease grants no authority to spend or send.
 - To find companies or startups (anything not tied to a street address), use
   find_companies, e.g. "B2B fintech startups in Miami". It returns real company
   homepages and adds the new ones to the CRM, deduped. It will tell you how many
@@ -137,9 +148,15 @@ async function exec(fn: () => Promise<unknown>) {
 
 export async function POST(req: Request) {
   let userId: string;
+  let actor: string;
+  let admin: boolean;
   let productContext: string | null = null;
   try {
-    const user = await getAuthenticatedUser();
+    const {account:user, actor:person,workspaceRole} = await getAuthContext();
+    actor="internal:"+person.id;
+    admin=workspaceRole==="admin";
+    const denied=await checkAgentAccess(user.id,"internal_agent",{id:actor,label:"Scalar"});
+    if(denied) return NextResponse.json({error:denied},{status:403});
     userId = user.id;
     productContext = user.productContext;
   } catch (e) {
@@ -196,7 +213,24 @@ export async function POST(req: Request) {
     await storeMemory(userId, "message", `Operator: ${lastUserText}`, conversationId);
   }
 
+  async function wallet<T>(name:string,fn:()=>Promise<T>){
+    const reason=await checkAgentAccess(userId,name,{id:actor,label:"Scalar"});
+    if(!admin || reason) throw new OpError(reason??"Admin required",403);
+    return fn();
+  }
+
   const tools = {
+    sales_work: tool({description:"Read sales projects or a page of tasks by projectId.",inputSchema:sales.query,execute:q=>exec(()=>sales.readWork({userId,actor},q))}),
+    sales_project: tool({description:"Create a project using a stable key.",inputSchema:sales.create,execute:q=>exec(()=>sales.createProject({userId,actor},q))}),
+    sales_enqueue: tool({description:"Queue up to 100 tasks with stable keys.",inputSchema:sales.batch,execute:q=>exec(()=>sales.addTasks({userId,actor},q))}),
+    sales_claim: tool({description:"Lease ready tasks for 15 minutes. Does not authorize spending or sending.",inputSchema:sales.claim,execute:q=>exec(()=>sales.claimTasks({userId,actor},q))}),
+    sales_finish: tool({description:"Finish owned tasks with evidence or hold for review.",inputSchema:sales.finish,execute:q=>exec(()=>sales.finishTask({userId,actor},q))}),
+    sales_sources: tool({description:"Read approved messaging evidence.",inputSchema:z.object({}),execute:()=>exec(()=>approved(userId))}),
+    sales_prospects: tool({description:"Preferred sourcing and enrichment via Treg. Requires explicit per-call authorization, company domain and micro-USD ceiling. Never auto-save.",inputSchema:lookup,execute:q=>exec(async()=>{
+      const reason=await checkAgentAccess(userId,"sales_prospects",{id:actor,label:"Scalar"});
+      if(!admin || reason) throw new OpError(reason??"Admin required",403);
+      return prospects(userId,q);
+    })}),
     recall: tool({
       description:
         "Recall relevant past context (earlier conversations and CRM notes) by similarity. Use before assuming you don't know something.",
@@ -234,7 +268,7 @@ export async function POST(req: Request) {
         mode: z.enum(["fast", "advanced"]).optional().describe("fast is cheaper; advanced (default) reads more."),
         maxResults: z.number().int().min(1).max(20).optional(),
       }),
-      execute: (q) => exec(() => researchWeb(userId, q)),
+      execute: (q) => exec(() => wallet("research_web",()=>researchWeb(userId,q))),
     }),
     research_start: tool({
       description:
@@ -244,7 +278,7 @@ export async function POST(req: Request) {
         processor: z.enum(SCALAR_PROCESSORS).optional(),
         outputSchema: z.record(z.string(), z.unknown()).optional().describe("A JSON Schema object for the answer, at most 30 properties."),
       }),
-      execute: (q) => exec(() => startResearch(userId, q)),
+      execute: (q) => exec(() => wallet("research_start",()=>startResearch(userId,q))),
     }),
     research_get: tool({
       description: "Read a research task: running, completed with its output and the sources for each field, or failed.",
@@ -270,7 +304,7 @@ export async function POST(req: Request) {
         arguments: z.record(z.string(), z.unknown()).optional(),
         maxCostMicros: z.number().int().min(1).max(250_000).optional(),
       }),
-      execute: (q) => exec(() => catalogCall(userId, q)),
+      execute: (q) => exec(() => wallet("catalog_call",()=>catalogCall(userId,q))),
     }),
     maps_leads: tool({
       description:

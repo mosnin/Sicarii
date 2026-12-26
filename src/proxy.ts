@@ -1,10 +1,9 @@
-import { createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { admetosConfig } from "@/lib/admetos/config";
 import { deriveKey, readSessionToken, SESSION_COOKIE } from "@/lib/admetos/session";
 
-const isPublicRoute = createRouteMatcher([
+const publicPaths = [
   "/",
   "/sign-in(.*)",
   "/sign-up(.*)",
@@ -47,7 +46,11 @@ const isPublicRoute = createRouteMatcher([
   // Sign in with Admetos: login, callback, sign-out, and the back-channel
   // logout endpoint the issuer POSTs to (it authenticates by signed token).
   "/api/auth/admetos(.*)",
-]);
+].map(pattern=>pattern.replace("(.*)",""));
+function isPublicRoute(req:NextRequest){
+  const path=req.nextUrl.pathname;
+  return publicPaths.some(prefix=>path===prefix || path.startsWith(prefix+"/"));
+}
 
 export async function proxy(req: NextRequest) {
   if (isPublicRoute(req)) return;

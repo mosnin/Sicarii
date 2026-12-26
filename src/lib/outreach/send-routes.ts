@@ -13,6 +13,7 @@ export interface HumanCtx {
   userId: string;
   /** The human who clicked: recorded as approvedBy. */
   actorId: string;
+  admin: boolean;
 }
 
 export async function humanRoute(
@@ -25,12 +26,12 @@ export async function humanRoute(
     const ctx = await getAuthContext();
     const rate = await checkRateLimit(`outreach-${bucket}:${ctx.account.id}`, limit, 60_000);
     if (!rate.success) return refusal(rate, { message: "Too many requests" });
-    const out = await fn({ userId: ctx.account.id, actorId: ctx.actor.id });
+    const out = await fn({ userId: ctx.account.id, actorId: ctx.actor.id, admin: ctx.workspaceRole === "admin" });
     return out instanceof Response ? out : NextResponse.json(out);
   } catch (e) {
     if (e instanceof Response) return e;
     if (e instanceof OpError) return NextResponse.json({ error: e.message }, { status: e.status });
-    console.error(where, e);
+    console.error(where, "request failed");
     return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
   }
 }

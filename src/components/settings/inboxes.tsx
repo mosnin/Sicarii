@@ -26,7 +26,7 @@ import { ConfirmDialog, LoadError, Loading, Note, Section, api, ago, useLoad } f
 
 export type MailboxView = {
   id: string;
-  provider: "GMAIL" | "MICROSOFT" | "SMTP";
+  provider: "GMAIL" | "MICROSOFT" | "SMTP" | "AGENTMAIL";
   email: string;
   displayName: string | null;
   status: "ACTIVE" | "PAUSED" | "ERROR";
@@ -43,7 +43,7 @@ export type MailboxView = {
 
 type Campaign = { id: string; name: string; status?: string };
 
-const PROVIDER: Record<MailboxView["provider"], string> = { GMAIL: "Gmail", MICROSOFT: "Microsoft 365", SMTP: "SMTP" };
+const PROVIDER: Record<MailboxView["provider"], string> = { AGENTMAIL: "AgentMail", GMAIL: "Gmail", MICROSOFT: "Microsoft 365", SMTP: "SMTP" };
 const STATUS: Record<MailboxView["status"], { label: string; variant: "success" | "secondary" | "destructive" }> = {
   ACTIVE: { label: "Sending", variant: "success" },
   PAUSED: { label: "Paused", variant: "secondary" },

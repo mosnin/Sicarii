@@ -193,17 +193,16 @@ export async function runGate(
   const issues = gateEmail({ ...email, contact, sendToRisky: settings.sendToRisky, suppressed: s.suppressed, suppressedReason: s.reason ?? null });
   // Per-recipient legal check for unsolicited email (src/lib/prospecting/
   // compliance.ts). People who wrote to us (REPLY, LEAD_ANSWER) are exempt.
-  // "unknown" passes: most records carry no country, and the opt-out footer
-  // still applies; "blocked" and "consent_needed" hold the email.
+  // Missing evidence, failed lookups and uncertain rules require review.
   const contactId = (email as { contactId?: string }).contactId;
   if (contactId && email.kind !== "REPLY" && email.kind !== "LEAD_ANSWER") {
     try {
       const c = await complianceVerdict(userId, contactId);
-      if (c.verdict === "blocked" || c.verdict === "consent_needed") {
+      if (c.verdict !== "ok_to_email") {
         issues.push({ code: `compliance_${c.verdict}`, message: `Legal check: ${c.reason ?? c.verdict} (guidance, not legal advice).` });
       }
     } catch {
-      // A failed lookup never blocks on its own; the other checks still ran.
+      issues.push({code:"compliance_unavailable",message:"Could not verify contact eligibility. Check the record before release."});
     }
   }
   return issues;

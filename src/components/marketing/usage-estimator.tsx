@@ -34,6 +34,7 @@ const drivers: Driver[] = [
 const plans = [
   { name: "Free", credits: 200, href: "/sign-up" },
   { name: "Starter", credits: 3000, href: "/sign-up?plan=starter" },
+  { name: "Business", credits: 8000, href: "/sign-up?plan=business" },
   { name: "Pro", credits: 12000, href: "/sign-up?plan=pro" },
 ];
 

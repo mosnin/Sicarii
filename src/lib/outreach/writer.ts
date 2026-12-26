@@ -1,3 +1,4 @@
+import {approved} from "@/lib/sales/knowledge";
 // The campaign writer (Card 0020, gap rows 3, 25-27, 29, 30). Writes one email
 // per enrollment step from GROUNDED facts only, checks it against the style
 // rules in code, gives one rewrite, and puts a passing draft in the Outbox as
@@ -150,7 +151,7 @@ export async function loadGrounding(
   const entity = contact.entity ?? null;
   const settings = opts.settings ?? (await getOutreachSettings(userId));
 
-  const [provenance, signals, user] = await Promise.all([
+  const [provenance, signals, user, sources] = await Promise.all([
     prisma.fieldProvenance.findMany({
       where: { recordType: "contact", recordId: contact.id, stale: false },
       select: { field: true, confidence: true },
@@ -164,6 +165,7 @@ export async function loadGrounding(
         })
       : Promise.resolve([]),
     prisma.user.findUnique({ where: { id: userId }, select: { productContext: true } }),
+    approved(userId),
   ]);
 
   const skip = untrustedFields(provenance);
@@ -179,7 +181,7 @@ export async function loadGrounding(
     siteFacts,
     contactWebText: contactWeb || null,
     signalCodes: [...new Set(signals.map((s) => s.code))],
-    productContext: user?.productContext?.trim() || null,
+    productContext: [user?.productContext?.trim(), ...sources.slice(0,5).map(s => "Reviewed fact: "+s.statement)].filter(Boolean).join("\n") || null,
     offer: parseOffer(settings.offer),
     brief: opts.brief?.trim() || null,
     emailRules: settings.emailRules?.trim() ? settings.emailRules.trim().slice(0, MAX_EMAIL_RULES_CHARS) : null,
@@ -633,6 +635,7 @@ export async function previewDraft(
     grounding = { ...(await loadGrounding(userId, contactId, { settings })), offer };
   } else {
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { productContext: true } });
+    const sources=await approved(userId);
     grounding = {
       contact: { id: "sample", name: null, email: null, emailStatus: null, title: null, company: null, location: null, notes: null, enrichment: null },
       entity: null,
@@ -640,7 +643,7 @@ export async function previewDraft(
       siteFacts: [],
       contactWebText: null,
       signalCodes: [],
-      productContext: user?.productContext?.trim() || null,
+      productContext: [user?.productContext?.trim(), ...sources.slice(0,5).map(s => "Reviewed fact: "+s.statement)].filter(Boolean).join("\n") || null,
       offer,
       brief: null,
       emailRules: settings.emailRules?.trim() ? settings.emailRules.trim().slice(0, MAX_EMAIL_RULES_CHARS) : null,

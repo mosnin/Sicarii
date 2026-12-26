@@ -6,9 +6,11 @@ import type { MailProvider } from "./types";
 import { gmailProvider } from "./gmail";
 import { microsoftProvider } from "./microsoft";
 import { smtpProvider } from "./smtp";
+import { agentMailProvider } from "./agentmail";
 
 export function providerFor(mailbox: Pick<Mailbox, "provider">): MailProvider {
   switch (mailbox.provider) {
+    case "AGENTMAIL": return agentMailProvider;
     case "GMAIL":
       return gmailProvider;
     case "MICROSOFT":

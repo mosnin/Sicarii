@@ -1,0 +1,94 @@
+import { z } from "zod";
+import { observed } from "@/lib/admetos/observability";
+import { OpError } from "@/lib/op-error";
+import { humanRoute, parseBody } from "@/lib/outreach/send-routes";
+import * as work from "@/lib/sales/work";
+import * as mail from "@/lib/sales/domains";
+import * as kb from "@/lib/sales/knowledge";
+import { lookup, prospects } from "@/lib/sales/treg";
+
+export function GET(req: Request) {
+  return humanRoute("GET sales", "sales-read", 90, async ({ userId, actorId, admin }) => {
+    const c = { userId, actor: "human:" + actorId };
+    const params = new URL(req.url).searchParams;
+    if (params.get("view") === "sources") return { admin, sources: await kb.approved(userId) };
+    if (params.get("view") === "domains") return { admin, domains: await mail.domains(c) };
+    const q = work.query.safeParse(Object.fromEntries(params));
+    if (!q.success) throw new OpError("Invalid project filter");
+    return { admin, ...(await work.readWork(c, q.data)) };
+  });
+}
+const byId = z.object({ id: z.string().uuid() });
+export function POST(req: Request) {
+  return humanRoute("POST sales", "sales-write", 40, async ({ userId, actorId, admin }) => {
+    if (req.headers.get("content-type")?.split(";")[0] !== "application/json") throw new OpError("JSON required.");
+    const c = { userId, actor: "human:" + actorId };
+    const { action, data } = await parseBody(
+      req,
+      z.object({
+        action: z.enum([
+          "create",
+          "batch",
+          "claim",
+          "finish",
+          "request",
+          "publish",
+          "revoke",
+          "configure",
+          "release",
+          "quote",
+          "buy",
+          "approve",
+          "provision",
+          "prospects",
+        ]),
+        data: z.unknown(),
+      }),
+    );
+    const parse = <T extends z.ZodType>(schema: T): z.infer<T> => {
+      const value = schema.safeParse(data);
+      if (!value.success)
+        throw new OpError("Check " + value.error.issues[0].path.join(".") + ". " + value.error.issues[0].message);
+      return value.data;
+    };
+    return observed(
+      "scalar.sales." + action,
+      async () => {
+        switch (action) {
+          case "create":
+            return work.createProject(c, parse(work.create));
+          case "batch":
+            return work.addTasks(c, parse(work.batch));
+          case "claim":
+            return work.claimTasks(c, parse(work.claim));
+          case "finish":
+            return work.finishTask(c, parse(work.finish));
+          case "request":
+            return mail.requestDomain(c, parse(mail.request));
+        }
+        if (!admin) throw new OpError("Workspace admin required.", 403);
+        switch (action) {
+          case "configure":
+            return work.configure(c, parse(work.controls));
+          case "release":
+            return work.returnTask(c, parse(work.release));
+          case "publish":
+            return kb.publish(c, parse(kb.source));
+          case "revoke":
+            return kb.revoke(c, parse(byId).id);
+          case "quote":
+            return mail.quote(c, parse(byId).id);
+          case "buy":
+            return mail.buy(c, parse(mail.purchase));
+          case "approve":
+            return mail.approveMailbox(c, parse(byId).id);
+          case "provision":
+            return mail.provision(c, parse(byId).id);
+          case "prospects":
+            return prospects(userId, parse(lookup));
+        }
+      },
+      req.headers.get("traceparent"),
+    );
+  });
+}

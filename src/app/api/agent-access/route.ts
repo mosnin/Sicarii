@@ -14,7 +14,7 @@ export async function GET(req: Request) {
 // POST /api/agent-access - { enabled?, mayBuy? }. Human session only: agents
 // can never reach this. Off refuses every agent call; keys are kept.
 export async function POST(req: Request) {
-  return humanRoute("POST /api/agent-access", { bucket: "agent-access-write", limit: 20 }, async (user) =>
+  return humanRoute("POST /api/agent-access", { bucket: "agent-access-write", limit: 20, admin:true }, async (user) =>
     setAgentAccess(user.id, await body(req, z.object({ enabled: z.boolean().optional(), mayBuy: z.boolean().optional() }))),
   );
 }

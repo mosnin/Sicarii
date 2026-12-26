@@ -1,3 +1,4 @@
+import { registerSalesTools, SALES_TOOL_DECLARATIONS } from "./sales";
 // Tool groups that live outside the main MCP route. Each module exports a
 // register function taking the (Admetos-fenced) server and its declarations
 // for the Admetos policy plane; this index registers them all.
@@ -12,7 +13,7 @@ import { registerProspectingTools, PROSPECTING_TOOL_DECLARATIONS } from "./prosp
 
 type Register = (server: McpServer) => void;
 
-const groups: Register[] = [registerSendingTools, registerRepliesTools, registerCampaignTools, registerChannelsTools, registerProspectingTools];
+const groups: Register[] = [registerSendingTools, registerRepliesTools, registerCampaignTools, registerChannelsTools, registerProspectingTools, registerSalesTools];
 
 export const EXTRA_TOOL_DECLARATIONS: readonly ToolDeclaration[] = [
   ...SENDING_TOOL_DECLARATIONS,
@@ -20,6 +21,7 @@ export const EXTRA_TOOL_DECLARATIONS: readonly ToolDeclaration[] = [
   ...CAMPAIGNS_TOOL_DECLARATIONS,
   ...CHANNELS_TOOL_DECLARATIONS,
   ...PROSPECTING_TOOL_DECLARATIONS,
+  ...SALES_TOOL_DECLARATIONS,
 ];
 
 export function registerExtraTools(server: McpServer): void {

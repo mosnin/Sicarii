@@ -1,3 +1,5 @@
+import {syncGraph} from "@/lib/sales/graph";
+import {observed} from "@/lib/admetos/observability";
 // The send engine's clock: every 5 minutes, let autopilot approve what passes
 // its checks, then send every due APPROVED email (see src/lib/outreach/sender.ts).
 
@@ -35,9 +37,16 @@ export const sendOutreach = inngest.createFunction(
       }
     }
 
-    const summary = await sendDue();
+    const summary = await observed("scalar.outreach.drain",()=>sendDue());
     return { autoApproved, autoHeld, ...summary };
   },
 );
 
-export const outreachSendFunctions = [sendOutreach];
+const projectWork = inngest.createFunction({
+  id:"sales-graph",
+  name:"Project sales work to Neo4j",
+  triggers:[{cron:"*/5 * * * *"}],
+  concurrency:{limit:1},
+},async()=>process.env.NEO4J_URI ? observed("scalar.graph.sync",syncGraph) : {skipped:"Graph disabled"});
+
+export const outreachSendFunctions = [sendOutreach,projectWork];

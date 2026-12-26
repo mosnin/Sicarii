@@ -36,7 +36,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { AccountControl, AccountControlsProvider, WorkspaceControl } from "@/components/dashboard/account-controls";
-import { Binoculars, PlugConnected, BookOpen, ChevronRight, Dismiss, Gauge, Grid, Home, CalendarClock, DataBarVertical, MailInbox, MailMultiple, News, PanelLeft, PanelLeftContract, People, Radar, Send, Settings, Target } from "@/components/jiggicons";
+import { Receipt, Folder, Glasses, PuzzlePiece, Book, ChevronRight, Dismiss, Bot, Briefcase, Home, Calendar, Calculator, Message, Megaphone, Mail, PanelLeft, PanelLeftContract, Building, Bell, Send, ToggleLeft, Handshake } from "@/components/jiggicons";
 import type { JiggiconAnimate, JiggiconVariant } from "jiggicons-react";
 
 // ── MobileNavContext ──────────────────────────────────────────────────────────
@@ -69,22 +69,23 @@ const ScalarLogoIcon: NavIcon = ({ className }) => <LogoMark className={classNam
 
 export const NAV_ITEMS: NavItem[] = [
   { label: "Home", href: "/dashboard", icon: Home, section: "workspace" },
-  { label: "Discover", href: "/discover", icon: Binoculars, section: "workspace" },
-  { label: "Radar", href: "/radar", icon: Radar, section: "workspace" },
-  { label: "CRM", href: "/crm", icon: People, section: "workspace" },
-  { label: "Field", href: "/field", icon: Target, section: "workspace" },
+  { label: "Sales desk", href: "/sales", icon: Briefcase, section: "workspace" },
+  { label: "Discover", href: "/discover", icon: Glasses, section: "workspace" },
+  { label: "Radar", href: "/radar", icon: Bell, section: "workspace" },
+  { label: "CRM", href: "/crm", icon: Building, section: "workspace" },
+  { label: "Field", href: "/field", icon: Handshake, section: "workspace" },
   { label: "Outbox", href: "/outbox", icon: Send, section: "outreach" },
-  { label: "Conversations", href: "/inbox", icon: MailInbox, section: "outreach" },
-  { label: "Campaigns", href: "/campaigns", icon: MailMultiple, section: "outreach" },
-  { label: "Inbound", href: "/inbound", icon: News, section: "outreach" },
-  { label: "Calendar", href: "/calendar", icon: CalendarClock, section: "outreach" },
-  { label: "Numbers", href: "/numbers", icon: DataBarVertical, section: "outreach" },
-  { label: "Autopilot", href: "/autopilot", icon: Gauge, section: "workspace" },
-  { label: "Insights", href: "/insights", icon: DataBarVertical, section: "workspace" },
+  { label: "Conversations", href: "/inbox", icon: Message, section: "outreach" },
+  { label: "Campaigns", href: "/campaigns", icon: Megaphone, section: "outreach" },
+  { label: "Inbound", href: "/inbound", icon: Mail, section: "outreach" },
+  { label: "Calendar", href: "/calendar", icon: Calendar, section: "outreach" },
+  { label: "Numbers", href: "/numbers", icon: Calculator, section: "outreach" },
+  { label: "Autopilot", href: "/autopilot", icon: Bot, section: "workspace" },
+  { label: "Insights", href: "/insights", icon: Receipt, section: "workspace" },
   { label: "Scalar", href: "/agent", icon: ScalarLogoIcon, section: "agent" },
-  { label: "Context", href: "/product-context", icon: BookOpen, section: "agent" },
-  { label: "Connect", href: "/connect", icon: PlugConnected, section: "agent" },
-  { label: "Settings", href: "/settings", icon: Settings, section: "system" },
+  { label: "Context", href: "/product-context", icon: Book, section: "agent" },
+  { label: "Connect", href: "/connect", icon: PuzzlePiece, section: "agent" },
+  { label: "Settings", href: "/settings", icon: ToggleLeft, section: "system" },
 ];
 
 const NAV_SECTIONS: { key: NavItem["section"]; label: string | null }[] = [
@@ -103,6 +104,9 @@ type Tile = {
 };
 
 const LAUNCHPAD_TILES: Tile[] = [
+  { label: "Connect", href: "/connect", description: "Set up Admetos MCP and verify agent access." },
+  { label: "Insights", href: "/insights", description: "Inspect saved panels and compare outcomes." },
+  { label: "Sales desk", href: "/sales", description: "Projects, task assignments, research and sender setup." },
   {
     label: "Dashboard",
     href: "/dashboard",
@@ -206,6 +210,7 @@ const CAPABILITIES = ["Discover", "Enrich", "Converse", "Close"];
 
 // The one line under each view's title in the view header.
 const VIEW_SUBTITLES: Record<string, string> = {
+  "/sales": "Projects, research and sending identities",
   "/dashboard": "Your pipeline at a glance",
   "/discover": "Pull real companies and people into your CRM",
   "/radar": "Standing scans for in-market signals",
@@ -360,7 +365,7 @@ function Sidebar({
             aria-expanded={launchpadOpen}
             className="nav-row"
           >
-            <Grid className="size-4 shrink-0" />
+            <Folder className="size-4 shrink-0" />
             <span className="nav-label">Apps</span>
           </button>
           {settings && (
@@ -393,7 +398,7 @@ function MobileBottomNav({
       aria-label="Primary"
     >
       <div className="mx-auto flex max-w-xl items-center justify-around px-1 py-1">
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter(item => ["/dashboard","/sales","/crm","/outbox","/inbox"].includes(item.href)).map((item) => {
           const Icon = item.icon;
           const active = isActivePath(pathname, item.href);
           return (
@@ -431,7 +436,7 @@ function MobileBottomNav({
               launchpadOpen ? "bg-pressed text-foreground" : "text-fg-tertiary"
             )}
           >
-            <Grid className="h-4.5 w-4.5" />
+            <Folder className="h-4.5 w-4.5" />
           </span>
         </button>
       </div>
@@ -493,7 +498,7 @@ function Launchpad({
           >
             <div className="flex h-10 shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5">
               <div className="flex items-center gap-2 text-sm">
-                <Grid animate="none" className="size-4 text-fg-tertiary" />
+                <Folder animate="none" className="size-4 text-fg-tertiary" />
                 <span className="font-medium text-foreground">Apps</span>
                 <span className="text-fg-tertiary">Everything in Scalar</span>
               </div>

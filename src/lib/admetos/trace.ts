@@ -32,7 +32,10 @@ export function childTraceparent(parent?: string | null): string {
   const p = parseTraceparent(parent);
   const traceId = p?.traceId ?? randomBytes(16).toString("hex");
   const spanId = randomBytes(8).toString("hex");
-  return `00-${traceId}-${spanId}-${p?.flags ?? "01"}`;
+  const configured=Number(process.env.OTEL_TRACES_SAMPLER_ARG??"1");
+  const rate=Number.isFinite(configured) && configured>=0 && configured<=1 ? configured : 1;
+  const sampled=parseInt(traceId.slice(-13),16) < rate * 2**52;
+  return `00-${traceId}-${spanId}-${p?.flags ?? (sampled?"01":"00")}`;
 }
 
 const store = new AsyncLocalStorage<string>();

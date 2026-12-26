@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getAuthenticatedUser } from "@/lib/auth-utils";
+import { seal } from "@/lib/outreach/secret-box";
+import { getAuthContext } from "@/lib/auth-utils";
 
 const patchSchema = z.object({
   productContext: z.string().max(20000).optional(),
@@ -23,7 +24,8 @@ const patchSchema = z.object({
 // (productContext = what you're selling; agentMailApiKey = connected email key).
 export async function PATCH(req: NextRequest) {
   try {
-    const user = await getAuthenticatedUser();
+    const {account:user, workspaceRole} = await getAuthContext();
+    if (workspaceRole !== "admin") return NextResponse.json({error:"Workspace admin required"}, {status:403});
     const json = await req.json().catch(() => null);
     const parsed = patchSchema.safeParse(json);
     if (!parsed.success) {
@@ -45,7 +47,7 @@ export async function PATCH(req: NextRequest) {
     }
     if (parsed.data.agentMailApiKey !== undefined) {
       // Empty string clears the key.
-      data.agentMailApiKey = parsed.data.agentMailApiKey || null;
+      data.agentMailApiKey = parsed.data.agentMailApiKey ? seal(parsed.data.agentMailApiKey) : null;
     }
     if (parsed.data.agentPhoneApiKey !== undefined) {
       data.agentPhoneApiKey = parsed.data.agentPhoneApiKey || null;

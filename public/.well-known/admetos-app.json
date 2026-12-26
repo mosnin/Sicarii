@@ -614,6 +614,57 @@
         "effect": "read"
       },
       {
+        "name": "sales_work",
+        "effect": "read"
+      },
+      {
+        "name": "sales_project",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_enqueue",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_claim",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_finish",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_sources",
+        "effect": "read"
+      },
+      {
+        "name": "sales_prospects",
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
+      },
+      {
+        "name": "sales_mailboxes",
+        "effect": "read"
+      },
+      {
+        "name": "sales_request_mailbox",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_provision_mailbox",
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
+      },
+      {
         "name": "buy_credits",
         "effect": "external",
         "areas": [
