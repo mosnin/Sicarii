@@ -191,7 +191,7 @@ function subscribe(orgId: string, secret: string) {
     orgId,
     subscriptionId,
     filter: ACCOUNTS_MEMBER_REMOVED,
-    endpoint: "https://tryscalar.xyz/api/webhooks/admetos",
+    endpoint: "https://www.tryscalar.xyz/api/webhooks/admetos",
     sealedSecret: sealSecret(CFG.secretKey, secret, secretAad(orgId, subscriptionId)),
   });
 }
@@ -463,7 +463,7 @@ describe("the manifest", () => {
     const manifest = JSON.parse(readFileSync(path.join(__dirname, "../public/.well-known/admetos-app.json"), "utf8"));
     const subs = manifest.events.subscribes as { filter: string; endpoint: string }[];
     expect(subs.map((s) => s.filter)).toEqual([...CONSUMED_EVENT_TYPES]);
-    expect(new Set(subs.map((s) => s.endpoint))).toEqual(new Set(["https://tryscalar.xyz/api/webhooks/admetos"]));
+    expect(new Set(subs.map((s) => s.endpoint))).toEqual(new Set(["https://www.tryscalar.xyz/api/webhooks/admetos"]));
   });
 });
 

@@ -36,8 +36,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { AccountControl, AccountControlsProvider, WorkspaceControl } from "@/components/dashboard/account-controls";
-import { AsciiField } from "@/components/dashboard/ascii-field";
-import { Binoculars, BookOpen, ChevronRight, DataBarVertical, Dismiss, Gauge, Grid, Home, PanelLeft, PanelLeftContract, People, Radar, Settings, Target } from "@/components/jiggicons";
+import { Binoculars, PlugConnected, BookOpen, ChevronRight, Dismiss, Gauge, Grid, Home, CalendarClock, DataBarVertical, MailInbox, MailMultiple, News, PanelLeft, PanelLeftContract, People, Radar, Send, Settings, Target } from "@/components/jiggicons";
 import type { JiggiconAnimate, JiggiconVariant } from "jiggicons-react";
 
 // ── MobileNavContext ──────────────────────────────────────────────────────────
@@ -62,7 +61,7 @@ type NavItem = {
   icon: NavIcon;
   accent?: boolean;
   /** Drawer section the item is listed under. */
-  section: "workspace" | "agent" | "system";
+  section: "workspace" | "outreach" | "agent" | "system";
 };
 
 // The agent is Scalar; render the brand logo as its nav icon.
@@ -74,15 +73,23 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Radar", href: "/radar", icon: Radar, section: "workspace" },
   { label: "CRM", href: "/crm", icon: People, section: "workspace" },
   { label: "Field", href: "/field", icon: Target, section: "workspace" },
+  { label: "Outbox", href: "/outbox", icon: Send, section: "outreach" },
+  { label: "Conversations", href: "/inbox", icon: MailInbox, section: "outreach" },
+  { label: "Campaigns", href: "/campaigns", icon: MailMultiple, section: "outreach" },
+  { label: "Inbound", href: "/inbound", icon: News, section: "outreach" },
+  { label: "Calendar", href: "/calendar", icon: CalendarClock, section: "outreach" },
+  { label: "Numbers", href: "/numbers", icon: DataBarVertical, section: "outreach" },
   { label: "Autopilot", href: "/autopilot", icon: Gauge, section: "workspace" },
   { label: "Insights", href: "/insights", icon: DataBarVertical, section: "workspace" },
   { label: "Scalar", href: "/agent", icon: ScalarLogoIcon, section: "agent" },
   { label: "Context", href: "/product-context", icon: BookOpen, section: "agent" },
+  { label: "Connect", href: "/connect", icon: PlugConnected, section: "agent" },
   { label: "Settings", href: "/settings", icon: Settings, section: "system" },
 ];
 
 const NAV_SECTIONS: { key: NavItem["section"]; label: string | null }[] = [
   { key: "workspace", label: "Workspace" },
+  { key: "outreach", label: "Outreach" },
   { key: "agent", label: "Agent" },
 ];
 
@@ -140,6 +147,42 @@ const LAUNCHPAD_TILES: Tile[] = [
       "Customer segments + agentic pipelines. Build a segment from a prompt, then work the deals.",
   },
   {
+    label: "Outbox",
+    href: "/outbox",
+    description:
+      "Every email Scalar would send, waiting for your call. Approve, edit, or reject.",
+  },
+  {
+    label: "Conversations",
+    href: "/inbox",
+    description:
+      "Replies, what Scalar read in them, and which ones need you.",
+  },
+  {
+    label: "Campaigns",
+    href: "/campaigns",
+    description:
+      "Short sequences Scalar writes for the people you pick, stopped the moment someone replies.",
+  },
+  {
+    label: "Inbound",
+    href: "/inbound",
+    description:
+      "Form leads, texts, mentions and social drafts, each waiting on your call.",
+  },
+  {
+    label: "Calendar",
+    href: "/calendar",
+    description:
+      "Meetings, and the emails scheduled to go out around them.",
+  },
+  {
+    label: "Numbers",
+    href: "/numbers",
+    description:
+      "What was found, emailed, answered and booked, by campaign and by inbox.",
+  },
+  {
     label: "Autopilot",
     href: "/autopilot",
     description:
@@ -170,10 +213,17 @@ const VIEW_SUBTITLES: Record<string, string> = {
   "/field": "Segments from a prompt, worked as pipelines",
   "/autopilot": "A budget you approve once, run on a schedule",
   "/insights": "Pipeline, revenue and signals over time",
+  "/outbox": "Every email Scalar would send, waiting for your call",
+  "/inbox": "Replies, what Scalar read in them, and what needs you",
+  "/campaigns": "Short sequences Scalar writes for the people you pick",
+  "/inbound": "Form leads, texts, mentions and social drafts waiting on you",
+  "/calendar": "Meetings and the sends waiting for their time",
+  "/numbers": "What was found, sent, answered and booked",
   "/agent": "Talk to Scalar",
   "/product-context": "What you sell, read before every action",
   "/skills": "Playbooks for operating Scalar",
-  "/settings": "Your account, agent access and connections",
+  "/settings": "Your account, sending, agent access and connections",
+  "/connect": "Point your agent at Scalar and watch its first call land",
 };
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -188,6 +238,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   new: "New",
   map: "Map",
   entity: "Company",
+  cohorts: "Cohorts",
 };
 
 /** Breadcrumb for the page top bar: the owning nav item plus one sub-level. */
@@ -208,6 +259,7 @@ function useBreadcrumb(pathname: string) {
     if (rest.includes("new")) leaf = named.join(" / ") || "New";
     else if (rest[0] === "entity") leaf = "Company";
     else if (rest[0] === "map") leaf = "Map";
+    else if (rest[0] === "cohorts") leaf = "Cohorts";
     else leaf = "Record";
   }
   return { root, leaf };
@@ -257,7 +309,6 @@ function Sidebar({
   return (
     <>
       {/* The ASCII signature, a whisper behind the sidebar. */}
-      <AsciiField className="pointer-events-none absolute inset-0 -z-0 size-full opacity-[0.14] dark:opacity-30" />
 
       {/* ── Head: aligned with the card's view header ── */}
       <div className="side-head group/ws relative">

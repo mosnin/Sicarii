@@ -26,6 +26,8 @@ import { FieldWithProvenance } from "@/components/dashboard/provenance-pill";
 import { VerifiedStrip } from "@/components/dashboard/verified-strip";
 import { AgentFace } from "@/components/agent-orb/agent-face";
 import { agentOrbSeed } from "@/lib/agent-actor";
+import { readGuess } from "@/lib/prospecting/email-status";
+import { ComplianceLine, ContactEmailStatus } from "@/components/prospecting/contact-prospecting";
 
 export default async function ContactDetailPage({
   params,
@@ -275,6 +277,21 @@ export default async function ContactDetailPage({
                   <p className="whitespace-pre-wrap text-sm text-foreground">{contact.notes}</p>
                 </div>
               )}
+            </div>
+          </Panel>
+          {/* Prospecting: deliverability of the address and the cold email legal check. */}
+          <Panel title="Email and compliance">
+            <div className="space-y-3">
+              <ContactEmailStatus
+                contactId={contact.id}
+                email={contact.email}
+                emailStatus={contact.emailStatus}
+                guess={contact.email ? null : (readGuess(contact.enrichment)?.address ?? null)}
+                checkedAt={contact.emailCheckedAt ? contact.emailCheckedAt.toISOString() : null}
+              />
+              <div className="border-t border-border pt-3">
+                <ComplianceLine contactId={contact.id} />
+              </div>
             </div>
           </Panel>
         </FloatIn>

@@ -61,6 +61,17 @@ exponential growth into a plateau.
   only on name AND company match; everything else is a candidate for review.
   Null over wrong, on every enrichment path. _(Cards 0003, 0008)_
 
+- **Agents draft, people decide, and the fence is the transport.** Every action that
+  sends, spends unasked, or loosens a guard (approve, send, resume, autopilot on,
+  activate, undo opt-out, confirm signals, settings) is a human-session REST route,
+  never an MCP tool; stopping is always open to agents; a kill switch refuses and
+  logs every agent call. _(Cards 0010, 0012, 0020)_
+- **Deterministic first, model last.** Opt-outs, bounces, auto-replies, escalation,
+  form leads, the pre-send gate and style rules are code; a model only sees what the
+  rules could not decide, fenced as untrusted. _(Card 0020)_
+- **Feature references under copyleft are read for behaviour, built clean-room.**
+  Sellbird (AGPL) and Linki: behaviour from docs, our own code and wording. _(Card 0020)_
+
 ## Open debts (owed to reality)
 
 > Gates currently standing at REASONED, waiting on evidence.

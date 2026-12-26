@@ -25,7 +25,9 @@ export async function GET(request: NextRequest) {
     key: runtime.flowKey,
     redirectTo,
   });
-  const res = NextResponse.redirect(url, { status: 303 });
+  const target = new URL(url);
+  if (searchParams.get("switch") === "1") target.searchParams.set("prompt", "select_account");
+  const res = NextResponse.redirect(target, { status: 303 });
   res.cookies.set(FLOW_COOKIE, flowToken, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

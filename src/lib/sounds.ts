@@ -1,7 +1,7 @@
 /**
  * The person's Sounds preference: whether Jiggicons play their sound on the
  * moments that earn one (send, approve, copy, confirm a delete, run the
- * agent). On by default. Kept in this browser next to the theme and the
+ * agent). Off by default. Kept in this browser next to the theme and the
  * sidebar state, and applied to the runtime through setVolume, so off is
  * silent everywhere at once.
  */
@@ -11,12 +11,12 @@ import type { JiggiconComponent } from "jiggicons-react";
 export const SOUNDS_KEY = "scalar-sounds";
 const CHANGED = "scalar-sounds-change";
 
-/** True unless the person turned sounds off in this browser. */
+/** True when the person enabled sounds in this browser. */
 export function soundsOn(): boolean {
   try {
-    return localStorage.getItem(SOUNDS_KEY) !== "off";
+    return localStorage.getItem(SOUNDS_KEY) === "on";
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -52,7 +52,10 @@ export function subscribeSounds(callback: () => void): () => void {
  * stays on its own trigger; this is only the sound, and it is silent when the
  * person turned Sounds off (setVolume(0)) or the icon is a keyless placeholder.
  */
+let lastPlayed = -Infinity;
 export function playIconSound(icon: JiggiconComponent): void {
+  if (typeof window === "undefined" || !soundsOn() || window.matchMedia("(prefers-reduced-motion: reduce)").matches || performance.now() - lastPlayed < 1000) return;
+  lastPlayed = performance.now();
   const data = (icon as { icon?: JiggiconData }).icon;
   if (data) void playSound(data).catch(() => {});
 }

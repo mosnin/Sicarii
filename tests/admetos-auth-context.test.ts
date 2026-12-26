@@ -105,15 +105,13 @@ describe("getAuthContext with Admetos off", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it("ignores an Admetos cookie and asks Clerk, as before", async () => {
+  it("fails closed even when a legacy session exists", async () => {
     vi.stubEnv("ADMETOS_ISSUER", ISSUER);
     vi.stubEnv("ADMETOS_CLIENT_ID", CLIENT_ID);
     vi.stubEnv("ADMETOS_CLIENT_SECRET", CLIENT_SECRET);
     await signedIn();
     vi.stubEnv("ADMETOS_CLIENT_SECRET", "");
-    db.addUser({ clerkId: "user_clerk", email: "clerk@example.com" });
-    const ctx = await getAuthContext();
-    expect(clerkAuth).toHaveBeenCalledOnce();
-    expect(ctx.actor.clerkId).toBe("user_clerk");
+    await expect(getAuthContext()).rejects.toMatchObject({status:401});
+    expect(clerkAuth).not.toHaveBeenCalled();
   });
 });

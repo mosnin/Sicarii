@@ -39,7 +39,8 @@ export default function ContactPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 1000));
+    const body = [form.message, "", form.name, form.company, form.email].join("\n");
+    window.location.href = "mailto:hello@tryscalar.xyz?subject=" + encodeURIComponent(form.topic || "Scalar inquiry") + "&body=" + encodeURIComponent(body);
     setLoading(false);
     setSubmitted(true);
   };
@@ -89,9 +90,9 @@ export default function ContactPage() {
                         <span className="inline-flex items-center gap-1.5 rounded-lg bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
                           Sent
                         </span>
-                        <h3 className="mt-4 text-xl font-semibold text-foreground">Message sent</h3>
+                        <h3 className="mt-4 text-xl font-semibold text-foreground">Finish in your email app</h3>
                         <p className="mt-2 text-muted-foreground">
-                          Thanks for reaching out. We will reply within a day.
+                          Send the draft to hello@tryscalar.xyz. If no app opened, copy your message and email us directly.
                         </p>
                         <Button
                           variant="outline"
@@ -178,7 +179,7 @@ export default function ContactPage() {
                           ) : (
                             <Send className="mr-2 size-4" />
                           )}
-                          Send message
+                          Open email draft
                         </Button>
                         <p className="text-center text-xs text-muted-foreground">
                           No spam. We reply within a day on business days.

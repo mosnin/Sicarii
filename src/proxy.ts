@@ -1,6 +1,6 @@
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse, type NextRequest } from "next/server";
-import type { NextFetchEvent } from "next/server";
+
 import { admetosConfig } from "@/lib/admetos/config";
 import { deriveKey, readSessionToken, SESSION_COOKIE } from "@/lib/admetos/session";
 
@@ -24,6 +24,9 @@ const isPublicRoute = createRouteMatcher([
   "/dpa(.*)",
   "/refund-policy(.*)",
   "/api/webhooks(.*)",
+  // Recipients unsubscribing from a cold email have no Scalar session; the
+  // link carries a signed token (src/lib/outreach/footer.ts).
+  "/api/outreach/unsubscribe(.*)",
   "/api/inngest(.*)",
   // Operator endpoints authenticate themselves with the CRON_SECRET bearer.
   "/api/cron(.*)",
@@ -37,7 +40,7 @@ const isPublicRoute = createRouteMatcher([
   // sends signed-out visitors to /sign-in itself, keeping its query intact so
   // they come back to the same authorization request.
   "/oauth(.*)",
-  // x402 payment endpoints resolve the user from an API key or Clerk session
+  // x402 payment endpoints resolve the user from an API key or Admetos session
   // themselves, and the payment proof is the X-PAYMENT header.
   "/api/x402(.*)",
   "/.well-known(.*)",
@@ -46,7 +49,7 @@ const isPublicRoute = createRouteMatcher([
   "/api/auth/admetos(.*)",
 ]);
 
-const clerkHandler = clerkMiddleware(async (auth, req) => {
+export async function proxy(req: NextRequest) {
   if (isPublicRoute(req)) return;
 
   // With Sign in with Admetos configured it is the only sign-in: a Clerk
@@ -66,15 +69,10 @@ const clerkHandler = clerkMiddleware(async (auth, req) => {
     return NextResponse.redirect(signIn);
   }
 
-  // Send signed-out users to /sign-in (instead of a 404). The redirect URL
-  // is hardcoded because the deployment's env vars are integration-managed.
-  await auth.protect({
-    unauthenticatedUrl: new URL("/sign-in", req.url).toString(),
-  });
-});
-
-export function proxy(request: NextRequest, event: NextFetchEvent) {
-  return clerkHandler(request, event);
+  if (req.nextUrl.pathname.startsWith("/api/")) {
+    return NextResponse.json({ error: "Admetos sign-in unavailable" }, { status: 503 });
+  }
+  return NextResponse.redirect(new URL("/sign-in", req.url));
 }
 
 export const config = {

@@ -19,7 +19,7 @@ import { formatMcpCheck, readToolsFromManifest, runMcpCheck, runMcpEvals } from 
 const live = vi.hoisted(() => ({ db: {} as object }));
 vi.mock("@/lib/prisma", () => ({ prisma: new Proxy({}, { get: (_t, key) => Reflect.get(live.db, key) }) }));
 
-const SITE = "https://tryscalar.xyz";
+const SITE = "https://www.tryscalar.xyz";
 const MCP_URL = `${SITE}/api/mcp/mcp`;
 const AUDIENCE = "urn:admetos:app:scalar";
 const SNAPSHOT = path.join(__dirname, "mcp-surface/scalar.json");
@@ -39,6 +39,8 @@ function withEmptyTables(base: Record<string, unknown>): object {
     $queryRaw: async () => [],
     aggregate: async () => ({ _sum: {}, _count: 0, _avg: {}, _max: {}, _min: {} }),
     groupBy: async () => [],
+    // Per-tenant settings rows (OutreachSettings) are created on first read.
+    upsert: async (args: { create?: object }) => ({ ...(args?.create ?? {}) }),
   };
   return new Proxy(base, { get: (t, key) => (key in t ? t[key as string] : typeof key !== "string" ? undefined : key.startsWith("$") ? empty[key as "$executeRaw" | "$queryRaw"] : empty) });
 }
@@ -155,6 +157,16 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
         get_opportunity_committee: { entryId: "missing" },
         pipeline_forecast: { pipelineId: "pipe_none" },
         pipeline_metrics: { pipelineId: "pipe_none" },
+        get_outbound_email: { id: "out_none" },
+        review_email: { contactId, subject: "Quick question", body: "Saw your new location opening. Want a hand with bookings?" },
+        get_conversation: { contactId },
+        get_campaign: { id: "camp_none" },
+        lint_email: { subject: "Quick question", body: "Saw your new location opening. Want a hand with bookings?" },
+        get_playbook: { id: "observation-question" },
+        estimate_discovery: { kind: "find_companies", count: 10 },
+        consent_check: { phone: "+15555550100" },
+        get_entity_signals: { entityId },
+        compliance_check: { contactId },
       },
       toolErrorsExpected: {
         get_swarm_run: "the workspace has no swarm runs",
@@ -164,6 +176,8 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
         get_opportunity_committee: "the workspace has no opportunities",
         pipeline_forecast: "the workspace has no pipelines",
         pipeline_metrics: "the workspace has no pipelines",
+        get_outbound_email: "the workspace has no outbound email",
+        get_campaign: "the workspace has no campaigns",
       },
       snapshot: { path: SNAPSHOT },
       auth: {

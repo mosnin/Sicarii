@@ -21,7 +21,7 @@
 import { createHash } from "node:crypto";
 
 export const SCALAR_APP_ID = "scalar";
-const ORIGIN = "https://tryscalar.xyz";
+const ORIGIN = "https://www.tryscalar.xyz";
 
 /** UNIVERSAL_KINDS in the contract. */
 export const UNIVERSAL_KINDS = [

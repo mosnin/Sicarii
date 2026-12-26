@@ -104,7 +104,7 @@ export function runEnvDoctor(env: Env = process.env): DoctorReport {
           "Clerk auth",
           ["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "CLERK_SECRET_KEY"],
           env,
-          "Required for sign-in/sign-up and every protected route."
+          "Legacy account migration only. Cannot establish a session."
         ),
         optionalKey(
           "Clerk webhook",
@@ -116,7 +116,7 @@ export function runEnvDoctor(env: Env = process.env): DoctorReport {
           "Sign in with Admetos",
           ["ADMETOS_ISSUER", "ADMETOS_CLIENT_ID", "ADMETOS_CLIENT_SECRET"],
           env,
-          "Optional. All three set makes Admetos the only sign-in (docs/admetos.md); partial means it stays off."
+          "Required for human sign-in and workspace switching. Missing configuration closes the dashboard."
         ),
       ],
     },

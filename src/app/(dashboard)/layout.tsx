@@ -2,9 +2,7 @@ import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { AgentIsland } from "@/components/dashboard/agent-island";
 import { NoticeStack, type Notice } from "@/components/dashboard/notice-stack";
 import { planFor } from "@/lib/credits";
-import { PostSignInPreloader } from "@/components/preloader/PostSignInPreloader";
-import { PRELOADER_FLAG } from "@/components/preloader/flag";
-import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { getAuthContextOrNull } from "@/lib/auth-utils";
 import { isAdmetosEnabled } from "@/lib/admetos/config";
 import { workspaceDisplayName } from "@/lib/workspace";
@@ -18,7 +16,8 @@ export default async function DashboardLayout({
   children: React.ReactNode;
 }) {
   const ctx = await getAuthContextOrNull();
-  const user = ctx?.account ?? null;
+  if (!ctx) redirect("/sign-in");
+  const user = ctx.account;
   const admetos =
     ctx && isAdmetosEnabled() ? { workspaceName: workspaceDisplayName(ctx.account) } : null;
   const isStaff = user?.role === "admin" || user?.role === "team";
@@ -62,9 +61,6 @@ export default async function DashboardLayout({
     });
   }
 
-  // Once per sign-in (the flag is set where sign-in completes, see flag.ts).
-  const playPreloader = (await cookies()).get(PRELOADER_FLAG)?.value === "1";
-
   return (
     <DashboardShell
       isStaff={isStaff}
@@ -81,13 +77,6 @@ export default async function DashboardLayout({
     >
       {children}
       <NoticeStack notices={notices} />
-      <PostSignInPreloader
-        play={playPreloader}
-        logoSrc="/logo-icon-light.png"
-        admetosMarkSrc="/admetos-mark-96.png"
-        productName="Scalar"
-        colors={["var(--primary)", "var(--chart-1)", "var(--primary-ink)"]}
-      />
     </DashboardShell>
   );
 }

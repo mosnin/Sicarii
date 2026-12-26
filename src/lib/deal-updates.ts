@@ -1,3 +1,4 @@
+import { emitStageChanged } from "@/lib/channels/stage-events";
 import { prisma } from "@/lib/prisma";
 import { queueDealEvent, withEvents } from "@/lib/admetos/outbox";
 import { OpError } from "@/lib/op-error";
@@ -45,7 +46,7 @@ export async function updatePipelineEntry(
 
   // Compare the version we read inside the transaction. A racing edit
   // must be retried against its new state, never silently overwritten.
-  const { updated } = await withEvents(
+  const { before, updated } = await withEvents(
     async (tx) => {
       const before = await tx.pipelineEntry.findFirst({
         where: { id: entryId, userId, pipelineId },
@@ -74,5 +75,6 @@ export async function updatePipelineEntry(
     },
     prisma,
   );
+  if (patch.stage && before.stage !== patch.stage) await emitStageChanged(userId, { id: entryId, pipelineId, contactId: updated.contactId, stage: patch.stage, previousStage: before.stage });
   return updated;
 }

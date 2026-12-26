@@ -1,15 +1,8 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import { OrganizationSwitcher, UserButton } from "@clerk/nextjs";
-import { ADMETOS_LOGOUT_PATH } from "@/lib/admetos/config";
 
-/**
- * The shell's account controls. With Clerk: its organization switcher and user
- * button, as before. With Sign in with Admetos: the workspace is the Admetos
- * org the person signed in to (switching orgs happens at Admetos), so it is a
- * label, and the user button is a plain sign-out.
- */
+import { ADMETOS_LOGOUT_PATH } from "@/lib/admetos/config";
 
 interface AdmetosAccount {
   workspaceName: string;
@@ -29,53 +22,19 @@ export function AccountControlsProvider({
 
 export function WorkspaceControl({ compact = false }: { compact?: boolean }) {
   const admetos = useContext(AdmetosAccountContext);
-  if (admetos) {
-    if (compact) return null;
-    return (
-      <p className="truncate px-1.5 py-1 text-sm font-medium text-foreground">{admetos.workspaceName}</p>
-    );
-  }
+  if (!admetos) return null;
   return (
-    <OrganizationSwitcher
-      afterSelectOrganizationUrl="/dashboard"
-      afterSelectPersonalUrl="/dashboard"
-      appearance={
-        compact
-          ? undefined
-          : {
-              elements: {
-                rootBox: "w-full",
-                organizationSwitcherTrigger:
-                  "w-full justify-between rounded-[4px] px-1.5 py-1 text-sm hover:bg-hover focus:shadow-none",
-              },
-            }
-      }
-    />
+    <a className="flex min-w-0 max-w-full items-center gap-2 rounded-[4px] px-1.5 py-1 text-sm font-medium hover:bg-hover" href="/api/auth/admetos/login?switch=1&redirect_url=%2Fdashboard" title="Switch Admetos workspace">
+      <span className="max-w-36 truncate">{compact ? "Switch" : admetos.workspaceName}</span>
+      {!compact && <span className="ml-auto text-xs text-fg-secondary">Switch</span>}
+    </a>
   );
 }
 
-export function AccountControl({ compact = false }: { compact?: boolean }) {
-  const admetos = useContext(AdmetosAccountContext);
-  if (admetos) {
-    return (
-      <form method="post" action={ADMETOS_LOGOUT_PATH}>
-        <button
-          type="submit"
-          className="h-7 rounded-[4px] px-1.5 text-sm text-fg-secondary transition-colors hover:bg-hover hover:text-foreground"
-        >
-          Sign out
-        </button>
-      </form>
-    );
-  }
-  return compact ? (
-    <UserButton />
-  ) : (
-    <UserButton
-      showName
-      appearance={{
-        elements: { userButtonBox: "flex-row-reverse gap-2 text-sm text-foreground", avatarBox: "h-5 w-5" },
-      }}
-    />
+export function AccountControl({compact = false}: {compact?: boolean}) {
+  return (
+    <form method="post" action={ADMETOS_LOGOUT_PATH}>
+      <button type="submit" className="h-7 rounded-[4px] px-1.5 text-sm text-fg-secondary hover:bg-hover hover:text-foreground">{compact ? "Exit" : "Sign out"}</button>
+    </form>
   );
 }

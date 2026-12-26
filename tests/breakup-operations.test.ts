@@ -293,39 +293,13 @@ describe("review queue tenant isolation", () => {
   });
 });
 
-describe("approveBreakupDraft (the owner path): SENT transition + logOutreach side effect", () => {
-  it("logs outreach (advancing lastContactedAt) and marks the draft SENT, never AUTO on its own", async () => {
-    // Allow the mutation path through for this one owner-path test.
-    vi.mocked(prisma.$transaction).mockImplementationOnce((arr: unknown) =>
-      Promise.all(arr as Promise<unknown>[]),
-    );
-    vi.mocked(prisma.contact.update).mockResolvedValueOnce({
-      id: CONTACT_ID,
-      status: "CONTACTED",
-      lastContactedAt: new Date(),
-    } as never);
-    vi.mocked(prisma.activity.create).mockResolvedValueOnce({ id: "a1" } as never);
-    vi.mocked(prisma.breakupDraft.update).mockResolvedValueOnce({
-      ...pendingDraft,
-      status: "SENT",
-      decidedAt: new Date(),
-    } as never);
-
-    const result = await approveBreakupDraft(OWNER, DRAFT_ID);
-
-    // logOutreach's side effect: the contact was touched via the transaction.
-    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(prisma.contact.update).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: CONTACT_ID } }),
-    );
-    expect(prisma.activity.create).toHaveBeenCalledTimes(1);
-
-    // The draft itself transitions PENDING -> SENT with a decidedAt stamp.
-    expect(prisma.breakupDraft.update).toHaveBeenCalledWith({
-      where: { id: DRAFT_ID },
-      data: { status: "SENT", decidedAt: expect.any(Date) },
-    });
-    expect(result.status).toBe("SENT");
+describe("approveBreakupDraft (the owner path)", () => {
+  it("leaves the draft pending and never claims delivery without a mailbox", async () => {
+    await expect(approveBreakupDraft(OWNER, DRAFT_ID)).rejects.toThrow(/active mailbox/);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.contact.update).not.toHaveBeenCalled();
+    expect(prisma.activity.create).not.toHaveBeenCalled();
+    expect(prisma.breakupDraft.update).not.toHaveBeenCalled();
   });
 });
 

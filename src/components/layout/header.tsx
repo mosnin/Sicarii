@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogoMark } from "@/components/brand/logo-mark";
 import { PageEdgeBlur } from "@/components/progressive-blur/page-edge-blur";
-import { UserButton, useAuth } from "@clerk/nextjs";
+
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
@@ -141,7 +141,13 @@ export function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [active, setActive] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
-  const { isSignedIn } = useAuth();
+  const [isSignedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/auth/admetos/status", {cache: "no-store", signal: controller.signal})
+      .then(res => setSignedIn(res.status === 204)).catch(() => {});
+    return () => controller.abort();
+  }, []);
   const pathname = usePathname();
   const reduce = useReducedMotion();
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -282,7 +288,7 @@ export function Header() {
                     >
                       Dashboard
                     </Link>
-                    <UserButton />
+
                   </>
                 )}
               </div>

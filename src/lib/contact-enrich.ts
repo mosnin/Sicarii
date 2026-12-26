@@ -149,6 +149,7 @@ export async function enrichContactField(
 
   let value: string | null = null;
   let via: string | undefined;
+  let emailStatus: "verified" | "unknown" | undefined;
   // Tracks whether a provider actually errored (rate-limited / out of credits /
   // down) vs simply returned no data, so we can tell the user the difference.
   let providerError = false;
@@ -203,7 +204,7 @@ export async function enrichContactField(
       if (isEmailWaterfallConfigured()) {
         try {
           const w = await findVerifiedEmail({ fullName: `${first} ${last}`, domain });
-          if (w && isEmail(w.email) && sameCompany(w.email.split("@")[1], domain)) { value = w.email; via = w.via; }
+          if (w && isEmail(w.email) && sameCompany(w.email.split("@")[1], domain)) { value = w.email; via = w.via; emailStatus = w.emailStatus; }
         } catch (e) { console.warn("[enrich] email waterfall failed", e); providerError = true; }
       }
       if (!value && isPipe0Configured()) {
@@ -259,6 +260,10 @@ export async function enrichContactField(
         where: { id: contactId },
         data: {
           [field]: value,
+          // Deliverability of a found email (Card 0020): "verified" only when
+          // the waterfall's verifier said so; every other finder is unknown
+          // until verified, and the send gate never sends to unknown.
+          ...(field === "email" ? { emailStatus: emailStatus ?? "unknown", emailCheckedAt: new Date() } : {}),
           ...(contact.status === "NEW" ? { status: "ENRICHED" } : {}),
         },
       }),

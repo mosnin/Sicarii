@@ -1,9 +1,7 @@
-import { auth, currentUser } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { User } from "@/generated/prisma/client";
 import { authenticateApiKey, bearerFromRequest } from "@/lib/api-auth";
-import { resolveWorkspace } from "@/lib/workspace";
 import { isAdmetosEnabled } from "@/lib/admetos/config";
 import { currentAdmetosSession } from "@/lib/admetos/server";
 import { admetosConfig } from "@/lib/admetos/config";
@@ -12,7 +10,7 @@ import { mayCall, resolveAdmetosBearer } from "@/lib/admetos/bearer";
 export type DbUser = User;
 
 /** The full auth context: the ACCOUNT queries scope to (personal row, or the
- *  workspace row when a Clerk org is the active context) plus the human ACTOR
+ *  workspace row when an Admetos org is the active context) plus the human ACTOR
  *  (always the personal row). account.id === actor.id in personal context. */
 export interface AuthContext {
   account: DbUser;
@@ -20,30 +18,6 @@ export interface AuthContext {
   /** Our role string in the active workspace ("admin" | "member"), or null in
    *  personal context. */
   workspaceRole: string | null;
-}
-
-// Provision-on-first-sight for the personal row (the app never hard-depends on
-// the Clerk webhook having fired).
-async function personalRow(clerkId: string): Promise<DbUser> {
-  const existing = await prisma.user.findUnique({ where: { clerkId } });
-  if (existing) return existing;
-  const clerk = await currentUser();
-  const email = clerk?.emailAddresses?.[0]?.emailAddress ?? "";
-  return prisma.user.upsert({
-    where: { clerkId },
-    update: {},
-    create: {
-      clerkId,
-      email,
-      firstName: clerk?.firstName ?? undefined,
-      lastName: clerk?.lastName ?? undefined,
-      imageUrl: clerk?.imageUrl ?? undefined,
-      // Match the Clerk webhook's new-user grant (free/200), not the schema
-      // defaults (beta/10000) which are only for migrated existing users.
-      plan: "free",
-      creditsRemaining: 200,
-    },
-  });
 }
 
 function unauthorized(): NextResponse {
@@ -74,28 +48,10 @@ async function admetosAuthContext(): Promise<AuthContext> {
   };
 }
 
-/**
- * The full auth context for the current session: the one place that decides
- * who the current user is. With Admetos configured it is the only sign-in and
- * a Clerk session is not consulted at all; otherwise Clerk, unchanged. Throws
- * a NextResponse 401 when signed out; callers catch `NextResponse` in their
- * error handler.
- */
+/** Admetos is the sole human sign-in. Missing configuration never opens a fallback. */
 export async function getAuthContext(): Promise<AuthContext> {
-  if (isAdmetosEnabled()) return admetosAuthContext();
-  const { userId: clerkId, orgId, orgRole } = await auth();
-  if (!clerkId) throw unauthorized();
-  const actor = await personalRow(clerkId);
-  if (!orgId) return { account: actor, actor, workspaceRole: null };
-
-  // Team context: scope to the workspace account row. Clerk only sets orgId
-  // for orgs the user belongs to, so this is safe to provision from.
-  const workspace = await resolveWorkspace({ orgId, actor, orgRole });
-  return {
-    account: workspace,
-    actor,
-    workspaceRole: orgRole === "org:admin" || orgRole === "admin" ? "admin" : "member",
-  };
+  if (!isAdmetosEnabled()) throw unauthorized();
+  return admetosAuthContext();
 }
 
 /** getAuthContext, with "signed out" as null instead of a thrown 401. */

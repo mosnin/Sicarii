@@ -517,7 +517,7 @@ describe("the outbox", () => {
 
 describe("subscriptions", () => {
   const CONSUMER: ConsumerConfig = { ...CFG, secretKey: Buffer.alloc(32, 5) };
-  const ENDPOINT = "https://tryscalar.xyz/api/webhooks/admetos";
+  const ENDPOINT = "https://www.tryscalar.xyz/api/webhooks/admetos";
   const SUBS = CONSUMED_EVENT_TYPES.map((_, i) => `sub_${i + 1}`);
 
   function remoteBus(initial: { id: string; filter: string; endpoint: string }[]) {

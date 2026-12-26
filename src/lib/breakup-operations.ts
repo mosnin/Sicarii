@@ -19,8 +19,9 @@ import { z } from "zod";
 import { checkOutreach, eligibleContacts, outreachHistory } from "@/lib/outreach-permissions";
 import { prisma } from "@/lib/prisma";
 import { Prisma, type BreakupDraftStatus, type ContactStatus, type ConversationStatus } from "@/generated/prisma/client";
-import { OpError, logOutreach, clampListLimit } from "@/lib/crm-operations";
+import { OpError, clampListLimit } from "@/lib/crm-operations";
 import { ensureCredits, spendCredits } from "@/lib/credits";
+import { isSecretBoxConfigured } from "@/lib/outreach/secret-box";
 
 const MODEL = process.env.OPENAI_BREAKUP_MODEL ?? "gpt-5-mini";
 
@@ -351,33 +352,45 @@ export async function updateBreakupDraft(
  *  a Clerk session - never an agent API key), so a prompt-injected agent can
  *  never approve, and thereby send, its own drafts.
  *
- *  AgentMail (src/lib/agentmail.ts) exposes no send capability today - it is
- *  read-only (getThreadsForContact). So approval always takes the honest
- *  fallback: mark the draft SENT and logOutreach (channel email) so the
- *  contact's pipeline state (status, lastContactedAt) advances for real. Once
- *  a live AgentMail send capability exists, this is the one seam to change:
- *  attempt the live send first, and only fall back to the logOutreach path on
- *  failure or when no send capability is configured. */
+ *  Queue only. Delivery is recorded by the provider path. */
 export async function approveBreakupDraft(userId: string, id: string) {
   const draft = await getOwnedDraft(userId, id);
   if (draft.status !== "PENDING") throw new OpError("This draft has already been decided", 409);
 
   await assertContactOwned(userId, draft.contactId);
   await checkOutreach(draft.contactId);
+  // With a connected inbox (Card 0020), approval queues a real send: an
+  // OutboundEmail (kind BREAKUP, already human-APPROVED) that the send engine
+  // gates and delivers. The draft becomes APPROVED; the CRM is updated when
+  // the email actually goes out. Without an inbox the draft remains pending.
+  if (isSecretBoxConfigured()) {
+    const contact = await prisma.contact.findUnique({ where: { id: draft.contactId }, select: { email: true } });
+    const inbox = contact?.email
+      ? await prisma.mailbox.findFirst({ where: { userId, status: "ACTIVE" }, select: { id: true } })
+      : null;
+    if (contact?.email && inbox) {
+      const [, updated] = await prisma.$transaction([
+        prisma.outboundEmail.create({
+          data: {
+            userId,
+            contactId: draft.contactId,
+            kind: "BREAKUP",
+            status: "APPROVED",
+            toAddr: contact.email.trim().toLowerCase(),
+            subject: draft.subject,
+            body: draft.body,
+            approvedBy: userId,
+            approvedAt: new Date(),
+            createdBy: "scalar",
+          },
+        }),
+        prisma.breakupDraft.update({ where: { id, userId, status: "PENDING" }, data: { status: "APPROVED", decidedAt: new Date() } }),
+      ]);
+      return updated;
+    }
+  }
 
-  // Owed to reality: no AgentMail send capability exists yet (see comment
-  // above) - mark it ready and log the outreach honestly rather than
-  // pretending it was delivered.
-  await logOutreach(userId, {
-    contactId: draft.contactId,
-    summary: `Breakup email sent: "${draft.subject}"`,
-    channel: "email",
-  });
-
-  return prisma.breakupDraft.update({
-    where: { id },
-    data: { status: "SENT", decidedAt: new Date() },
-  });
+  throw new OpError("Connect an active mailbox and verify a recipient before approval.", 409);
 }
 
 /** Dismiss a pending draft: human-session-gated ONLY, same reasoning as
