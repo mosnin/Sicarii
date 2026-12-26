@@ -29,8 +29,9 @@ import { ACCOUNTS_SIGNING_KEY_RETIRED, MEMBER_EVENT_TYPES } from "./members";
 import { OBJECT_URN_PATTERN } from "./objects";
 
 export const TELLME_RESPONSE_SUBMITTED = "com.admetos.tellme.response.submitted";
+export const GLOVE_ACTIVITY = "com.admetos.glove.crm.activity";
 /** What Scalar subscribes to, one subscription per type. */
-export const CONSUMED_EVENT_TYPES = [TELLME_RESPONSE_SUBMITTED, ...MEMBER_EVENT_TYPES, ACCOUNTS_SIGNING_KEY_RETIRED] as const;
+export const CONSUMED_EVENT_TYPES = [TELLME_RESPONSE_SUBMITTED, ...MEMBER_EVENT_TYPES, ACCOUNTS_SIGNING_KEY_RETIRED, GLOVE_ACTIVITY] as const;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

@@ -775,6 +775,10 @@
       {
         "filter": "com.admetos.accounts.signing_key.retired",
         "endpoint": "https://www.tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.glove.crm.activity",
+        "endpoint": "https://www.tryscalar.xyz/api/webhooks/admetos"
       }
     ]
   },

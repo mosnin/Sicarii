@@ -239,6 +239,45 @@ There is no CSV import in Scalar (only CSV export), so it has no event to send.
 Autopilot runs create companies and spend on enrichment, not contacts; a
 company is not an event Scalar publishes.
 
+## Glove demos and CRM continuity
+
+Glove workspace administrators can connect the two products through their
+Admetos organization. Scalar retains ownership of the contact, opportunity,
+pipeline, research budget and outreach policy. Glove owns the demo room,
+presenter and call consent. There is no shared database credential.
+
+Scalar subscribes to `com.admetos.glove.crm.activity` in addition to the
+lifecycle and TellMe subscriptions below. The signed delivery must name the
+active workspace and the exact subscription filter. The source is
+`adm://glove`, the purpose is `crm_continuity_v1`, and the subject is a
+Glove prospect or demo URN. Ordinary demo and prospect events are ignored.
+
+* A reviewed prospect with a complete work identity can create a contact.
+  An automatic link requires an existing contact. Scalar normalizes name,
+  company and work address, checks the organization-bound digest, and
+  refuses ambiguous or contradictory records. Existing profile fields,
+  opportunity status and campaign membership are preserved.
+* Contact creation or linking queues a Scalar contact event with the
+  Glove prospect reference and the cause of the change. A signed retry
+  cannot create another contact.
+* A linked booking, schedule change, cancellation or completed demo
+  contributes a note to the matching contact. The note contains only the
+  event and scheduled start. A newer source revision takes precedence
+  over a delayed booking event. The original Glove demo is a typed link.
+* No CRM event enrolls a contact in a campaign, grants phone consent,
+  schedules outreach, or contains phone numbers, meeting credentials,
+  recordings, transcripts or private notes.
+
+The delivery handler takes a shared lock on the active workspace inside a
+serializable transaction. Removal and delivery cannot pass each other
+between authorization and commit. Receipts, links, contact writes, notes
+and any contact outbox entry share that transaction.
+
+Run `pnpm exec vitest run tests/admetos-glove.test.ts`. A two-repository
+integration exercise lives in Glove at `scripts/simulations/scalar.mjs`.
+It uses an isolated PostgreSQL socket, a disposable database named
+`glove_test` with this repository's SQL schema, and synthetic records.
+
 ## Consuming TellMe responses
 
 With `ADMETOS_WEBHOOK_SECRET_KEY` (32 bytes, base64) also set, Scalar
@@ -247,7 +286,7 @@ subscribes to `com.admetos.tellme.response.submitted`, Accounts'
 `installation.removed`, `organization.deleted` and `agent.revoked`, and
 Govern's `agent.status_changed` and `agent.deleted`, and Accounts'
 `signing_key.retired` (below) for every mapped org. The manifest's
-`events.subscribes` declares the ten (the bus grants a
+`events.subscribes` declares all filters, including Glove (the bus grants a
 subscription only for a type it names), and the subscriptions themselves are
 created through the bus API (`events:subscribe`): `ensure-admetos-subscriptions` runs daily, keeps a subscription
 whose secret it holds, deletes any it cannot verify, and seals the signing

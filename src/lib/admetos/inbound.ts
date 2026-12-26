@@ -14,7 +14,8 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 
 import { checkSignature, MAX_BODY_BYTES, openSecret, parseEnvelope, secretAad, type ConsumerConfig } from "./bus";
-import { applyInboundEvent, CONSUMED_EVENT_TYPES } from "./intake";
+import { applyGloveActivity } from "./glove";
+import { applyInboundEvent, CONSUMED_EVENT_TYPES, GLOVE_ACTIVITY } from "./intake";
 import { applyMemberEvent, isMemberEvent, readRetiredKey } from "./members";
 import { retireSigningKey } from "./tokens";
 
@@ -57,6 +58,10 @@ export async function receiveDelivery(
   // person's membership version, so a later, older sign-in cannot undo it.
   if ((!workspace || workspace.endedAt) && !isMemberEvent(envelope.type)) return { status: 200, result: "ignored" };
 
+  if (envelope.type === GLOVE_ACTIVITY && workspace) {
+    const result = await applyGloveActivity(db, cfg, envelope, workspace.workspaceId);
+    return { status: 200, result };
+  }
   const result = isMemberEvent(envelope.type)
     ? await applyMemberEvent(db, cfg.issuer, envelope, workspace?.workspaceId ?? null)
     : await applyInboundEvent(db, cfg, envelope, workspace!.workspaceId);
