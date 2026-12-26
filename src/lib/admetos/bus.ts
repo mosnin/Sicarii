@@ -15,7 +15,8 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { publishVerdict } from "./delivery";
-import { TRACEPARENT_HEADER, traceHeaders, traceIdOf, withTraceparent } from "./trace";
+import { TRACEPARENT_HEADER, currentTraceparent, traceIdOf } from "./trace";
+import { observed } from "./observability";
 
 /** EVENTS_AUDIENCE in @admetos/contracts. */
 export const EVENTS_AUDIENCE = "urn:admetos:events";
@@ -119,21 +120,26 @@ export interface BusDeps {
 }
 
 /**
- * Every call to Admetos: a deadline, a traceparent (a child span of the current
- * work) unless the caller set one, and one log line naming the trace, so a
- * failure here can be found on the Admetos side.
+ * Propagate the actual client span. Use a closed service label so neither
+ * URL paths nor thrown provider text can leak into the logs.
  */
-export async function timedFetch(doFetch: typeof fetch, url: string, init: RequestInit, timeoutMs = TIMEOUT_MS): Promise<Response> {
-  const headers = { ...traceHeaders(), ...((init.headers as Record<string, string> | undefined) ?? {}) };
-  const line = `[admetos] ${init.method ?? "GET"} ${new URL(url).pathname} trace=${traceIdOf(headers[TRACEPARENT_HEADER])}`;
-  try {
-    const res = await doFetch(url, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) });
-    (res.ok ? console.info : console.warn)(`${line} -> ${res.status}`);
-    return res;
-  } catch (err) {
-    console.warn(`${line} -> ${describe(err)}`);
-    throw err;
-  }
+export async function timedFetch(
+  doFetch: typeof fetch, url: string, init: RequestInit, timeoutMs = TIMEOUT_MS,
+  service: "events" | "accounts" | "research" = "events",
+): Promise<Response> {
+  return observed("scalar.integrations." + service, async () => {
+    const parent = currentTraceparent()!;
+    const headers = { ...((init.headers as Record<string, string> | undefined) ?? {}), [TRACEPARENT_HEADER]: parent };
+    const line = `[admetos] ${service} trace=${traceIdOf(parent)}`;
+    try {
+      const res = await doFetch(url, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) });
+      (res.ok ? console.info : console.warn)(`${line} -> ${res.status}`);
+      return res;
+    } catch (err) {
+      console.warn(`${line} -> unavailable`);
+      throw err;
+    }
+  }, currentTraceparent(), 3);
 }
 
 const transient = (status: number) => status === 429 || status >= 500;
@@ -187,7 +193,7 @@ export async function machineToken(
         authorization: `Basic ${Buffer.from(`${enc(cfg.clientId)}:${enc(cfg.clientSecret)}`).toString("base64")}`,
       },
       body: new URLSearchParams({ grant_type: "client_credentials", org: orgId, resource, scope }).toString(),
-    });
+    }, TIMEOUT_MS, "accounts");
   } catch (err) {
     return { ok: false, outcome: { kind: "retry", reason: `token endpoint unreachable: ${describe(err)}` } };
   }
@@ -210,7 +216,7 @@ export async function machineToken(
  */
 export async function publish(envelope: { orgid: string; traceparent?: string }, cfg: BusConfig, deps: BusDeps): Promise<Outcome> {
   const attempt = () => publishOnce(envelope, cfg, deps);
-  return envelope.traceparent ? withTraceparent(envelope.traceparent, attempt) : attempt();
+  return observed("scalar.events.publish", attempt, envelope.traceparent ?? currentTraceparent(), 4);
 }
 
 async function publishOnce(envelope: { orgid: string; traceparent?: string }, cfg: BusConfig, deps: BusDeps): Promise<Outcome> {
@@ -310,6 +316,7 @@ export function checkSignature(
 
 /** The attributes Scalar reads. Unsigned input until checkSignature says ok. */
 export interface InboundEnvelope {
+  time?: string;
   id: string;
   type: string;
   orgid: string;
@@ -347,6 +354,7 @@ export function parseEnvelope(rawBody: string): InboundEnvelope | null {
     type,
     orgid,
     source: str(e.source) ?? undefined,
+    time: str(e.time) ?? undefined,
     subject: str(e.subject) ?? undefined,
     data,
     correlationid: str(e.correlationid) ?? undefined,

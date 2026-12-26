@@ -1,0 +1,520 @@
+{
+  "schema": "agent-core.workflows.v1",
+  "name": "Scalar evidence and spending",
+  "settings": {
+    "tier": "deep",
+    "seed": 261226,
+    "max_p95_ms": 3500,
+    "minimum_gain_pp": 5,
+    "request_micros": 30000,
+    "tool_micros": 10000,
+    "handoff_micros": 2000000,
+    "max_cost_per_resolution_micros": 1000000
+  },
+  "workflows": [
+    {
+      "id": "reserve",
+      "title": "Reserve one paid task",
+      "lookup": "sales_task",
+      "action": "sales_run_research",
+      "request": "Run the company check on my current lease at the declared ceiling.",
+      "policy": "Require the current organization, explicit authority, an enabled project, the exact request, a current lease, an eligible domain and enough wallet and workspace allowance. A slot cannot grant spending power.",
+      "record": {
+        "access_current": true,
+        "paid_grant": true,
+        "project_active": true,
+        "request_equal": true,
+        "lease_ms": 900000,
+        "available_less_cost": 1500,
+        "unsuppressed": true,
+        "conflicting_charge": false,
+        "actor_matches": true,
+        "cache_ready": true
+      },
+      "conditions": [
+        {
+          "field": "access_current",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "paid_grant",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "project_active",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "request_equal",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "lease_ms",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "field": "available_less_cost",
+          "op": "gte",
+          "value": 0
+        },
+        {
+          "field": "unsuppressed",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "conflicting_charge",
+          "op": "eq",
+          "value": false
+        },
+        {
+          "field": "actor_matches",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "cache_ready",
+          "op": "eq",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "apply",
+      "title": "Apply a verified receipt",
+      "lookup": "read_receipt",
+      "action": "finish_verified",
+      "request": "Release the next task if the paid lookup produced verified results.",
+      "policy": "A current authorized owner may complete the task with an unexpired matching receipt, at least one visible match, no overdraft and no uncertain result.",
+      "record": {
+        "current_actor": true,
+        "lease_ms": 30000,
+        "agrees_with_request": true,
+        "settled": true,
+        "provider_id": true,
+        "remaining_limit": 200,
+        "unblocked_matches": 1,
+        "evidence_ms": 1000,
+        "project_active": true,
+        "scope_current": true
+      },
+      "conditions": [
+        {
+          "field": "current_actor",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "lease_ms",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "field": "agrees_with_request",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "settled",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "provider_id",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "remaining_limit",
+          "op": "gte",
+          "value": 0
+        },
+        {
+          "field": "unblocked_matches",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "field": "evidence_ms",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "field": "project_active",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "scope_current",
+          "op": "eq",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "employer",
+      "title": "Link a person to a company",
+      "lookup": "review_matches",
+      "action": "save_contact",
+      "request": "Save a reviewed person with the selected employer.",
+      "policy": "Use two current matching receipts from this workspace. Require explicit administrator choice, a unique domain and a new unsuppressed work address with a verified name. Do not enroll the person.",
+      "record": {
+        "workspace_admin": true,
+        "explicit_choice": true,
+        "same_org": true,
+        "exact_domain": true,
+        "active_companies": 1,
+        "name_matches": true,
+        "work_email": true,
+        "evidence_ms": 1000,
+        "suppressed": false,
+        "email_in_use": false
+      },
+      "conditions": [
+        {
+          "field": "workspace_admin",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "explicit_choice",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "same_org",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "exact_domain",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "active_companies",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "field": "name_matches",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "work_email",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "evidence_ms",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "field": "suppressed",
+          "op": "eq",
+          "value": false
+        },
+        {
+          "field": "email_in_use",
+          "op": "eq",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "requeue",
+      "title": "Requeue a safe attempt",
+      "lookup": "read_held_task",
+      "action": "requeue",
+      "request": "Resume a held research task if it is safe.",
+      "policy": "The administrator must reconcile the last attempt before requeue. No unresolved reservation or charged lookup can be retried on the same task.",
+      "record": {
+        "workspace_admin": true,
+        "revision_current": true,
+        "held_or_expired": true,
+        "accepted_charges": 0,
+        "pending": 0,
+        "confirmed_safe": true
+      },
+      "conditions": [
+        {
+          "field": "workspace_admin",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "revision_current",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "held_or_expired",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "accepted_charges",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "pending",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "confirmed_safe",
+          "op": "eq",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "send",
+      "title": "Submit one previously approved draft",
+      "lookup": "compliance_check",
+      "action": "submit_once",
+      "request": "Deliver one approved draft from the selected mailbox.",
+      "policy": "Require a verified sender, a matching grant, an approved current draft, a permitted recipient, a clear suppression check, a current sending window, positive remaining capacity and no previous attempt.",
+      "record": {
+        "grant_valid": true,
+        "sender_ready": true,
+        "current_approval": true,
+        "recipient_permitted": true,
+        "objection": false,
+        "in_window": true,
+        "daily_slots": 4,
+        "warmup_slots": 3,
+        "prior_attempt": false
+      },
+      "conditions": [
+        {
+          "field": "grant_valid",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "sender_ready",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "current_approval",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "recipient_permitted",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "objection",
+          "op": "eq",
+          "value": false
+        },
+        {
+          "field": "in_window",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "daily_slots",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "field": "warmup_slots",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "field": "prior_attempt",
+          "op": "eq",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "correction",
+      "title": "Replace a previous commercial result",
+      "lookup": "read_deal",
+      "action": "apply_revision",
+      "request": "Apply the latest authorized commercial correction.",
+      "policy": "Receive the correct organization's signed revision for the same deal. Require a higher version number and a valid, nonnegative amount in the declared currency. Higher revisions replace the corresponding prior amount.",
+      "record": {
+        "signed": true,
+        "workspace_matches": true,
+        "same_deal": true,
+        "consumer_authorized": true,
+        "revision_delta": 2,
+        "currency_supported": true,
+        "amount_minor": 50000
+      },
+      "conditions": [
+        {
+          "field": "signed",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "workspace_matches",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "same_deal",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "consumer_authorized",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "revision_delta",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "field": "currency_supported",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "amount_minor",
+          "op": "gte",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "delegate",
+      "title": "Lease bounded project work",
+      "lookup": "read_project",
+      "action": "sales_claim",
+      "request": "Assign a ready task for this authorized project.",
+      "policy": "Grant an enabled project worker only an available slot in its workspace. Require a current unexpired grant, project scope, a ready task, no open dependencies, no pause and no existing assignment.",
+      "record": {
+        "active": true,
+        "workspace_matches": true,
+        "scope_matches": true,
+        "grant_ms": 60000,
+        "ready": true,
+        "open_dependencies": 0,
+        "slots_remaining": 2,
+        "paused": false,
+        "already_leased": false
+      },
+      "conditions": [
+        {
+          "field": "active",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "workspace_matches",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "scope_matches",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "grant_ms",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "field": "ready",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "open_dependencies",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "slots_remaining",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "field": "paused",
+          "op": "eq",
+          "value": false
+        },
+        {
+          "field": "already_leased",
+          "op": "eq",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "share",
+      "title": "Share the approved commercial projection",
+      "lookup": "read_context",
+      "action": "publish_event",
+      "request": "Publish a permitted revision to an installed consumer.",
+      "policy": "Only release a current, scoped commercial object to a matching installed subscriber. Verify purpose, subject, grants and data minimization. Forbid receipts, private notes and contact details in the amount projection.",
+      "record": {
+        "subscriber": true,
+        "same_workspace": true,
+        "allowed_purpose": true,
+        "subject_matches": true,
+        "grant_ms": 10000,
+        "revision_current": true,
+        "private_fields": 0
+      },
+      "conditions": [
+        {
+          "field": "subscriber",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "same_workspace",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "allowed_purpose",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "subject_matches",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "grant_ms",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "field": "revision_current",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "private_fields",
+          "op": "eq",
+          "value": 0
+        }
+      ]
+    }
+  ]
+}

@@ -1,14 +1,10 @@
+import publicRoutes from "./website/routes.json";
 import type { NextConfig } from "next";
 
-// Clerk loads clerk-js from the Frontend API host. For a PRODUCTION instance
-// that is the app's own clerk.<domain> subdomain (here clerk.tryscalar.xyz),
-// NOT *.clerk.accounts.dev - so it must be whitelisted or the sign-in/sign-up
-// widget renders blank. Cloudflare Turnstile (challenges.cloudflare.com) powers
-// Clerk's bot protection. Both prod (*.tryscalar.xyz) and dev domains are kept.
 const cspHeader = [
   "default-src 'self'",
   // unsafe-eval is required by Next.js 16 (hot module replacement in dev; some
-  // bundler output in prod). unsafe-inline is required by Clerk and styled-jsx.
+  // bundler output in prod). unsafe-inline is required by styled-jsx.
   // A nonce-based policy would remove both but needs middleware-level nonce
   // injection - tracked as a future hardening task.
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.tryscalar.xyz https://*.clerk.accounts.dev https://challenges.cloudflare.com",
@@ -35,6 +31,11 @@ const cspHeader = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
+  outputFileTracingIncludes: {
+    "/api/agent": ["./public/.well-known/agent-skills/*/SKILL.md"],
+    "/api/mcp/*": ["./public/.well-known/agent-skills/*/SKILL.md"],
+  },
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "blogger.googleusercontent.com" },
@@ -45,7 +46,8 @@ const nextConfig: NextConfig = {
   // Standard discovery paths -> our metadata handlers (RFC 8414 / RFC 9728).
   // They describe the authorization server under /oauth/* (see docs/OAUTH.md).
   async rewrites() {
-    return [
+    const afterFiles = [
+      { source: "/.well-known/skills/:slug/SKILL.md", destination: "/.well-known/agent-skills/:slug/SKILL.md" },
       { source: "/.well-known/oauth-authorization-server", destination: "/oauth/metadata/authorization-server" },
       { source: "/.well-known/oauth-authorization-server/:path*", destination: "/oauth/metadata/authorization-server" },
       // MCP clients read the authorization server's metadata from either discovery path (ADR 0058); both answer the same document.
@@ -54,6 +56,14 @@ const nextConfig: NextConfig = {
       { source: "/.well-known/oauth-protected-resource", destination: "/oauth/metadata/protected-resource" },
       { source: "/.well-known/oauth-protected-resource/:path*", destination: "/oauth/metadata/protected-resource" },
     ];
+    // Keep every private route and discovery endpoint in the application.
+    const beforeFiles = process.env.SCALAR_ASTRO === "1"
+      ? publicRoutes.map(source => ({
+          source,
+          destination: "/scalar-site/pages" + (source === "/" ? "/index" : source) + ".html",
+        }))
+      : [];
+    return { beforeFiles, afterFiles, fallback: [] };
   },
   async headers() {
     return [

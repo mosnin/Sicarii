@@ -1,0 +1,444 @@
+.inline,
+.search {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.inline > :first-child:not(button) {
+  margin-right: auto;
+}
+.search {
+  margin: 8px 0 12px;
+}
+form.search input[type="search"] {
+  flex: 1 1 140px;
+  max-width: 260px;
+}
+.search a {
+  color: var(--fg-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.search button[aria-pressed="true"] {
+  border-color: var(--foreground);
+  background: var(--surface-2);
+}
+.composer {
+  padding-block: 8px 16px;
+  display: grid;
+  gap: 14px;
+  margin-bottom: 14px;
+  border-bottom: var(--edge);
+}
+.composer [role="tablist"] {
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.composer [role="tablist"] button[role="tab"] {
+  border: 0;
+  background: transparent;
+  white-space: nowrap;
+}
+.composer [role="tablist"] button[aria-selected="true"] {
+  color: var(--foreground);
+}
+.composer label,
+.operations form label:not(.check) {
+  display: grid;
+  color: var(--fg-secondary);
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+}
+.composer textarea {
+  resize: vertical;
+}
+.composer label :is(input, select, textarea) {
+  font-size: 13px;
+  width: 100%;
+}
+.inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(176px, 100%), 1fr));
+  gap: 10px;
+}
+.advanced summary {
+  width: fit-content;
+}
+.advanced[open] summary {
+  margin-bottom: 10px;
+}
+.advanced p,
+.note {
+  font-size: 12px;
+  margin-top: 8px;
+}
+.tasks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tasks li {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 96px minmax(120px, 1fr) 76px minmax(62px, 130px) 72px;
+  align-items: center;
+  padding: var(--row-space) 8px;
+  min-width: 0;
+}
+.tasks li + li {
+  border-top: var(--edge);
+}
+.tasks li:hover {
+  background: var(--surface);
+}
+.tasks li > button {
+  justify-self: end;
+}
+.tasks li > div,
+.compare > div {
+  min-width: 0;
+}
+.tasks li > span,
+.tasks p,
+.related span,
+.history span,
+.path span {
+  color: var(--fg-secondary);
+  font-size: 12px;
+}
+.tasks p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.tasks li > span[data-state="leased"] {
+  color: var(--primary-ink);
+}
+.tasks li > span[data-state="held"] {
+  color: var(--destructive);
+}
+:is(.tasks, .path, .related) button.textButton:not([role="switch"]) {
+  height: auto;
+  min-height: 24px;
+  display: block;
+  text-align: left;
+  color: var(--foreground);
+  background: transparent;
+  border: none;
+  padding: 0;
+  border-radius: 2px;
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:is(.tasks, .path, .related) button.textButton:not([role="switch"]):hover {
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.capacity {
+  border-bottom: var(--edge);
+  border-top: var(--edge);
+  padding: 16px 0;
+  margin-top: 14px;
+}
+.capacity h3,
+.record h3 {
+  font-size: 13px;
+  font-weight: 560;
+  margin-bottom: 7px;
+  color: var(--foreground);
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  padding: 15px 0;
+}
+.facts dt,
+.properties dt {
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+.facts dd {
+  font-weight: 550;
+  margin-top: 2px;
+}
+.compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin: 16px 0;
+}
+.compare table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.compare :is(td, th) {
+  text-align: right;
+  padding: 6px 5px;
+  border-bottom: var(--edge);
+  line-height: 18px;
+}
+.compare th {
+  font-weight: 500;
+}
+.compare th:first-child {
+  text-align: left;
+}
+.compare thead {
+  background: var(--surface);
+  color: var(--fg-secondary);
+}
+.compare td:last-child {
+  min-width: 66px;
+}
+.compare tr[data-active="true"] {
+  font-weight: 560;
+  background: var(--surface-2);
+}
+.compare tr[data-active="true"] td {
+  height: 41px;
+}
+.compare td button[type="button"] {
+  padding-inline: 6px;
+}
+.adjust {
+  padding: 12px 0;
+  border-bottom: var(--edge);
+}
+.adjust p {
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.path,
+.related,
+.history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.path li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 6px 0;
+  align-items: center;
+  border-bottom: var(--edge);
+}
+.path span {
+  font-variant-numeric: tabular-nums;
+}
+.sheet {
+  width: min(100vw, 468px);
+  max-width: 100vw;
+  --space: 20px;
+  border-left: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+}
+.sheet [data-slot="sheet-header"] {
+  overflow-wrap: anywhere;
+  padding-inline-end: 78px;
+}
+.sheet button.closeRecord {
+  position: absolute;
+  inset-inline-end: 8px;
+  top: calc(var(--space) - 6px);
+  min-height: 32px;
+  color: var(--fg-secondary);
+}
+.record {
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.record :is(code, p) {
+  display: block;
+  color: var(--fg-secondary);
+  font-size: 12px;
+}
+.record code {
+  margin: 8px 0;
+  user-select: all;
+}
+.record h3 {
+  margin-top: 18px;
+}
+.record h3 span {
+  margin-left: 5px;
+  color: var(--fg-secondary);
+  font-size: 12px;
+}
+.record [role="status"]:not(:empty),
+.outcome {
+  padding: 8px 0;
+}
+.record [role="alert"] {
+  font-size: 13px;
+  color: var(--destructive);
+  padding: 8px 0;
+}
+.record .inline > span:first-child {
+  margin-right: auto;
+  font-weight: 550;
+  font-size: 13px;
+}
+.properties {
+  border-block: 1px solid var(--border);
+  padding: 8px 0;
+  margin: 12px 0;
+}
+.properties > div {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 4px 0;
+}
+.operations {
+  min-width: 0;
+}
+.operations form {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+.operations label input {
+  font-size: 13px;
+}
+.operations select {
+  border: 1px solid var(--border);
+  padding: 6px;
+  border-radius: 5px;
+  background: var(--background);
+  font-size: 13px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.related li,
+.history li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.related li > div,
+.history li > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.related span,
+.history span {
+  white-space: nowrap;
+}
+.history strong {
+  font-weight: 500;
+}
+.history {
+  margin-bottom: 12px;
+}
+@media (max-width: 980px) {
+  .compare {
+    grid-template-columns: 1fr;
+  }
+  .tasks li {
+    grid-template-columns: 88px minmax(100px, 1fr) 68px 68px;
+  }
+  .tasks li > span:nth-child(4) {
+    grid-row: 2;
+    grid-column: 2 / span 2;
+  }
+  .tasks li > span:empty {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .tasks li {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 3px 10px;
+    padding-inline: 0;
+  }
+  .tasks li > div {
+    grid-column: 1/3;
+    grid-row: 1;
+  }
+  .tasks li > span:first-child {
+    grid-column: 1;
+    grid-row: 2;
+    width: auto;
+  }
+  .tasks li > span:nth-child(3) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .tasks li > span:nth-child(4) {
+    grid-row: 3;
+    grid-column: 1/3;
+  }
+  .tasks li > button {
+    grid-row: 1/3;
+    grid-column: 3;
+  }
+  .facts {
+    grid-template-columns: 1fr 1fr;
+  }
+  .compare {
+    gap: 16px;
+  }
+  .compare :is(td, th) {
+    padding-inline: 3px;
+  }
+  form.search input[type="search"] {
+    max-width: 100%;
+  }
+  .composer label :is(input, select, textarea),
+  .operations label input,
+  .operations select,
+  .search input[type="search"] {
+    font-size: 16px;
+  }
+  .composer [role="tablist"] button[role="tab"] {
+    padding-inline: 7px;
+  }
+  .sheet {
+    --space: 14px;
+  }
+}
+
+.researchStep {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.researchStep .inline {
+  font-size: 13px;
+}
+.researchStep p {
+  color: var(--fg-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.researchStep a {
+  color: var(--foreground);
+  text-underline-offset: 3px;
+  text-decoration: underline;
+}

@@ -9,6 +9,8 @@
 // contact or entity here, and the agent is told to verify name AND company or
 // domain before it saves anything that came from them.
 
+import { runPaid, finishResearch } from "@/lib/sales/research-execution";
+import { actingAgent } from "@/lib/admetos/corrections";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
 import { orgForTenant } from "@/lib/admetos/outbox";
@@ -32,43 +34,58 @@ export interface ResearchOps {
   cfg: ResearchConfig | null;
   orgFor(userId: string): Promise<string | null>;
   deps: BusDeps;
+  managed?: boolean;
 }
 
 const live = (): ResearchOps => {
   const cfg = researchConfig();
-  return { cfg, orgFor: (userId) => (cfg ? orgForTenant(prisma, cfg.token, userId) : Promise.resolve(null)), deps: liveDeps };
+  return { cfg, managed: true, orgFor: (userId) => (cfg ? orgForTenant(prisma, cfg.token, userId) : Promise.resolve(null)), deps: liveDeps };
 };
 
 export function isResearchConfigured(): boolean {
   return researchConfig() !== null;
 }
 
-async function ask(userId: string, req: ResearchRequest, ops: ResearchOps): Promise<unknown> {
+async function ask(userId: string, req: ResearchRequest, ops: ResearchOps, requestKey?: string): Promise<unknown> {
   if (!ops.cfg) throw new OpError("Research isn't configured (RESEARCH_URL and the Admetos client are missing).", 501);
   const orgId = await ops.orgFor(userId);
   if (!orgId) throw new OpError("Research needs this workspace linked to an Admetos org. Sign in with Admetos to link it.", 409);
-  const out = await callResearch(ops.cfg, orgId, req, ops.deps);
-  if (!out.ok) throw new OpError(out.message, out.status);
+  // An app token can name an agent on the hold. Only use the principal
+  // authenticated by Scalar. Never trust the caller's body for this identity.
+  const agentId = actingAgent();
+  const call = req.method === "POST" && agentId
+    ? { ...req, body: { ...req.body as object, agentId } }
+    : req;
+  const cfg=ops.cfg;
+  if(ops.managed && call.method==="POST"){
+    return runPaid(userId,orgId,call,requestKey,r=>callResearch(cfg,orgId,r,ops.deps));
+  }
+  const out = await callResearch(cfg, orgId, call, ops.deps);
+  if (!out.ok) throw new OpError(out.message, out.status, "admetos");
+  if(ops.managed && call.method==="GET" && call.path.startsWith("/v1/tasks/")){
+    await finishResearch(userId,orgId,call.path.slice("/v1/tasks/".length),out.value);
+  }
   return out.value;
 }
 
 /** Search the web for a question. Ranked pages with excerpts, and a receipt. */
 export function researchWeb(
   userId: string,
-  q: { objective: string; queries: string[]; mode?: "fast" | "advanced"; maxResults?: number },
+  q: { objective: string; queries: string[]; mode?: "fast" | "advanced"; maxResults?: number;requestKey?:string;maxCostMicros?:number },
   ops: ResearchOps = live(),
 ) {
-  return ask(userId, { method: "POST", path: "/v1/search", body: q }, ops);
+  const { objective, queries, mode, maxResults } = q;
+  return ask(userId, { method: "POST", path: "/v1/search", body: { objective, queries, mode, maxResults,maxCostMicros:q.maxCostMicros } }, ops, q.requestKey);
 }
 
 /** Start a research task that answers with citations, reasoning and confidence per field. */
 export function startResearch(
   userId: string,
-  q: { question: string; processor?: ScalarProcessor; outputSchema?: Record<string, unknown> },
+  q: { question: string; processor?: ScalarProcessor; outputSchema?: Record<string, unknown>;requestKey?:string;maxCostMicros?:number },
   ops: ResearchOps = live(),
 ) {
-  const body = { input: q.question, processor: q.processor ?? "base", ...(q.outputSchema ? { outputSchema: q.outputSchema } : {}) };
-  return ask(userId, { method: "POST", path: "/v1/tasks", body }, ops);
+  const body = { input: q.question,maxCostMicros:q.maxCostMicros, processor: q.processor ?? "base", ...(q.outputSchema ? { outputSchema: q.outputSchema } : {}) };
+  return ask(userId, { method: "POST", path: "/v1/tasks", body }, ops, q.requestKey);
 }
 
 /** Read a research task: its state, and once done its output and basis. */
@@ -94,11 +111,11 @@ export async function catalogDescribe(userId: string, tool: string, ops: Researc
 /** Call a read-only catalog tool. Paid from the Admetos wallet, never past Scalar's ceiling. */
 export async function catalogCall(
   userId: string,
-  q: { tool: string; arguments?: Record<string, unknown>; maxCostMicros?: number },
+  q: { tool: string; arguments?: Record<string, unknown>; maxCostMicros?: number;requestKey?:string },
   ops: ResearchOps = live(),
 ) {
   if (!TOOL_ID.test(q.tool)) throw new OpError("That is not a catalog tool id.", 400);
   const body: Record<string, unknown> = { tool: q.tool, arguments: q.arguments ?? {} };
   if (q.maxCostMicros !== undefined) body.maxCostMicros = Math.min(Math.max(1, Math.floor(q.maxCostMicros)), CATALOG_CALL_CEILING_MICROS);
-  return ask(userId, { method: "POST", path: "/v1/catalog/call", body }, ops);
+  return ask(userId, { method: "POST", path: "/v1/catalog/call", body }, ops, q.requestKey);
 }

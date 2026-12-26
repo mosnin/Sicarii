@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Delete } from "@/components/jiggicons";
@@ -22,7 +24,7 @@ export function ContactActions({
     setStatus(next);
     setBusy(true);
     try {
-      await fetch(`/api/contacts/${contactId}`, {
+      await workspaceFetch(`/api/contacts/${contactId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: next }),
@@ -38,7 +40,7 @@ export function ContactActions({
     playIconSound(Delete);
     setBusy(true);
     try {
-      const res = await fetch(`/api/contacts/${contactId}`, {
+      const res = await workspaceFetch(`/api/contacts/${contactId}`, {
         method: "DELETE",
       });
       if (res.ok) router.push("/crm");

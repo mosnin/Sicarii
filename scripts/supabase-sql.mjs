@@ -93,7 +93,11 @@ const middle = `-- Columns added to tables after they were first created: a no-o
 ${catchUp.join("\n")}
 `;
 
-const tail = `-- Vector similarity index for memory recall. Without it every agent turn scans
+const tail = `-- The replacement unique index above keeps imported entries idempotent.
+-- Drop the old pair restriction only after the replacement has been installed.
+DROP INDEX IF EXISTS "pipeline_entries_pipelineId_contactId_key";
+
+-- Vector similarity index for memory recall. Without it every agent turn scans
 -- the user's memory_chunks sequentially. Raw pgvector SQL, not in schema.prisma:
 -- a plain \`prisma db push\` drops it, \`pnpm db:deploy\` keeps it. HNSW over
 -- ivfflat: better recall, no list tuning, and it holds up under inserts.

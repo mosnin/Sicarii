@@ -1,9 +1,11 @@
 # Scalar
 
 The CRM your agents run. Next.js 16 (App Router), React 19, TypeScript,
-Tailwind v4, Prisma on Supabase Postgres, Clerk auth, Stripe + x402 billing.
+Tailwind v4, Prisma on Supabase Postgres, Admetos sign-in, Stripe + x402 billing.
 Agents operate the CRM over MCP; deep context lives in `CLAUDE.md` and
 `docs/README.md`.
+
+See the [sales platform map and release gates](docs/blueprint/README.md) for integration boundaries and testing.
 
 ## Local setup
 
@@ -53,10 +55,9 @@ Both the CLI and the route read the same check logic from
 
 ## Production requirements (founder actions)
 
-- **Upstash Redis (required):** set `UPSTASH_REDIS_REST_URL` and
-  `UPSTASH_REDIS_REST_TOKEN`. Without them every rate limit is per-serverless-
-  instance and bypassable across autoscaled instances; the app logs a SECURITY
-  error once per instance until configured.
+- **Shared rate limits.** Use the primary Postgres database with the current
+  schema or configure both Upstash Redis settings. Deploy one backend across
+  all instances. See [rate limit operations](docs/operations/rate-limits.md).
 - `OAUTH_SIGNING_SECRET` (falls back to `CLERK_SECRET_KEY` with a warning).
 - Stripe: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_*`
   (including `STRIPE_PRICE_TEAM` for the team plan).

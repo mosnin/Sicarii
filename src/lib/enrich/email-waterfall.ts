@@ -18,6 +18,10 @@ export interface WaterfallEmail {
   email: string;
   via: string; // the finder that supplied it
   verified: boolean; // passed Bouncer deliverability
+  // Contact.emailStatus to store with this address: "verified" when Bouncer
+  // said deliverable, "unknown" when no verifier is configured. Catch-all
+  // (risky) and undeliverable candidates are rejected above, never returned.
+  emailStatus: "verified" | "unknown";
 }
 
 function emailAtDomain(email: string, domain: string): boolean {
@@ -50,10 +54,10 @@ export async function findVerifiedEmail(input: {
     if (isBouncerConfigured()) {
       const verdict = await bouncerVerify(email).catch(() => "unknown" as const);
       if (verdict !== "deliverable") continue; // reject catch-all / risky / undeliverable
-      return { email, via: finder.slug, verified: true };
+      return { email, via: finder.slug, verified: true, emailStatus: "verified" };
     }
     // No verifier configured: accept the finder result unverified.
-    return { email, via: finder.slug, verified: false };
+    return { email, via: finder.slug, verified: false, emailStatus: "unknown" };
   }
   return null;
 }

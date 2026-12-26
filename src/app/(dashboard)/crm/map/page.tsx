@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -23,7 +25,7 @@ export default function EntityMapPage() {
   const [finding, setFinding] = useState(false);
 
   const loadGeo = useCallback(async () => {
-    const d = await fetch("/api/entities/geo").then((r) => r.json()).catch(() => ({}));
+    const d = await workspaceFetch("/api/entities/geo").then((r) => r.json()).catch(() => ({}));
     setEntities(d.entities ?? []);
     return d.missing ?? 0;
   }, []);
@@ -37,7 +39,7 @@ export default function EntityMapPage() {
       while (missing > 0 && guard < 8 && !cancelled) {
         guard++;
         setStatus(`Geocoding ${missing} address${missing === 1 ? "" : "es"}…`);
-        const d = await fetch("/api/entities/geocode", { method: "POST" }).then((r) => r.json()).catch(() => ({}));
+        const d = await workspaceFetch("/api/entities/geocode", { method: "POST" }).then((r) => r.json()).catch(() => ({}));
         if (cancelled) return;
         missing = d.remaining ?? 0;
         await loadGeo();
@@ -59,7 +61,7 @@ export default function EntityMapPage() {
     setFinding(true);
     setStatus("Researching this area…");
     try {
-      const res = await fetch("/api/entities/find-here", {
+      const res = await workspaceFetch("/api/entities/find-here", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query, lat: viewport?.centerLat, lng: viewport?.centerLng }),

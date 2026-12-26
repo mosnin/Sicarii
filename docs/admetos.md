@@ -13,17 +13,16 @@ Set all three, then redeploy:
 | `ADMETOS_CLIENT_ID` | Scalar's web client id. |
 | `ADMETOS_CLIENT_SECRET` | Its secret. Also the root of the session and flow cookie keys (HMAC-derived, one label per purpose), so rotating it signs everyone out. |
 
-`NEXT_PUBLIC_APP_URL` must be the public origin (`https://tryscalar.xyz`): the
+`NEXT_PUBLIC_APP_URL` must be the public origin (`https://www.tryscalar.xyz`): the
 redirect URI sent to Admetos is built from it. The client is registered from
 `public/.well-known/admetos-app.json`: redirect
 `/api/auth/admetos/callback`, post-logout `/`, back-channel logout
 `/api/auth/admetos/backchannel-logout`, and the MCP endpoint `/api/mcp/mcp`.
 
-Apply the schema (`pnpm db:deploy`) first: four new tables, `admetos_identities`,
-`admetos_workspaces`, `admetos_sessions`, `admetos_logout_tokens`. Nothing on
-`users` changes.
+Review the [release gates](blueprint/README.md) before applying migrations. Sign-in requires `admetos_identities`,
+`admetos_workspaces`, `admetos_sessions`, `admetos_logout_tokens`. Test on a restored copy of the actual database first.
 
-With any of the three unset, nothing changes: Clerk as before.
+Missing configuration closes the dashboard. Public pages remain available. Clerk can only support migration of existing records.
 
 With all three set, Admetos is the only sign-in:
 
@@ -135,9 +134,39 @@ accounts never publish), Scalar publishes:
 |---|---|---|
 | `com.admetos.scalar.contact.created` | a contact is added (REST, MCP, the agent, a TellMe response, a team share, a radar discovery, a company's spawn-contacts, site analysis or deep report) | `object` (person card), `links` |
 | `com.admetos.scalar.contact.updated` | its name, email, company or company link changed | same |
+| `com.admetos.scalar.deal.updated` | import, creation or edit of an open opportunity | Work card, primary buyer reference and revision. No amounts or message text. |
+| `com.admetos.scalar.deal.deleted` | removal of a deal, its pipeline or its primary contact | Retires the Graph card. Does not reverse revenue. |
+| `com.admetos.scalar.deal.corrected` / `deal.reopened` | correction to a closed amount or return to an open stage | Updated outcome revision. Reopening clears the recognized amount. |
+| `com.admetos.scalar.response.attributed` / `opportunity.reviewed` | matched response with attribution permission or a human review linked to it | Receipt and purpose, with decision and revision on review. Neither grants outreach. |
 | `com.admetos.scalar.deal.won` / `deal.lost` | a pipeline entry moves into WON or LOST | `object` (work card), `links` (`about` the contact and its company), `amount` (integer minor units) and `currency` (ISO 4217), both null when no value is recorded |
 
 | `com.admetos.scalar.signal.detected` | a signal is attached to a contact or company (see Signals below) | `object` and `links` of the record it is about (the subject is that record's URN), `signal` (`id`, `kind`, `title`, `source`, `score`, `observedAt`, `verifiedAt`) |
+
+The opportunity identifier is the pipeline entry ID. Existing imports
+deduplicate by pipeline, contact and the default purchase key. Field creates
+a second purchase with a new UUID. Reuse that UUID to retry a request.
+Each committee save requires the revision the operator actually saw. Graph
+links persist, so only the primary buyer is attached to the deal there.
+
+The read tools `get_opportunity_review` and `get_opportunity_committee` take
+an `entryId`. The first returns the latest human decision, blocking flags
+and up to 25 message references. The second returns at most 20 revisions.
+A missing person is omitted. Use `pipeline_forecast` with a `pipelineId`
+to inspect the dated review queue and eligible bookings by currency.
+A null estimate means insufficient evidence. Never infer channel permission
+from a forecast, review, committee role or attribution grant.
+
+The example in `docs/product/opportunity-resident.json` is an offline
+definition. Its model route is a placeholder. It grants no permissions,
+has no activation step and performs no customer communication. The review
+tool returns the pipeline ID and a deterministic internal recommendation
+to evaluate against the proposed agent. The human decision remains separate.
+A proposed budget is an upper bound for testing and does not authorize spend.
+
+Existing deals appear on the next edit. Before enabling a new integration,
+verify the reader scope, manifest version and installation in a test org.
+An organization teardown or direct database maintenance requires separate
+Graph reconciliation. Use a reopening or value correction for revenue changes.
 
 A deal's value is set with `amount` and `currency` together on
 `PATCH /api/pipelines/<id>/entries` or the `update_pipeline_entry` MCP tool.
@@ -210,6 +239,78 @@ There is no CSV import in Scalar (only CSV export), so it has no event to send.
 Autopilot runs create companies and spend on enrichment, not contacts; a
 company is not an event Scalar publishes.
 
+## Glove demos and CRM continuity
+
+Glove workspace administrators can connect the two products through their
+Admetos organization. Scalar retains ownership of the contact, opportunity,
+pipeline, research budget and outreach policy. Glove owns the demo room,
+presenter and call consent. There is no shared database credential.
+
+Scalar subscribes to `com.admetos.glove.crm.activity` in addition to the
+lifecycle and TellMe subscriptions below. The signed delivery must name the
+active workspace and the exact subscription filter. The source is
+`adm://glove`, the purpose is `crm_continuity_v1`, and the subject is a
+Glove prospect or demo URN. Ordinary demo and prospect events are ignored.
+
+* A reviewed prospect with a complete work identity can create a contact.
+  An automatic link requires an existing contact. Scalar normalizes name,
+  company and work address, checks the organization-bound digest, and
+  refuses ambiguous or contradictory records. Existing profile fields,
+  opportunity status and campaign membership are preserved.
+* Contact creation or linking queues a Scalar contact event with the
+  Glove prospect reference and the cause of the change. A signed retry
+  cannot create another contact.
+* A linked booking, schedule change, cancellation or completed demo
+  contributes a note to the matching contact. The note contains only the
+  event and scheduled start. A newer source revision takes precedence
+  over a delayed booking event. The original Glove demo is a typed link.
+* No CRM event enrolls a contact in a campaign, grants phone consent,
+  schedules outreach, or contains phone numbers, meeting credentials,
+  recordings, transcripts or private notes.
+
+The delivery handler takes a shared lock on the active workspace inside a
+serializable transaction. Removal and delivery cannot pass each other
+between authorization and commit. Receipts, links, contact writes, notes
+and any contact outbox entry share that transaction.
+
+Run `pnpm exec vitest run tests/admetos-glove.test.ts`. A two-repository
+integration exercise lives in Glove at `scripts/simulations/scalar.mjs`.
+It uses an isolated PostgreSQL socket, a disposable database named
+`glove_test` with this repository's SQL schema, and synthetic records.
+
+### Phone withdrawals and vetoes
+
+Set the server secret `SCALAR_GLOVE_BINDINGS` to a JSON object keyed by
+Admetos organization ID. Each value has an exact HTTPS `issuer` origin
+and a unique random `key` of at least 32 bytes shared with that
+organization's Scalar route in the Glove phone worker. The default is
+off. Keep keys separate from registry, event bus and session keys.
+
+`POST /api/webhooks/glove` accepts the signed `scalar-v1` protocol
+documented with Glove's screening worker. The 8 KiB endpoint verifies a
+purpose-specific HMAC and a 30 second clock window. It accepts only
+`check` and `suppress`. No call can originate here. A fresh workspace
+binding is required in a serializable transaction for either operation.
+
+* A withdrawal upserts the active PHONE suppression. Duplicate requests
+  have the same effect. The worker also retains its own block. No grant,
+  campaign, lead or recording is created.
+* A check reports a veto for withdrawal, unresolved identity ambiguity
+  on a shared number, outreach opt-outs and excess attempts. It counts
+  outbound calls across the workspace, including historical NANP
+  formats. The signed result expires in 45 seconds. Clearing this check
+  supplies no legal authority to call.
+* Contact links require the separately requested work identity digest,
+  a single matching international number and work email, and consistent
+  name and company evidence. A plain check returns no contact reference.
+* Bound workspaces must use Glove for calls. Direct AgentPhone requests
+  through Scalar's CRM operations are refused there. Other accounts
+  also check the actual destination against the never-contact list.
+
+Run `pnpm exec vitest run tests/admetos-glove-phone.test.ts` and the
+Glove PostgreSQL exercise before enabling a binding. Disable dialing and
+drain outstanding withdrawals before rotating a key or removing a route.
+
 ## Consuming TellMe responses
 
 With `ADMETOS_WEBHOOK_SECRET_KEY` (32 bytes, base64) also set, Scalar
@@ -218,7 +319,7 @@ subscribes to `com.admetos.tellme.response.submitted`, Accounts'
 `installation.removed`, `organization.deleted` and `agent.revoked`, and
 Govern's `agent.status_changed` and `agent.deleted`, and Accounts'
 `signing_key.retired` (below) for every mapped org. The manifest's
-`events.subscribes` declares the ten (the bus grants a
+`events.subscribes` declares all filters, including Glove (the bus grants a
 subscription only for a type it names), and the subscriptions themselves are
 created through the bus API (`events:subscribe`): `ensure-admetos-subscriptions` runs daily, keeps a subscription
 whose secret it holds, deletes any it cannot verify, and seals the signing
@@ -389,7 +490,7 @@ weight halved every 30 days), when it happened and when Scalar checked it.
 offline fake in `tests/signals.test.ts`:
 
 - **Scalar's own data:** inbound email and social messages, completed calls
-  of a minute or more, and deals in Engaging or Replying.
+  of a minute or more. Pipeline edits are seller activity and do not generate intent.
 - **The Admetos Graph** (Admetos ADR 0067): `GET /v1/graph/nodes/:urn` and
   `/v1/graph/neighbours`, keyed by the record's own URN, with a per-org
   machine token for `scope=events:read`. A job change is a record joined to
@@ -481,3 +582,29 @@ body. `node scripts/vendor-admetos-conformance.mjs <admetos checkout>
 <commit>` rebuilds it from that commit with the checkout's own esbuild, and
 `--check` compares the copy with that build byte for byte. Without a
 checkout, the test fails when the body no longer matches its recorded hash.
+
+## Commercial integration checks
+
+Use the same revision of each application intended for release. From the
+Scalar checkout, use Node 24 and a Python environment with Marketer's
+dependencies and jsonschema. All inputs are synthetic. No delivery to an
+external service is needed.
+
+```sh
+bash scripts/check-commercial.sh ../agentform/convex/lib/admetosObjects.ts ../Admetos ../autocontent
+```
+
+For the database suite, provision a disposable PostgreSQL instance with
+pgvector on the loopback interface at port 55488. Create an empty
+`scalar_test` database for the local `scalar` role. Apply the previous
+schema, then apply `prisma/supabase-setup.sql` twice. Run the following
+only against the disposable instance.
+
+```sh
+SCALAR_TEST_DB=1 POSTGRES_PRISMA_URL=postgresql://scalar@127.0.0.1:55488/scalar_test pnpm exec vitest run tests/commercial-db.test.ts
+```
+
+Before rollout, verify the replacement uniqueness index and the old
+purchase keys. Back up the database. Once two purchases exist for a buyer
+in one pipeline, restoring the old pair restriction can fail. Pause new
+writes and repair forward while preserving records and corrections.

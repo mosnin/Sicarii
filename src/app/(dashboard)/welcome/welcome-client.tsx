@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 // The client component for /welcome. Handles the ICP input form, the SSE
 // stream from /api/welcome, and the live table that fills row by row.
 // No decorative icons. Calm, hairline-bordered panels and typography.
@@ -56,7 +58,7 @@ export function WelcomeClient({ firstName }: { firstName?: string }) {
     abortRef.current = new AbortController();
 
     try {
-      const res = await fetch("/api/welcome", {
+      const res = await workspaceFetch("/api/welcome", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ icp: query }),

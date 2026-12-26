@@ -4,18 +4,25 @@
   "owner": {
     "name": "Scalar"
   },
-  "description": "Scalar plugins for Claude Code: skills and the Scalar MCP server for the CRM your agents run.",
+  "description": "Scalar sales workflows and a direct MCP connector for Claude Code.",
   "plugins": [
     {
       "name": "scalar",
       "source": "./plugins/scalar",
-      "description": "Scalar, the CRM your agents run. Skills for discovery, enrichment, CRM hygiene, and intent monitors, plus the Scalar remote MCP server.",
-      "version": "0.1.0",
+      "description": "Use scoped Scalar tools for sales projects, Treg research, inbox review, campaigns and forecasting. Includes workflow guides and a direct MCP connection.",
+      "version": "0.2.0",
       "author": {
         "name": "Scalar"
       },
       "homepage": "https://www.tryscalar.xyz",
-      "keywords": ["crm", "leads", "enrichment", "mcp", "agents", "scalar"],
+      "keywords": [
+        "crm",
+        "sales",
+        "admetos",
+        "mcp",
+        "agents",
+        "scalar"
+      ],
       "category": "productivity"
     }
   ]

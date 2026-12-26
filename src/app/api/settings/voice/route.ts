@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
-import { getAuthenticatedUser } from "@/lib/auth-utils";
+import type { Prisma } from "@/generated/prisma/client";
+import { adminChange } from "@/lib/admetos/admin";
+import { OpError } from "@/lib/op-error";
+import { getWorkspaceAdmin } from "@/lib/auth-utils";
 import { generateVoiceInboundSecret } from "@/lib/agentphone";
 
 // GET /api/settings/voice - the current voice-native-CRM config for the
@@ -9,12 +11,15 @@ import { generateVoiceInboundSecret } from "@/lib/agentphone";
 // per-user secret used to build the inbound webhook URL shown in Settings).
 export async function GET() {
   try {
-    const user = await getAuthenticatedUser();
-    return NextResponse.json({
-      enabled: user.voiceEnabled,
-      connected: Boolean(user.agentPhoneApiKey),
-      secret: user.voiceInboundSecret ?? null,
-    });
+    const { account: user } = await getWorkspaceAdmin();
+    return NextResponse.json(
+      {
+        enabled: user.voiceEnabled,
+        connected: Boolean(user.agentPhoneApiKey),
+        secret: user.voiceInboundSecret ?? null,
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (e) {
     if (e instanceof NextResponse) return e;
     console.error("GET /api/settings/voice", e);
@@ -22,10 +27,12 @@ export async function GET() {
   }
 }
 
-const patchSchema = z.object({
-  enabled: z.boolean().optional(),
-  rotate: z.boolean().optional(),
-});
+const patchSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    rotate: z.literal(true).optional(),
+  })
+  .strict();
 
 // voiceInboundSecret has no DB-level unique constraint (see the schema
 // comment on that column: a UNIQUE INDEX on this Supabase project's `users`
@@ -39,10 +46,10 @@ const patchSchema = z.object({
 // uniqueness guarantee now that the DB is not enforcing it, so it must run
 // on every mint, not just be a comment.
 const MAX_SECRET_ATTEMPTS = 5;
-async function generateUniqueVoiceInboundSecret(): Promise<string> {
+async function generateUniqueVoiceInboundSecret(tx: Prisma.TransactionClient): Promise<string> {
   for (let attempt = 0; attempt < MAX_SECRET_ATTEMPTS; attempt++) {
     const candidate = generateVoiceInboundSecret();
-    const collision = await prisma.user.findFirst({
+    const collision = await tx.user.findFirst({
       where: { voiceInboundSecret: candidate },
       select: { id: true },
     });
@@ -61,7 +68,7 @@ async function generateUniqueVoiceInboundSecret(): Promise<string> {
 // the UI show a webhook URL that can never receive a real call.
 export async function PATCH(req: NextRequest) {
   try {
-    const user = await getAuthenticatedUser();
+    const ctx = await getWorkspaceAdmin();
     const json = await req.json().catch(() => null);
     const parsed = patchSchema.safeParse(json);
     if (!parsed.success) {
@@ -71,31 +78,37 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
     }
 
-    if (parsed.data.enabled === true && !user.agentPhoneApiKey) {
-      return NextResponse.json(
-        { error: "Connect your AgentPhone account first, then enable voice." },
-        { status: 400 },
-      );
-    }
+    const updated = await adminChange(ctx, async (tx) => {
+      const user = await tx.user.findUniqueOrThrow({
+        where: { id: ctx.account.id },
+        select: { id: true, agentPhoneApiKey: true, voiceInboundSecret: true },
+      });
+      if ((parsed.data.enabled || parsed.data.rotate) && !user.agentPhoneApiKey)
+        throw new OpError("Connect your AgentPhone account first, then enable voice.", 400);
 
-    const data: { voiceEnabled?: boolean; voiceInboundSecret?: string } = {};
-    if (parsed.data.enabled !== undefined) data.voiceEnabled = parsed.data.enabled;
-    // Mint a secret the first time voice is turned on, or whenever the
-    // operator explicitly asks to rotate (invalidates the old webhook URL).
-    if (parsed.data.rotate || (parsed.data.enabled === true && !user.voiceInboundSecret)) {
-      data.voiceInboundSecret = await generateUniqueVoiceInboundSecret();
-    }
-
-    const updated = await prisma.user.update({ where: { id: user.id }, data });
-
-    return NextResponse.json({
-      enabled: updated.voiceEnabled,
-      connected: Boolean(updated.agentPhoneApiKey),
-      secret: updated.voiceInboundSecret ?? null,
+      const data: { voiceEnabled?: boolean; voiceInboundSecret?: string } = {};
+      if (parsed.data.enabled !== undefined) data.voiceEnabled = parsed.data.enabled;
+      if (parsed.data.rotate || (parsed.data.enabled && !user.voiceInboundSecret))
+        data.voiceInboundSecret = await generateUniqueVoiceInboundSecret(tx);
+      return tx.user.update({
+        where: { id: user.id },
+        data,
+        select: { voiceEnabled: true, agentPhoneApiKey: true, voiceInboundSecret: true },
+      });
     });
+
+    return NextResponse.json(
+      {
+        enabled: updated.voiceEnabled,
+        connected: Boolean(updated.agentPhoneApiKey),
+        secret: updated.voiceInboundSecret ?? null,
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (e) {
     if (e instanceof NextResponse) return e;
-    console.error("PATCH /api/settings/voice", e);
+    if (e instanceof OpError) return NextResponse.json({ error: e.message }, { status: e.status });
+    console.error("PATCH /api/settings/voice failed");
     return NextResponse.json({ error: "Failed to save voice settings" }, { status: 500 });
   }
 }

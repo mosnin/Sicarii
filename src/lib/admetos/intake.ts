@@ -23,13 +23,15 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
 import type { BusConfig, InboundEnvelope } from "./bus";
+import { linkResponse, responseGrant } from "./attribution";
 import { contactEnvelope, writeOutbox } from "./outbox";
 import { ACCOUNTS_SIGNING_KEY_RETIRED, MEMBER_EVENT_TYPES } from "./members";
 import { OBJECT_URN_PATTERN } from "./objects";
 
 export const TELLME_RESPONSE_SUBMITTED = "com.admetos.tellme.response.submitted";
+export const GLOVE_ACTIVITY = "com.admetos.glove.crm.activity";
 /** What Scalar subscribes to, one subscription per type. */
-export const CONSUMED_EVENT_TYPES = [TELLME_RESPONSE_SUBMITTED, ...MEMBER_EVENT_TYPES, ACCOUNTS_SIGNING_KEY_RETIRED] as const;
+export const CONSUMED_EVENT_TYPES = [TELLME_RESPONSE_SUBMITTED, ...MEMBER_EVENT_TYPES, ACCOUNTS_SIGNING_KEY_RETIRED, GLOVE_ACTIVITY] as const;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -79,7 +81,7 @@ export function normalizeName(s: string): string {
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/[^a-z0-9 ]+/g, " ")
+    .replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -101,6 +103,17 @@ export function sameIdentity(c: Candidate, r: Respondent): boolean {
   if (c.name?.trim() && r.name && normalizeName(c.name) !== normalizeName(r.name)) return false;
   if (c.company?.trim() && r.company && normalizeCompany(c.company) !== normalizeCompany(r.company)) return false;
   return true;
+}
+
+/** Email is scoped by the database query. Credit requires a complete,
+ * unambiguous identity even where ordinary form intake can still proceed. */
+export function confirmedResponseIdentity(r: Respondent, candidates: readonly Candidate[]): boolean {
+  const name = normalizeName(r.name ?? "");
+  const company = normalizeCompany(r.company ?? "");
+  if (!name || !company || !EMAIL.test(r.email)) return false;
+  if (candidates.length === 0) return true;
+  return candidates.length === 1 && normalizeName(candidates[0].name ?? "") === name
+    && normalizeCompany(candidates[0].company ?? "") === company;
 }
 
 export type Plan =
@@ -164,6 +177,7 @@ export async function applyInboundEvent(
         take: 10,
       });
       const plan = planContact(intake.respondent, candidates);
+      const canAttribute = responseGrant(e) && confirmedResponseIdentity(intake.respondent, candidates);
       let contactId: string;
       if (plan.kind === "create") {
         const created = await tx.contact.create({
@@ -195,6 +209,7 @@ export async function applyInboundEvent(
         e,
       );
       if (envelope) await writeOutbox(tx, envelope);
+      if (canAttribute) await linkResponse(tx, cfg, e, tenantId, contactId);
       return { status: plan.kind === "create" ? "created" : "merged", contactId } as const;
     });
   } catch (err) {

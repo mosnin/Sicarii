@@ -26,7 +26,7 @@ describe("autopilot approval is human-only", () => {
     expect(route).not.toContain("bearerFromRequest");
   });
 
-  it("getAuthenticatedUser itself has no Authorization/Bearer fallback (it is Clerk-session-only)", () => {
+  it("getAuthenticatedUser itself has no Authorization/Bearer fallback (it is Admetos-session-only)", () => {
     const authUtils = read("src/lib/auth-utils.ts");
     // getAuthContext (which getAuthenticatedUser wraps) must resolve strictly
     // from auth() (the Clerk session). If a bearer/API-key path were ever
@@ -40,7 +40,7 @@ describe("autopilot approval is human-only", () => {
     const nextExport = rest.search(/\nexport (async )?function /);
     const authContextBody = nextExport === -1 ? rest : rest.slice(0, nextExport);
 
-    expect(authContextBody).toContain("auth()");
+    expect(authContextBody).toContain("admetosAuthContext()");
     expect(authContextBody).not.toContain("bearerFromRequest");
     expect(authContextBody).not.toContain("authenticateApiKey");
 

@@ -1,75 +1,48 @@
-# Scalar plugin for Claude Code
+# Scalar agent skills
 
-Scalar is the CRM your agents run. This plugin bundles five Scalar skills and
-connects Scalar's remote MCP server so Claude can read and write every record:
-discover leads, enrich accurately, keep the CRM clean, schedule intent monitors,
-and operate the whole thing over MCP.
+Scalar owns CRM records, sales projects, pipeline decisions and outreach state. Admetos controls identity, permissions, the wallet and cross-product delegation. This directory contains the source for the guides and an optional direct Claude Code connector.
 
-## What's inside
+## Use Admetos MCP
 
-- Skills (model-invoked, namespaced as `/scalar:<name>`):
-  - `scalar-discover` - find companies and people and add them to the CRM, deduped.
-  - `scalar-enrich` - add firmographics, tech stack, funding, and verified contact
-    info, without ever attaching the wrong record.
-  - `scalar-link-contacts` - link people to companies, dedupe, bulk-enrich.
-  - `scalar-intent-monitors` - schedule recurring intent scans and deep research.
-  - `scalar-mcp-agent` - drive Scalar's CRM from an external agent via MCP.
-- MCP server: Scalar's remote Streamable HTTP server at
-  `https://www.tryscalar.xyz/api/mcp/mcp`, declared in the plugin manifest. It
-  starts automatically when the plugin is enabled and exposes Scalar's tools
-  (entities, contacts, emails, discovery, enrichment) to Claude.
+1. In Accounts choose the organization, confirm Scalar is installed and copy the workspace MCP URL. Use the connection and sign-in method shown for that workspace.
+2. Request the minimum scope. Start with `admetos_search` for app `scalar` and query `sales_guide`, then use `admetos_describe` on the returned name.
+3. Call `admetos_call` with `{"name":"scalar_sales_guide","arguments":{"query":"sales_claim"}}`. Read just the selected guide with `{"name":"scalar_sales_guide","arguments":{"slug":"scalar-fleet"}}`.
+4. If the gateway or guide is missing, check installation and release with the workspace owner. An older deployment may expose fewer tools. Never use a second credential to get past a denial.
 
-## Install
+The Skills page also copies or downloads one Markdown file. Compatible clients can discover the catalog on the trusted Scalar origin at `/.well-known/agent-skills/index.json`. Verify each SHA-256 digest against the bytes you received. Review before installing. Keep credentials in your client secret store.
 
-This repo doubles as a plugin marketplace (see `.claude-plugin/marketplace.json`
-at the repo root). Add the marketplace, then install the plugin.
+## Choose a workflow
 
-From GitHub (replace `owner/repo` with this repository):
+| Goal | Skill |
+| --- | --- |
+| Find a tool and handle authorization | [Connection](skills/scalar-mcp-agent/SKILL.md) |
+| Coordinate leased work | [Projects](skills/scalar-fleet/SKILL.md) |
+| Reconcile a payment or approval | [Controls](skills/scalar-controls/SKILL.md) |
+| Find accounts and buyers | [Discovery](skills/scalar-discover/SKILL.md), [Treg](skills/scalar-prospect/SKILL.md) |
+| Verify or link existing records | [Enrichment](skills/scalar-enrich/SKILL.md), [Contact links](skills/scalar-link-contacts/SKILL.md) |
+| Review new evidence | [Signals](skills/scalar-intent-monitors/SKILL.md) |
+| Prepare a sender and campaign | [Mailboxes](skills/scalar-mailboxes/SKILL.md), [Outreach](skills/scalar-outbound/SKILL.md) |
+| Handle inbound messages | [Replies](skills/scalar-inbox/SKILL.md) |
+| Evaluate performance | [Experiments](skills/scalar-experiments/SKILL.md), [Pipeline](skills/scalar-pipeline/SKILL.md) |
 
-```
-/plugin marketplace add owner/repo
-/plugin install scalar@scalar-marketplace
-```
+## Direct Claude Code connector
 
-From a local clone of this repo:
+Install this plugin only for a direct connection to the production Scalar origin shown in [its manifest](.claude-plugin/plugin.json). For a governed workspace connection, install the skills alone and use the Admetos gateway instead. Never supply an Admetos credential to this plugin.
 
-```
+From a reviewed clone of `mosnin/Sicarii`, at the repository root, run the following Claude Code commands.
+
+```text
 /plugin marketplace add ./
 /plugin install scalar@scalar-marketplace
+/reload-plugins
 ```
 
-Or test the plugin directly without a marketplace:
+Alternatively, run `claude --plugin-dir ./plugins/scalar`. The connector uses the client's `SCALAR_API_KEY` variable for the Scalar endpoint at `https://www.tryscalar.xyz/api/mcp/mcp`. An administrator can issue an expiring direct key in Settings, under Agent. Give each worker a separate project key. Revoke old credentials when replacing them.
 
-```
-claude --plugin-dir ./plugins/scalar
-```
+Check the tools advertised to this credential. A worker or coordinator starts with `sales_work` and uses the bundled `scalar-fleet` skill. A project key has no general CRM, messaging or purchasing access.
 
-After installing, run `/reload-plugins` (or restart) to load the skills and MCP
-server. The skills appear under the `/scalar:` namespace.
+## Maintain the catalog
 
-## Authentication (required for the MCP server)
+Edit the source files here and [catalog.json](catalog.json), then run `pnpm skills:sync` and `pnpm skills:check` at the repository root. Commit the generated indexes and public files together. These public guides must contain no secrets, customer records or private instructions.
 
-Scalar's MCP server supports two auth methods on the same URL:
-
-1. OAuth (for clients that do the browser flow, e.g. Claude's custom connector).
-   You sign in to Scalar to authorize; no key needed.
-2. API key as a Bearer token (for key-based / headless agents like openclaw,
-   Hermes, and this plugin's default config).
-
-This plugin's manifest passes `Authorization: Bearer ${SCALAR_API_KEY}`. Create a
-key in Scalar Settings -> API keys, then export it before launching Claude Code:
-
-```
-export SCALAR_API_KEY=scl_your_key_here
-```
-
-If you'd rather use OAuth, remove the `headers` block from the plugin's
-`mcpServers` config and authenticate via `/mcp`. Until authenticated, the skills
-still load but MCP tool calls will be unauthorized.
-
-## Notes
-
-- Hard accuracy rule (Scalar): enrichment must never attach data for the wrong
-  person or company. Verify name AND company/domain before saving; prefer null and
-  "couldn't find it" over a wrong value.
-- One company per domain. Deduplicate before creating records.
+See [agent operations](../../docs/operations/agents.md) for the discovery budget, role differences and troubleshooting.

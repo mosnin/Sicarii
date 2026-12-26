@@ -85,6 +85,46 @@ DO $$ BEGIN
   CREATE TYPE "SignalKind" AS ENUM ('JOB_CHANGE', 'FUNDING', 'HIRING', 'TECH_STACK', 'INTENT', 'REPLY', 'MEETING');
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- CreateEnum
+DO $$ BEGIN
+  CREATE TYPE "MailboxProvider" AS ENUM ('AGENTMAIL', 'GMAIL', 'MICROSOFT', 'SMTP');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- CreateEnum
+DO $$ BEGIN
+  CREATE TYPE "MailboxStatus" AS ENUM ('ACTIVE', 'PAUSED', 'ERROR');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- CreateEnum
+DO $$ BEGIN
+  CREATE TYPE "CampaignStatus" AS ENUM ('DRAFT', 'ACTIVE', 'PAUSED', 'ARCHIVED');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- CreateEnum
+DO $$ BEGIN
+  CREATE TYPE "EnrollmentStatus" AS ENUM ('ACTIVE', 'COMPLETED', 'STOPPED');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- CreateEnum
+DO $$ BEGIN
+  CREATE TYPE "OutboundKind" AS ENUM ('COLD', 'FOLLOW_UP', 'BREAKUP', 'REPLY', 'LEAD_ANSWER', 'MANUAL');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- CreateEnum
+DO $$ BEGIN
+  CREATE TYPE "OutboundStatus" AS ENUM ('PENDING_APPROVAL', 'APPROVED', 'HELD', 'SENDING', 'SENT', 'MAYBE_SENT', 'FAILED', 'CANCELLED', 'REJECTED');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- CreateEnum
+DO $$ BEGIN
+  CREATE TYPE "MailDirection" AS ENUM ('INBOUND', 'OUTBOUND');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- CreateEnum
+DO $$ BEGIN
+  CREATE TYPE "SuppressionKind" AS ENUM ('EMAIL', 'DOMAIN', 'PHONE');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
 -- CreateTable
 CREATE TABLE IF NOT EXISTS "users" (
     "id" TEXT NOT NULL,
@@ -183,6 +223,9 @@ CREATE TABLE IF NOT EXISTS "api_keys" (
     "prefix" TEXT NOT NULL,
     "last4" TEXT NOT NULL,
     "createdById" TEXT,
+    "accessProfile" TEXT NOT NULL DEFAULT 'workspace',
+    "projectId" TEXT,
+    "expiresAt" TIMESTAMP(3),
     "lastUsedAt" TIMESTAMP(3),
     "revokedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -214,6 +257,11 @@ CREATE TABLE IF NOT EXISTS "entities" (
     "enrichment" JSONB,
     "sharedFromId" TEXT,
     "enrichmentCorrectedAt" TIMESTAMP(3),
+    "emailPattern" TEXT,
+    "timezone" TEXT,
+    "profiledAt" TIMESTAMP(3),
+    "fitScore" INTEGER,
+    "fitReasons" JSONB,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -257,6 +305,9 @@ CREATE TABLE IF NOT EXISTS "contacts" (
     "enrichment" JSONB,
     "sharedFromId" TEXT,
     "enrichmentCorrectedAt" TIMESTAMP(3),
+    "emailStatus" TEXT,
+    "emailCheckedAt" TIMESTAMP(3),
+    "timezone" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -467,7 +518,21 @@ CREATE TABLE IF NOT EXISTS "pipelines" (
 );
 
 -- CreateTable
+CREATE TABLE IF NOT EXISTS "opportunity_committees" (
+    "entryId" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "actorId" TEXT NOT NULL,
+    "members" JSONB NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "opportunity_committees_pkey" PRIMARY KEY ("entryId","revision")
+);
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "pipeline_entries" (
+    "opportunityKey" TEXT NOT NULL DEFAULT 'primary',
+    "opportunityName" TEXT,
+    "committeeRevision" INTEGER NOT NULL DEFAULT 0,
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "pipelineId" TEXT NOT NULL,
@@ -837,6 +902,661 @@ CREATE TABLE IF NOT EXISTS "panels" (
     CONSTRAINT "panels_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "campaign_responses" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "responseUrn" TEXT NOT NULL,
+    "boundEntryId" TEXT,
+    "reference" TEXT NOT NULL,
+    "policy" TEXT NOT NULL,
+    "occurredAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "campaign_responses_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "opportunity_reviews" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "actorId" TEXT NOT NULL,
+    "entryId" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "decision" TEXT NOT NULL,
+    "fit" BOOLEAN NOT NULL,
+    "evidence" TEXT,
+    "nextStep" TEXT,
+    "dueAt" TIMESTAMP(3),
+    "objection" TEXT,
+    "responseId" TEXT,
+    "qualifiedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "opportunity_reviews_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_outreach_mailboxes" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "provider" "MailboxProvider" NOT NULL,
+    "email" TEXT NOT NULL,
+    "displayName" TEXT,
+    "credentials" TEXT NOT NULL,
+    "status" "MailboxStatus" NOT NULL DEFAULT 'ACTIVE',
+    "statusReason" TEXT,
+    "dailyCap" INTEGER NOT NULL DEFAULT 30,
+    "warmupStartedAt" TIMESTAMP(3),
+    "warmupStartSends" INTEGER NOT NULL DEFAULT 5,
+    "warmupDailyIncrease" INTEGER NOT NULL DEFAULT 2,
+    "campaignIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "syncCursor" TEXT,
+    "lastSyncedAt" TIMESTAMP(3),
+    "readFailures" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_outreach_mailboxes_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "outreach_settings" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "sendingPaused" BOOLEAN NOT NULL DEFAULT false,
+    "sendingPausedReason" TEXT,
+    "sendingPausedAt" TIMESTAMP(3),
+    "maxBounceRate" DOUBLE PRECISION NOT NULL DEFAULT 0.05,
+    "autopilot" BOOLEAN NOT NULL DEFAULT false,
+    "autopilotSince" TIMESTAMP(3),
+    "maxDailySends" INTEGER NOT NULL DEFAULT 50,
+    "sendWindowStart" INTEGER NOT NULL DEFAULT 8,
+    "sendWindowEnd" INTEGER NOT NULL DEFAULT 17,
+    "sendWindowDays" INTEGER[] DEFAULT ARRAY[1, 2, 3, 4, 5]::INTEGER[],
+    "defaultTimezone" TEXT NOT NULL DEFAULT 'America/New_York',
+    "sendToRisky" BOOLEAN NOT NULL DEFAULT false,
+    "postalAddress" TEXT,
+    "optOutLine" TEXT NOT NULL DEFAULT 'If this isn''t relevant, reply "stop" and I won''t write again.',
+    "senderCountry" TEXT NOT NULL DEFAULT 'US',
+    "allowedLinkDomains" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "allowedPhones" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "sequenceLength" INTEGER NOT NULL DEFAULT 3,
+    "followUpDays" INTEGER[] DEFAULT ARRAY[3, 5]::INTEGER[],
+    "followUps" BOOLEAN NOT NULL DEFAULT true,
+    "requireTip" BOOLEAN NOT NULL DEFAULT true,
+    "minFitScore" INTEGER NOT NULL DEFAULT 0,
+    "emailRules" TEXT,
+    "humanizer" BOOLEAN NOT NULL DEFAULT false,
+    "signatureHtml" TEXT,
+    "offer" JSONB,
+    "handoffUrl" TEXT,
+    "formSenders" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "agentAccessEnabled" BOOLEAN NOT NULL DEFAULT true,
+    "agentMayBuy" BOOLEAN NOT NULL DEFAULT true,
+    "twilioCredentials" TEXT,
+    "twilioWebhookKey" TEXT,
+    "trainedFromUrl" TEXT,
+    "trainedAt" TIMESTAMP(3),
+    "confirmedSignals" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "customPlaybooks" JSONB,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "outreach_settings_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "campaigns" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "status" "CampaignStatus" NOT NULL DEFAULT 'DRAFT',
+    "segmentId" TEXT,
+    "sequenceLength" INTEGER NOT NULL DEFAULT 3,
+    "followUpDays" INTEGER[] DEFAULT ARRAY[3, 5]::INTEGER[],
+    "brief" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "campaigns_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "campaign_enrollments" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "campaignId" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "status" "EnrollmentStatus" NOT NULL DEFAULT 'ACTIVE',
+    "stopReason" TEXT,
+    "nextStep" INTEGER NOT NULL DEFAULT 0,
+    "nextDueAt" TIMESTAMP(3),
+    "whyPicked" TEXT,
+    "writeAttempts" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "campaign_enrollments_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "outbound_emails" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "campaignId" TEXT,
+    "enrollmentId" TEXT,
+    "mailboxId" TEXT,
+    "kind" "OutboundKind" NOT NULL,
+    "step" INTEGER NOT NULL DEFAULT 0,
+    "status" "OutboundStatus" NOT NULL DEFAULT 'PENDING_APPROVAL',
+    "toAddr" TEXT NOT NULL,
+    "subject" TEXT NOT NULL,
+    "body" TEXT NOT NULL,
+    "whyPicked" TEXT,
+    "holdReasons" JSONB,
+    "approvedBy" TEXT,
+    "approvedAt" TIMESTAMP(3),
+    "notBefore" TIMESTAMP(3),
+    "claimedAt" TIMESTAMP(3),
+    "sentAt" TIMESTAMP(3),
+    "providerMessageId" TEXT,
+    "threadId" TEXT,
+    "inReplyTo" TEXT,
+    "error" TEXT,
+    "createdBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "outbound_emails_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_outreach_messages" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "mailboxId" TEXT NOT NULL,
+    "contactId" TEXT,
+    "direction" "MailDirection" NOT NULL,
+    "providerMessageId" TEXT NOT NULL,
+    "threadId" TEXT,
+    "inReplyTo" TEXT,
+    "fromAddr" TEXT NOT NULL,
+    "toAddr" TEXT,
+    "subject" TEXT,
+    "body" TEXT,
+    "receivedAt" TIMESTAMP(3) NOT NULL,
+    "senderDomainVerified" BOOLEAN,
+    "headers" JSONB,
+    "intent" TEXT,
+    "intentReason" TEXT,
+    "optOutRule" TEXT,
+    "optOutMatch" TEXT,
+    "needsHuman" BOOLEAN NOT NULL DEFAULT false,
+    "conversationState" TEXT NOT NULL DEFAULT 'open',
+    "handledAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_outreach_messages_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "suppressions" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "kind" "SuppressionKind" NOT NULL,
+    "value" TEXT NOT NULL,
+    "reason" TEXT NOT NULL,
+    "rule" TEXT,
+    "matched" TEXT,
+    "sourceMessageId" TEXT,
+    "undoneAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "suppressions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "meetings" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "contactId" TEXT,
+    "title" TEXT NOT NULL,
+    "startsAt" TIMESTAMP(3) NOT NULL,
+    "endsAt" TIMESTAMP(3),
+    "source" TEXT NOT NULL,
+    "notes" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "meetings_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "webhook_endpoints" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "url" TEXT NOT NULL,
+    "secret" TEXT NOT NULL,
+    "events" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "active" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "webhook_endpoints_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "webhook_deliveries" (
+    "id" TEXT NOT NULL,
+    "endpointId" TEXT NOT NULL,
+    "event" TEXT NOT NULL,
+    "payload" JSONB NOT NULL,
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "nextAttemptAt" TIMESTAMP(3),
+    "deliveredAt" TIMESTAMP(3),
+    "lastStatus" INTEGER,
+    "lastError" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "webhook_deliveries_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "inbound_leads" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "contactId" TEXT,
+    "formTool" TEXT,
+    "name" TEXT,
+    "email" TEXT,
+    "phone" TEXT,
+    "company" TEXT,
+    "message" TEXT,
+    "fields" JSONB,
+    "sourceMessageId" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'new',
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "inbound_leads_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "mention_watches" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "term" TEXT NOT NULL,
+    "kind" TEXT NOT NULL DEFAULT 'brand',
+    "active" BOOLEAN NOT NULL DEFAULT true,
+    "lastCheckedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "mention_watches_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "mentions" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "watchId" TEXT NOT NULL,
+    "source" TEXT NOT NULL,
+    "url" TEXT NOT NULL,
+    "title" TEXT,
+    "snippet" TEXT,
+    "author" TEXT,
+    "publishedAt" TIMESTAMP(3),
+    "status" TEXT NOT NULL DEFAULT 'new',
+    "replyDraft" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "mentions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "social_drafts" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "platform" TEXT NOT NULL,
+    "playbook" TEXT,
+    "body" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'draft',
+    "postedAt" TIMESTAMP(3),
+    "postedUrl" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "social_drafts_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "text_messages" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "contactId" TEXT,
+    "direction" "MailDirection" NOT NULL,
+    "phone" TEXT NOT NULL,
+    "body" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'draft',
+    "providerSid" TEXT,
+    "error" TEXT,
+    "sentAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "text_messages_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "consent_records" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "phone" TEXT NOT NULL,
+    "channel" TEXT NOT NULL DEFAULT 'sms',
+    "state" TEXT NOT NULL,
+    "source" TEXT NOT NULL,
+    "evidence" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "consent_records_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "agent_call_logs" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "actorId" TEXT,
+    "actorLabel" TEXT,
+    "tool" TEXT NOT NULL,
+    "allowed" BOOLEAN NOT NULL,
+    "reason" TEXT,
+    "surface" TEXT,
+    "outcome" TEXT,
+    "durationMs" INTEGER,
+    "traceId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "agent_call_logs_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "entity_signals" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "entityId" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
+    "num" DOUBLE PRECISION,
+    "text" TEXT,
+    "evidence" TEXT,
+    "source" TEXT NOT NULL,
+    "observedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "entity_signals_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "compliance_checks" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "recipient" TEXT NOT NULL,
+    "recipientCountry" TEXT,
+    "senderCountry" TEXT NOT NULL,
+    "verdict" TEXT NOT NULL,
+    "reason" TEXT,
+    "checkedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "retryAt" TIMESTAMP(3),
+
+    CONSTRAINT "compliance_checks_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_projects" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "requestKey" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "paused" BOOLEAN NOT NULL DEFAULT false,
+    "slots" INTEGER NOT NULL DEFAULT 3,
+    "initialSlots" INTEGER,
+    "revision" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_sales_projects_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_tasks" (
+    "id" TEXT NOT NULL,
+    "projectId" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "requestKey" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "state" TEXT NOT NULL DEFAULT 'ready',
+    "owner" TEXT,
+    "leaseUntil" TIMESTAMP(3),
+    "revision" INTEGER NOT NULL DEFAULT 0,
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "result" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "ordinal" INTEGER NOT NULL DEFAULT 0,
+    "leaseStartedAt" TIMESTAMP(3),
+    "estimateSeconds" INTEGER,
+    "check" JSONB,
+    "dueAt" TIMESTAMP(3),
+
+    CONSTRAINT "scalar_sales_tasks_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_dependencies" (
+    "projectId" TEXT NOT NULL,
+    "taskId" TEXT NOT NULL,
+    "requiredId" TEXT NOT NULL,
+
+    CONSTRAINT "scalar_sales_dependencies_pkey" PRIMARY KEY ("projectId","taskId","requiredId")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_dispatches" (
+    "projectId" TEXT NOT NULL,
+    "actorHash" TEXT NOT NULL,
+    "requestHash" TEXT NOT NULL,
+    "signature" TEXT NOT NULL,
+    "taskIds" TEXT[],
+    "revisions" INTEGER[],
+    "expired" INTEGER NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_sales_dispatches_pkey" PRIMARY KEY ("projectId","actorHash","requestHash")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_receipts" (
+    "id" TEXT NOT NULL,
+    "taskId" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "state" TEXT NOT NULL,
+    "actor" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "projectedAt" TIMESTAMP(3),
+    "action" TEXT,
+    "evidence" TEXT,
+
+    CONSTRAINT "scalar_sales_receipts_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_graph_spaces" (
+    "space" TEXT NOT NULL,
+    "userId" TEXT,
+    "enabled" BOOLEAN NOT NULL DEFAULT true,
+    "revision" INTEGER NOT NULL DEFAULT 0,
+    "purgeAt" TIMESTAMP(3),
+    "lastSyncAt" TIMESTAMP(3),
+
+    CONSTRAINT "scalar_sales_graph_spaces_pkey" PRIMARY KEY ("space")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_graph_pumps" (
+    "id" TEXT NOT NULL,
+    "token" TEXT NOT NULL,
+    "leaseUntil" TIMESTAMP(3) NOT NULL,
+    "lastOk" TIMESTAMP(3),
+    "lastError" TIMESTAMP(3),
+    "failures" INTEGER NOT NULL DEFAULT 0,
+
+    CONSTRAINT "scalar_sales_graph_pumps_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_sources" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "url" TEXT NOT NULL,
+    "statement" TEXT NOT NULL,
+    "approvedBy" TEXT NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "revokedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_sales_sources_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_domains" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "domain" TEXT NOT NULL,
+    "address" TEXT NOT NULL,
+    "state" TEXT NOT NULL DEFAULT 'requested',
+    "requestedBy" TEXT NOT NULL,
+    "approvedBy" TEXT,
+    "receipt" TEXT,
+    "maxCents" INTEGER,
+    "registrationStatus" TEXT,
+    "registeredUntil" TIMESTAMP(3),
+    "autoRenew" BOOLEAN,
+    "nextCheckAt" TIMESTAMP(3),
+    "statusChecks" INTEGER NOT NULL DEFAULT 0,
+    "providerDomainId" TEXT,
+    "providerKeyTag" TEXT,
+    "approvedUntil" TIMESTAMP(3),
+    "provisionStartedAt" TIMESTAMP(3),
+    "revision" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_sales_domains_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_domain_receipts" (
+    "id" TEXT NOT NULL,
+    "requestId" TEXT NOT NULL,
+    "actor" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "state" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "registrationStatus" TEXT,
+    "maxCents" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_sales_domain_receipts_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_research_policies" (
+    "userId" TEXT NOT NULL,
+    "dailyMicros" INTEGER,
+    "agentDailyMicros" INTEGER NOT NULL DEFAULT 0,
+    "maxCallMicros" INTEGER NOT NULL DEFAULT 250000,
+    "revision" INTEGER NOT NULL DEFAULT 0,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_research_policies_pkey" PRIMARY KEY ("userId")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_research_requests" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "keyHash" TEXT NOT NULL,
+    "fingerprint" TEXT NOT NULL,
+    "actorHash" TEXT NOT NULL,
+    "delegated" BOOLEAN NOT NULL,
+    "operation" TEXT NOT NULL,
+    "policyVersion" INTEGER NOT NULL,
+    "ceilingMicros" INTEGER NOT NULL,
+    "costMicros" INTEGER,
+    "state" TEXT NOT NULL,
+    "receiptId" TEXT,
+    "remoteTaskId" TEXT,
+    "startReceiptId" TEXT,
+    "workTaskId" TEXT,
+    "workRevision" INTEGER,
+    "pollAfter" TIMESTAMP(3),
+    "polls" INTEGER NOT NULL DEFAULT 0,
+    "reason" TEXT,
+    "sealedResult" TEXT,
+    "purgeAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_research_requests_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_research_decisions" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "actorId" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "revision" INTEGER,
+    "operation" TEXT,
+    "evidence" TEXT,
+    "changes" JSONB NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_research_decisions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_research_imports" (
+    "requestId" TEXT NOT NULL,
+    "position" INTEGER NOT NULL,
+    "actorId" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "companyId" TEXT,
+    "companyRequestId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_research_imports_pkey" PRIMARY KEY ("requestId","position")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_account_imports" (
+    "requestId" TEXT NOT NULL,
+    "position" INTEGER NOT NULL,
+    "actorId" TEXT NOT NULL,
+    "entityId" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_account_imports_pkey" PRIMARY KEY ("requestId","position")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_rate_windows" (
+    "bucket" TEXT NOT NULL,
+    "untilMs" BIGINT NOT NULL,
+    "used" INTEGER NOT NULL,
+    "granted" INTEGER NOT NULL DEFAULT 0,
+
+    CONSTRAINT "scalar_rate_windows_pkey" PRIMARY KEY ("bucket")
+);
+
 -- Columns added to tables after they were first created: a no-op on a fresh
 -- database, the catch-up on an older one.
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "firstName" TEXT;
@@ -870,6 +1590,9 @@ ALTER TABLE "memory_chunks" ADD COLUMN IF NOT EXISTS "refId" TEXT;
 ALTER TABLE "memory_chunks" ADD COLUMN IF NOT EXISTS "embedding" vector(1536);
 ALTER TABLE "memory_chunks" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "createdById" TEXT;
+ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "accessProfile" TEXT NOT NULL DEFAULT 'workspace';
+ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "projectId" TEXT;
+ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "expiresAt" TIMESTAMP(3);
 ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "lastUsedAt" TIMESTAMP(3);
 ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "revokedAt" TIMESTAMP(3);
 ALTER TABLE "api_keys" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
@@ -892,6 +1615,11 @@ ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "notes" TEXT;
 ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "enrichment" JSONB;
 ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "sharedFromId" TEXT;
 ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "enrichmentCorrectedAt" TIMESTAMP(3);
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "emailPattern" TEXT;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "timezone" TEXT;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "profiledAt" TIMESTAMP(3);
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "fitScore" INTEGER;
+ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "fitReasons" JSONB;
 ALTER TABLE "entities" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "geocode_cache" ADD COLUMN IF NOT EXISTS "lat" DOUBLE PRECISION;
 ALTER TABLE "geocode_cache" ADD COLUMN IF NOT EXISTS "lng" DOUBLE PRECISION;
@@ -918,6 +1646,9 @@ ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "lastContactedAt" TIMESTAMP(3);
 ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "enrichment" JSONB;
 ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "sharedFromId" TEXT;
 ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "enrichmentCorrectedAt" TIMESTAMP(3);
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "emailStatus" TEXT;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "emailCheckedAt" TIMESTAMP(3);
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "timezone" TEXT;
 ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "activities" ADD COLUMN IF NOT EXISTS "contactId" TEXT;
 ALTER TABLE "activities" ADD COLUMN IF NOT EXISTS "entityId" TEXT;
@@ -990,6 +1721,10 @@ ALTER TABLE "contact_segments" ADD COLUMN IF NOT EXISTS "score" DOUBLE PRECISION
 ALTER TABLE "contact_segments" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "pipelines" ADD COLUMN IF NOT EXISTS "goal" TEXT;
 ALTER TABLE "pipelines" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "opportunity_committees" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "opportunityKey" TEXT NOT NULL DEFAULT 'primary';
+ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "opportunityName" TEXT;
+ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "committeeRevision" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "stage" "PipelineStage" NOT NULL DEFAULT 'NEW';
 ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "dealScore" INTEGER;
 ALTER TABLE "pipeline_entries" ADD COLUMN IF NOT EXISTS "conversationStatus" "ConversationStatus" NOT NULL DEFAULT 'OPEN';
@@ -1087,6 +1822,258 @@ ALTER TABLE "signals" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL
 ALTER TABLE "panels" ADD COLUMN IF NOT EXISTS "authorId" TEXT;
 ALTER TABLE "panels" ADD COLUMN IF NOT EXISTS "authorLabel" TEXT;
 ALTER TABLE "panels" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "campaign_responses" ADD COLUMN IF NOT EXISTS "boundEntryId" TEXT;
+ALTER TABLE "campaign_responses" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "opportunity_reviews" ADD COLUMN IF NOT EXISTS "evidence" TEXT;
+ALTER TABLE "opportunity_reviews" ADD COLUMN IF NOT EXISTS "nextStep" TEXT;
+ALTER TABLE "opportunity_reviews" ADD COLUMN IF NOT EXISTS "dueAt" TIMESTAMP(3);
+ALTER TABLE "opportunity_reviews" ADD COLUMN IF NOT EXISTS "objection" TEXT;
+ALTER TABLE "opportunity_reviews" ADD COLUMN IF NOT EXISTS "responseId" TEXT;
+ALTER TABLE "opportunity_reviews" ADD COLUMN IF NOT EXISTS "qualifiedAt" TIMESTAMP(3);
+ALTER TABLE "opportunity_reviews" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "displayName" TEXT;
+ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "status" "MailboxStatus" NOT NULL DEFAULT 'ACTIVE';
+ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "statusReason" TEXT;
+ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "dailyCap" INTEGER NOT NULL DEFAULT 30;
+ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "warmupStartedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "warmupStartSends" INTEGER NOT NULL DEFAULT 5;
+ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "warmupDailyIncrease" INTEGER NOT NULL DEFAULT 2;
+ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "campaignIds" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "syncCursor" TEXT;
+ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "lastSyncedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "readFailures" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "sendingPaused" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "sendingPausedReason" TEXT;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "sendingPausedAt" TIMESTAMP(3);
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "maxBounceRate" DOUBLE PRECISION NOT NULL DEFAULT 0.05;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "autopilot" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "autopilotSince" TIMESTAMP(3);
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "maxDailySends" INTEGER NOT NULL DEFAULT 50;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "sendWindowStart" INTEGER NOT NULL DEFAULT 8;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "sendWindowEnd" INTEGER NOT NULL DEFAULT 17;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "sendWindowDays" INTEGER[] DEFAULT ARRAY[1, 2, 3, 4, 5]::INTEGER[];
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "defaultTimezone" TEXT NOT NULL DEFAULT 'America/New_York';
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "sendToRisky" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "postalAddress" TEXT;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "optOutLine" TEXT NOT NULL DEFAULT 'If this isn''t relevant, reply "stop" and I won''t write again.';
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "senderCountry" TEXT NOT NULL DEFAULT 'US';
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "allowedLinkDomains" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "allowedPhones" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "sequenceLength" INTEGER NOT NULL DEFAULT 3;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "followUpDays" INTEGER[] DEFAULT ARRAY[3, 5]::INTEGER[];
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "followUps" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "requireTip" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "minFitScore" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "emailRules" TEXT;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "humanizer" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "signatureHtml" TEXT;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "offer" JSONB;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "handoffUrl" TEXT;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "formSenders" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "agentAccessEnabled" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "agentMayBuy" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "twilioCredentials" TEXT;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "twilioWebhookKey" TEXT;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "trainedFromUrl" TEXT;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "trainedAt" TIMESTAMP(3);
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "confirmedSignals" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "customPlaybooks" JSONB;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "campaigns" ADD COLUMN IF NOT EXISTS "status" "CampaignStatus" NOT NULL DEFAULT 'DRAFT';
+ALTER TABLE "campaigns" ADD COLUMN IF NOT EXISTS "segmentId" TEXT;
+ALTER TABLE "campaigns" ADD COLUMN IF NOT EXISTS "sequenceLength" INTEGER NOT NULL DEFAULT 3;
+ALTER TABLE "campaigns" ADD COLUMN IF NOT EXISTS "followUpDays" INTEGER[] DEFAULT ARRAY[3, 5]::INTEGER[];
+ALTER TABLE "campaigns" ADD COLUMN IF NOT EXISTS "brief" TEXT;
+ALTER TABLE "campaigns" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "status" "EnrollmentStatus" NOT NULL DEFAULT 'ACTIVE';
+ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "stopReason" TEXT;
+ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "nextStep" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "nextDueAt" TIMESTAMP(3);
+ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "whyPicked" TEXT;
+ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "writeAttempts" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "campaignId" TEXT;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "enrollmentId" TEXT;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "mailboxId" TEXT;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "step" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "status" "OutboundStatus" NOT NULL DEFAULT 'PENDING_APPROVAL';
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "whyPicked" TEXT;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "holdReasons" JSONB;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "approvedBy" TEXT;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "approvedAt" TIMESTAMP(3);
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "notBefore" TIMESTAMP(3);
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "claimedAt" TIMESTAMP(3);
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "sentAt" TIMESTAMP(3);
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "providerMessageId" TEXT;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "threadId" TEXT;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "inReplyTo" TEXT;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "error" TEXT;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "createdBy" TEXT;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "contactId" TEXT;
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "threadId" TEXT;
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "inReplyTo" TEXT;
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "toAddr" TEXT;
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "subject" TEXT;
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "body" TEXT;
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "senderDomainVerified" BOOLEAN;
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "headers" JSONB;
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "intent" TEXT;
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "intentReason" TEXT;
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "optOutRule" TEXT;
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "optOutMatch" TEXT;
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "needsHuman" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "conversationState" TEXT NOT NULL DEFAULT 'open';
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "handledAt" TIMESTAMP(3);
+ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "suppressions" ADD COLUMN IF NOT EXISTS "rule" TEXT;
+ALTER TABLE "suppressions" ADD COLUMN IF NOT EXISTS "matched" TEXT;
+ALTER TABLE "suppressions" ADD COLUMN IF NOT EXISTS "sourceMessageId" TEXT;
+ALTER TABLE "suppressions" ADD COLUMN IF NOT EXISTS "undoneAt" TIMESTAMP(3);
+ALTER TABLE "suppressions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "meetings" ADD COLUMN IF NOT EXISTS "contactId" TEXT;
+ALTER TABLE "meetings" ADD COLUMN IF NOT EXISTS "endsAt" TIMESTAMP(3);
+ALTER TABLE "meetings" ADD COLUMN IF NOT EXISTS "notes" TEXT;
+ALTER TABLE "meetings" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "webhook_endpoints" ADD COLUMN IF NOT EXISTS "events" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "webhook_endpoints" ADD COLUMN IF NOT EXISTS "active" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "webhook_endpoints" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "webhook_deliveries" ADD COLUMN IF NOT EXISTS "attempts" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "webhook_deliveries" ADD COLUMN IF NOT EXISTS "nextAttemptAt" TIMESTAMP(3);
+ALTER TABLE "webhook_deliveries" ADD COLUMN IF NOT EXISTS "deliveredAt" TIMESTAMP(3);
+ALTER TABLE "webhook_deliveries" ADD COLUMN IF NOT EXISTS "lastStatus" INTEGER;
+ALTER TABLE "webhook_deliveries" ADD COLUMN IF NOT EXISTS "lastError" TEXT;
+ALTER TABLE "webhook_deliveries" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "contactId" TEXT;
+ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "formTool" TEXT;
+ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "name" TEXT;
+ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "email" TEXT;
+ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "phone" TEXT;
+ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "company" TEXT;
+ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "message" TEXT;
+ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "fields" JSONB;
+ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "sourceMessageId" TEXT;
+ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'new';
+ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "mention_watches" ADD COLUMN IF NOT EXISTS "kind" TEXT NOT NULL DEFAULT 'brand';
+ALTER TABLE "mention_watches" ADD COLUMN IF NOT EXISTS "active" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "mention_watches" ADD COLUMN IF NOT EXISTS "lastCheckedAt" TIMESTAMP(3);
+ALTER TABLE "mention_watches" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "mentions" ADD COLUMN IF NOT EXISTS "title" TEXT;
+ALTER TABLE "mentions" ADD COLUMN IF NOT EXISTS "snippet" TEXT;
+ALTER TABLE "mentions" ADD COLUMN IF NOT EXISTS "author" TEXT;
+ALTER TABLE "mentions" ADD COLUMN IF NOT EXISTS "publishedAt" TIMESTAMP(3);
+ALTER TABLE "mentions" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'new';
+ALTER TABLE "mentions" ADD COLUMN IF NOT EXISTS "replyDraft" TEXT;
+ALTER TABLE "mentions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "social_drafts" ADD COLUMN IF NOT EXISTS "playbook" TEXT;
+ALTER TABLE "social_drafts" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'draft';
+ALTER TABLE "social_drafts" ADD COLUMN IF NOT EXISTS "postedAt" TIMESTAMP(3);
+ALTER TABLE "social_drafts" ADD COLUMN IF NOT EXISTS "postedUrl" TEXT;
+ALTER TABLE "social_drafts" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "text_messages" ADD COLUMN IF NOT EXISTS "contactId" TEXT;
+ALTER TABLE "text_messages" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'draft';
+ALTER TABLE "text_messages" ADD COLUMN IF NOT EXISTS "providerSid" TEXT;
+ALTER TABLE "text_messages" ADD COLUMN IF NOT EXISTS "error" TEXT;
+ALTER TABLE "text_messages" ADD COLUMN IF NOT EXISTS "sentAt" TIMESTAMP(3);
+ALTER TABLE "text_messages" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "consent_records" ADD COLUMN IF NOT EXISTS "channel" TEXT NOT NULL DEFAULT 'sms';
+ALTER TABLE "consent_records" ADD COLUMN IF NOT EXISTS "evidence" TEXT;
+ALTER TABLE "consent_records" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "actorId" TEXT;
+ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "actorLabel" TEXT;
+ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "reason" TEXT;
+ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "surface" TEXT;
+ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "outcome" TEXT;
+ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "durationMs" INTEGER;
+ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "traceId" TEXT;
+ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "entity_signals" ADD COLUMN IF NOT EXISTS "num" DOUBLE PRECISION;
+ALTER TABLE "entity_signals" ADD COLUMN IF NOT EXISTS "text" TEXT;
+ALTER TABLE "entity_signals" ADD COLUMN IF NOT EXISTS "evidence" TEXT;
+ALTER TABLE "entity_signals" ADD COLUMN IF NOT EXISTS "observedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "compliance_checks" ADD COLUMN IF NOT EXISTS "recipientCountry" TEXT;
+ALTER TABLE "compliance_checks" ADD COLUMN IF NOT EXISTS "reason" TEXT;
+ALTER TABLE "compliance_checks" ADD COLUMN IF NOT EXISTS "checkedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "compliance_checks" ADD COLUMN IF NOT EXISTS "retryAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_projects" ADD COLUMN IF NOT EXISTS "paused" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "scalar_sales_projects" ADD COLUMN IF NOT EXISTS "slots" INTEGER NOT NULL DEFAULT 3;
+ALTER TABLE "scalar_sales_projects" ADD COLUMN IF NOT EXISTS "initialSlots" INTEGER;
+ALTER TABLE "scalar_sales_projects" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_sales_projects" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "state" TEXT NOT NULL DEFAULT 'ready';
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "owner" TEXT;
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "leaseUntil" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "attempts" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "result" TEXT;
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "ordinal" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "leaseStartedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "estimateSeconds" INTEGER;
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "check" JSONB;
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "dueAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_dispatches" ADD COLUMN IF NOT EXISTS "taskIds" TEXT[];
+ALTER TABLE "scalar_sales_dispatches" ADD COLUMN IF NOT EXISTS "revisions" INTEGER[];
+ALTER TABLE "scalar_sales_dispatches" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_sales_receipts" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_sales_receipts" ADD COLUMN IF NOT EXISTS "projectedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_receipts" ADD COLUMN IF NOT EXISTS "action" TEXT;
+ALTER TABLE "scalar_sales_receipts" ADD COLUMN IF NOT EXISTS "evidence" TEXT;
+ALTER TABLE "scalar_sales_graph_spaces" ADD COLUMN IF NOT EXISTS "userId" TEXT;
+ALTER TABLE "scalar_sales_graph_spaces" ADD COLUMN IF NOT EXISTS "enabled" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "scalar_sales_graph_spaces" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_sales_graph_spaces" ADD COLUMN IF NOT EXISTS "purgeAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_graph_spaces" ADD COLUMN IF NOT EXISTS "lastSyncAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_graph_pumps" ADD COLUMN IF NOT EXISTS "lastOk" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_graph_pumps" ADD COLUMN IF NOT EXISTS "lastError" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_graph_pumps" ADD COLUMN IF NOT EXISTS "failures" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_sales_sources" ADD COLUMN IF NOT EXISTS "revokedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_sources" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "state" TEXT NOT NULL DEFAULT 'requested';
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "approvedBy" TEXT;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "receipt" TEXT;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "maxCents" INTEGER;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "registrationStatus" TEXT;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "registeredUntil" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "autoRenew" BOOLEAN;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "nextCheckAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "statusChecks" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "providerDomainId" TEXT;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "providerKeyTag" TEXT;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "approvedUntil" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "provisionStartedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_sales_domain_receipts" ADD COLUMN IF NOT EXISTS "registrationStatus" TEXT;
+ALTER TABLE "scalar_sales_domain_receipts" ADD COLUMN IF NOT EXISTS "maxCents" INTEGER;
+ALTER TABLE "scalar_sales_domain_receipts" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_research_policies" ADD COLUMN IF NOT EXISTS "dailyMicros" INTEGER;
+ALTER TABLE "scalar_research_policies" ADD COLUMN IF NOT EXISTS "agentDailyMicros" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_research_policies" ADD COLUMN IF NOT EXISTS "maxCallMicros" INTEGER NOT NULL DEFAULT 250000;
+ALTER TABLE "scalar_research_policies" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "costMicros" INTEGER;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "receiptId" TEXT;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "remoteTaskId" TEXT;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "startReceiptId" TEXT;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "workTaskId" TEXT;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "workRevision" INTEGER;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "pollAfter" TIMESTAMP(3);
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "polls" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "reason" TEXT;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "sealedResult" TEXT;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "purgeAt" TIMESTAMP(3);
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "revision" INTEGER;
+ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "operation" TEXT;
+ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "evidence" TEXT;
+ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_research_imports" ADD COLUMN IF NOT EXISTS "companyId" TEXT;
+ALTER TABLE "scalar_research_imports" ADD COLUMN IF NOT EXISTS "companyRequestId" TEXT;
+ALTER TABLE "scalar_research_imports" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_account_imports" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_rate_windows" ADD COLUMN IF NOT EXISTS "granted" INTEGER NOT NULL DEFAULT 0;
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "users_clerkId_key" ON "users"("clerkId");
@@ -1120,6 +2107,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "api_keys_hashedKey_key" ON "api_keys"("hashed
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "api_keys_userId_idx" ON "api_keys"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "api_keys_expiresAt_id_idx" ON "api_keys"("expiresAt", "id");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "entities_userId_idx" ON "entities"("userId");
@@ -1236,7 +2226,7 @@ CREATE INDEX IF NOT EXISTS "pipeline_entries_contactId_idx" ON "pipeline_entries
 CREATE INDEX IF NOT EXISTS "pipeline_entries_pipelineId_stage_idx" ON "pipeline_entries"("pipelineId", "stage");
 
 -- CreateIndex
-CREATE UNIQUE INDEX IF NOT EXISTS "pipeline_entries_pipelineId_contactId_key" ON "pipeline_entries"("pipelineId", "contactId");
+CREATE UNIQUE INDEX IF NOT EXISTS "pipeline_entries_pipelineId_contactId_opportunityKey_key" ON "pipeline_entries"("pipelineId", "contactId", "opportunityKey");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "breakup_drafts_userId_status_idx" ON "breakup_drafts"("userId", "status");
@@ -1353,6 +2343,9 @@ CREATE INDEX IF NOT EXISTS "admetos_outbox_publishedAt_droppedAt_nextAttemptAt_i
 CREATE INDEX IF NOT EXISTS "admetos_outbox_droppedAt_idx" ON "admetos_outbox"("droppedAt");
 
 -- CreateIndex
+CREATE INDEX IF NOT EXISTS "admetos_outbox_orgId_publishedAt_droppedAt_createdAt_idx" ON "admetos_outbox"("orgId", "publishedAt", "droppedAt", "createdAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "admetos_subscriptions_subscriptionId_key" ON "admetos_subscriptions"("subscriptionId");
 
 -- CreateIndex
@@ -1390,6 +2383,225 @@ CREATE UNIQUE INDEX IF NOT EXISTS "signals_userId_dedupeKey_key" ON "signals"("u
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "panels_userId_createdAt_idx" ON "panels"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "campaign_responses_userId_contactId_occurredAt_idx" ON "campaign_responses"("userId", "contactId", "occurredAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "campaign_responses_userId_responseUrn_key" ON "campaign_responses"("userId", "responseUrn");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "opportunity_reviews_userId_contactId_objection_idx" ON "opportunity_reviews"("userId", "contactId", "objection");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "opportunity_reviews_userId_contactId_evidence_idx" ON "opportunity_reviews"("userId", "contactId", "evidence");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "opportunity_reviews_userId_responseId_idx" ON "opportunity_reviews"("userId", "responseId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "opportunity_reviews_entryId_revision_key" ON "opportunity_reviews"("entryId", "revision");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_outreach_mailboxes_userId_status_idx" ON "scalar_outreach_mailboxes"("userId", "status");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_outreach_mailboxes_userId_email_key" ON "scalar_outreach_mailboxes"("userId", "email");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "outreach_settings_userId_key" ON "outreach_settings"("userId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "outreach_settings_twilioWebhookKey_key" ON "outreach_settings"("twilioWebhookKey");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "campaigns_userId_status_idx" ON "campaigns"("userId", "status");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "campaign_enrollments_userId_status_nextDueAt_idx" ON "campaign_enrollments"("userId", "status", "nextDueAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "campaign_enrollments_contactId_idx" ON "campaign_enrollments"("contactId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "campaign_enrollments_campaignId_contactId_key" ON "campaign_enrollments"("campaignId", "contactId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "outbound_emails_userId_status_createdAt_idx" ON "outbound_emails"("userId", "status", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "outbound_emails_status_notBefore_idx" ON "outbound_emails"("status", "notBefore");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "outbound_emails_contactId_idx" ON "outbound_emails"("contactId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "outbound_emails_mailboxId_sentAt_idx" ON "outbound_emails"("mailboxId", "sentAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_outreach_messages_userId_direction_receivedAt_idx" ON "scalar_outreach_messages"("userId", "direction", "receivedAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_outreach_messages_userId_needsHuman_idx" ON "scalar_outreach_messages"("userId", "needsHuman");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_outreach_messages_contactId_idx" ON "scalar_outreach_messages"("contactId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_outreach_messages_threadId_idx" ON "scalar_outreach_messages"("threadId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_outreach_messages_mailboxId_providerMessageId_key" ON "scalar_outreach_messages"("mailboxId", "providerMessageId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "suppressions_userId_createdAt_idx" ON "suppressions"("userId", "createdAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "suppressions_userId_kind_value_key" ON "suppressions"("userId", "kind", "value");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "meetings_userId_startsAt_idx" ON "meetings"("userId", "startsAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "webhook_endpoints_userId_idx" ON "webhook_endpoints"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "webhook_deliveries_deliveredAt_nextAttemptAt_idx" ON "webhook_deliveries"("deliveredAt", "nextAttemptAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "webhook_deliveries_endpointId_createdAt_idx" ON "webhook_deliveries"("endpointId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "inbound_leads_userId_createdAt_idx" ON "inbound_leads"("userId", "createdAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "mention_watches_userId_term_key" ON "mention_watches"("userId", "term");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "mentions_userId_status_createdAt_idx" ON "mentions"("userId", "status", "createdAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "mentions_userId_url_key" ON "mentions"("userId", "url");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "social_drafts_userId_status_idx" ON "social_drafts"("userId", "status");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "text_messages_userId_createdAt_idx" ON "text_messages"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "text_messages_userId_phone_idx" ON "text_messages"("userId", "phone");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "consent_records_userId_phone_channel_createdAt_idx" ON "consent_records"("userId", "phone", "channel", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "agent_call_logs_userId_createdAt_idx" ON "agent_call_logs"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "entity_signals_userId_code_num_idx" ON "entity_signals"("userId", "code", "num");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "entity_signals_entityId_code_observedAt_idx" ON "entity_signals"("entityId", "code", "observedAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "compliance_checks_userId_recipient_senderCountry_key" ON "compliance_checks"("userId", "recipient", "senderCountry");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_projects_userId_updatedAt_idx" ON "scalar_sales_projects"("userId", "updatedAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_projects_userId_requestKey_key" ON "scalar_sales_projects"("userId", "requestKey");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_tasks_projectId_ordinal_id_idx" ON "scalar_sales_tasks"("projectId", "ordinal", "id");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_tasks_projectId_state_ordinal_id_idx" ON "scalar_sales_tasks"("projectId", "state", "ordinal", "id");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_tasks_projectId_state_kind_ordinal_id_idx" ON "scalar_sales_tasks"("projectId", "state", "kind", "ordinal", "id");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_tasks_projectId_state_leaseUntil_idx" ON "scalar_sales_tasks"("projectId", "state", "leaseUntil");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_tasks_state_leaseUntil_id_idx" ON "scalar_sales_tasks"("state", "leaseUntil", "id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_tasks_projectId_id_key" ON "scalar_sales_tasks"("projectId", "id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_tasks_projectId_requestKey_key" ON "scalar_sales_tasks"("projectId", "requestKey");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_dependencies_projectId_requiredId_taskId_idx" ON "scalar_sales_dependencies"("projectId", "requiredId", "taskId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_receipts_projectedAt_createdAt_idx" ON "scalar_sales_receipts"("projectedAt", "createdAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_receipts_taskId_revision_key" ON "scalar_sales_receipts"("taskId", "revision");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_graph_spaces_userId_key" ON "scalar_sales_graph_spaces"("userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_graph_spaces_purgeAt_idx" ON "scalar_sales_graph_spaces"("purgeAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_sources_userId_revokedAt_expiresAt_idx" ON "scalar_sales_sources"("userId", "revokedAt", "expiresAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_domains_userId_state_idx" ON "scalar_sales_domains"("userId", "state");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_domains_userId_domain_idx" ON "scalar_sales_domains"("userId", "domain");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_domains_userId_createdAt_id_idx" ON "scalar_sales_domains"("userId", "createdAt", "id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_domains_userId_address_key" ON "scalar_sales_domains"("userId", "address");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_domain_receipts_requestId_revision_key" ON "scalar_sales_domain_receipts"("requestId", "revision");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_research_requests_userId_createdAt_idx" ON "scalar_research_requests"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_research_requests_userId_state_idx" ON "scalar_research_requests"("userId", "state");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_research_requests_purgeAt_idx" ON "scalar_research_requests"("purgeAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_research_requests_pollAfter_idx" ON "scalar_research_requests"("pollAfter");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_requests_userId_keyHash_key" ON "scalar_research_requests"("userId", "keyHash");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_requests_userId_receiptId_key" ON "scalar_research_requests"("userId", "receiptId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_requests_userId_remoteTaskId_key" ON "scalar_research_requests"("userId", "remoteTaskId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_requests_userId_startReceiptId_key" ON "scalar_research_requests"("userId", "startReceiptId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_requests_workTaskId_workRevision_key" ON "scalar_research_requests"("workTaskId", "workRevision");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_research_decisions_userId_createdAt_idx" ON "scalar_research_decisions"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_account_imports_entityId_idx" ON "scalar_account_imports"("entityId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_rate_windows_untilMs_idx" ON "scalar_rate_windows"("untilMs");
 
 -- AddForeignKey
 DO $$ BEGIN
@@ -1513,6 +2725,11 @@ EXCEPTION WHEN duplicate_object THEN null; END $$;
 
 -- AddForeignKey
 DO $$ BEGIN
+  ALTER TABLE "opportunity_committees" ADD CONSTRAINT "opportunity_committees_entryId_fkey" FOREIGN KEY ("entryId") REFERENCES "pipeline_entries"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
   ALTER TABLE "pipeline_entries" ADD CONSTRAINT "pipeline_entries_pipelineId_fkey" FOREIGN KEY ("pipelineId") REFERENCES "pipelines"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
@@ -1631,6 +2848,160 @@ DO $$ BEGIN
   ALTER TABLE "panels" ADD CONSTRAINT "panels_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "campaign_responses" ADD CONSTRAINT "campaign_responses_contactId_fkey" FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "opportunity_reviews" ADD CONSTRAINT "opportunity_reviews_entryId_fkey" FOREIGN KEY ("entryId") REFERENCES "pipeline_entries"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_outreach_mailboxes" ADD CONSTRAINT "scalar_outreach_mailboxes_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "outreach_settings" ADD CONSTRAINT "outreach_settings_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "campaigns" ADD CONSTRAINT "campaigns_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "campaign_enrollments" ADD CONSTRAINT "campaign_enrollments_campaignId_fkey" FOREIGN KEY ("campaignId") REFERENCES "campaigns"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "campaign_enrollments" ADD CONSTRAINT "campaign_enrollments_contactId_fkey" FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "outbound_emails" ADD CONSTRAINT "outbound_emails_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "outbound_emails" ADD CONSTRAINT "outbound_emails_contactId_fkey" FOREIGN KEY ("contactId") REFERENCES "contacts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "outbound_emails" ADD CONSTRAINT "outbound_emails_campaignId_fkey" FOREIGN KEY ("campaignId") REFERENCES "campaigns"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "outbound_emails" ADD CONSTRAINT "outbound_emails_enrollmentId_fkey" FOREIGN KEY ("enrollmentId") REFERENCES "campaign_enrollments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "outbound_emails" ADD CONSTRAINT "outbound_emails_mailboxId_fkey" FOREIGN KEY ("mailboxId") REFERENCES "scalar_outreach_mailboxes"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_outreach_messages" ADD CONSTRAINT "scalar_outreach_messages_mailboxId_fkey" FOREIGN KEY ("mailboxId") REFERENCES "scalar_outreach_mailboxes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "webhook_deliveries" ADD CONSTRAINT "webhook_deliveries_endpointId_fkey" FOREIGN KEY ("endpointId") REFERENCES "webhook_endpoints"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "mentions" ADD CONSTRAINT "mentions_watchId_fkey" FOREIGN KEY ("watchId") REFERENCES "mention_watches"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sales_projects" ADD CONSTRAINT "scalar_sales_projects_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sales_tasks" ADD CONSTRAINT "scalar_sales_tasks_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "scalar_sales_projects"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sales_dependencies" ADD CONSTRAINT "scalar_sales_dependencies_projectId_taskId_fkey" FOREIGN KEY ("projectId", "taskId") REFERENCES "scalar_sales_tasks"("projectId", "id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sales_dependencies" ADD CONSTRAINT "scalar_sales_dependencies_projectId_requiredId_fkey" FOREIGN KEY ("projectId", "requiredId") REFERENCES "scalar_sales_tasks"("projectId", "id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sales_dispatches" ADD CONSTRAINT "scalar_sales_dispatches_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "scalar_sales_projects"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sales_receipts" ADD CONSTRAINT "scalar_sales_receipts_taskId_fkey" FOREIGN KEY ("taskId") REFERENCES "scalar_sales_tasks"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sales_graph_spaces" ADD CONSTRAINT "scalar_sales_graph_spaces_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sales_sources" ADD CONSTRAINT "scalar_sales_sources_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sales_domains" ADD CONSTRAINT "scalar_sales_domains_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sales_domain_receipts" ADD CONSTRAINT "scalar_sales_domain_receipts_requestId_fkey" FOREIGN KEY ("requestId") REFERENCES "scalar_sales_domains"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_research_policies" ADD CONSTRAINT "scalar_research_policies_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_research_requests" ADD CONSTRAINT "scalar_research_requests_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_research_decisions" ADD CONSTRAINT "scalar_research_decisions_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_research_imports" ADD CONSTRAINT "scalar_research_imports_requestId_fkey" FOREIGN KEY ("requestId") REFERENCES "scalar_research_requests"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_account_imports" ADD CONSTRAINT "scalar_account_imports_requestId_fkey" FOREIGN KEY ("requestId") REFERENCES "scalar_research_requests"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- The replacement unique index above keeps imported entries idempotent.
+-- Drop the old pair restriction only after the replacement has been installed.
+DROP INDEX IF EXISTS "pipeline_entries_pipelineId_contactId_key";
+
 -- Vector similarity index for memory recall. Without it every agent turn scans
 -- the user's memory_chunks sequentially. Raw pgvector SQL, not in schema.prisma:
 -- a plain `prisma db push` drops it, `pnpm db:deploy` keeps it. HNSW over
@@ -1666,6 +3037,7 @@ ALTER TABLE "research_schedules" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "segments" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "contact_segments" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "pipelines" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "opportunity_committees" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "pipeline_entries" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "breakup_drafts" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "outreach_variants" ENABLE ROW LEVEL SECURITY;
@@ -1691,6 +3063,43 @@ ALTER TABLE "admetos_inbound_events" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "admetos_links" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "signals" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "panels" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "campaign_responses" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "opportunity_reviews" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_outreach_mailboxes" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "outreach_settings" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "campaigns" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "campaign_enrollments" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "outbound_emails" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_outreach_messages" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "suppressions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "meetings" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "webhook_endpoints" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "webhook_deliveries" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "inbound_leads" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "mention_watches" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "mentions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "social_drafts" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "text_messages" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "consent_records" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "agent_call_logs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "entity_signals" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "compliance_checks" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_projects" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_tasks" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_dependencies" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_dispatches" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_receipts" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_graph_spaces" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_graph_pumps" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_sources" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_domains" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_domain_receipts" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_research_policies" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_research_requests" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_research_decisions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_research_imports" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_account_imports" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_rate_windows" ENABLE ROW LEVEL SECURITY;
 
 -- Any other table this role owns in public, so none is ever left open.
 DO $$

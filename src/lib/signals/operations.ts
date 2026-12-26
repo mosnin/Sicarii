@@ -11,6 +11,7 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { busConfig, TokenCache, type BusConfig, type BusDeps } from "@/lib/admetos/bus";
 import { buildEnvelope, formatUrn, parseUrn, signalEventData, type Envelope } from "@/lib/admetos/objects";
 import { orgForTenant, withEvents, writeOutboxMany } from "@/lib/admetos/outbox";
+import { classifyReply } from "./reply";
 import { OpError } from "@/lib/op-error";
 
 import { exploriumEnrichmentSource, GraphUnavailable, httpGraphReader } from "./adapters";
@@ -120,13 +121,12 @@ async function defaultCredits() {
 
 /** The contact's own activity the Scalar detector reads: the last 180 days, bounded. */
 async function contactActivity(db: Db, contactId: string, since: Date) {
-  const [emails, social, calls, deals] = await Promise.all([
-    db.contactEmail.findMany({ where: { contactId, createdAt: { gte: since } }, select: { id: true, direction: true, sentAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 200 }),
-    db.contactSocialMessage.findMany({ where: { contactId, createdAt: { gte: since } }, select: { id: true, channel: true, direction: true, sentAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 200 }),
+  const [emails, social, calls] = await Promise.all([
+    db.contactEmail.findMany({ where: { contactId, createdAt: { gte: since } }, select: { id: true, subject: true, body: true, direction: true, sentAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 200 }),
+    db.contactSocialMessage.findMany({ where: { contactId, createdAt: { gte: since } }, select: { id: true, channel: true, body: true, direction: true, sentAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 200 }),
     db.contactCall.findMany({ where: { contactId, createdAt: { gte: since } }, select: { id: true, status: true, durationSec: true, startedAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 100 }),
-    db.pipelineEntry.findMany({ where: { contactId }, select: { id: true, stage: true, lastActivityAt: true, pipeline: { select: { name: true } } }, take: 50 }),
   ]);
-  return { emails, social, calls, deals: deals.map((d) => ({ id: d.id, stage: d.stage, lastActivityAt: d.lastActivityAt, pipelineName: d.pipeline.name })) };
+  return { emails, social, calls };
 }
 
 /** signal.detected for each new signal, as the transaction sees the record now. Nothing when the account is in no org. */
@@ -174,7 +174,11 @@ export async function detectSignals(userId: string, urn: string, ports: DetectPo
 
   if (target.type === "contact") {
     const since = new Date(now.getTime() - 180 * 24 * 60 * 60 * 1000);
-    candidates.push(...detectFromScalar(target, await contactActivity(db, target.id, since)));
+    const activity = await contactActivity(db, target.id, since);
+    if ([...activity.emails, ...activity.social].some((m) => m.direction === "INBOUND" && classifyReply(m) === "opt_out")) {
+      notes.push("An inbound message requests no further contact. Hold outreach and review permissions.");
+    }
+    candidates.push(...detectFromScalar(target, activity));
     detectors.scalar = "ran";
   }
 
@@ -259,7 +263,8 @@ export async function listSignals(
   db?: PrismaClient,
 ): Promise<{ signals: SignalView[] }> {
   const client = db ?? (await getPrisma());
-  const where: Prisma.SignalWhereInput = { userId };
+  // Exclude historical seller edits from the feed too. Keep the original audit records.
+  const where: Prisma.SignalWhereInput = { userId, NOT: { detector: "scalar", kind: "INTENT" } };
   if (opts.urn) {
     const target = await resolveTarget(client, userId, opts.urn);
     if (target.type === "contact") where.contactId = target.id;

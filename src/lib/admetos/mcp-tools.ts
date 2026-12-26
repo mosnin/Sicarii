@@ -16,6 +16,8 @@
  *                provider, a phone call, a payment
  */
 
+import { EXTRA_TOOL_DECLARATIONS } from "@/lib/mcp/tools";
+
 export type ToolEffect = "read" | "write" | "destructive" | "external";
 
 /** Another of Scalar's tools, called with arguments pointed at the original call (`/arguments/...`, `/result/...`). */
@@ -54,6 +56,9 @@ export const SCALAR_MCP_TOOLS: readonly ToolDeclaration[] = [
     "list_pipelines",
     "get_pipeline",
     "pipeline_metrics",
+    "get_opportunity_review",
+    "get_opportunity_committee",
+    "pipeline_forecast",
     "get_autopilot_status",
     "recall",
     "get_balance",
@@ -138,6 +143,8 @@ export const SCALAR_MCP_TOOLS: readonly ToolDeclaration[] = [
     observe: { tool: "get_panel", arguments: { id: "/result/id" } },
   },
   { name: "delete_panel", effect: "destructive", compensation: "none" },
+  // The outbound loop (Card 0020): sending, replies, campaigns, channels.
+  ...EXTRA_TOOL_DECLARATIONS,
   { name: "buy_credits", effect: "external", areas: ["billing"] },
   { name: "buy_plan", effect: "external", areas: ["billing"] },
 ];

@@ -1,9 +1,10 @@
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { headers } from "next/headers";
+import { CHANGED_WORKSPACE, matchesView } from "@/lib/admetos/scope";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { User } from "@/generated/prisma/client";
+import { getOutreachSettings } from "@/lib/outreach/settings";
 import { authenticateApiKey, bearerFromRequest } from "@/lib/api-auth";
-import { resolveWorkspace } from "@/lib/workspace";
 import { isAdmetosEnabled } from "@/lib/admetos/config";
 import { currentAdmetosSession } from "@/lib/admetos/server";
 import { admetosConfig } from "@/lib/admetos/config";
@@ -12,7 +13,7 @@ import { mayCall, resolveAdmetosBearer } from "@/lib/admetos/bearer";
 export type DbUser = User;
 
 /** The full auth context: the ACCOUNT queries scope to (personal row, or the
- *  workspace row when a Clerk org is the active context) plus the human ACTOR
+ *  workspace row when an Admetos org is the active context) plus the human ACTOR
  *  (always the personal row). account.id === actor.id in personal context. */
 export interface AuthContext {
   account: DbUser;
@@ -20,30 +21,6 @@ export interface AuthContext {
   /** Our role string in the active workspace ("admin" | "member"), or null in
    *  personal context. */
   workspaceRole: string | null;
-}
-
-// Provision-on-first-sight for the personal row (the app never hard-depends on
-// the Clerk webhook having fired).
-async function personalRow(clerkId: string): Promise<DbUser> {
-  const existing = await prisma.user.findUnique({ where: { clerkId } });
-  if (existing) return existing;
-  const clerk = await currentUser();
-  const email = clerk?.emailAddresses?.[0]?.emailAddress ?? "";
-  return prisma.user.upsert({
-    where: { clerkId },
-    update: {},
-    create: {
-      clerkId,
-      email,
-      firstName: clerk?.firstName ?? undefined,
-      lastName: clerk?.lastName ?? undefined,
-      imageUrl: clerk?.imageUrl ?? undefined,
-      // Match the Clerk webhook's new-user grant (free/200), not the schema
-      // defaults (beta/10000) which are only for migrated existing users.
-      plan: "free",
-      creditsRemaining: 200,
-    },
-  });
 }
 
 function unauthorized(): NextResponse {
@@ -59,6 +36,11 @@ function unauthorized(): NextResponse {
 async function admetosAuthContext(): Promise<AuthContext> {
   const session = await currentAdmetosSession();
   if (!session) throw unauthorized();
+  if (!matchesView(await headers(), session.workspaceId, session.userId))
+    throw NextResponse.json(
+      { error: CHANGED_WORKSPACE },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
   const [actor, account, membership] = await Promise.all([
     prisma.user.findUnique({ where: { id: session.userId } }),
     prisma.user.findUnique({ where: { id: session.workspaceId } }),
@@ -74,28 +56,18 @@ async function admetosAuthContext(): Promise<AuthContext> {
   };
 }
 
-/**
- * The full auth context for the current session: the one place that decides
- * who the current user is. With Admetos configured it is the only sign-in and
- * a Clerk session is not consulted at all; otherwise Clerk, unchanged. Throws
- * a NextResponse 401 when signed out; callers catch `NextResponse` in their
- * error handler.
- */
+/** Admetos is the sole human sign-in. Missing configuration never opens a fallback. */
 export async function getAuthContext(): Promise<AuthContext> {
-  if (isAdmetosEnabled()) return admetosAuthContext();
-  const { userId: clerkId, orgId, orgRole } = await auth();
-  if (!clerkId) throw unauthorized();
-  const actor = await personalRow(clerkId);
-  if (!orgId) return { account: actor, actor, workspaceRole: null };
+  if (!isAdmetosEnabled()) throw unauthorized();
+  return admetosAuthContext();
+}
 
-  // Team context: scope to the workspace account row. Clerk only sets orgId
-  // for orgs the user belongs to, so this is safe to provision from.
-  const workspace = await resolveWorkspace({ orgId, actor, orgRole });
-  return {
-    account: workspace,
-    actor,
-    workspaceRole: orgRole === "org:admin" || orgRole === "admin" ? "admin" : "member",
-  };
+/** Shared provider configuration belongs to the active Admetos workspace. */
+export async function getWorkspaceAdmin() {
+  const ctx = await getAuthContext();
+  if (ctx.workspaceRole !== "admin")
+    throw NextResponse.json({ error: "Workspace admin required." }, { status: 403 });
+  return ctx;
 }
 
 /** getAuthContext, with "signed out" as null instead of a thrown 401. */
@@ -110,7 +82,7 @@ export async function getAuthContextOrNull(): Promise<AuthContext | null> {
 
 /**
  * Get the authenticated DB account the request should scope to: the personal
- * row, or the workspace row when a team is the active Clerk context. Existing
+ * row, or the active Admetos workspace. Existing
  * call sites keep working unchanged - in team context they transparently
  * operate on the shared workspace data. Throws a NextResponse 401 when there
  * is no signed-in session.
@@ -134,20 +106,35 @@ export async function getAuthenticatedUser(): Promise<DbUser> {
  */
 export async function resolveRequestUser(req: Request): Promise<DbUser | null> {
   const token = bearerFromRequest(req);
+  if (req.headers.has("authorization") && !token) return null;
   if (token) {
     const byKey = await authenticateApiKey(token);
-    if (byKey) return byKey;
+    if (byKey) return (await canBuyForWorkspace(byKey.id)) ? byKey : null;
     const admetos = await resolveAdmetosBearer(prisma, admetosConfig(), token);
     if (admetos) {
       if (!admetos.ok) return null;
       const p = admetos.principal;
       if (!mayCall(p, "write") || p.role === "member") return null;
+      if (p.role === "agent" && !(await canBuyForWorkspace(p.accountId))) return null;
       return prisma.user.findUnique({ where: { id: p.accountId } });
     }
+    return null;
   }
   try {
-    return await getAuthenticatedUser();
+    return (await getWorkspaceAdmin()).account;
   } catch {
     return null;
   }
+}
+
+// Both direct x402 routes must honor the same workspace controls as an MCP
+// purchase. Unknown tokens never fall back to a human's browser session.
+async function canBuyForWorkspace(accountId: string) {
+  const binding = await prisma.admetosWorkspace.findUnique({
+    where: { workspaceId: accountId },
+    select: { endedAt: true },
+  });
+  if (binding?.endedAt) return false;
+  const settings = await getOutreachSettings(accountId);
+  return settings.agentAccessEnabled && settings.agentMayBuy;
 }

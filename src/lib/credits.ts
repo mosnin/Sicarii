@@ -48,6 +48,9 @@ export const CREDIT_COSTS = {
   // synthesis, priced in line with the other single-LLM-call actions
   // (find_socials=4, contact_extract=8).
   breakup_draft: 6,
+  // Outbound replies (Card 0020): one short generateObject call, either
+  // classifying a reply's intent or drafting an answer / lead response.
+  reply_ai: 2,
   // --- Embedding-backed actions (OpenAI text-embedding-3-small, see
   // src/lib/embeddings.ts) -----------------------------------------------
   //
@@ -90,6 +93,20 @@ export const CREDIT_COSTS = {
   // stored memory - no new external data is created - so it is rate-limited
   // instead of credit-metered, matching "CRM reads are free."
   remember: 1,
+  // --- Outbound writing (Card 0020) ---------------------------------------
+  // email_draft: one grounded cold/follow-up email that reached the Outbox
+  // (or a preview). Covers the writer call, its single style rewrite and the
+  // optional humanizer pass; charged only when a usable draft comes out.
+  email_draft: 4,
+  // email_verify: one definite answer from the address verifier (Bouncer).
+  email_verify: 2,
+  // mention_reply: one drafted reply to a brand mention (single model call).
+  mention_reply: 4,
+  // offer_suggest: one generateObject call over productContext, 4 offers out.
+  offer_suggest: 4,
+  // train_from_site: up to 9 page fetches (Firecrawl when configured) plus one
+  // long summarizing call; priced like deep_research's multi-source synthesis.
+  train_from_site: 20,
 } as const;
 
 export type CreditAction = keyof typeof CREDIT_COSTS;

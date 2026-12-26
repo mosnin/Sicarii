@@ -18,6 +18,7 @@ import { EntityEditor } from "./editor";
 import { getProvenanceMap } from "@/lib/provenance";
 import { FieldWithProvenance } from "@/components/dashboard/provenance-pill";
 import { VerifiedStrip } from "@/components/dashboard/verified-strip";
+import { EntitySignals, FindPeople, FitScore } from "@/components/prospecting/entity-prospecting";
 
 export default async function EntityDetailPage({
   params,
@@ -66,6 +67,13 @@ export default async function EntityDetailPage({
   // ICP verdict from the deep report, if it has run.
   const deepReport = enrichment?.deepReport as { icpFit?: { isIcp: boolean; score: number; reasoning: string } } | undefined;
   const icp = deepReport?.icpFit;
+
+  // Deterministic fit score reasons (prospecting/fit.ts), stored on the row.
+  const fitReasons = Array.isArray(entity.fitReasons)
+    ? (entity.fitReasons as { label?: unknown; points?: unknown }[])
+        .filter((r) => typeof r?.label === "string" && typeof r?.points === "number")
+        .map((r) => ({ label: r.label as string, points: r.points as number }))
+    : [];
 
   return (
     <div className="space-y-4">
@@ -126,6 +134,7 @@ export default async function EntityDetailPage({
               <p className="text-sm text-muted-foreground">{icp.reasoning}</p>
             </Panel>
           )}
+          <FitScore entityId={entity.id} score={entity.fitScore} reasons={fitReasons} />
           <Panel title="Details">
             <div className="space-y-0.5">
               {fields.map((f) => (
@@ -177,7 +186,7 @@ export default async function EntityDetailPage({
           </Panel>
         </FloatIn>
 
-        <FloatIn delay={0.08} className="lg:col-span-2">
+        <FloatIn delay={0.08} className="lg:col-span-2 space-y-4">
           <Panel
             title="Contacts"
             flush
@@ -222,19 +231,22 @@ export default async function EntityDetailPage({
               </ul>
             )}
           </Panel>
+          {/* Prospecting: what the company's own site says, and who works there. */}
+          <EntitySignals entityId={entity.id} hasDomain={Boolean(entity.domain || entity.website)} />
+          <FindPeople entityId={entity.id} hasDomain={Boolean(entity.domain || entity.website)} />
         </FloatIn>
       </div>
 
       {/* Enrichment aspects as a grid of panels (firmographics, funding,
           tech stack, traffic, news) - each rendered as real cards/stats, not a
           raw JSON blob. The deepReport key is surfaced via the ICP card above. */}
-      {enrichmentEntries.filter(([k]) => k !== "deepReport").length > 0 && (
+      {enrichmentEntries.filter(([k]) => k !== "deepReport" && k !== "profile").length > 0 && (
         <FloatIn delay={0.1}>
           <div>
             <h2 className="text-base font-semibold text-foreground">Intelligence</h2>
             <div className="mt-2 grid gap-4 sm:grid-cols-2">
               {enrichmentEntries
-                .filter(([k]) => k !== "deepReport")
+                .filter(([k]) => k !== "deepReport" && k !== "profile")
                 .map(([key, val]) => (
                   <Panel key={key} title={humanizeKey(key)} className={/news|firmographic/i.test(key) ? "sm:col-span-2" : ""}>
                     <AspectView aspectKey={key} value={val} />

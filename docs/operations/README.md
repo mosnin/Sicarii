@@ -1,3 +1,9 @@
 # Operations
 
-_Empty - grows as the product does. Index entries live in `docs/README.md`._
+- [Agent connections, skills and recovery](agents.md)
+- [Workspace controls and incident response](workspace-access.md)
+- [Sales projects, dispatch and receipts](projects.md)
+- [Rate limits and release schema](rate-limits.md)
+- [Admetos research, review and reconciliation](research.md)
+- [Admetos traces and operational monitoring](telemetry.md)
+- [Platform release gates](../blueprint/README.md#release-gates)

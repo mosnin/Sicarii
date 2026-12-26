@@ -257,7 +257,7 @@ apply by hand.
 | `MCP_OAUTH_SECRET` | recommended | Signing material for the older stateless MCP OAuth layer, and the fallback above. |
 | `CLERK_SECRET_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | yes | The session behind the consent screen. |
 | `POSTGRES_PRISMA_URL`, `POSTGRES_URL_NON_POOLING` | yes | Where clients, grants, codes and tokens live. |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | in production | Durable rate limiting for the token, revoke and register endpoints. Without them the limits are per serverless instance. |
+| `SCALAR_RATE_LIMIT_BACKEND` | optional | [Shared rate limits](operations/rate-limits.md) on token, revoke and register requests. Use the primary Postgres database or configure both Upstash settings. |
 
 `pnpm doctor` reports on all of these.
 

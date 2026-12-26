@@ -35,9 +35,8 @@ import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { AccountControl, AccountControlsProvider, WorkspaceControl } from "@/components/dashboard/account-controls";
-import { AsciiField } from "@/components/dashboard/ascii-field";
-import { Binoculars, BookOpen, ChevronRight, DataBarVertical, Dismiss, Gauge, Grid, Home, PanelLeft, PanelLeftContract, People, Radar, Settings, Target } from "@/components/jiggicons";
+import { type AdmetosAccount, AccountControl, AccountControlsProvider, WorkspaceControl } from "@/components/dashboard/account-controls";
+import { Receipt, Folder, Glasses, PuzzlePiece, Book, ChevronRight, Dismiss, Bot, Briefcase, Home, Calendar, Calculator, Message, Megaphone, Mail, PanelLeft, PanelLeftContract, Building, Bell, Send, ToggleLeft, Handshake } from "@/components/jiggicons";
 import type { JiggiconAnimate, JiggiconVariant } from "jiggicons-react";
 
 // ── MobileNavContext ──────────────────────────────────────────────────────────
@@ -62,7 +61,7 @@ type NavItem = {
   icon: NavIcon;
   accent?: boolean;
   /** Drawer section the item is listed under. */
-  section: "workspace" | "agent" | "system";
+  section: "workspace" | "outreach" | "agent" | "system";
 };
 
 // The agent is Scalar; render the brand logo as its nav icon.
@@ -70,19 +69,28 @@ const ScalarLogoIcon: NavIcon = ({ className }) => <LogoMark className={classNam
 
 export const NAV_ITEMS: NavItem[] = [
   { label: "Home", href: "/dashboard", icon: Home, section: "workspace" },
-  { label: "Discover", href: "/discover", icon: Binoculars, section: "workspace" },
-  { label: "Radar", href: "/radar", icon: Radar, section: "workspace" },
-  { label: "CRM", href: "/crm", icon: People, section: "workspace" },
-  { label: "Field", href: "/field", icon: Target, section: "workspace" },
-  { label: "Autopilot", href: "/autopilot", icon: Gauge, section: "workspace" },
-  { label: "Insights", href: "/insights", icon: DataBarVertical, section: "workspace" },
+  { label: "Sales desk", href: "/sales", icon: Briefcase, section: "workspace" },
+  { label: "Discover", href: "/discover", icon: Glasses, section: "workspace" },
+  { label: "Radar", href: "/radar", icon: Bell, section: "workspace" },
+  { label: "CRM", href: "/crm", icon: Building, section: "workspace" },
+  { label: "Field", href: "/field", icon: Handshake, section: "workspace" },
+  { label: "Outbox", href: "/outbox", icon: Send, section: "outreach" },
+  { label: "Conversations", href: "/inbox", icon: Message, section: "outreach" },
+  { label: "Campaigns", href: "/campaigns", icon: Megaphone, section: "outreach" },
+  { label: "Inbound", href: "/inbound", icon: Mail, section: "outreach" },
+  { label: "Calendar", href: "/calendar", icon: Calendar, section: "outreach" },
+  { label: "Numbers", href: "/numbers", icon: Calculator, section: "outreach" },
+  { label: "Autopilot", href: "/autopilot", icon: Bot, section: "workspace" },
+  { label: "Insights", href: "/insights", icon: Receipt, section: "workspace" },
   { label: "Scalar", href: "/agent", icon: ScalarLogoIcon, section: "agent" },
-  { label: "Context", href: "/product-context", icon: BookOpen, section: "agent" },
-  { label: "Settings", href: "/settings", icon: Settings, section: "system" },
+  { label: "Context", href: "/product-context", icon: Book, section: "agent" },
+  { label: "Connect", href: "/connect", icon: PuzzlePiece, section: "agent" },
+  { label: "Settings", href: "/settings", icon: ToggleLeft, section: "system" },
 ];
 
 const NAV_SECTIONS: { key: NavItem["section"]; label: string | null }[] = [
   { key: "workspace", label: "Workspace" },
+  { key: "outreach", label: "Outreach" },
   { key: "agent", label: "Agent" },
 ];
 
@@ -96,6 +104,9 @@ type Tile = {
 };
 
 const LAUNCHPAD_TILES: Tile[] = [
+  { label: "Connect", href: "/connect", description: "Set up Admetos MCP and verify agent access." },
+  { label: "Insights", href: "/insights", description: "Inspect saved panels and compare outcomes." },
+  { label: "Sales desk", href: "/sales", description: "Manage projects, research, knowledge, senders and operations." },
   {
     label: "Dashboard",
     href: "/dashboard",
@@ -140,6 +151,42 @@ const LAUNCHPAD_TILES: Tile[] = [
       "Customer segments + agentic pipelines. Build a segment from a prompt, then work the deals.",
   },
   {
+    label: "Outbox",
+    href: "/outbox",
+    description:
+      "Every email Scalar would send, waiting for your call. Approve, edit, or reject.",
+  },
+  {
+    label: "Conversations",
+    href: "/inbox",
+    description:
+      "Replies, what Scalar read in them, and which ones need you.",
+  },
+  {
+    label: "Campaigns",
+    href: "/campaigns",
+    description:
+      "Short sequences Scalar writes for the people you pick, stopped the moment someone replies.",
+  },
+  {
+    label: "Inbound",
+    href: "/inbound",
+    description:
+      "Form leads, texts, mentions and social drafts, each waiting on your call.",
+  },
+  {
+    label: "Calendar",
+    href: "/calendar",
+    description:
+      "Meetings, and the emails scheduled to go out around them.",
+  },
+  {
+    label: "Numbers",
+    href: "/numbers",
+    description:
+      "What was found, emailed, answered and booked, by campaign and by inbox.",
+  },
+  {
     label: "Autopilot",
     href: "/autopilot",
     description:
@@ -163,6 +210,7 @@ const CAPABILITIES = ["Discover", "Enrich", "Converse", "Close"];
 
 // The one line under each view's title in the view header.
 const VIEW_SUBTITLES: Record<string, string> = {
+  "/sales": "Projects, research, domains and operations",
   "/dashboard": "Your pipeline at a glance",
   "/discover": "Pull real companies and people into your CRM",
   "/radar": "Standing scans for in-market signals",
@@ -170,10 +218,17 @@ const VIEW_SUBTITLES: Record<string, string> = {
   "/field": "Segments from a prompt, worked as pipelines",
   "/autopilot": "A budget you approve once, run on a schedule",
   "/insights": "Pipeline, revenue and signals over time",
+  "/outbox": "Every email Scalar would send, waiting for your call",
+  "/inbox": "Replies, what Scalar read in them, and what needs you",
+  "/campaigns": "Short sequences Scalar writes for the people you pick",
+  "/inbound": "Form leads, texts, mentions and social drafts waiting on you",
+  "/calendar": "Meetings and the sends waiting for their time",
+  "/numbers": "What was found, sent, answered and booked",
   "/agent": "Talk to Scalar",
   "/product-context": "What you sell, read before every action",
   "/skills": "Playbooks for operating Scalar",
-  "/settings": "Your account, agent access and connections",
+  "/settings": "Your account, sending, agent access and connections",
+  "/connect": "Point your agent at Scalar and watch its first call land",
 };
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -188,6 +243,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   new: "New",
   map: "Map",
   entity: "Company",
+  cohorts: "Cohorts",
 };
 
 /** Breadcrumb for the page top bar: the owning nav item plus one sub-level. */
@@ -208,6 +264,7 @@ function useBreadcrumb(pathname: string) {
     if (rest.includes("new")) leaf = named.join(" / ") || "New";
     else if (rest[0] === "entity") leaf = "Company";
     else if (rest[0] === "map") leaf = "Map";
+    else if (rest[0] === "cohorts") leaf = "Cohorts";
     else leaf = "Record";
   }
   return { root, leaf };
@@ -257,7 +314,6 @@ function Sidebar({
   return (
     <>
       {/* The ASCII signature, a whisper behind the sidebar. */}
-      <AsciiField className="pointer-events-none absolute inset-0 -z-0 size-full opacity-[0.14] dark:opacity-30" />
 
       {/* ── Head: aligned with the card's view header ── */}
       <div className="side-head group/ws relative">
@@ -298,29 +354,28 @@ function Sidebar({
           </div>
         ))}
 
-        {/* ── Footer ── */}
-        <div className="side-foot relative flex flex-col gap-px">
-          <button
-            type="button"
-            onClick={onOpenLaunchpad}
-            aria-label="Open apps menu"
-            title="Apps"
-            aria-haspopup="dialog"
-            aria-expanded={launchpadOpen}
-            className="nav-row"
-          >
-            <Grid className="size-4 shrink-0" />
-            <span className="nav-label">Apps</span>
-          </button>
-          {settings && (
-            <NavRow item={settings} active={isActivePath(pathname, settings.href)} />
-          )}
-          <div className="side-me">
-            <AccountControl />
-            <ThemeToggle />
-          </div>
-        </div>
       </nav>
+      <div className="side-foot relative flex shrink-0 flex-col gap-px">
+        <button
+          type="button"
+          onClick={onOpenLaunchpad}
+          aria-label="Open apps menu"
+          title="Apps"
+          aria-haspopup="dialog"
+          aria-expanded={launchpadOpen}
+          className="nav-row"
+        >
+          <Folder className="size-4 shrink-0" />
+          <span className="nav-label">Apps</span>
+        </button>
+        {settings && (
+          <NavRow item={settings} active={isActivePath(pathname, settings.href)} />
+        )}
+        <div className="side-me">
+          <AccountControl />
+          <ThemeToggle />
+        </div>
+      </div>
     </>
   );
 }
@@ -342,7 +397,7 @@ function MobileBottomNav({
       aria-label="Primary"
     >
       <div className="mx-auto flex max-w-xl items-center justify-around px-1 py-1">
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter(item => ["/dashboard","/sales","/crm","/outbox","/inbox"].includes(item.href)).map((item) => {
           const Icon = item.icon;
           const active = isActivePath(pathname, item.href);
           return (
@@ -380,7 +435,7 @@ function MobileBottomNav({
               launchpadOpen ? "bg-pressed text-foreground" : "text-fg-tertiary"
             )}
           >
-            <Grid className="h-4.5 w-4.5" />
+            <Folder className="h-4.5 w-4.5" />
           </span>
         </button>
       </div>
@@ -442,7 +497,7 @@ function Launchpad({
           >
             <div className="flex h-10 shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5">
               <div className="flex items-center gap-2 text-sm">
-                <Grid animate="none" className="size-4 text-fg-tertiary" />
+                <Folder animate="none" className="size-4 text-fg-tertiary" />
                 <span className="font-medium text-foreground">Apps</span>
                 <span className="text-fg-tertiary">Everything in Scalar</span>
               </div>
@@ -564,6 +619,9 @@ function ViewHeader({
         </nav>
       )}
 
+      <div className="view-workspace">
+        <WorkspaceControl compact/>
+      </div>
       {status && <div className="ml-auto hidden md:flex">{status}</div>}
 
       {/* Phone keeps the account controls in the view header (no sidebar). */}
@@ -588,7 +646,7 @@ export function DashboardShell({
   /** Ambient status drawn at the right of the view header (from 768px). */
   status?: React.ReactNode;
   /** Set when the session came from Sign in with Admetos. */
-  admetos?: { workspaceName: string } | null;
+  admetos?: AdmetosAccount | null;
   children: React.ReactNode;
 }) {
   void isStaff;
@@ -617,7 +675,7 @@ export function DashboardShell({
   return (
     <AccountControlsProvider admetos={admetos}>
       <MobileNavContext.Provider value={{ navOpen: false }}>
-        <div className="app-shell shell-win" data-side={sidebarOpen ? "shown" : "hidden"}>
+        <div className="app-shell shell-win" data-scalar-view={admetos?.marker} data-side={sidebarOpen ? "shown" : "hidden"}>
           {/* ── Sidebar, on the window (from 768px) ── */}
           <aside className="shell-side" aria-hidden={!sidebarOpen} inert={!sidebarOpen}>
             <Sidebar

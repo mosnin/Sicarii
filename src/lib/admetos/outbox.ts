@@ -26,6 +26,8 @@ import {
   buildEnvelope,
   contactEventData,
   dealEventData,
+  dealState,
+  formatUrn,
   idempotencyKey,
   type Cause,
   type Envelope,
@@ -37,8 +39,8 @@ type Db = PrismaClient | Prisma.TransactionClient;
 
 /** The Admetos org an account publishes to, or null. */
 export async function orgForTenant(db: Db, cfg: BusConfig, tenantId: string): Promise<string | null> {
-  const row = await db.admetosWorkspace.findUnique({ where: { workspaceId: tenantId }, select: { issuer: true, orgId: true } });
-  return row && row.issuer === cfg.issuer ? row.orgId : null;
+  const row = await db.admetosWorkspace.findUnique({ where: { workspaceId: tenantId }, select: { issuer: true, orgId: true, endedAt: true } });
+  return row && !row.endedAt && row.issuer === cfg.issuer ? row.orgId : null;
 }
 
 /** The contact's event, as of now. Null when the contact is gone or not in an org. */
@@ -75,12 +77,29 @@ export async function contactEnvelope(
   });
 }
 
-export async function dealEnvelope(db: Db, cfg: BusConfig, entryId: string): Promise<Envelope | null> {
+type DealSnapshot = { stage: string; amount: number | null; currency: string | null };
+type Previous = DealSnapshot | string | null | undefined;
+type DealChange = Extract<ScalarEventName, `deal.${string}`>;
+
+export function dealChange(before: Previous, after: DealSnapshot): DealChange | null {
+  const previous = typeof before === "string" ? before : before?.stage;
+  const closed = after.stage === "WON" || after.stage === "LOST";
+  if (!closed) return previous === "WON" || previous === "LOST" ? "deal.reopened" : null;
+  if (previous !== after.stage) return after.stage === "WON" ? "deal.won" : "deal.lost";
+  if (before && typeof before !== "string" && (before.amount !== after.amount || before.currency !== after.currency)) {
+    return "deal.corrected";
+  }
+  return null;
+}
+
+export async function dealEnvelope(db: Db, cfg: BusConfig, entryId: string, before?: Previous): Promise<Envelope | null> {
   const entry = await db.pipelineEntry.findUnique({
     where: { id: entryId },
-    select: { id: true, userId: true, stage: true, amount: true, currency: true, pipelineId: true, contactId: true, updatedAt: true },
+    select: { id: true, userId: true, stage: true, amount: true, currency: true, pipelineId: true, contactId: true, updatedAt: true, closedAt: true },
   });
-  if (!entry || (entry.stage !== "WON" && entry.stage !== "LOST")) return null;
+  if (!entry) return null;
+  const name = dealChange(before, entry);
+  if (!name) return null;
   const orgId = await orgForTenant(db, cfg, entry.userId);
   if (!orgId) return null;
   const pipeline = await db.pipeline.findUnique({ where: { id: entry.pipelineId }, select: { name: true } });
@@ -93,19 +112,25 @@ export async function dealEnvelope(db: Db, cfg: BusConfig, entryId: string): Pro
     ? await db.entity.findUnique({ where: { id: contact.entityId }, select: { id: true, name: true } })
     : null;
   return buildEnvelope({
-    name: entry.stage === "WON" ? "deal.won" : "deal.lost",
+    name,
     kind: "deal",
     recordId: entry.id,
     at: entry.updatedAt,
     orgId,
-    data: dealEventData({
-      id: entry.id,
-      stage: entry.stage as PipelineStage,
-      amount: entry.amount,
-      currency: entry.currency,
-      pipeline,
-      contact: { ...contact, entity },
-    }),
+    data: {
+      ...dealEventData({
+        id: entry.id,
+        stage: entry.stage as PipelineStage,
+        amount: name === "deal.reopened" ? null : entry.amount,
+        currency: name === "deal.reopened" ? null : entry.currency,
+        pipeline,
+        contact: { ...contact, entity },
+      }),
+      // The writer advances this timestamp even for two edits in one millisecond.
+      revision: entry.updatedAt.getTime(),
+      closedAt: name === "deal.reopened" ? null : entry.closedAt?.toISOString() ??
+        (name === "deal.corrected" ? null : entry.updatedAt.toISOString()),
+    },
   });
 }
 
@@ -251,12 +276,65 @@ export async function queueContactEvents(tx: Db, cfg: BusConfig, changes: readon
   for (let i = 0; i < envelopes.length; i += BATCH) await writeOutboxMany(tx, envelopes.slice(i, i + BATCH));
 }
 
-/** Queue a deal's event, in the transaction that moved it. Only a move into WON or LOST publishes. */
-export async function queueDealEvent(tx: Db, cfg: BusConfig, entryId: string, previousStage: string | null | undefined): Promise<void> {
-  const entry = await tx.pipelineEntry.findUnique({ where: { id: entryId }, select: { stage: true } });
-  if (!entry || entry.stage === previousStage || (entry.stage !== "WON" && entry.stage !== "LOST")) return;
-  const envelope = await dealEnvelope(tx, cfg, entryId);
-  if (envelope) await writeOutbox(tx, envelope);
+type OpenDeal = { id: string; contactId: string; updatedAt: Date; stage: PipelineStage };
+
+// Graph links are durable. Publish the stable buyer only. Role changes, notes,
+// monetary details and decision evidence are read through scoped Scalar tools.
+export function openDealEnvelope(orgId: string, entry: OpenDeal) {
+  if (entry.stage === "WON" || entry.stage === "LOST") return null;
+  return buildEnvelope({
+    name: "deal.updated", orgId, kind: "deal", recordId: entry.id, at: entry.updatedAt,
+    data: {
+      object: { is: "work", title: "Opportunity " + entry.id.slice(0, 8), state: dealState(entry.stage) },
+      links: [{ rel: "about", urn: formatUrn("contact", entry.contactId), is: "person" }],
+      revision: entry.updatedAt.getTime(),
+    },
+  });
+}
+
+export async function queueOpenDeals(tx: Db, cfg: BusConfig, userId: string, entries: readonly OpenDeal[]) {
+  if (!entries.length) return;
+  const orgId = await orgForTenant(tx, cfg, userId);
+  if (!orgId) return;
+  for (let offset = 0; offset < entries.length; offset += BATCH) {
+    const envelopes = entries.slice(offset, offset + BATCH).map(e => openDealEnvelope(orgId, e)).filter(e => e !== null);
+    await writeOutboxMany(tx, envelopes);
+  }
+}
+
+// Capture the affected IDs before PostgreSQL cascades a contact or pipeline
+// deletion. A tombstone retires the Graph card only, never a booked outcome.
+export async function removeWithDeals<T>(
+  db: PrismaClient, userId: string, filter: Prisma.PipelineEntryWhereInput,
+  remove: (tx: Prisma.TransactionClient) => Promise<T>,
+) {
+  const cfg = busConfig();
+  if (!cfg) return remove(db);
+  return db.$transaction(async tx => {
+    const orgId = await orgForTenant(tx, cfg, userId);
+    if (!orgId) return remove(tx);
+    const rows = await tx.pipelineEntry.findMany({
+      where: { ...filter, userId }, select: { id: true, updatedAt: true },
+    });
+    const result = await remove(tx);
+    for (let i = 0; i < rows.length; i += BATCH) {
+      await writeOutboxMany(tx, rows.slice(i, i + BATCH).map(row => buildEnvelope({
+        name: "deal.deleted", orgId, kind: "deal", recordId: row.id, data: {},
+        at: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1)),
+      })));
+    }
+    return result;
+  }, { isolationLevel: "Serializable" });
+}
+
+/** Queue an outcome transition or value correction in the same transaction. */
+export async function queueDealEvent(tx: Db, cfg: BusConfig, entryId: string, before: Previous): Promise<void> {
+  const envelope = await dealEnvelope(tx, cfg, entryId, before);
+  if (envelope) return writeOutbox(tx, envelope);
+  const entry = await tx.pipelineEntry.findUnique({
+    where: { id: entryId }, select: { userId: true, id: true, contactId: true, stage: true, updatedAt: true },
+  });
+  if (entry && entry.stage !== "WON" && entry.stage !== "LOST") await queueOpenDeals(tx, cfg, entry.userId, [entry]);
 }
 
 const tokens = new TokenCache();

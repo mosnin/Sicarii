@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { getAuthContextOrNull } from "@/lib/auth-utils";
+import { requestedOrganization } from "@/lib/admetos/workspaces";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { isAdmetosEnabled, safeRedirectPath, siteOrigin } from "@/lib/admetos/config";
@@ -19,13 +22,40 @@ export async function GET(request: NextRequest) {
   let redirectTo = safeRedirectPath(requested, origin, "");
   if (!redirectTo) redirectTo = safeRedirectPath(requested, siteOrigin());
 
+  // The Accounts product card may start a first sign-in before there is
+  // a local team mapping. It can request an org, never authorize it. Pin
+  // the hint in the signed flow and require Accounts to return that org.
+  let targetOrg: string | undefined;
+  if (searchParams.has("org_hint")) {
+    const hints = searchParams.getAll("org_hint");
+    if (hints.length !== 1 || !/^org_[A-Za-z0-9]{8,64}$/.test(hints[0]) || searchParams.has("workspace"))
+      return NextResponse.redirect(new URL("/sign-in?error=admetos_workspace", origin), {
+        status: 303,
+        headers: { "Cache-Control": "no-store" },
+      });
+    targetOrg = hints[0];
+  } else if (searchParams.get("switch") === "1" && searchParams.has("workspace")) {
+    const id = z.string().uuid().safeParse(searchParams.get("workspace"));
+    const ctx = await getAuthContextOrNull();
+    if (ctx && id.success)
+      targetOrg = (await requestedOrganization(ctx.actor.id, id.data, runtime.config.issuer)) ?? undefined;
+    if (!targetOrg) {
+      const choose = new URL("/api/auth/admetos/login", origin);
+      choose.searchParams.set("switch", "1");
+      choose.searchParams.set("redirect_url", redirectTo);
+      return NextResponse.redirect(choose, { status: 303, headers: { "Cache-Control": "no-store" } });
+    }
+  }
   const { url, flowToken } = await startSignIn({
     config: runtime.config,
     discovery: runtime.discovery,
     key: runtime.flowKey,
     redirectTo,
+    ...(targetOrg ? { targetOrg } : {}),
   });
-  const res = NextResponse.redirect(url, { status: 303 });
+  const target = new URL(url);
+  if (searchParams.get("switch") === "1") target.searchParams.set("prompt", "select_account");
+  const res = NextResponse.redirect(target, { status: 303 });
   res.cookies.set(FLOW_COOKIE, flowToken, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

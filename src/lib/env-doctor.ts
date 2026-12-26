@@ -49,6 +49,34 @@ export interface DoctorReport {
 
 type Env = Record<string, string | undefined>;
 
+const redisVars = ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"];
+export function rateLimitBackend(env: Env): "postgres" | "upstash" | "memory" | "unavailable" {
+  const mode = env.SCALAR_RATE_LIMIT_BACKEND?.trim();
+  const hasDb = isSet(env, "POSTGRES_PRISMA_URL");
+  if (mode === "postgres") return hasDb ? "postgres" : "unavailable";
+  if (mode && mode !== "upstash") return "unavailable";
+  if (mode === "upstash" || anySet(env, redisVars)) return allSet(env, redisVars) ? "upstash" : "unavailable";
+  if (env.NODE_ENV !== "production") return "memory";
+  return hasDb ? "postgres" : "unavailable";
+}
+
+function rateStoreCheck(env: Env): EnvCheck {
+  const backend = rateLimitBackend({ ...env, NODE_ENV: "production" });
+  const vars = ["SCALAR_RATE_LIMIT_BACKEND", "POSTGRES_PRISMA_URL", ...redisVars];
+  return {
+    name: "Shared rate limits",
+    vars,
+    status: backend === "postgres" || backend === "upstash" ? "pass" : "missing",
+    detail:
+      backend === "postgres"
+        ? "Postgres selected. Verify scalar_rate_windows exists on the primary."
+        : backend === "upstash"
+          ? "Upstash selected. Verify counters and expiry across instances."
+          : "Set POSTGRES_PRISMA_URL or both Upstash settings. Fix partial or invalid backend choices before release.",
+  };
+}
+
+
 function isSet(env: Env, name: string): boolean {
   return Boolean(env[name]?.trim());
 }
@@ -104,7 +132,7 @@ export function runEnvDoctor(env: Env = process.env): DoctorReport {
           "Clerk auth",
           ["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "CLERK_SECRET_KEY"],
           env,
-          "Required for sign-in/sign-up and every protected route."
+          "Legacy account migration only. Cannot establish a session."
         ),
         optionalKey(
           "Clerk webhook",
@@ -116,8 +144,38 @@ export function runEnvDoctor(env: Env = process.env): DoctorReport {
           "Sign in with Admetos",
           ["ADMETOS_ISSUER", "ADMETOS_CLIENT_ID", "ADMETOS_CLIENT_SECRET"],
           env,
-          "Optional. All three set makes Admetos the only sign-in (docs/admetos.md); partial means it stays off."
+          "Required for human sign-in and workspace switching. Missing configuration closes the dashboard."
         ),
+      ],
+    },
+    {
+      group: "Sales platform",
+      checks: [
+        allOrNothing("Admetos event delivery", ["ADMETOS_EVENTS_URL", "ADMETOS_WEBHOOK_SECRET_KEY"], env,
+          "Requires an installed workspace with subscriptions and a reachable callback."),
+        optionalKey("Treg via Research", "RESEARCH_URL", env,
+          "Check the org grant, wallet and actual catalog receipt separately."),
+        {
+          name:"Encrypted lead review",
+          vars:["SCALAR_RESEARCH_CACHE_KEY"],
+          status:!env.SCALAR_RESEARCH_CACHE_KEY?.trim()?"missing":
+            /^[A-Za-z0-9+/]{43}=$/.test(env.SCALAR_RESEARCH_CACHE_KEY.trim())?"pass":"partial",
+          detail:"Optional. Use a dedicated base64 key of 32 random bytes. Run the research expiration job and check its backlog.",
+        },
+        allOrNothing("Outreach", ["MAILBOX_SECRET_KEY", "MAIL_OAUTH_STATE_SECRET"], env,
+          "Requires verified senders and approved policy. Never switch these keys during an active send."),
+        allOrNothing("Registrar", ["SCALAR_REGISTRAR_ACCOUNT", "SCALAR_REGISTRAR_TOKEN", "SCALAR_REGISTRAR_WORKSPACE"], env,
+          "Optional. One authorized workspace. An admin must confirm each price."),
+        optionalKey("Live project updates", "SCALAR_LIVE_POSTGRES_URL", env,
+          "Optional session connection for LISTEN. The desk also refreshes by polling."),
+        allOrNothing("Neo4j projection", ["NEO4J_URI", "NEO4J_DATABASE", "NEO4J_USERNAME", "NEO4J_PASSWORD"], env,
+          "Optional pseudonymous work projection. Check projection lag separately."),
+        {
+          name: "Admetos traces",
+          vars: ["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT"],
+          status: anySet(env, ["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT"]) ? "pass" : "missing",
+          detail: "Use one HTTPS endpoint. Validate a sampled trace in the collector.",
+        },
       ],
     },
     {
@@ -258,12 +316,7 @@ export function runEnvDoctor(env: Env = process.env): DoctorReport {
     {
       group: "Rate limiting",
       checks: [
-        allOrNothing(
-          "Upstash Redis",
-          ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"],
-          env,
-          "Required in production - without it, rate limits are per-serverless-instance and bypassable across autoscaled instances."
-        ),
+        rateStoreCheck(env),
       ],
     },
     {

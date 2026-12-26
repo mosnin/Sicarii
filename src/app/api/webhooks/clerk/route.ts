@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { gateCredential, rateLimitedResponse } from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
+  if (process.env.SCALAR_LEGACY_SYNC !== "1") return new NextResponse(null, { status: 410 });
   try {
     // Verify webhook signature
     const secret = process.env.CLERK_WEBHOOK_SECRET;

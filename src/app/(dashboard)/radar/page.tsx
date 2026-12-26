@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ChevronDown, Delete, Open, SpinnerArc } from "@/components/jiggicons";
@@ -8,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { FloatIn } from "@/components/ui/float-in";
-import { AsciiField } from "@/components/dashboard/ascii-field";
 import { cn } from "@/lib/utils";
 
 type Monitor = {
@@ -19,7 +20,7 @@ type Monitor = {
 const FREQ = ["hourly", "daily", "weekly"] as const;
 
 function fetchMonitors(): Promise<{ monitors?: Monitor[] }> {
-  return fetch("/api/intent-monitors").then((r) => r.json()).catch(() => ({}));
+  return workspaceFetch("/api/intent-monitors").then((r) => r.json()).catch(() => ({}));
 }
 
 export default function RadarPage() {
@@ -48,7 +49,7 @@ export default function RadarPage() {
     if (!query.trim()) return;
     setBusy(true); setErr(null);
     try {
-      const res = await fetch("/api/intent-monitors", {
+      const res = await workspaceFetch("/api/intent-monitors", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query, name, frequency, autoAdd }),
       });
@@ -60,7 +61,7 @@ export default function RadarPage() {
   async function remove(id: string) {
     if (!confirm("Delete this radar and its history?")) return;
     playIconSound(Delete);
-    await fetch(`/api/intent-monitors?id=${id}`, { method: "DELETE" });
+    await workspaceFetch(`/api/intent-monitors?id=${id}`, { method: "DELETE" });
     load();
   }
 
@@ -68,8 +69,6 @@ export default function RadarPage() {
     <div className="space-y-5">
       <FloatIn>
         <div className="relative overflow-hidden rounded-[8px] border border-border bg-card">
-          <AsciiField className="pointer-events-none absolute inset-0 size-full opacity-[0.12] dark:opacity-30" />
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_30%_0%,rgba(90,176,232,0.10),transparent_60%)]" />
         <div className="relative z-10 flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-5">
           <div>
             <p className="font-mono text-xs text-primary/80">Scalar // Radar</p>
@@ -159,14 +158,14 @@ function RadarCard({ monitor, delay, onDelete }: { monitor: Monitor; delay: numb
   const [note, setNote] = useState<string | null>(null);
 
   const loadRuns = useCallback(async () => {
-    const d = await fetch(`/api/intent-monitors/${monitor.id}/runs`).then((r) => r.json()).catch(() => ({}));
+    const d = await workspaceFetch(`/api/intent-monitors/${monitor.id}/runs`).then((r) => r.json()).catch(() => ({}));
     setRuns(d.runs ?? []);
   }, [monitor.id]);
 
   async function runNow() {
     setRunning(true); setNote(null);
     try {
-      const res = await fetch(`/api/intent-monitors/${monitor.id}/run`, { method: "POST" });
+      const res = await workspaceFetch(`/api/intent-monitors/${monitor.id}/run`, { method: "POST" });
       const d = await res.json().catch(() => ({}));
       setNote(res.ok ? `Pulled ${d.found}${d.added ? `, added ${d.added}` : ""}.` : (d.error ?? "Run failed."));
       if (res.ok) { setExpanded(true); loadRuns(); }
@@ -252,7 +251,7 @@ function RunRow({ run, onChanged }: { run: Run; onChanged: () => void }) {
   async function addToCrm() {
     setAdding(true); setMsg(null);
     try {
-      const res = await fetch(`/api/monitor-runs/${run.id}/add-to-crm`, { method: "POST" });
+      const res = await workspaceFetch(`/api/monitor-runs/${run.id}/add-to-crm`, { method: "POST" });
       const d = await res.json().catch(() => ({}));
       setMsg(res.ok ? `Added ${d.entitiesAdded} companies, ${d.contactsAdded} people.` : (d.error ?? "Failed."));
       if (res.ok) onChanged();

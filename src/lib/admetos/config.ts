@@ -8,8 +8,7 @@
  * (see ./flow.ts and ./session.ts).
  *
  * On only when ADMETOS_ISSUER, ADMETOS_CLIENT_ID and ADMETOS_CLIENT_SECRET are
- * all set. On means Admetos is the ONLY sign-in: Clerk's forms are not shown
- * and Clerk sessions are not accepted. Off means nothing changes.
+ * all set. Without them the human application remains closed.
  *
  * No Prisma and no Node-only imports: the proxy reads this too.
  */

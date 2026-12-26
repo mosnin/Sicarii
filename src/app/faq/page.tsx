@@ -22,7 +22,7 @@ const faqCategories = [
       },
       {
         q: "Is there a free plan?",
-        a: "Yes. The free tier includes 200 credits per month, one seat, MCP read access, the built-in agent, and all discovery and enrichment tools. Enough to feel your CRM fill itself before you pay anything.",
+        a: "Yes. The free tier includes 200 credits per month, one seat, MCP read and write access within your grant, the built-in agent, and all discovery and enrichment tools. Enough to feel your CRM fill itself before you pay anything.",
       },
     ],
   },

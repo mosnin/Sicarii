@@ -8,13 +8,18 @@
 // integration boolean status, the env var NAMES involved, and a short
 // secret-free explanation. See src/lib/env-doctor.ts for the check logic.
 import { NextResponse } from "next/server";
+import { observed } from "@/lib/admetos/observability";
 import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { runEnvDoctor } from "@/lib/env-doctor";
 
 // Always compute fresh from live process.env - never statically cached.
 export const dynamic = "force-dynamic";
 
-export async function GET(req: Request) {
+export function GET(req: Request) {
+  return observed("scalar.health", () => health(req), null, 2);
+}
+
+async function health(req: Request) {
   const ip =
     req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
     req.headers.get("x-real-ip") ??

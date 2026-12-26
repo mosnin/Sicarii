@@ -19,7 +19,7 @@ import { formatMcpCheck, readToolsFromManifest, runMcpCheck, runMcpEvals } from 
 const live = vi.hoisted(() => ({ db: {} as object }));
 vi.mock("@/lib/prisma", () => ({ prisma: new Proxy({}, { get: (_t, key) => Reflect.get(live.db, key) }) }));
 
-const SITE = "https://tryscalar.xyz";
+const SITE = "https://www.tryscalar.xyz";
 const MCP_URL = `${SITE}/api/mcp/mcp`;
 const AUDIENCE = "urn:admetos:app:scalar";
 const SNAPSHOT = path.join(__dirname, "mcp-surface/scalar.json");
@@ -39,6 +39,8 @@ function withEmptyTables(base: Record<string, unknown>): object {
     $queryRaw: async () => [],
     aggregate: async () => ({ _sum: {}, _count: 0, _avg: {}, _max: {}, _min: {} }),
     groupBy: async () => [],
+    // Per-tenant settings rows (OutreachSettings) are created on first read.
+    upsert: async (args: { create?: object }) => ({ ...(args?.create ?? {}) }),
   };
   return new Proxy(base, { get: (t, key) => (key in t ? t[key as string] : typeof key !== "string" ? undefined : key.startsWith("$") ? empty[key as "$executeRaw" | "$queryRaw"] : empty) });
 }
@@ -86,6 +88,9 @@ afterAll(async () => {
 const handler: typeof fetch = async (input, init) => mcpPost(new Request(input, init));
 
 /** A workspace with an owner signed in through Admetos, and a contact and a company made through the MCP itself. */
+const projectId = randomUUID();
+const taskId = randomUUID();
+const parentId = randomUUID();
 async function seed() {
   resetKeyCaches();
   const db = new FakeDb();
@@ -100,6 +105,35 @@ async function seed() {
     sid: `sid_${randomUUID()}`,
     org: { ...TEST_ORG, slug: TEST_ORG.id, role: TEST_ORG.role as "owner" | "admin" | "member" },
     expiresAt: new Date(Date.now() + 3600_000),
+  });
+  // Include actual dependent rows in the transaction client. A read-only
+  // check must exercise both the plan and its evidence, without any writes.
+  const userId = db.t.workspaces[0].workspaceId;
+  const now = new Date();
+  const project = { id:projectId, name:"Test", slots:2, paused:false, updatedAt:now, revision:0 };
+  const parent = { id:parentId, requestKey:"verify", title:"Verify company", kind:"research", state:"ready", estimateSeconds:10, leaseUntil:null, dueAt:null };
+  const child = { ...parent, id:taskId, requestKey:"review", title:"Review evidence", state:"waiting", kind:"review" };
+  const raw = client.$queryRaw.bind(client);
+  Object.assign(client, {
+    $queryRaw: async (...args: Parameters<typeof raw>) => {
+      const [sql, source] = args;
+      if ("strings" in sql || !sql[0].includes('"registeredUntil", "autoRenew", inbox')) return raw(...args);
+      // The live query joins only AgentMail addresses owned by this workspace.
+      const block = source as {strings:string[]; values:unknown[]};
+      if (!block.strings.join("?").includes("FROM scalar_sales_domains") || !block.values.includes(userId))
+        throw Error("Unexpected mailbox scope");
+      return [{id:taskId, domain:"lab.invalid", address:"sales@lab.invalid", state:"requested",revision:0,createdAt:now,updatedAt:now,inbox:null}];
+    },
+    salesProject: {
+      findFirst: async ({where}:{where:{id:string;userId:string}}) => where.id===projectId && where.userId===userId ? project:null,
+      findMany: async ({where}:{where:{userId:string}}) => where.userId===userId ? [{...project,_count:{tasks:2}}] : [],
+    },
+    salesTask: {
+      findMany: async () => [parent,child],
+      findFirst: async ({where}:{where:{id:string;projectId:string}}) => where.id===taskId && where.projectId===projectId ?
+        {...child,prerequisites:[{required:parent}],dependents:[],_count:{dependents:0},receipts:[{state:"waiting",actor:"human:fixture",revision:0,createdAt:now}]} : null,
+    },
+    salesTaskDependency: { findMany:async()=>[{taskId,requiredId:parentId}] },
   });
   return db;
 }
@@ -137,6 +171,8 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
       target: { url: MCP_URL, fetch: handler, token },
       readTools: readToolsFromManifest(manifest),
       fixtures: {
+        sales_task: { projectId, taskId },
+        sales_plan: { projectId },
         get_entity: { id: entityId },
         get_contact: { id: contactId },
         list_emails: { contactId },
@@ -151,13 +187,31 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
         get_swarm_run: { id: "run_none" },
         get_segment: { id: "seg_none" },
         get_pipeline: { id: "pipe_none" },
+        get_opportunity_review: { entryId: "missing" },
+        get_opportunity_committee: { entryId: "missing" },
+        pipeline_forecast: { pipelineId: "pipe_none" },
         pipeline_metrics: { pipelineId: "pipe_none" },
+        get_outbound_email: { id: "out_none" },
+        review_email: { contactId, subject: "Quick question", body: "Saw your new location opening. Want a hand with bookings?" },
+        get_conversation: { contactId },
+        get_campaign: { id: "camp_none" },
+        lint_email: { subject: "Quick question", body: "Saw your new location opening. Want a hand with bookings?" },
+        get_playbook: { id: "observation-question" },
+        estimate_discovery: { kind: "find_companies", count: 10 },
+        consent_check: { phone: "+15555550100" },
+        get_entity_signals: { entityId },
+        compliance_check: { contactId },
       },
       toolErrorsExpected: {
         get_swarm_run: "the workspace has no swarm runs",
         get_segment: "the workspace has no segments",
         get_pipeline: "the workspace has no pipelines",
+        get_opportunity_review: "the workspace has no opportunities",
+        get_opportunity_committee: "the workspace has no opportunities",
+        pipeline_forecast: "the workspace has no pipelines",
         pipeline_metrics: "the workspace has no pipelines",
+        get_outbound_email: "the workspace has no outbound email",
+        get_campaign: "the workspace has no campaigns",
       },
       snapshot: { path: SNAPSHOT },
       auth: {

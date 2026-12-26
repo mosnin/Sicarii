@@ -1,5 +1,5 @@
 // Scalar Prisma schema (Postgres on Supabase)
-// Auth is Clerk; users are mirrored here via the Clerk webhook.
+// Admetos sign-in. Legacy identity columns preserve account ownership.
 
 generator client {
   provider        = "prisma-client"
@@ -17,47 +17,54 @@ datasource db {
 }
 
 model User {
-  id               String    @id @default(uuid())
-  clerkId          String    @unique
-  email            String
-  firstName        String?
-  lastName         String?
-  imageUrl         String?
-  role             String    @default("member")
+  researchLimits     SalesResearchPolicy?
+  researchRequests   SalesResearchRequest[]
+  researchDecisions  SalesResearchDecision[]
+  salesProjects      SalesProject[]
+  salesGraphSpace    SalesGraphSpace?
+  salesSources       SalesSource[]
+  salesDomains       SalesDomain[]
+  id                 String         @id @default(uuid())
+  clerkId            String         @unique
+  email              String
+  firstName          String?
+  lastName           String?
+  imageUrl           String?
+  role               String         @default("member")
   // "user" = a human account. "workspace" = a synthetic account row mirroring a
   // Clerk Organization: it owns the team's shared data through the exact same
   // userId scoping every query already uses (see docs/engineering/
   // teams-plan-2026-07-11.md). Human-only flows (welcome, profile) gate on this.
-  accountType      String    @default("user")
+  accountType        String         @default("user")
   // Workspace rows only: the Clerk Organization's name, kept in sync by
   // resolveWorkspace and the org webhook. Null on human rows and on workspace
   // rows provisioned before this column existed (those fall back to firstName).
-  workspaceName    String?
+  workspaceName      String?
   // Operator-authored context the agent reads (what you're selling) + a
   // connected AgentMail key for email. Both are per-user settings.
-  productContext   String?   @db.Text
-  agentMailApiKey  String?
-  agentPhoneApiKey String?
+  productContext     String?        @db.Text
+  agentMailApiKey    String?
+  agentPhoneApiKey   String?
   // Outbound webhook: where Scalar POSTs results when a scheduled task (intent
   // monitor / research schedule) completes, so the user's agent can be woken up.
-  taskWebhookUrl   String?
+  taskWebhookUrl     String?
   // Away-window guarantee: when true (default), finishing the first run seeds a
   // weekly ICP radar so the agent keeps working while the user is away (powers
   // The Pulse). The Settings toggle flips this AND pauses/resumes the seeded
   // monitor, so it is a real off switch, not just a future-seeding preference.
-  autoRadar        Boolean   @default(true)
+  autoRadar          Boolean        @default(true)
   // Billing: plan + credit meter. Existing users default to "beta" with 10,000
   // credits so nobody is suddenly blocked; new signups are set to "free"/200 by
   // the Clerk webhook at creation time. creditsResetAt is the next monthly
   // refill; stripeCustomerId links to the Stripe customer once they pay.
-  plan             String    @default("beta")
-  creditsRemaining Int       @default(10000)
-  creditsResetAt   DateTime?
-  stripeCustomerId String?
+  plan               String         @default("beta")
+  creditsRemaining   Int            @default(10000)
+  creditsResetAt     DateTime?
+  stripeCustomerId   String?
   // Stamped on every dashboard load; the prior value is the "while you were
   // away" window for The Pulse. Null until the first dashboard visit, so a
   // returning user never sees their whole history bragged back at them.
-  lastSeenAt       DateTime?
+  lastSeenAt         DateTime?
   // Voice-native CRM (inbound): the operator calls their AgentPhone number and
   // asks Scalar a question out loud. voiceEnabled is the explicit opt-in (off
   // by default, and requires agentPhoneApiKey to turn on). voiceInboundSecret
@@ -73,10 +80,10 @@ model User {
   // is instead guaranteed at generation time in
   // src/app/api/settings/voice/route.ts (collision-checked before save), and
   // lookups use findFirst against the plain index below.
-  voiceEnabled       Boolean   @default(false)
+  voiceEnabled       Boolean        @default(false)
   voiceInboundSecret String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 
   entities          Entity[]
   contacts          Contact[]
@@ -94,21 +101,26 @@ model User {
   panels            Panel[]
   outreachVariants  OutreachVariant[]
   // Teams: workspaces this human belongs to / humans in this workspace.
-  memberships       TeamMember[] @relation("MemberOf")
-  members           TeamMember[] @relation("WorkspaceMembers")
+  memberships       TeamMember[]       @relation("MemberOf")
+  members           TeamMember[]       @relation("WorkspaceMembers")
   // Budgeted Autopilot: proposed/approved spend plans that run unsupervised
   // within their approved credit ceiling.
   autopilotPlans    AutopilotPlan[]
   breakupDrafts     BreakupDraft[]
   // OAuth 2.1 authorization server: grants this human approved, and grants
   // that read this account (a workspace row only ever has the latter).
-  oauthGrants       OauthGrant[] @relation("OauthGrantSubject")
-  oauthTenantGrants OauthGrant[] @relation("OauthGrantAccount")
+  oauthGrants       OauthGrant[]       @relation("OauthGrantSubject")
+  oauthTenantGrants OauthGrant[]       @relation("OauthGrantAccount")
   // Sign in with Admetos (docs/admetos.md). Relations only: no column on users.
   admetosIdentities AdmetosIdentity[]
   admetosWorkspace  AdmetosWorkspace?
-  admetosSessions   AdmetosSession[] @relation("AdmetosSessionUser")
-  admetosWsSessions AdmetosSession[] @relation("AdmetosSessionWorkspace")
+  admetosSessions   AdmetosSession[]   @relation("AdmetosSessionUser")
+  admetosWsSessions AdmetosSession[]   @relation("AdmetosSessionWorkspace")
+  // Outbound loop (Card 0020).
+  mailboxes         Mailbox[]
+  outreachSettings  OutreachSettings?
+  campaigns         Campaign[]
+  outboundEmails    OutboundEmail[]
 
   // Plain (non-unique) index for the webhook's findFirst lookup by secret -
   // see the voiceInboundSecret comment above for why this is not @unique.
@@ -197,23 +209,29 @@ model MemoryChunk {
 // Per-user API key for the MCP server / REST API. We store only a SHA-256 hash;
 // the plaintext is shown once at creation. `prefix`/`last4` are for display.
 model ApiKey {
-  id         String    @id @default(uuid())
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name       String
-  hashedKey  String    @unique
-  prefix     String
-  last4      String
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  hashedKey   String    @unique
+  prefix      String
+  last4       String
   // For workspace keys: the human member (users.id) who minted it.
   createdById String?
-  lastUsedAt DateTime?
-  revokedAt  DateTime?
-  createdAt  DateTime  @default(now())
+  // Existing unrestricted keys retain their original scope. The UI and API
+  // always set an expiry on issuance. Project IDs never grant a workspace.
+  accessProfile String @default("workspace")
+  projectId     String?
+  expiresAt     DateTime?
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
   // The colour of the agent's face: a name from the shared agent palette
   // (src/components/agent-orb/palette.ts). Null means the one its id hashes to.
-  orbColor   String?
+  orbColor    String?
 
   @@index([userId])
+  @@index([expiresAt, id])
   @@map("api_keys")
 }
 
@@ -258,6 +276,15 @@ model Entity {
   activities Activity[]
   signals    Signal[]
 
+  // Learned address format for the domain, e.g. "first.last" (free inference).
+  emailPattern String?
+  timezone     String?
+  // Last free website profile (homepage, robots, sitemap, team, careers).
+  profiledAt   DateTime?
+  // Deterministic 0-100 fit score with its reasons ([{ label, points }]).
+  fitScore     Int?
+  fitReasons   Json?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -291,35 +318,36 @@ model GeocodeCache {
 
 // A person/company in the CRM. Agents discover, enrich, and operate on these.
 model Contact {
-  id     String @id @default(uuid())
-  userId String // owner (the Scalar account this contact belongs to)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaignResponses CampaignResponse[]
+  id                String             @id @default(uuid())
+  userId            String // owner (the Scalar account this contact belongs to)
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Optional parent business. A contact is assigned to an entity or stands solo.
   entityId String?
   entity   Entity? @relation(fields: [entityId], references: [id], onDelete: SetNull)
 
   // Core
-  name     String?
-  email    String?
-  phone    String?
-  company  String?
-  title    String?
-  website  String?
-  linkedin String?
+  name      String?
+  email     String?
+  phone     String?
+  company   String?
+  title     String?
+  website   String?
+  linkedin  String?
   // Other social profiles (URL or handle). Filled manually, by an agent over
   // MCP, or by find_socials (strict name+company verification, see social-find).
   facebook  String?
   instagram String?
   twitter   String? // X (twitter.com / x.com)
-  location String?
-  imageUrl String?
+  location  String?
+  imageUrl  String?
 
   // Pipeline
-  status ContactStatus @default(NEW)
-  source String? // how it was found: "discover:domain", "manual", "import", etc.
-  tags   String[]      @default([])
-  notes  String?
+  status          ContactStatus @default(NEW)
+  source          String? // how it was found: "discover:domain", "manual", "import", etc.
+  tags            String[]      @default([])
+  notes           String?
   // Stamped by log_outreach when the agent reaches out; powers the
   // "who needs a follow-up" query (status is the qualitative state, this the
   // temporal one - updatedAt is polluted by every edit, so it can't be used).
@@ -346,6 +374,15 @@ model Contact {
   breakupDrafts   BreakupDraft[]
   variantSends    VariantSend[]
   signals         Signal[]
+  enrollments     CampaignEnrollment[]
+  outboundEmails  OutboundEmail[]
+
+  // Deliverability of `email`: verified | risky | guess | invalid | unknown.
+  // Only verified (and risky when allowed) is ever sent to.
+  emailStatus    String?
+  emailCheckedAt DateTime?
+  // IANA zone for office hours; falls back to the entity's, then the default.
+  timezone       String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -374,9 +411,9 @@ model Activity {
   entityId  String?
   entity    Entity?  @relation(fields: [entityId], references: [id], onDelete: Cascade)
 
-  kind    String // "note" | "outreach" | "call" | "reply" | "status_change"
-  body    String @db.Text
-  channel String? // "email" | "linkedin" | "phone" | null
+  kind       String // "note" | "outreach" | "call" | "reply" | "status_change"
+  body       String  @db.Text
+  channel    String? // "email" | "linkedin" | "phone" | null
   // Attribution in a team workspace: userId above is the TENANT (the workspace
   // account); these say WHO acted - an agent's ApiKey.id or a member's users.id,
   // with a display snapshot so the feed stays readable after key rotation.
@@ -504,12 +541,12 @@ model ContactSocialMessage {
   contactId String
   contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
 
-  channel   SocialChannel
-  direction SocialDirection
-  body      String          @db.Text
-  threadRef String?
+  channel        SocialChannel
+  direction      SocialDirection
+  body           String          @db.Text
+  threadRef      String?
   // Whether the agent flagged this message as durable context.
-  savedAsContext Boolean @default(false)
+  savedAsContext Boolean         @default(false)
 
   sentAt    DateTime?
   createdAt DateTime  @default(now())
@@ -534,10 +571,10 @@ model ContactCall {
   toNumber       String?
   status         String? // in-progress / completed / failed
   durationSec    Int?
-  summary        String? @db.Text
-  transcript     String? @db.Text
+  summary        String?       @db.Text
+  transcript     String?       @db.Text
   recordingUrl   String?
-  savedAsContext Boolean @default(false)
+  savedAsContext Boolean       @default(false)
 
   startedAt DateTime?
   createdAt DateTime  @default(now())
@@ -721,16 +758,35 @@ enum ConversationStatus {
   CLOSED
 }
 
+// An immutable committee snapshot for each edit. Roles carry local contact IDs only.
+model OpportunityCommittee {
+  entryId   String
+  entry     PipelineEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  revision  Int
+  actorId   String
+  members   Json
+  createdAt DateTime      @default(now())
+
+  @@id([entryId, revision])
+  @@map("opportunity_committees")
+}
+
 model PipelineEntry {
-  id                 String             @id @default(uuid())
+  // Legacy imports stay idempotent. Each explicit new purchase gets its own retry key.
+  opportunityKey     String                 @default("primary")
+  opportunityName    String?
+  committeeRevision  Int                    @default(0)
+  committees         OpportunityCommittee[]
+  opportunityReviews OpportunityReview[]
+  id                 String                 @id @default(uuid())
   userId             String
   pipelineId         String
-  pipeline           Pipeline           @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  pipeline           Pipeline               @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
   contactId          String
-  contact            Contact            @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  stage              PipelineStage      @default(NEW)
+  contact            Contact                @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  stage              PipelineStage          @default(NEW)
   dealScore          Int? // 1-100 likelihood the deal closes
-  conversationStatus ConversationStatus @default(OPEN)
+  conversationStatus ConversationStatus     @default(OPEN)
   // The deal's value: integer minor units (cents) and an ISO 4217 code. Both
   // or neither. Published on deal.won / deal.lost (docs/admetos.md).
   amount             Int?
@@ -740,10 +796,10 @@ model PipelineEntry {
   // the BI panels for revenue by period and deal velocity. Null on deals closed
   // before it existed: the panels fall back to updatedAt for those.
   closedAt           DateTime?
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
 
-  @@unique([pipelineId, contactId])
+  @@unique([pipelineId, contactId, opportunityKey])
   @@index([userId])
   @@index([contactId])
   @@index([pipelineId, stage])
@@ -823,7 +879,7 @@ model OutreachVariant {
   segment   Segment? @relation(fields: [segmentId], references: [id], onDelete: SetNull)
 
   kind VariantKind
-  text String @db.Text
+  text String      @db.Text
 
   // The bandit's running counts. Incremented by recordVariantSend /
   // attributeReply, never written directly by a caller.
@@ -943,27 +999,27 @@ model AutopilotPlan {
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  name String
+  name           String
   // How often the plan's window resets and the scheduler re-runs it: "daily" |
   // "weekly" | "hourly" - same vocabulary as IntentMonitor.frequency.
-  cadence      String          @default("weekly")
-  status       AutopilotStatus @default(draft)
+  cadence        String          @default("weekly")
+  status         AutopilotStatus @default(draft)
   // The ceiling for one window; mirrors the sum of AutopilotAllocation.allocated
   // (enforced at propose time so the plan's headline number is never a lie).
-  totalCredits Int
+  totalCredits   Int
   // What the discovery step searches for, e.g. "B2B fintech startups in NYC".
   // Optional - a plan with no discoveryQuery only runs enrichment + outreach.
-  discoveryQuery String? @db.Text
+  discoveryQuery String?         @db.Text
 
-  windowStart DateTime?
-  windowEnd   DateTime?
-  approvedAt  DateTime?
+  windowStart  DateTime?
+  windowEnd    DateTime?
+  approvedAt   DateTime?
   // The human who approved it (users.id) - never an agent; stamped by the
   // session-gated approve route only.
   approvedById String?
   // Why the plan last hard-stopped (category exhausted, full budget spent, or
   // a human/agent pause), shown in the UI so the reason is never a mystery.
-  pausedReason String? @db.Text
+  pausedReason String?   @db.Text
 
   lastRunAt DateTime?
   nextRunAt DateTime?
@@ -1014,7 +1070,7 @@ model AutopilotRun {
   action       String // underlying operation, e.g. "find_companies", "company_aspect", "list_due_followups"
   creditsSpent Int               @default(0)
   ref          String? // the entity/contact id touched, when applicable
-  summary      String? @db.Text
+  summary      String?           @db.Text
 
   createdAt DateTime @default(now())
 
@@ -1130,12 +1186,12 @@ model OauthToken {
 // New tables only; nothing here alters `users`. An Admetos account is keyed by
 // (issuer, subject), never by email.
 model AdmetosIdentity {
-  id           String   @id @default(uuid())
+  id           String    @id @default(uuid())
   issuer       String
   subject      String
   // The human users row this subject signs in as.
   userId       String
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   // Follows the ID token on every sign-in; never used to resolve the user.
   email        String
   lastSignInAt DateTime
@@ -1154,10 +1210,10 @@ model AdmetosIdentity {
 // An Admetos organization is a team workspace: the workspace users row it maps
 // to, keyed by the org's immutable id (the slug can be renamed).
 model AdmetosWorkspace {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   issuer      String
   orgId       String
-  workspaceId String   @unique
+  workspaceId String    @unique
   workspace   User      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   // Set by installation.removed or organization.deleted: no Admetos bearer
   // token speaks for the workspace. A later sign-in naming the org clears it.
@@ -1268,6 +1324,7 @@ model AdmetosOutbox {
 
   @@index([publishedAt, droppedAt, nextAttemptAt])
   @@index([droppedAt])
+  @@index([orgId, publishedAt, droppedAt, createdAt])
   @@map("admetos_outbox")
 }
 
@@ -1387,11 +1444,11 @@ model Signal {
 // written by an older build or a careless agent can only ever draw something
 // the vocabulary allows.
 model Panel {
-  id         String  @id @default(uuid())
-  userId     String // tenant
-  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title      String
-  definition Json
+  id          String  @id @default(uuid())
+  userId      String // tenant
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  definition  Json
   // Who wrote it: an agent key's id and label, or null for a person in the app.
   authorId    String?
   authorLabel String?
@@ -1401,4 +1458,907 @@ model Panel {
 
   @@index([userId, createdAt])
   @@map("panels")
+}
+
+// An opaque receipt for a shared response with a separate attribution grant.
+model CampaignResponse {
+  id           String   @id @default(uuid())
+  userId       String
+  orgId        String
+  contactId    String
+  contact      Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  responseUrn  String
+  boundEntryId String?
+  reference    String
+  policy       String
+  occurredAt   DateTime
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, responseUrn])
+  @@index([userId, contactId, occurredAt])
+  @@map("campaign_responses")
+}
+
+// Decision history. Message bodies and names stay out of these records.
+model OpportunityReview {
+  id          String        @id @default(uuid())
+  userId      String
+  actorId     String
+  entryId     String
+  entry       PipelineEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  contactId   String
+  revision    Int
+  decision    String
+  fit         Boolean
+  evidence    String?
+  nextStep    String?
+  dueAt       DateTime?
+  objection   String?
+  responseId  String?
+  qualifiedAt DateTime?
+  createdAt   DateTime      @default(now())
+
+  @@unique([entryId, revision])
+  @@index([userId, contactId, objection])
+  @@index([userId, contactId, evidence])
+  @@index([userId, responseId])
+  @@map("opportunity_reviews")
+}
+
+// Outbound loop (docs/decisions/0020-outbound-loop.md). Feature reference:
+// Sellbird (AGPL-3.0), built clean-room: no Sellbird code, prompts or skill
+// text is copied. Everything below is tenant-scoped by userId like the rest.
+// Per-user settings live in their own table (never new columns on `users`).
+// ===========================================================================
+
+enum MailboxProvider {
+  AGENTMAIL
+  GMAIL
+  MICROSOFT
+  SMTP
+}
+
+enum MailboxStatus {
+  ACTIVE
+  PAUSED
+  ERROR
+}
+
+// A connected sending inbox. Credentials are AES-GCM sealed with
+// MAILBOX_SECRET_KEY (src/lib/outreach/secret-box.ts), never stored in clear.
+model Mailbox {
+  id                  String          @id @default(uuid())
+  userId              String
+  user                User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider            MailboxProvider
+  email               String
+  displayName         String?
+  // Sealed JSON: OAuth tokens (GMAIL/MICROSOFT) or SMTP/IMAP host+user+pass.
+  credentials         String          @db.Text
+  status              MailboxStatus   @default(ACTIVE)
+  // Why the inbox is paused or failing, shown on Today ("can't read inbox").
+  statusReason        String?
+  // Per-inbox ceiling and warmup ramp (cold + follow-up sends per local day).
+  dailyCap            Int             @default(30)
+  warmupStartedAt     DateTime?
+  warmupStartSends    Int             @default(5)
+  warmupDailyIncrease Int             @default(2)
+  // Empty = any campaign may use it; otherwise only these campaign ids.
+  campaignIds         String[]        @default([])
+  // Incremental sync cursor: Gmail historyId, Graph deltaLink, IMAP UID.
+  syncCursor          String?         @db.Text
+  lastSyncedAt        DateTime?
+  readFailures        Int             @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  outbound OutboundEmail[]
+  messages MailMessage[]
+
+  @@unique([userId, email])
+  @@index([userId, status])
+  @@map("scalar_outreach_mailboxes")
+}
+
+// One row per tenant: every knob of the outbound loop. Created lazily with
+// defaults by getOutreachSettings().
+model OutreachSettings {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Kill switch for all sending, and the bounce-rate auto pause.
+  sendingPaused       Boolean   @default(false)
+  sendingPausedReason String?
+  sendingPausedAt     DateTime?
+  maxBounceRate       Float     @default(0.05)
+  // Autopilot: emails go out without a human click (still gated + reviewed).
+  autopilot           Boolean   @default(false)
+  autopilotSince      DateTime?
+  // Global ceiling across all inboxes per day.
+  maxDailySends       Int       @default(50)
+  // Office hours in the RECIPIENT's time zone. Days: 0=Sun..6=Sat.
+  sendWindowStart     Int       @default(8)
+  sendWindowEnd       Int       @default(17)
+  sendWindowDays      Int[]     @default([1, 2, 3, 4, 5])
+  defaultTimezone     String    @default("America/New_York")
+  sendToRisky         Boolean   @default(false)
+  // Compliance footer (cold email only).
+  postalAddress       String?
+  optOutLine          String    @default("If this isn't relevant, reply \"stop\" and I won't write again.")
+  senderCountry       String    @default("US")
+  // Autopilot review allowlists (beyond the sender's own domain/phone).
+  allowedLinkDomains  String[]  @default([])
+  allowedPhones       String[]  @default([])
+  // Writing.
+  sequenceLength      Int       @default(3)
+  followUpDays        Int[]     @default([3, 5])
+  followUps           Boolean   @default(true)
+  requireTip          Boolean   @default(true)
+  minFitScore         Int       @default(0)
+  emailRules          String?   @db.Text
+  humanizer           Boolean   @default(false)
+  signatureHtml       String?   @db.Text
+  // Offer: { goal: book_call|start_trial|get_reply, text, bookingMethod, bookingUrl }
+  offer               Json?
+  // Handoff: an accepted offer calls one webhook / MCP tool on another system.
+  handoffUrl          String?
+  // Extra form-notification senders (addresses or @domains) parsed as form leads.
+  formSenders         String[]  @default([])
+  // Agent governance: the kill switch and whether agent keys may buy credits.
+  agentAccessEnabled  Boolean   @default(true)
+  agentMayBuy         Boolean   @default(true)
+  // Texting over the operator's own Twilio: sealed JSON
+  // { accountSid, authToken, fromNumber, webhookToken } (secret-box).
+  twilioCredentials   String?   @db.Text
+  // sha256 hex of webhookToken: routes /api/webhooks/twilio?t=<token> to the tenant.
+  twilioWebhookKey    String?   @unique
+  // Product trained from a website (crawl summary), confirmed signal codes.
+  trainedFromUrl      String?
+  trainedAt           DateTime?
+  confirmedSignals    String[]  @default([])
+  // User-written sales playbooks: [{ id, title, summary, body }] (src/lib/outreach/playbooks.ts).
+  customPlaybooks     Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("outreach_settings")
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+model Campaign {
+  id             String         @id @default(uuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  status         CampaignStatus @default(DRAFT)
+  // Optional audience source; enrollment can also be by hand or by agent.
+  segmentId      String?
+  // Steps: number of emails and the days to wait before each follow-up.
+  sequenceLength Int            @default(3)
+  followUpDays   Int[]          @default([3, 5])
+  // Writer brief for this campaign (angle, offer override).
+  brief          String?        @db.Text
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  enrollments CampaignEnrollment[]
+  outbound    OutboundEmail[]
+
+  @@index([userId, status])
+  @@map("campaigns")
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  STOPPED
+}
+
+model CampaignEnrollment {
+  id            String           @id @default(uuid())
+  userId        String
+  campaignId    String
+  campaign      Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contactId     String
+  contact       Contact          @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  status        EnrollmentStatus @default(ACTIVE)
+  // reply | reply_from_company | opt_out | bounce | meeting_booked | manual | no_tip | write_failed
+  stopReason    String?
+  // Index of the next step to write/send (0 = first email).
+  nextStep      Int              @default(0)
+  nextDueAt     DateTime?
+  // Why this person was picked: grounded facts shown on every draft.
+  whyPicked     String?          @db.Text
+  writeAttempts Int              @default(0)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  outbound OutboundEmail[]
+
+  @@unique([campaignId, contactId])
+  @@index([userId, status, nextDueAt])
+  @@index([contactId])
+  @@map("campaign_enrollments")
+}
+
+enum OutboundKind {
+  COLD
+  FOLLOW_UP
+  BREAKUP
+  REPLY
+  LEAD_ANSWER
+  MANUAL
+}
+
+enum OutboundStatus {
+  PENDING_APPROVAL
+  APPROVED
+  HELD
+  SENDING
+  SENT
+  MAYBE_SENT
+  FAILED
+  CANCELLED
+  REJECTED
+}
+
+// The Outbox: every email Scalar would send, waiting for a human (or for
+// autopilot) and passing the deterministic gate before it leaves.
+model OutboundEmail {
+  id                String              @id @default(uuid())
+  userId            String
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId         String
+  contact           Contact             @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  campaignId        String?
+  campaign          Campaign?           @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  enrollmentId      String?
+  enrollment        CampaignEnrollment? @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+  mailboxId         String?
+  mailbox           Mailbox?            @relation(fields: [mailboxId], references: [id], onDelete: SetNull)
+  kind              OutboundKind
+  step              Int                 @default(0)
+  status            OutboundStatus      @default(PENDING_APPROVAL)
+  toAddr            String
+  subject           String
+  body              String              @db.Text
+  whyPicked         String?             @db.Text
+  // Gate + autopilot review result: [{ code, message }].
+  holdReasons       Json?
+  // Who let it go: a users.id, or "autopilot".
+  approvedBy        String?
+  approvedAt        DateTime?
+  // Earliest send time (follow-up delay, office hours are applied at send).
+  notBefore         DateTime?
+  // Atomic claim so two workers can never send the same row.
+  claimedAt         DateTime?
+  sentAt            DateTime?
+  providerMessageId String?
+  threadId          String?
+  inReplyTo         String?
+  error             String?
+  // Who drafted it: agent key id / "scalar" / users.id.
+  createdBy         String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([userId, status, createdAt])
+  @@index([status, notBefore])
+  @@index([contactId])
+  @@index([mailboxId, sentAt])
+  @@map("outbound_emails")
+}
+
+enum MailDirection {
+  INBOUND
+  OUTBOUND
+}
+
+// Raw mailbox traffic, synced from the provider. Inbound rows are classified
+// by the reply handler; matched ones are mirrored to ContactEmail.
+model MailMessage {
+  id                String        @id @default(uuid())
+  userId            String
+  mailboxId         String
+  mailbox           Mailbox       @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
+  contactId         String?
+  direction         MailDirection
+  providerMessageId String
+  threadId          String?
+  inReplyTo         String?
+  fromAddr          String
+  toAddr            String?
+  subject           String?
+  body              String?       @db.Text
+  receivedAt        DateTime
+  // AgentMail's structured DMARC result for the single From domain. Never derived from raw headers.
+  senderDomainVerified Boolean?
+  // The classification headers (Auto-Submitted, Content-Type, List-Id...), kept so a retry can re-run the pipeline.
+  headers           Json?
+  // accepted_offer | interested | objection | not_interested | ooo |
+  // wrong_person | question | unsubscribe | escalate | bounce | auto_reply |
+  // form_lead | other
+  intent            String?
+  intentReason      String?
+  // Rule-based opt-out audit: which rule fired and on which words.
+  optOutRule        String?
+  optOutMatch       String?
+  needsHuman        Boolean       @default(false)
+  // Conversation ownership: open | handed_back | closed
+  conversationState String        @default("open")
+  handledAt         DateTime?
+  createdAt         DateTime      @default(now())
+
+  @@unique([mailboxId, providerMessageId])
+  @@index([userId, direction, receivedAt])
+  @@index([userId, needsHuman])
+  @@index([contactId])
+  @@index([threadId])
+  @@map("scalar_outreach_messages")
+}
+
+enum SuppressionKind {
+  EMAIL
+  DOMAIN
+  PHONE
+}
+
+// The never-email list. Checked at discovery, enrollment, and the send gate.
+model Suppression {
+  id              String          @id @default(uuid())
+  userId          String
+  kind            SuppressionKind
+  value           String // lowercased address / domain / E.164 number
+  // opt_out | bounce | complaint | manual | import
+  reason          String
+  rule            String?
+  matched         String?
+  sourceMessageId String?
+  undoneAt        DateTime?
+  createdAt       DateTime        @default(now())
+
+  @@unique([userId, kind, value])
+  @@index([userId, createdAt])
+  @@map("suppressions")
+}
+
+model Meeting {
+  id        String    @id @default(uuid())
+  userId    String
+  contactId String?
+  title     String
+  startsAt  DateTime
+  endsAt    DateTime?
+  // reply_detected | manual | agent | booking_link
+  source    String
+  notes     String?   @db.Text
+  createdAt DateTime  @default(now())
+
+  @@index([userId, startsAt])
+  @@map("meetings")
+}
+
+// Signed outbound webhooks (lead.created, reply.received, meeting.booked, stage.changed).
+model WebhookEndpoint {
+  id        String   @id @default(uuid())
+  userId    String
+  url       String
+  // HMAC-SHA256 signing secret, sealed with the secret box.
+  secret    String
+  events    String[] @default([])
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  deliveries WebhookDelivery[]
+
+  @@index([userId])
+  @@map("webhook_endpoints")
+}
+
+model WebhookDelivery {
+  id            String          @id @default(uuid())
+  endpointId    String
+  endpoint      WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  event         String
+  payload       Json
+  attempts      Int             @default(0)
+  nextAttemptAt DateTime?
+  deliveredAt   DateTime?
+  lastStatus    Int?
+  lastError     String?
+  createdAt     DateTime        @default(now())
+
+  @@index([deliveredAt, nextAttemptAt])
+  @@index([endpointId, createdAt])
+  @@map("webhook_deliveries")
+}
+
+// Inbound form leads (parsed from form-tool notification emails, or added by hand).
+model InboundLead {
+  id              String   @id @default(uuid())
+  userId          String
+  contactId       String?
+  formTool        String?
+  name            String?
+  email           String?
+  phone           String?
+  company         String?
+  message         String?  @db.Text
+  fields          Json?
+  sourceMessageId String?
+  // new | answered | dismissed
+  status          String   @default("new")
+  createdAt       DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("inbound_leads")
+}
+
+// Brand / competitor / topic watches and what they found.
+model MentionWatch {
+  id            String    @id @default(uuid())
+  userId        String
+  term          String
+  // brand | competitor | topic
+  kind          String    @default("brand")
+  active        Boolean   @default(true)
+  lastCheckedAt DateTime?
+  createdAt     DateTime  @default(now())
+
+  mentions Mention[]
+
+  @@unique([userId, term])
+  @@map("mention_watches")
+}
+
+model Mention {
+  id          String       @id @default(uuid())
+  userId      String
+  watchId     String
+  watch       MentionWatch @relation(fields: [watchId], references: [id], onDelete: Cascade)
+  // hackernews | gdelt | reddit | youtube | web
+  source      String
+  url         String
+  title       String?
+  snippet     String?      @db.Text
+  author      String?
+  publishedAt DateTime?
+  // new | lead | replied | noted | skipped
+  status      String       @default("new")
+  replyDraft  String?      @db.Text
+  createdAt   DateTime     @default(now())
+
+  @@unique([userId, url])
+  @@index([userId, status, createdAt])
+  @@map("mentions")
+}
+
+model SocialDraft {
+  id        String    @id @default(uuid())
+  userId    String
+  // linkedin | x | instagram | facebook
+  platform  String
+  playbook  String?
+  body      String    @db.Text
+  // draft | posted | discarded
+  status    String    @default("draft")
+  postedAt  DateTime?
+  postedUrl String?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, status])
+  @@map("social_drafts")
+}
+
+// Consent-first texting over the operator's own Twilio account.
+model TextMessage {
+  id          String        @id @default(uuid())
+  userId      String
+  contactId   String?
+  direction   MailDirection
+  phone       String
+  body        String        @db.Text
+  // draft | approved | sent | failed | received
+  status      String        @default("draft")
+  providerSid String?
+  error       String?
+  sentAt      DateTime?
+  createdAt   DateTime      @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, phone])
+  @@map("text_messages")
+}
+
+// Append-only: the latest row per (userId, phone, channel) is the state.
+model ConsentRecord {
+  id        String   @id @default(uuid())
+  userId    String
+  phone     String
+  channel   String   @default("sms")
+  // granted | revoked
+  state     String
+  source    String // form | reply_stop | manual | import
+  evidence  String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([userId, phone, channel, createdAt])
+  @@map("consent_records")
+}
+
+// Every agent call over MCP, allowed or refused: the Agent screen's log.
+model AgentCallLog {
+  id         String   @id @default(uuid())
+  userId     String
+  actorId    String?
+  actorLabel String?
+  tool       String
+  allowed    Boolean
+  reason     String?
+  // Historical records contain the admission decision only. No prompts,
+  // results, addresses or free-form error messages belong here.
+  surface    String?
+  outcome    String?
+  durationMs Int?
+  traceId    String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("agent_call_logs")
+}
+
+// Free website signals: one row per observation (newest per entity+code wins).
+model EntitySignal {
+  id         String   @id @default(uuid())
+  userId     String
+  entityId   String
+  code       String
+  // Numeric value when the signal is a number (rank, count), else null.
+  num        Float?
+  text       String?
+  evidence   String?  @db.Text
+  source     String
+  observedAt DateTime @default(now())
+
+  @@index([userId, code, num])
+  @@index([entityId, code, observedAt])
+  @@map("entity_signals")
+}
+
+// Per-recipient legal check cache (sender country x recipient country).
+model ComplianceCheck {
+  id               String    @id @default(uuid())
+  userId           String
+  recipient        String
+  recipientCountry String?
+  senderCountry    String
+  // ok_to_email | consent_needed | blocked | unknown
+  verdict          String
+  reason           String?
+  checkedAt        DateTime  @default(now())
+  retryAt          DateTime?
+
+  @@unique([userId, recipient, senderCountry])
+  @@map("compliance_checks")
+}
+
+// Workspace is the user account, never a tenant id supplied by a client.
+model SalesProject {
+  id         String          @id @default(uuid())
+  userId     String
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestKey String
+  name       String
+  paused     Boolean         @default(false)
+  slots      Int             @default(3)
+  initialSlots Int?
+  revision   Int             @default(0)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  tasks      SalesTask[]
+  dispatches SalesDispatch[]
+
+  @@unique([userId, requestKey])
+  @@index([userId, updatedAt])
+  @@map("scalar_sales_projects")
+}
+
+model SalesTask {
+  id              String                @id @default(uuid())
+  projectId       String
+  project         SalesProject          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title           String
+  requestKey      String
+  kind            String
+  state           String                @default("ready")
+  owner           String?
+  leaseUntil      DateTime?
+  revision        Int                   @default(0)
+  attempts        Int                   @default(0)
+  result          String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  ordinal         Int                   @default(0)
+  leaseStartedAt  DateTime?
+  estimateSeconds Int?
+  // Optional immutable Treg lookup. The plan itself grants no spending access.
+  check           Json?
+  dueAt           DateTime?
+  receipts        SalesReceipt[]
+  prerequisites   SalesTaskDependency[] @relation("SalesNeeds")
+  dependents      SalesTaskDependency[] @relation("SalesAllows")
+
+  @@unique([projectId, id])
+  @@unique([projectId, requestKey])
+  @@index([projectId, ordinal, id])
+  @@index([projectId, state, ordinal, id])
+  @@index([projectId, state, kind, ordinal, id])
+  @@index([projectId, state, leaseUntil])
+  @@index([state, leaseUntil, id])
+  @@map("scalar_sales_tasks")
+}
+
+// Both endpoints must belong to the same project. Even raw SQL cannot
+// connect work across projects or organizations through these edges.
+model SalesTaskDependency {
+  projectId  String
+  taskId     String
+  requiredId String
+  task       SalesTask @relation("SalesNeeds", fields: [projectId, taskId], references: [projectId, id], onDelete: Cascade)
+  required   SalesTask @relation("SalesAllows", fields: [projectId, requiredId], references: [projectId, id], onDelete: Cascade)
+
+  @@id([projectId, taskId, requiredId])
+  @@index([projectId, requiredId, taskId])
+  @@map("scalar_sales_dependencies")
+}
+
+// Persist the exact allocation, including an empty pull. Replays intersect
+// these references with live ownership. No task payloads are copied here.
+model SalesDispatch {
+  projectId   String
+  project     SalesProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  actorHash   String
+  requestHash String
+  signature   String
+  taskIds     String[]
+  revisions   Int[]
+  expired     Int
+  createdAt   DateTime     @default(now())
+
+  @@id([projectId, actorHash, requestHash])
+  @@map("scalar_sales_dispatches")
+}
+
+model SalesReceipt {
+  id          String    @id @default(uuid())
+  taskId      String
+  task        SalesTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  revision    Int
+  state       String
+  actor       String
+  createdAt   DateTime  @default(now())
+  projectedAt DateTime?
+  action      String?
+  evidence    String?
+
+  @@unique([taskId, revision])
+  @@index([projectedAt, createdAt])
+  @@map("scalar_sales_receipts")
+}
+
+// Retain a pseudonym if the account disappears, so the projection can
+// still be removed. No email, graph credential or project text is stored.
+model SalesGraphSpace {
+  space       String    @id
+  userId      String?   @unique
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  enabled     Boolean   @default(true)
+  revision    Int       @default(0)
+  purgeAt     DateTime?
+  lastSyncAt  DateTime?
+
+  @@index([purgeAt])
+  @@map("scalar_sales_graph_spaces")
+}
+
+model SalesGraphPump {
+  id          String    @id
+  token       String
+  leaseUntil  DateTime
+  lastOk      DateTime?
+  lastError   DateTime?
+  failures    Int       @default(0)
+
+  @@map("scalar_sales_graph_pumps")
+}
+
+model SalesSource {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  url        String
+  statement  String
+  approvedBy String
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, revokedAt, expiresAt])
+  @@map("scalar_sales_sources")
+}
+
+model SalesDomain {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  domain      String
+  address     String
+  state       String   @default("requested")
+  requestedBy String
+  approvedBy  String?
+  receipt     String?
+  maxCents    Int?
+  // An accepted registrar request can remain pending after the HTTP response.
+  // The original row and status stay with the purchased domain.
+  registrationStatus String?
+  registeredUntil    DateTime?
+  autoRenew          Boolean?
+  nextCheckAt        DateTime?
+  statusChecks       Int      @default(0)
+  providerDomainId   String?
+  providerKeyTag     String?
+  approvedUntil      DateTime?
+  provisionStartedAt DateTime?
+  revision           Int      @default(0)
+  receipts           SalesDomainReceipt[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, address])
+  @@index([userId, state])
+  @@index([userId, domain])
+  @@index([userId, createdAt, id])
+  @@map("scalar_sales_domains")
+}
+
+model SalesDomainReceipt {
+  id                 String      @id @default(uuid())
+  requestId          String
+  request            SalesDomain @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  actor              String
+  action             String
+  state              String
+  revision           Int
+  registrationStatus String?
+  maxCents           Int?
+  createdAt          DateTime    @default(now())
+
+  @@unique([requestId, revision])
+  @@map("scalar_sales_domain_receipts")
+}
+
+// Admetos owns settlement. Scalar enforces any tighter local spending limits
+// across every paid entry point before delegating to the workspace wallet.
+model SalesResearchPolicy {
+  userId           String   @id
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dailyMicros      Int?
+  agentDailyMicros Int      @default(0)
+  maxCallMicros    Int      @default(250000)
+  revision         Int      @default(0)
+  updatedAt        DateTime @updatedAt
+
+  @@map("scalar_research_policies")
+}
+
+model SalesResearchRequest {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId         String
+  keyHash       String
+  fingerprint   String
+  actorHash     String
+  delegated     Boolean
+  operation     String
+  policyVersion Int
+  ceilingMicros Int
+  costMicros    Int?
+  state         String
+  receiptId     String?
+  remoteTaskId  String?
+  startReceiptId String?
+  // Each paid task revision can reserve once. Keep the identifiers after
+  // removal so old receipts never authorize a second external effect.
+  workTaskId    String?
+  workRevision  Int?
+  pollAfter     DateTime?
+  polls         Int      @default(0)
+  reason        String?
+  // An optional sealed, time-limited cache. Never expose this field via APIs.
+  sealedResult  String?
+  purgeAt       DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  imports       SalesResearchImport[]
+  accounts      SalesAccountImport[]
+
+  @@unique([userId, keyHash])
+  @@unique([userId, receiptId])
+  @@unique([userId, remoteTaskId])
+  @@index([userId, createdAt])
+  @@index([userId, state])
+  @@index([purgeAt])
+  @@index([pollAfter])
+  @@unique([userId, startReceiptId])
+  @@unique([workTaskId, workRevision])
+  @@map("scalar_research_requests")
+}
+
+model SalesResearchDecision {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  actorId    String
+  action     String
+  revision   Int?
+  operation  String?
+  evidence   String?
+  changes    Json
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("scalar_research_decisions")
+}
+
+model SalesResearchImport {
+  requestId String
+  request   SalesResearchRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  position  Int
+  actorId   String
+  contactId String
+  // Keep the two authorization IDs even if CRM records later move or disappear.
+  // A replay must never attach another employer or restore a removed link.
+  companyId        String?
+  companyRequestId String?
+  createdAt DateTime @default(now())
+
+  @@id([requestId, position])
+  @@map("scalar_research_imports")
+}
+
+// Keep the original company ID after a deletion. Replaying a research
+// approval must never resurrect the company or silently create a new one.
+model SalesAccountImport {
+  requestId String
+  request   SalesResearchRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  position  Int
+  actorId   String
+  entityId  String
+  createdAt DateTime @default(now())
+
+  @@id([requestId, position])
+  @@index([entityId])
+  @@map("scalar_account_imports")
+}
+
+// One short-lived counter per pseudonymous bucket and window length.
+// The database clock selects the fixed window across all replicas.
+model ScalarRateWindow {
+  bucket  String @id
+  untilMs BigInt
+  used    Int
+  granted Int    @default(0)
+
+  @@index([untilMs])
+  @@map("scalar_rate_windows")
 }

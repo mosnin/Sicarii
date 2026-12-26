@@ -1,0 +1,96 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills": [
+    {
+      "name": "scalar-mcp-agent",
+      "description": "Find a Scalar tool, check its scope and handle approvals without loading every schema.",
+      "type": "skill-md",
+      "url": "./scalar-mcp-agent/SKILL.md",
+      "digest": "sha256:20bb03bc6ff4f00cb7baed005681a168b9e6e27290c675efd8c8883dd2739017"
+    },
+    {
+      "name": "scalar-fleet",
+      "description": "Plan dependencies, claim leased work and return evidence from one or many workers.",
+      "type": "skill-md",
+      "url": "./scalar-fleet/SKILL.md",
+      "digest": "sha256:9c8c38b19445ad1f04502043f89b7306e1f26adb1bf5d78bc44d5abecba72a1b"
+    },
+    {
+      "name": "scalar-controls",
+      "description": "Check Admetos authority, track billable operations and recover safely after ambiguous outcomes.",
+      "type": "skill-md",
+      "url": "./scalar-controls/SKILL.md",
+      "digest": "sha256:2a8f99a6e87a28645dc5174bce24d50ab035be375c5961c522fb3b60f34ba342"
+    },
+    {
+      "name": "scalar-discover",
+      "description": "Use company signals to define a cohort, prioritize prospects and avoid duplicate records.",
+      "type": "skill-md",
+      "url": "./scalar-discover/SKILL.md",
+      "digest": "sha256:ecb4d5d55afd11fe604b7da156a30e5aff28a954372cf04c7096527af08e8181"
+    },
+    {
+      "name": "scalar-prospect",
+      "description": "Source companies and buyers, check a work address and verify identities under an approved research budget.",
+      "type": "skill-md",
+      "url": "./scalar-prospect/SKILL.md",
+      "digest": "sha256:9e17d984281bd90c9f66d04bff41e787b17a849c1841a2aa9bc5ec50683f3c99"
+    },
+    {
+      "name": "scalar-enrich",
+      "description": "Check a person against their current employer, preserve provenance and resolve uncertain matches.",
+      "type": "skill-md",
+      "url": "./scalar-enrich/SKILL.md",
+      "digest": "sha256:000d4a875abf189497198fa167b69583abe08a82be58a96446977880e4884532"
+    },
+    {
+      "name": "scalar-link-contacts",
+      "description": "Resolve CRM duplicates, verify company assignments and preserve contact history.",
+      "type": "skill-md",
+      "url": "./scalar-link-contacts/SKILL.md",
+      "digest": "sha256:f49a46572d934a6862028dc6c59adba898e0efa781f6a5bb7955d548797994c9"
+    },
+    {
+      "name": "scalar-intent-monitors",
+      "description": "Review fresh intent, schedule recurring discovery in the app and route qualified changes to a project.",
+      "type": "skill-md",
+      "url": "./scalar-intent-monitors/SKILL.md",
+      "digest": "sha256:dd8398f0e8d18b71af63dbf87bdcdfef62dcae89f0d56eebf84bdd0caa3096a0"
+    },
+    {
+      "name": "scalar-mailboxes",
+      "description": "Request an agent inbox, verify its domain and inspect sending limits before use.",
+      "type": "skill-md",
+      "url": "./scalar-mailboxes/SKILL.md",
+      "digest": "sha256:84e9100c35d12fc3ef7f3861b094c6ea183f6e1794b3b290a7bc4dea47f49583"
+    },
+    {
+      "name": "scalar-outbound",
+      "description": "Draft a relevant message, check recipient eligibility and review a campaign before activation.",
+      "type": "skill-md",
+      "url": "./scalar-outbound/SKILL.md",
+      "digest": "sha256:560431aa29ee20c54d48f5b963762c6d03d458377a174df1e301d2529fb55109"
+    },
+    {
+      "name": "scalar-inbox",
+      "description": "Triage inbound mail, record objections, stop sequences and route a draft for review.",
+      "type": "skill-md",
+      "url": "./scalar-inbox/SKILL.md",
+      "digest": "sha256:c821bca9f87f4ecded44529031096e8867f2386d9bc4656ab42648c4b03b186e"
+    },
+    {
+      "name": "scalar-experiments",
+      "description": "Compare subjects and openers, preserve reply attribution and avoid optimizing for noise.",
+      "type": "skill-md",
+      "url": "./scalar-experiments/SKILL.md",
+      "digest": "sha256:f46c249f743c8a6244f7bca75df47d9adda4616cc3881175e99b06c38cf9f769"
+    },
+    {
+      "name": "scalar-pipeline",
+      "description": "Inspect buying roles, validate booking evidence and summarize a 30-day pipeline forecast by currency.",
+      "type": "skill-md",
+      "url": "./scalar-pipeline/SKILL.md",
+      "digest": "sha256:7c702d432935d962e7edf5bdee0b9d4470d3b9c39e811eac0dd88f32ab4f380a"
+    }
+  ]
+}

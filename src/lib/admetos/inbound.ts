@@ -13,8 +13,9 @@
 
 import type { PrismaClient } from "@/generated/prisma/client";
 
-import { checkSignature, MAX_BODY_BYTES, openSecret, parseEnvelope, peekOrg, secretAad, type ConsumerConfig } from "./bus";
-import { applyInboundEvent } from "./intake";
+import { checkSignature, MAX_BODY_BYTES, openSecret, parseEnvelope, secretAad, type ConsumerConfig } from "./bus";
+import { applyGloveActivity } from "./glove";
+import { applyInboundEvent, CONSUMED_EVENT_TYPES, GLOVE_ACTIVITY } from "./intake";
 import { applyMemberEvent, isMemberEvent, readRetiredKey } from "./members";
 import { retireSigningKey } from "./tokens";
 
@@ -28,20 +29,20 @@ export async function receiveDelivery(
   nowSeconds = Math.floor(Date.now() / 1000),
 ): Promise<Delivery> {
   if (Buffer.byteLength(raw) > MAX_BODY_BYTES) return { status: 413 };
-  // Unsigned until checked: the org only says whose secrets to try.
-  const orgId = peekOrg(raw);
-  if (!orgId) return { status: 401 };
+  // Use the untrusted routing fields only to narrow the candidate keys.
+  // Each subscription has one filter and the signature covers the original bytes.
+  const envelope = parseEnvelope(raw);
+  if (!envelope || !CONSUMED_EVENT_TYPES.some((t) => t === envelope.type)) return { status: 401 };
+  const orgId = envelope.orgid;
   const subs = await db.admetosSubscription.findMany({
-    where: { orgId },
-    select: { subscriptionId: true, sealedSecret: true },
+    where: { orgId, filter: envelope.type },
+    select: { subscriptionId: true, sealedSecret: true, filter: true },
   });
-  const secrets = subs
+  const keys = subs
+    .filter((s) => s.filter === envelope.type)
     .map((s) => openSecret(cfg.secretKey, s.sealedSecret, secretAad(orgId, s.subscriptionId)))
     .filter((s): s is string => s !== null);
-  if (secrets.length === 0 || checkSignature(secrets, raw, signature, nowSeconds) !== "ok") return { status: 401 };
-
-  const envelope = parseEnvelope(raw);
-  if (!envelope) return { status: 401 };
+  if (keys.length === 0 || checkSignature(keys, raw, signature, nowSeconds) !== "ok") return { status: 401 };
 
   const retired = readRetiredKey(envelope);
   if (retired) {
@@ -51,12 +52,16 @@ export async function receiveDelivery(
 
   const workspace = await db.admetosWorkspace.findUnique({
     where: { issuer_orgId: { issuer: cfg.issuer, orgId } },
-    select: { workspaceId: true },
+    select: { workspaceId: true, endedAt: true },
   });
   // A member event for an org no workspace stands for yet still records the
   // person's membership version, so a later, older sign-in cannot undo it.
-  if (!workspace && !isMemberEvent(envelope.type)) return { status: 200, result: "ignored" };
+  if ((!workspace || workspace.endedAt) && !isMemberEvent(envelope.type)) return { status: 200, result: "ignored" };
 
+  if (envelope.type === GLOVE_ACTIVITY && workspace) {
+    const result = await applyGloveActivity(db, cfg, envelope, workspace.workspaceId);
+    return { status: 200, result };
+  }
   const result = isMemberEvent(envelope.type)
     ? await applyMemberEvent(db, cfg.issuer, envelope, workspace?.workspaceId ?? null)
     : await applyInboundEvent(db, cfg, envelope, workspace!.workspaceId);

@@ -1,13 +1,7 @@
-/**
- * Rate limiter. Durable across serverless instances when Upstash Redis is
- * configured (UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN); otherwise it
- * falls back to a per-instance in-memory limiter. The in-memory path is fine for
- * local dev but weak in production (each serverless instance has its own map) -
- * which is exactly why the durable backend is preferred. On any Redis error we
- * fail OPEN to the in-memory limiter, so a Redis blip never 500s the app.
- */
-
+// Use one rate store for a whole deployment. Changing stores during a
+// failure would silently give every caller another allowance.
 import { Redis } from "@upstash/redis";
+import { rateLimitBackend } from "@/lib/env-doctor";
 
 interface RateLimitResult {
   success: boolean;
@@ -33,7 +27,7 @@ function memoryCheck(key: string, limit: number, windowMs: number): RateLimitRes
   const now = Date.now();
   const entry = rateLimitMap.get(key);
 
-  if (!entry || entry.resetAt < now) {
+  if (!entry || entry.resetAt <= now) {
     rateLimitMap.set(key, { count: 1, resetAt: now + windowMs });
     return { success: true, remaining: limit - 1, resetAt: now + windowMs };
   }
@@ -43,71 +37,69 @@ function memoryCheck(key: string, limit: number, windowMs: number): RateLimitRes
   return { success: true, remaining: limit - entry.count, resetAt: entry.resetAt };
 }
 
-/* ------------------------- Durable backend (Upstash) ------------------------- */
+/* Shared counters */
 
-const redis: Redis | null = (() => {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !token) {
-    // Loud in production: without a durable backend, every rate limit is
-    // per-serverless-instance and effectively bypassable by hitting different
-    // cold starts. This is a real security posture gap, not just a perf note.
-    // Emitted once per instance (globalThis-guarded so multiple route bundles
-    // sharing an instance do not each log it), never silenced entirely.
-    const g = globalThis as { __rateLimitWarned?: boolean };
-    if (process.env.NODE_ENV === "production" && !g.__rateLimitWarned) {
-      g.__rateLimitWarned = true;
-      console.error(
-        "[rate-limit] SECURITY: UPSTASH_REDIS_REST_URL/TOKEN not set in production. " +
-          "Rate limiting is per-instance in-memory and bypassable across autoscaled instances. " +
-          "Configure Upstash Redis for durable cross-instance limits.",
-      );
-    }
-    return null;
-  }
-  try {
-    return new Redis({ url, token });
-  } catch {
-    return null;
-  }
-})();
+const backend=rateLimitBackend(process.env);
+function createRedis(){
+  if(backend!=="upstash")return null;
+  try{
+    return new Redis({url:process.env.UPSTASH_REDIS_REST_URL!,token:process.env.UPSTASH_REDIS_REST_TOKEN!});
+  }catch{return null;}
+}
+const redis=createRedis();
+let reportAfter=0;
+const retry=5;
 
-/** True when the durable (cross-instance) limiter is active. */
-export function isDurableRateLimit(): boolean {
-  return redis !== null;
+function unavailable(key:string,limit:number,windowMs:number):RateLimitResult{
+  const now=Date.now();
+  if(now>=reportAfter){
+    reportAfter=now+60000;
+    console.error(JSON.stringify({event:"ratelimit.unavailable",backend,retrySeconds:retry}));
+  }
+  // A signed unsubscribe must remain available even when the rate store
+  // is down. The health route exposes configuration status only.
+  if(key.startsWith("unsubscribe:") || key.startsWith("health:")) return memoryCheck(key,limit,windowMs);
+  return {success:false,remaining:0,resetAt:now+retry*1000};
 }
 
-/**
- * Check and consume one unit against `key` within a fixed `windowMs` window.
- * Durable (shared across instances) when Upstash is configured.
- * @param key - bucket id (e.g. `agent:${userId}` or `oauth-register:${ip}`)
- * @param limit - max units per window
- * @param windowMs - window length in ms (default 60s)
- */
-export async function checkRateLimit(
-  key: string,
-  limit: number,
-  windowMs: number = 60_000
-): Promise<RateLimitResult> {
-  if (!redis) return memoryCheck(key, limit, windowMs);
+export function isDurableRateLimit():boolean{
+  return backend==="postgres" || redis!==null;
+}
 
-  // Fixed window: one counter per (key, time-slot), expiring at the window end.
-  const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
-  const slot = Math.floor(Date.now() / windowMs);
-  const bucket = `rl:${key}:${slot}`;
-  const resetAt = (slot + 1) * windowMs;
-  try {
-    const count = await redis.incr(bucket);
-    // Set the TTL on EVERY request, not just the first. If a prior EXPIRE was
-    // lost (process died / network blip after INCR created the key), the key
-    // would otherwise live forever and lock the bucket at 429 permanently.
-    await redis.expire(bucket, windowSec);
-    if (count > limit) return { success: false, remaining: 0, resetAt };
-    return { success: true, remaining: limit - count, resetAt };
-  } catch {
-    // Redis unreachable - fail open to the in-memory limiter rather than erroring.
-    return memoryCheck(key, limit, windowMs);
+function checkParameters(limit:number,windowMs:number){
+  if(!Number.isInteger(limit)||limit<1||limit>2147483647||!Number.isInteger(windowMs)||windowMs<1||windowMs>86400000){
+    throw new RangeError("Expected a positive rate limit and a window of up to one day.");
   }
+}
+
+// One atomic round trip. Keep the existing bucket format for rolling
+// deployments so mixed versions still observe one counter.
+const consume = `
+  local used = redis.call("INCR", KEYS[1])
+  redis.call("EXPIRE", KEYS[1], ARGV[1])
+  return used
+`;
+
+export async function checkRateLimit(key:string,limit:number,windowMs=60000):Promise<RateLimitResult>{
+  checkParameters(limit,windowMs);
+  if(backend==="memory")return memoryCheck(key,limit,windowMs);
+  try{
+    if(backend==="postgres"){
+      const {takeWindow}=await import("./rate-windows");
+      return await takeWindow(key,limit,windowMs);
+    }
+    if(redis){
+      const slot=Math.floor(Date.now()/windowMs);
+      const bucket=`rl:${key}:${slot}`;
+      const count=await redis.eval<[number],number>(consume,[bucket],[Math.ceil(windowMs/1000)]);
+      if(Number.isSafeInteger(count)&&count>0)return {
+        success:count<=limit, remaining:Math.max(0,limit-count),resetAt:(slot+1)*windowMs
+      };
+    }
+  }catch{
+    // Never log request keys, backend URLs, request headers or raw errors.
+  }
+  return unavailable(key,limit,windowMs);
 }
 
 /* ------------------------- The refusal (ADR 0062) ------------------------- */
@@ -133,20 +125,28 @@ export const CREDENTIAL_FAILURES = { limit: 60, windowMs: 60_000 } as const;
  * the seconds to wait when it has, null when there is room. Same windows and
  * backend as checkRateLimit.
  */
-export async function peekRateLimit(key: string, limit: number, windowMs: number = 60_000): Promise<number | null> {
-  const now = Date.now();
-  if (redis) {
-    const slot = Math.floor(now / windowMs);
+export async function peekRateLimit(key:string,limit:number,windowMs=60000):Promise<number|null>{
+  checkParameters(limit,windowMs);
+  const now=Date.now();
+  if(backend!=="memory"){
     try {
-      const count = Number((await redis.get<number>(`rl:${key}:${slot}`)) ?? 0);
-      return count >= limit ? retryAfterSeconds((slot + 1) * windowMs, now) : null;
+      if(backend==="postgres"){
+        const {readWindow}=await import("./rate-windows");
+        return await readWindow(key,limit,windowMs);
+      }
+      if(redis){
+        const slot=Math.floor(now/windowMs);
+        const count=Number((await redis.get<number>(`rl:${key}:${slot}`))??0);
+        if(Number.isSafeInteger(count)&&count>=0)return count>=limit?retryAfterSeconds((slot+1)*windowMs,now):null;
+      }
     } catch {
-      // Fall through to the in-memory view, as checkRateLimit does.
+      // The same availability exceptions apply as for a charged request.
     }
+    if(!key.startsWith("unsubscribe:")&&!key.startsWith("health:")) return retry;
   }
-  const entry = rateLimitMap.get(key);
-  if (!entry || entry.resetAt < now) return null;
-  return entry.count >= limit ? retryAfterSeconds(entry.resetAt, now) : null;
+  const entry=rateLimitMap.get(key);
+  if(!entry||entry.resetAt<=now)return null;
+  return entry.count>=limit?retryAfterSeconds(entry.resetAt,now):null;
 }
 
 /** Whole seconds until `resetAt`, at least 1. */

@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
@@ -42,7 +44,7 @@ export default function NewEntityPage() {
     payload.source = "manual";
 
     try {
-      const res = await fetch("/api/entities", {
+      const res = await workspaceFetch("/api/entities", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

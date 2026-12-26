@@ -28,6 +28,8 @@ const buttonVariants = cva(
         // A grouped list's header toggle, its hover-only actions, the "show
         // more" line and the chips that bring a hidden group back
         // (`.glist-*` in globals.css).
+        "list-row":
+          "block h-auto w-full whitespace-normal rounded-none border-0 px-3 py-3 text-left font-normal text-fg-secondary hover:bg-hover aria-[current=true]:bg-surface-2 focus-visible:ring-inset",
         group: "glist-toggle",
         "group-action": "glist-act",
         "group-more": "glist-more",

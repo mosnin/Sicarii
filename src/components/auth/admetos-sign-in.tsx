@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { ADMETOS_LOGIN_PATH } from "@/lib/admetos/config";
 
 const ERRORS: Record<string, string> = {
+  admetos_workspace: "The selected workspace did not match the Admetos sign-in. Choose the correct workspace to continue.",
   admetos_linked: "This Scalar account is linked to a different Admetos account.",
   admetos: "Sign-in did not complete. Try again.",
 };
@@ -11,9 +12,10 @@ const ERRORS: Record<string, string> = {
  * same card frame as the Clerk form it replaces.
  */
 export function AdmetosSignIn({ redirectUrl, error }: { redirectUrl?: string; error?: string }) {
-  const href = redirectUrl
-    ? `${ADMETOS_LOGIN_PATH}?redirect_url=${encodeURIComponent(redirectUrl)}`
-    : ADMETOS_LOGIN_PATH;
+  const params = new URLSearchParams();
+  if (redirectUrl) params.set("redirect_url", redirectUrl);
+  if (error === "admetos_workspace") params.set("switch", "1");
+  const href = params.size ? ADMETOS_LOGIN_PATH + "?" + params : ADMETOS_LOGIN_PATH;
   const message = error ? (ERRORS[error] ?? ERRORS.admetos) : null;
   return (
     <div className="w-full min-w-0 overflow-hidden rounded-[8px] border border-border bg-card p-4 sm:p-6">

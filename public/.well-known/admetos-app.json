@@ -98,6 +98,18 @@
         "effect": "read"
       },
       {
+        "name": "get_opportunity_review",
+        "effect": "read"
+      },
+      {
+        "name": "get_opportunity_committee",
+        "effect": "read"
+      },
+      {
+        "name": "pipeline_forecast",
+        "effect": "read"
+      },
+      {
         "name": "get_autopilot_status",
         "effect": "read"
       },
@@ -382,6 +394,328 @@
         "compensation": "none"
       },
       {
+        "name": "list_mailboxes",
+        "effect": "read"
+      },
+      {
+        "name": "sending_status",
+        "effect": "read"
+      },
+      {
+        "name": "pause_sending",
+        "effect": "write"
+      },
+      {
+        "name": "list_outbox",
+        "effect": "read"
+      },
+      {
+        "name": "get_outbound_email",
+        "effect": "read"
+      },
+      {
+        "name": "queue_email",
+        "effect": "write"
+      },
+      {
+        "name": "review_email",
+        "effect": "read"
+      },
+      {
+        "name": "check_domain",
+        "effect": "external"
+      },
+      {
+        "name": "list_conversations",
+        "effect": "read"
+      },
+      {
+        "name": "get_conversation",
+        "effect": "read"
+      },
+      {
+        "name": "list_needs_you",
+        "effect": "read"
+      },
+      {
+        "name": "list_awaiting_reply",
+        "effect": "read"
+      },
+      {
+        "name": "never_email_list",
+        "effect": "read"
+      },
+      {
+        "name": "add_suppression",
+        "effect": "write"
+      },
+      {
+        "name": "list_leads",
+        "effect": "read"
+      },
+      {
+        "name": "add_lead",
+        "effect": "write"
+      },
+      {
+        "name": "draft_reply",
+        "effect": "write"
+      },
+      {
+        "name": "list_campaigns",
+        "effect": "read"
+      },
+      {
+        "name": "get_campaign",
+        "effect": "read"
+      },
+      {
+        "name": "lint_email",
+        "effect": "read"
+      },
+      {
+        "name": "list_playbooks",
+        "effect": "read"
+      },
+      {
+        "name": "get_playbook",
+        "effect": "read"
+      },
+      {
+        "name": "create_campaign",
+        "effect": "write"
+      },
+      {
+        "name": "enroll_contacts",
+        "effect": "write"
+      },
+      {
+        "name": "unenroll_contact",
+        "effect": "write"
+      },
+      {
+        "name": "pause_campaign",
+        "effect": "write"
+      },
+      {
+        "name": "write_email",
+        "effect": "external"
+      },
+      {
+        "name": "suggest_offers",
+        "effect": "external"
+      },
+      {
+        "name": "preview_email",
+        "effect": "external"
+      },
+      {
+        "name": "list_meetings",
+        "effect": "read"
+      },
+      {
+        "name": "list_mentions",
+        "effect": "read"
+      },
+      {
+        "name": "list_social_playbooks",
+        "effect": "read"
+      },
+      {
+        "name": "list_texts",
+        "effect": "read"
+      },
+      {
+        "name": "consent_check",
+        "effect": "read"
+      },
+      {
+        "name": "numbers_summary",
+        "effect": "read"
+      },
+      {
+        "name": "list_webhook_events",
+        "effect": "read"
+      },
+      {
+        "name": "record_meeting",
+        "effect": "write"
+      },
+      {
+        "name": "add_mention_watch",
+        "effect": "write"
+      },
+      {
+        "name": "mention_to_lead",
+        "effect": "write"
+      },
+      {
+        "name": "draft_social_post",
+        "effect": "write"
+      },
+      {
+        "name": "mark_social_posted",
+        "effect": "write"
+      },
+      {
+        "name": "draft_text",
+        "effect": "write"
+      },
+      {
+        "name": "draft_mention_reply",
+        "effect": "external"
+      },
+      {
+        "name": "verify_email",
+        "effect": "external"
+      },
+      {
+        "name": "guess_email",
+        "effect": "write"
+      },
+      {
+        "name": "find_team",
+        "effect": "external"
+      },
+      {
+        "name": "profile_entity",
+        "effect": "external"
+      },
+      {
+        "name": "list_prospecting_signals",
+        "effect": "read"
+      },
+      {
+        "name": "get_entity_signals",
+        "effect": "read"
+      },
+      {
+        "name": "build_cohort",
+        "effect": "read"
+      },
+      {
+        "name": "save_cohort_as_segment",
+        "effect": "write"
+      },
+      {
+        "name": "fit_score",
+        "effect": "write"
+      },
+      {
+        "name": "import_contacts",
+        "effect": "write"
+      },
+      {
+        "name": "compliance_check",
+        "effect": "read"
+      },
+      {
+        "name": "estimate_discovery",
+        "effect": "read"
+      },
+      {
+        "name": "sales_work",
+        "effect": "read"
+      },
+      {
+        "name": "sales_project",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_enqueue",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_claim",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_finish",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_task",
+        "effect": "read"
+      },
+      {
+        "name": "sales_plan",
+        "effect": "read"
+      },
+      {
+        "name": "sales_renew",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_report",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_operations",
+        "effect": "read"
+      },
+      {
+        "name": "sales_guide",
+        "effect": "read"
+      },
+      {
+        "name": "sales_sources",
+        "effect": "read"
+      },
+      {
+        "name": "sales_budget",
+        "effect": "read"
+      },
+      {
+        "name": "sales_prospects",
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
+      },
+      {
+        "name": "sales_accounts",
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
+      },
+      {
+        "name": "sales_run_research",
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
+      },
+      {
+        "name": "sales_email",
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
+      },
+      {
+        "name": "sales_mailboxes",
+        "effect": "read"
+      },
+      {
+        "name": "sales_request_mailbox",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_provision_mailbox",
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
+      },
+      {
         "name": "buy_credits",
         "effect": "external",
         "areas": [
@@ -408,12 +742,36 @@
         "description": "A contact's name, email or company changed."
       },
       {
+        "type": "com.admetos.scalar.deal.updated",
+        "description": "An open opportunity links to its primary buyer. Monetary outcomes are separate events."
+      },
+      {
+        "type": "com.admetos.scalar.deal.deleted",
+        "description": "A removed deal has left the Graph. This is not a revenue reversal."
+      },
+      {
         "type": "com.admetos.scalar.deal.won",
         "description": "A deal was won. Carries its amount in minor units and currency when recorded."
       },
       {
         "type": "com.admetos.scalar.deal.lost",
         "description": "A deal was lost. Carries its amount in minor units and currency when recorded."
+      },
+      {
+        "type": "com.admetos.scalar.deal.corrected",
+        "description": "A closed deal changed value or currency. Keep its original close date."
+      },
+      {
+        "type": "com.admetos.scalar.deal.reopened",
+        "description": "A previously closed deal is active again. Revoke the previous outcome."
+      },
+      {
+        "type": "com.admetos.scalar.response.attributed",
+        "description": "A shared response carried explicit attribution permission."
+      },
+      {
+        "type": "com.admetos.scalar.opportunity.reviewed",
+        "description": "A person reviewed the qualification of a linked opportunity."
       },
       {
         "type": "com.admetos.scalar.claim.graded",
@@ -463,6 +821,10 @@
       },
       {
         "filter": "com.admetos.accounts.signing_key.retired",
+        "endpoint": "https://www.tryscalar.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.glove.crm.activity",
         "endpoint": "https://www.tryscalar.xyz/api/webhooks/admetos"
       }
     ]

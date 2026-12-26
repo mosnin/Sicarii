@@ -88,8 +88,8 @@ const DynamicIslandSizePresets: Record<SizePresets, Preset> = {
     borderRadius: 8,
   },
   [SIZE_PRESETS.COMPACT]: {
-    width: 200,
-    aspectRatio: 32 / 200,
+    width: 148,
+    aspectRatio: 32 / 148,
     borderRadius: 8,
   },
   [SIZE_PRESETS.COMPACT_LONG]: {

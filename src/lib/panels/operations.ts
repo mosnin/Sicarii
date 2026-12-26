@@ -54,7 +54,7 @@ export async function answerPanel(userId: string, input: unknown, opts: { db?: P
     if (rows.length > MAX_ROWS) answer.partial = true;
   } else {
     const since = windowStart(definition.filter.window, now);
-    const where: Prisma.SignalWhereInput = { userId, ...(since ? { observedAt: { gte: since } } : {}) };
+    const where: Prisma.SignalWhereInput = { userId, NOT: { detector: "scalar", kind: "INTENT" }, ...(since ? { observedAt: { gte: since } } : {}) };
     const rows = await db.signal.findMany({
       where,
       orderBy: { observedAt: "desc" },

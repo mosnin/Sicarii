@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { keyScope, type KeyScope } from "@/lib/mcp/key-profiles";
 import { prisma } from "@/lib/prisma";
 import type { User } from "@/generated/prisma/client";
 
@@ -25,39 +26,39 @@ export function generateApiKey(): {
   };
 }
 
-/** Like authenticateApiKey, but also returns which key authenticated, so the
- *  MCP layer can attribute writes to a specific agent (key) in team
- *  workspaces. Updates lastUsedAt best-effort. */
+/** Resolve only live credentials. Both discovery and tool execution use the
+ * same scope. Recheck it under the database lock when work changes hands. */
 export async function authenticateApiKeyDetailed(
   token?: string,
-): Promise<{ user: User; keyId: string; keyName: string } | null> {
+): Promise<{ user: User; keyId: string; keyName: string; scope: KeyScope } | null> {
   if (!token || !token.startsWith(PREFIX)) return null;
-  const hashedKey = hashApiKey(token);
   const key = await prisma.apiKey.findUnique({
-    where: { hashedKey },
-    include: { user: true },
+    where: { hashedKey: hashApiKey(token) },
+    include: { user: { include: { admetosWorkspace: { select: { endedAt: true } } } } },
   });
-  if (!key || key.revokedAt) return null;
-  prisma.apiKey
-    .update({ where: { id: key.id }, data: { lastUsedAt: new Date() } })
-    .catch(() => {});
-  return { user: key.user, keyId: key.id, keyName: key.name };
+  if (!key || key.revokedAt || key.user.admetosWorkspace?.endedAt) return null;
+  const now = Date.now();
+  const scope = keyScope(key, now);
+  if (!scope) return null;
+  // Coalesce activity stamps for high-volume agents. A slower replica must
+  // never move the timestamp backwards, or touch a concurrently revoked key.
+  const cutoff = new Date(now - 60_000);
+  if (key.lastUsedAt === null || key.lastUsedAt < cutoff) {
+    await prisma.apiKey
+      .updateMany({
+        where: { id: key.id, revokedAt: null, OR: [{ lastUsedAt: null }, { lastUsedAt: { lt: cutoff } }] },
+        data: { lastUsedAt: new Date(now) },
+      })
+      .catch(() => {});
+  }
+  return { user: key.user, keyId: key.id, keyName: key.name, scope };
 }
 
-/** Resolve the user for a bearer token, or null. Updates lastUsedAt. */
+/** Scalar's direct payment endpoints require full workspace authority.
+ * Limited credentials are only usable through their declared MCP tools. */
 export async function authenticateApiKey(token?: string): Promise<User | null> {
-  if (!token || !token.startsWith(PREFIX)) return null;
-  const hashedKey = hashApiKey(token);
-  const key = await prisma.apiKey.findUnique({
-    where: { hashedKey },
-    include: { user: true },
-  });
-  if (!key || key.revokedAt) return null;
-  // Best-effort usage stamp; don't block the request on it.
-  prisma.apiKey
-    .update({ where: { id: key.id }, data: { lastUsedAt: new Date() } })
-    .catch(() => {});
-  return key.user;
+  const key = await authenticateApiKeyDetailed(token);
+  return key?.scope.accessProfile === "workspace" ? key.user : null;
 }
 
 /** Pull the bearer token out of an Authorization header. */
