@@ -20,7 +20,7 @@ flowchart TD
   D --> O
   O --> W[(Postgres records, leases and receipts)]
   O --> R[Admetos Research and wallet]
-  R --> T[Treg people catalog]
+  R --> T[Treg companies, people and work email]
   W --> J[Scheduled send and inbox sync]
   J --> G{Current authority, suppression, hours and capacity}
   G -->|eligible| P[Mailbox provider]
@@ -42,6 +42,8 @@ flowchart TD
 | What is the objective? | Sales desk, Projects | sales_project, sales_enqueue, sales_work | [Project guide](../operations/projects.md). Acyclic prerequisites, state counts, slot comparisons and a critical path via sales_plan. See the [paired scheduling study](queue-experiment.md). Operators pause or resize projects. |
 | Who owns the next step? | Claim next, Report, Requeue | sales_task, sales_claim, sales_renew, sales_finish, sales_report | A claim is an expiring lease. A worker supplies the revision and a concise result. Expired leases appear under review immediately. The next claim persists the hold. Reconcile side effects before release. |
 | What can we spend? | Research, Edit limits, Request history | sales_budget and Admetos approval | [Research policy](../operations/research.md). Shared daily cap, agent share, per-request ceiling and unreconciled holds. Admetos owns the wallet. |
+| Which companies match? | Research, Find companies, Check a company | sales_accounts | Review a search by industry, country, technology or domain. Only a separate exact-domain result can create a new company. [Company checks](../../src/lib/sales/research-company.ts) |
+| What does the email evidence mean? | Research, Find work email, Verify an address | sales_email | Require the full name and matching work domain. Delivery checks never authorize outreach. [Work address rules](../../src/lib/sales/work-email.ts) |
 | Which people match? | Sales desk, Research | sales_prospects | [Treg](../../src/lib/sales/treg.ts) through Admetos Research. Exact employer domain and full name on enrichment. Display only matching work email. Review the receipt and identity before a separate CRM write. |
 | Which facts are reliable? | CRM, Knowledge, Offer and product | sales_sources, get_provenance | [Approved sources](../../src/lib/sales/knowledge.ts) expire or can be revoked. Re-review older drafts when facts change. |
 | Which mailbox can act? | Domains, Inboxes, Sending | sales_request_mailbox, sales_mailboxes, sales_provision_mailbox | [Mailbox workflow](../../src/lib/sales/domains.ts). Admin authorization, DNS verification and exact address required. Newly provisioned inboxes start paused. |
@@ -54,12 +56,12 @@ flowchart TD
 
 The [portfolio map](portfolio.md) lists who owns each decision, the producer and consumer code at reviewed revisions, overlapping sales stores and the checks required for a live connection.
 
-The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 154 tools, 12 published event types, eleven subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
+The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 156 tools, 12 published event types, eleven subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
 
 | Product or service | Implemented boundary | What must still be proven |
 |---|---|---|
 | Accounts, Govern, MCP | PKCE login, org binding, membership events, revocation, scoped tool effects and agent attribution | Run through the real gateway as a reader, writer and revoked agent. Validate access immediately after switching tenants. |
-| Research, wallet, Treg | Synchronous, read-only people search and enrichment with a per-request ceiling up to 250,000 micros. Existing enrichment providers remain for prior workflows. | Capture a real quote, hold, charge and result. Refuse unsupported or ambiguous identity. Reconcile unknown charges before retry. |
+| Research, wallet, Treg | Six synchronous read routes cover company and buyer research, work address discovery and mailbox checks. Each call has its own ceiling up to 250,000 micro-USD. Existing enrichment providers remain for prior workflows. | Capture a real quote, hold, charge and result. Refuse unsupported or ambiguous identity. Reconcile unknown charges before retry. |
 | TellMe | Signed response intake, deduplication, consent and attribution | Replay an accepted submission and its withdrawal. Confirm suppression and one resulting attribution. |
 | Podium | [Advisory evaluator](../../src/lib/commercial/podium.ts) binds a commercial review to a turn, revision, grant and account. | Confirm a real authorized resolver and delivery path. A call ending grants no authority to email. |
 | Marketer, reporting and other consumers | Signed opportunity and deal events, including won, lost, corrected and reopened | Replay under the same deal identity with a newer revision. Require the consumer to replace the previous amount and acknowledge the correction. |

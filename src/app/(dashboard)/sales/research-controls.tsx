@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { Lookup, type Prepare, type ResearchSeed } from "./research-lookup";
+import { CompanyRows, DeliveryCheck } from "./research-results";
 import { useWorkspaceMarker } from "@/components/dashboard/account-controls";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -45,7 +47,7 @@ type Row = {
   policyVersion: number;
   purgeAt: string | null;
   reason: string | null;
-  _count: { imports: number };
+  _count: { imports: number; accounts?: number };
 };
 type Match = { name: string; email?: string; title: string; domain: string };
 export type Reply = {
@@ -55,12 +57,18 @@ export type Reply = {
   reviewUntil?: string | null;
   replayed?: boolean;
   people?: Match[];
+  source?: string;
+  companies?: { name: string; domain: string; industry?: string; employees?: string; country?: string }[];
+  entityId?: string;
+  confidence?: number;
+  providerChecked?: boolean;
+  verification?: { email: string; status: "valid" | "invalid" | "catch_all" | "unknown" };
   outputUnavailable?: boolean;
   contactId?: string;
-  imports?: { contactId: string; position: number }[];
+  imports?: { contactId?: string; entityId?: string; position: number }[];
   unavailable?: { position: number; reason: string }[];
 };
-type Act = (action: string, data: object, message: string) => Promise<Reply | undefined>;
+export type Act = (action: string, data: object, message: string) => Promise<Reply | undefined>;
 type HistoryPage = { items: Row[]; next: string | null };
 type Filter = "all" | "pending" | "matches";
 const currencyPattern = "([0-9]{1,4})?([.][0-9]{1,6})?";
@@ -79,6 +87,10 @@ const states: Record<string, string> = {
   running: "Running",
 };
 const methods: Record<string, string> = {
+  "treg.companies.search": "Find companies",
+  "treg.companies.enrich": "Check company",
+  "treg.people.email.find": "Find work email",
+  "treg.people.email.verify": "Verify address",
   "treg.people.search": "Find people",
   "treg.people.enrich": "Enrich person",
   catalog_call: "Catalog",
@@ -198,146 +210,20 @@ function Limits({ policy, act, close }: { policy: Policy; act: Act; close: () =>
     </form>
   );
 }
-function Lookup({
+function Matches({
+  data,
   act,
-  policy,
-  available,
-  cache,
-  remaining,
-  onResult,
+  close,
+  prepare,
 }: {
+  data: Reply;
   act: Act;
-  policy: Policy;
-  available: boolean;
-  cache: boolean;
-  remaining: number | null;
-  onResult: (r: Reply) => void;
+  close: () => void;
+  prepare: Prepare;
 }) {
-  const [mode, setMode] = useState("source");
-  const [fresh, setFresh] = useState(false);
-  const [error, setError] = useState("");
-  const key = useRef<string>("");
-  const max = Math.min(policy.maxCallMicros, remaining ?? 250000);
-  const [price, setPrice] = useState(decimal(Math.min(10000, max)));
-  const ceiling = micros(price, 250000);
-  const invalid = !ceiling || ceiling > max;
-  const [loading, setLoading] = useState(false);
-  async function run(event: FormEvent<HTMLFormElement>) {
-    const read = fields(event);
-    if (invalid) return setError("Choose a positive amount within the available limit.");
-    if (mode === "enrich" && !read("name").includes(" "))
-      return setError("Enter the full name and current employer.");
-    if (fresh && !key.current) key.current = crypto.randomUUID();
-    setError("");
-    setLoading(true);
-    try {
-      const r = await act(
-        "prospects",
-        {
-          mode,
-          domain: read("domain"),
-          maxCostMicros: ceiling,
-          ...(mode === "source" ? { title: read("title") } : { fullName: read("name") }),
-          ...(fresh ? { requestKey: key.current } : {}),
-        },
-        "Research checked. No contacts saved.",
-      );
-      if (!r) return;
-      onResult(r);
-      setFresh(false);
-      key.current = "";
-    } finally {
-      setLoading(false);
-    }
-  }
-  return (
-    <form className={styles.form} onSubmit={run} onInput={() => setError("")}>
-      <h2>Research with Treg</h2>
-      {!available ? (
-        <p>Research is offline. Connect Admetos Research to this Scalar deployment to authorize lookups.</p>
-      ) : (
-        <>
-          <label>
-            Task
-            <select value={mode} onChange={(e) => setMode(e.target.value)}>
-              <option value="source">Find people</option>
-              <option value="enrich">Enrich a person</option>
-            </select>
-          </label>
-          <label>
-            Company domain
-            <Input required name="domain" maxLength={253} placeholder="example.com" autoCapitalize="none" />
-          </label>
-          {mode === "source" ? (
-            <label key="role">
-              Job title
-              <Input name="title" required maxLength={100} placeholder="Head of operations" />
-            </label>
-          ) : (
-            <label key="name">
-              Full name
-              <Input name="name" required maxLength={120} placeholder="First and last name" />
-            </label>
-          )}
-          <label>
-            Maximum charge (USD)
-            <Input
-              required
-              name="ceiling"
-              pattern={currencyPattern}
-              inputMode="decimal"
-              value={price}
-              aria-invalid={invalid}
-              aria-describedby="quote-note"
-              onChange={(e) => setPrice(e.target.value)}
-            />
-          </label>
-          <Button
-            className={styles.primary}
-            variant="outline"
-            size="sm"
-            disabled={loading || max === 0 || invalid}
-          >
-            {loading ? "Checking..." : "Authorize lookup"}
-          </Button>
-          <p id="quote-note" className={ui.note}>
-            {max === 0
-              ? "No workspace allowance left."
-              : invalid
-                ? "Enter $0.000001 to " + usd(max) + " for this lookup."
-                : "Admetos checks up to " + usd(ceiling) + " before calling Treg."}{" "}
-            {cache
-              ? "Review matched fields here for six hours."
-              : "Matches are shown once. Encrypted review is off."}
-          </p>
-          <div className={ui.actions}>
-            <label className={ui.check}>
-              <Switch
-                aria-label="Authorize a new charge for a repeated search"
-                checked={fresh}
-                onCheckedChange={(v) => {
-                  setFresh(v);
-                  key.current = "";
-                }}
-              />
-              New paid lookup
-            </label>
-            <span>
-              {fresh
-                ? "This can charge the wallet again, even for a repeat search."
-                : "Identical requests reuse today’s receipt until midnight UTC."}
-            </span>
-          </div>
-        </>
-      )}
-      {error && <p role="alert">{error}</p>}
-    </form>
-  );
-}
-function Matches({ data, act, close }: { data: Reply; act: Act; close: () => void }) {
   const [confirm, ask] = useState<number>();
   const [saved, store] = useState<Record<number, string>>(() =>
-    Object.fromEntries((data.imports ?? []).map((i) => [i.position, i.contactId])),
+    Object.fromEntries((data.imports ?? []).flatMap((i) => (i.contactId ? [[i.position, i.contactId]] : []))),
   );
   const id = data.operationId;
   const expiry = data.reviewUntil ? new Date(data.reviewUntil).getTime() : 0;
@@ -362,6 +248,10 @@ function Matches({ data, act, close }: { data: Reply; act: Act; close: () => voi
       {data.receipt?.id && <Reference label="Receipt" id={data.receipt.id} />}
       {expired || data.outputUnavailable ? (
         <p>Review has expired or was unavailable. The receipt is still on file.</p>
+      ) : data.verification ? (
+        <DeliveryCheck value={data.verification} />
+      ) : data.companies ? (
+        <CompanyRows data={data} act={act} prepare={prepare} />
       ) : !data.people?.length ? (
         <p>No verified matches. Check the name and company domain.</p>
       ) : (
@@ -370,6 +260,15 @@ function Matches({ data, act, close }: { data: Reply; act: Act; close: () => voi
             Check the full name and employer. Saving a contact does not authorize outreach.
             {expiry ? " Review closes " + fmt(data.reviewUntil!) + "." : ""}
           </p>
+          {data.providerChecked && (
+            <p>
+              Treg reports a mailbox check
+              {typeof data.confidence === "number"
+                ? " with " + Math.round(100 * data.confidence) + "% provider confidence"
+                : ""}
+              . This is a provider estimate.
+            </p>
+          )}
           <div className={styles.list}>
             {data.people.map((person, position) => (
               <div className={styles.item} key={position}>
@@ -377,7 +276,28 @@ function Matches({ data, act, close }: { data: Reply; act: Act; close: () => voi
                   <strong>{person.name}</strong>
                   <p>{[person.title, person.domain].filter(Boolean).join(" · ")}</p>
                 </div>
-                <div>{person.email ?? "No verified work address"}</div>
+                <div>
+                  <span>{person.email ?? "No verified work address"}</span>
+                  {person.domain &&
+                    !data.unavailable?.some((u) => u.position === position) &&
+                    person.name.trim().includes(" ") && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        className={ui.nextLookup}
+                        onClick={() =>
+                          prepare(
+                            person.email
+                              ? { task: "verify", email: person.email }
+                              : { task: "find", domain: person.domain, name: person.name },
+                          )
+                        }
+                      >
+                        {person.email ? "Verify address" : "Find work email"}
+                      </Button>
+                    )}
+                </div>
                 {data.unavailable?.some((u) => u.position === position) ? (
                   <span className={styles.meta}>
                     {data.unavailable.find((u) => u.position === position)?.reason}
@@ -649,8 +569,8 @@ function History({
                       </Button>
                       <span>
                         {row.delegated ? "Agent" : "Person"}
-                        {row._count.imports > 0
-                          ? " · " + row._count.imports + " saved"
+                        {row._count.imports + (row._count.accounts ?? 0) > 0
+                          ? " · " + (row._count.imports + (row._count.accounts ?? 0)) + " saved"
                           : canReview
                             ? " · Reviewable"
                             : ""}
@@ -753,6 +673,20 @@ export function ResearchControls({
   const params = useSearchParams();
   const [limits, edit] = useState(params.get("edit") === "limits");
   const [result, display] = useState<Reply>();
+  const [seed, draft] = useState<ResearchSeed & { revision: number }>({ task: "source", revision: 0 });
+  const prepare: Prepare = (input) => {
+    draft((previous) => ({ ...input, revision: previous.revision + 1 }));
+    display(undefined);
+    requestAnimationFrame(() => {
+      const form = document.querySelector<HTMLFormElement>("#treg-lookup");
+      const control =
+        form?.querySelector<HTMLInputElement>(
+          'input[name="industry"],input[name="title"],input[name="email"],input[name="name"]',
+        ) ?? form?.querySelector<HTMLInputElement>('input[name="domain"]');
+      control?.focus({ preventScroll: true });
+      form?.scrollIntoView({ block: "nearest" });
+    });
+  };
   const review = useRef<HTMLDivElement>(null);
   function show(data: Reply) {
     display(data);
@@ -802,8 +736,11 @@ export function ResearchControls({
       </dl>
       {limits && <Limits policy={balance.policy} act={act} close={() => edit(false)} />}
       <Lookup
+        key={seed.revision}
+        seed={seed}
+        prepare={prepare}
         act={act}
-        policy={balance.policy}
+        maxCallMicros={balance.policy.maxCallMicros}
         available={available}
         cache={cache}
         remaining={balance.remaining}
@@ -814,6 +751,7 @@ export function ResearchControls({
           <Matches
             key={result.operationId ?? "review"}
             data={result}
+            prepare={prepare}
             act={act}
             close={() => display(undefined)}
           />

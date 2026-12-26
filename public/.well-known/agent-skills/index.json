@@ -27,21 +27,21 @@
       "description": "Use company signals to define a cohort, prioritize prospects and avoid duplicate records.",
       "type": "skill-md",
       "url": "./scalar-discover/SKILL.md",
-      "digest": "sha256:898f5e730f4d5710b861a3774cfd4c242a562ea496f4ea5356a386f67d5815d4"
+      "digest": "sha256:ecb4d5d55afd11fe604b7da156a30e5aff28a954372cf04c7096527af08e8181"
     },
     {
       "name": "scalar-prospect",
-      "description": "Find buyers or verify an individual using a company domain and an approved research budget.",
+      "description": "Source companies and buyers, check a work address and verify identities under an approved research budget.",
       "type": "skill-md",
       "url": "./scalar-prospect/SKILL.md",
-      "digest": "sha256:2cbdc08d1dda5ffa9f3f702e6c1ea379c94a8dffccecd303230f183621290757"
+      "digest": "sha256:9e17d984281bd90c9f66d04bff41e787b17a849c1841a2aa9bc5ec50683f3c99"
     },
     {
       "name": "scalar-enrich",
       "description": "Check a person against their current employer, preserve provenance and resolve uncertain matches.",
       "type": "skill-md",
       "url": "./scalar-enrich/SKILL.md",
-      "digest": "sha256:be6c2c074a80a0fc1133decaa60072430ba5892af2262264c71671b614fe9b51"
+      "digest": "sha256:000d4a875abf189497198fa167b69583abe08a82be58a96446977880e4884532"
     },
     {
       "name": "scalar-link-contacts",

@@ -30,7 +30,7 @@
     },
     {
       "name": "scalar-prospect",
-      "description": "Find buyers or verify an individual using a company domain and an approved research budget.",
+      "description": "Source companies and buyers, check a work address and verify identities under an approved research budget.",
       "files": [
         "SKILL.md"
       ]

@@ -1,5 +1,8 @@
 import type { Prisma } from "@/generated/prisma/client";
-import { blockedFields, verifyResult } from "./research-access";
+import { websiteHost } from "./account-matches";
+import { companyReview } from "./research-company";
+import type { MailPreview } from "./work-email";
+import { blockedFields, verifyResult, requireVisibleAddress } from "./research-access";
 import { normalize, fullIdentity, type candidates } from "./candidates";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -13,13 +16,17 @@ export const acceptMatch = ticket
   .extend({ position: z.number().int().min(0).max(19), confirmed: z.literal(true) })
   .strict();
 
-type Preview = ReturnType<typeof candidates>;
+type Preview = ReturnType<typeof candidates> | MailPreview;
 async function decorate(
   tx: Prisma.TransactionClient,
   c: ResearchCaller,
   preview: Preview,
   previous: { position: number; contactId: string }[],
 ) {
+  if ("verification" in preview && preview.verification) {
+    await requireVisibleAddress(tx, c.userId, preview.verification.email);
+    return { ...preview, imports: [], unavailable: [] };
+  }
   const emails = preview.people.flatMap((p) => (p.email ? [p.email] : []));
   const domains = [...new Set(preview.people.map((p) => p.domain))];
   const contacts = await tx.contact.findMany({
@@ -40,17 +47,7 @@ async function decorate(
     const matches = contacts.filter((v) => v.email?.toLowerCase() === p.email);
     const found = matches[0];
     const old = previous.find((v) => v.position === position);
-    let aligned = !found?.website;
-    if (found?.website) {
-      try {
-        aligned =
-          new URL(
-            found.website.includes("://") ? found.website : "https://" + found.website,
-          ).hostname.replace(/^www\./, "") === p.domain;
-      } catch {
-        aligned = false;
-      }
-    }
+    const aligned = !found?.website || websiteHost(found.website) === p.domain;
     if (
       contacts.length <= 100 &&
       matches.length === 1 &&
@@ -65,6 +62,8 @@ async function decorate(
       unavailable.push({ position, reason: old ? "Previously imported" : "Check identity in People" });
     return p;
   });
+  if (unavailable.some((v) => v.reason === "Suppressed") && preview.source === "treg.people.email.find")
+    return { ...preview, people, imports, unavailable, providerChecked: undefined, confidence: undefined };
   return { ...preview, people, imports, unavailable };
 }
 
@@ -90,6 +89,7 @@ export async function review(c: ResearchCaller, id: string) {
     });
     const value = row && readMatches(row);
     if (!value) throw new OpError("No active review is available for this request.", 404);
+    if (value.kind === "company") return companyReview(tx, c, value.preview);
     return decorate(tx, c, value.preview, row.imports);
   });
 }
@@ -109,29 +109,25 @@ export async function accept(c: ResearchCaller, input: z.infer<typeof acceptMatc
     const imported = await tx.salesResearchImport.findUnique({
       where: { requestId_position: { requestId: id, position } },
     });
-    if (imported) {
-      const contact = await tx.contact.findFirst({
-        where: { userId: c.userId, id: imported.contactId },
-        select: { id: true },
-      });
-      if (!contact) throw new OpError("Previously saved contact was removed.", 409);
-      return { contactId: contact.id, replayed: true };
-    }
-    const match = readMatches(row)?.preview.people[position];
+    const evidence = readMatches(row);
+    const match = evidence && evidence.kind !== "company" ? evidence.preview.people[position] : undefined;
     if (!match || !fullIdentity(match.name) || !match.email?.endsWith("@" + match.domain))
       throw new OpError("A reviewed full name, employer and matching work email are required.", 409);
-    const suppression = await tx.suppression.findFirst({
-      where: {
-        userId: c.userId,
-        undoneAt: null,
-        OR: [
-          { kind: "EMAIL", value: match.email },
-          { kind: "DOMAIN", value: match.domain },
-        ],
-      },
-      select: { id: true },
-    });
-    if (suppression) throw new OpError("Contact or domain is suppressed.", 409);
+    await requireVisibleAddress(tx, c.userId, match.email);
+    if (imported) {
+      const record = await tx.contact.findFirst({
+        where: { userId: c.userId, id: imported.contactId },
+        select: { id: true, email: true, name: true, website: true },
+      });
+      if (
+        !record?.name ||
+        normalize(record.name) !== normalize(match.name) ||
+        record.email?.toLowerCase() !== match.email ||
+        (record.website && websiteHost(record.website) !== match.domain)
+      )
+        throw new OpError("The saved contact changed or was removed. Review People.", 409);
+      return { contactId: record.id, replayed: true };
+    }
     const existing = await tx.contact.findFirst({
       where: { userId: c.userId, email: { equals: match.email, mode: "insensitive" } },
       select: { id: true },

@@ -1004,12 +1004,12 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       waitpoints,
       newHandle: () => "apr_" + String(++sequence).padStart(26, "0"),
     });
-    const prospect = (requestKey, allowed) =>
+    const prospect = (requestKey, allowed, name = "scalar_sales_prospects", input = query) =>
       covered(token, "tools/call", {
         name: "admetos_call",
         arguments: {
-          name: "scalar_sales_prospects",
-          arguments: { ...query, requestKey },
+          name,
+          arguments: { ...input, requestKey },
           ...(allowed ? { mandate } : {}),
         },
       });
@@ -1017,8 +1017,8 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect(pending.result.structuredContent?.status).toBe("pending_approval");
     expect(e.catalog.calls).toHaveLength(1);
     const follow = (id) => covered(token, "tools/call", { name: "admetos_approval", arguments: { id } });
-    const approve = async (key) => {
-      const hold = await prospect(key, true);
+    const approve = async (key, name, input) => {
+      const hold = await prospect(key, true, name, input);
       const challenge = hold.result.structuredContent;
       expect(challenge.obligations).toContainEqual(
         expect.objectContaining({ reason: "floor.sensitive_human_approval" }),
@@ -1077,6 +1077,41 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       replays: 2,
       preventedDuplicateContact: true,
     });
+    // Run both new tools through the real workspace gateway. A zero
+    // listed cost still has an approval, a recorded ceiling and a receipt.
+    const accountQuery = {
+      mode: "source",
+      industry: "Robotics",
+      country: "US",
+      limit: 3,
+      maxCostMicros: 1000,
+    };
+    const workQuery = { mode: "verify", email: "jordan@acme.test", maxCostMicros: 1000 };
+    for (const [name, input, expected] of [
+      ["scalar_sales_accounts", accountQuery, "Robotics"],
+      ["scalar_sales_email", workQuery, "valid"],
+    ]) {
+      const exec = async () => follow(await approve("lab:" + name, name, input));
+      const result = await exec();
+      expect(result.result.isError).not.toBe(true);
+      const serialized = JSON.stringify(result.result.content);
+      expect(serialized).toContain(expected);
+      expect(serialized).not.toMatch(/hidden-upstream|Private Decoy|wrong\.test|_treg/);
+      const repeat = await exec();
+      expect(repeat.result.isError).not.toBe(true);
+      expect(JSON.stringify(repeat.result.content)).toContain(expected);
+    }
+    expect(e.catalog.calls).toHaveLength(4);
+    expect(e.catalog.calls.slice(2).every((x) => x.meta.org === w.orgId && x.meta.agentId === agent.id)).toBe(
+      true,
+    );
+    expect((await e.read(w.orgId)).balanceMicros).toBe(200000 - 2300);
+    expect((await seller.get("/api/sales?view=research")).research).toMatchObject({
+      agentRemaining: 500,
+      spent: 2300,
+      held: 0,
+    });
+    log("treg-approval", { newRoutes: 2, replays: 2, totalAgentSpend: 1500, totalSpend: 2300, rawFields: 0 });
     const stopped = {
       projectId,
       tasks: [{ key: "revocable", kind: "qualify", title: "Hold this if permission changes" }],
@@ -1123,6 +1158,13 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       "content-type": "application/json",
     };
     const restricted = [
+      ["POST", "/api/sales", { action: "accounts", data: accountQuery }],
+      ["POST", "/api/sales", { action: "addresses", data: workQuery }],
+      [
+        "POST",
+        "/api/sales",
+        { action: "save_company", data: { id: look.body.operationId, position: 0, confirmed: true } },
+      ],
       ["GET", "/api/settings/voice"],
       ["PATCH", "/api/settings/voice", { enabled: true }],
       ["GET", "/api/texting/settings"],
@@ -1187,7 +1229,15 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       );
       const [code] = await end;
       expect(code).toBe(0);
-      expect(e.catalog.calls).toHaveLength(3);
+      expect(e.catalog.calls).toHaveLength(10);
+      expect(new Set(e.catalog.calls.map((r) => r.id)).size).toBe(6);
+      expect((await e.read(w.orgId)).balanceMicros).toBe(200000 - 5460);
+      expect((await seller.get("/api/sales?view=research")).research).toMatchObject({
+        spent: 5460,
+        held: 0,
+        agentSpent: 1500,
+      });
+      log("treg-browser", { routes: 6, calls: 10, spent: 5460, account: true, deliveryCheck: true });
       log("browser", {
         skills: true,
         desktop: true,
@@ -1205,7 +1255,7 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect((await other.get()).projects).toHaveLength(0);
     const empty = await other.post("prospects", query);
     expect(empty.status).toBe(402);
-    expect(e.catalog.calls).toHaveLength(process.env.SCALAR_LAB_CHROMIUM ? 3 : 2);
+    expect(e.catalog.calls).toHaveLength(process.env.SCALAR_LAB_CHROMIUM ? 10 : 4);
     expect((await e.read(w.second)).heldMicros).toBe(0);
     expect((await rpc(token, "tools/list", {}, "saltwater")).status).toBe(403);
     const available = await other.get("/api/auth/admetos/workspaces");

@@ -1506,6 +1506,17 @@ CREATE TABLE IF NOT EXISTS "scalar_research_imports" (
 );
 
 -- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_account_imports" (
+    "requestId" TEXT NOT NULL,
+    "position" INTEGER NOT NULL,
+    "actorId" TEXT NOT NULL,
+    "entityId" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_account_imports_pkey" PRIMARY KEY ("requestId","position")
+);
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "scalar_rate_windows" (
     "bucket" TEXT NOT NULL,
     "untilMs" BIGINT NOT NULL,
@@ -2011,6 +2022,7 @@ ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "operation" TEX
 ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "evidence" TEXT;
 ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_research_imports" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_account_imports" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_rate_windows" ADD COLUMN IF NOT EXISTS "granted" INTEGER NOT NULL DEFAULT 0;
 
 -- CreateIndex
@@ -2911,6 +2923,11 @@ DO $$ BEGIN
   ALTER TABLE "scalar_research_imports" ADD CONSTRAINT "scalar_research_imports_requestId_fkey" FOREIGN KEY ("requestId") REFERENCES "scalar_research_requests"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_account_imports" ADD CONSTRAINT "scalar_account_imports_requestId_fkey" FOREIGN KEY ("requestId") REFERENCES "scalar_research_requests"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
 -- The replacement unique index above keeps imported entries idempotent.
 -- Drop the old pair restriction only after the replacement has been installed.
 DROP INDEX IF EXISTS "pipeline_entries_pipelineId_contactId_key";
@@ -3010,6 +3027,7 @@ ALTER TABLE "scalar_research_policies" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_research_requests" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_research_decisions" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_research_imports" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_account_imports" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_rate_windows" ENABLE ROW LEVEL SECURITY;
 
 -- Any other table this role owns in public, so none is ever left open.

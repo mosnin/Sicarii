@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Prisma, SalesResearchRequest } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
 import { prisma } from "@/lib/prisma";
+import { readSnapshot } from "./snapshot";
 import { authorizeWork } from "./authority";
 import { audience } from "./live";
 
@@ -161,7 +162,7 @@ export async function history(c: ResearchCaller, filter: z.infer<typeof historyF
         createdAt: true,
         updatedAt: true,
         policyVersion: true,
-        _count: { select: { imports: true } },
+        _count: { select: { imports: true, accounts: true } },
       },
     });
     return { items: rows.slice(0, 25), next: rows.length > 25 ? rows[24].id : null };
@@ -172,25 +173,21 @@ const policyOf = async (tx: Tx, userId: string) =>
   (await tx.salesResearchPolicy.findUnique({ where: { userId }, select: policyFields })) ?? initial;
 
 export async function researchSummary(c: ResearchCaller, admin = false) {
-  return prisma.$transaction(
-    async (tx) => {
-      const userId = c.userId;
-      await authorizedOrg(tx, c, admin);
-      const from = dayStart();
-      const u = await usage(tx, userId, from);
-      const policy = await policyOf(tx, userId);
-      const remaining =
-        policy.dailyMicros == null ? null : Math.max(0, policy.dailyMicros - u.spent - u.held);
-      const agentRemaining = Math.min(
-        remaining ?? Number.MAX_SAFE_INTEGER,
-        Math.max(0, policy.agentDailyMicros - u.agentSpent - u.agentHeld),
-      );
-      const summary = { from, policy, ...u, remaining, agentRemaining };
-      if (!admin) return { agentRemaining, maxCallMicros: policy.maxCallMicros, from };
-      return summary;
-    },
-    { isolationLevel: "RepeatableRead" },
-  );
+  return readSnapshot(async (tx) => {
+    const userId = c.userId;
+    await authorizedOrg(tx, c, admin);
+    const from = dayStart();
+    const u = await usage(tx, userId, from);
+    const policy = await policyOf(tx, userId);
+    const remaining = policy.dailyMicros == null ? null : Math.max(0, policy.dailyMicros - u.spent - u.held);
+    const agentRemaining = Math.min(
+      remaining ?? Number.MAX_SAFE_INTEGER,
+      Math.max(0, policy.agentDailyMicros - u.agentSpent - u.agentHeld),
+    );
+    const summary = { from, policy, ...u, remaining, agentRemaining };
+    if (!admin) return { agentRemaining, maxCallMicros: policy.maxCallMicros, from };
+    return summary;
+  });
 }
 
 async function invalidate(tx: Tx, userId: string) {

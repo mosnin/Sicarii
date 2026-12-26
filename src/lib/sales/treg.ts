@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { accountArguments, companies, type AccountLookup } from "./account-matches";
+import { emailArguments, workEmails, type EmailLookup } from "./work-email";
 import { lookup, candidates, fullIdentity, object, researchReceipt } from "./candidates";
 export { lookup, candidates };
 import { OpError } from "@/lib/op-error";
@@ -6,7 +8,13 @@ import { catalogCall, catalogDescribe } from "@/lib/research-operations";
 
 type Port = { catalogDescribe: typeof catalogDescribe; catalogCall: typeof catalogCall };
 type Approval = { maxCostMicros: number; requestKey?: string };
-type Route = "treg.people.search" | "treg.people.enrich" | "treg.companies.search" | "treg.companies.enrich";
+type Route =
+  | "treg.people.search"
+  | "treg.people.enrich"
+  | "treg.companies.search"
+  | "treg.companies.enrich"
+  | "treg.people.email.find"
+  | "treg.people.email.verify";
 
 export async function routedRead(
   userId: string,
@@ -69,4 +77,13 @@ export async function prospects(userId: string, q: z.infer<typeof lookup>, port?
       : { domain: q.domain, full_name: q.fullName };
   const answer = await routedRead(userId, tool, args, q, port);
   return candidates(answer, q);
+}
+
+export async function accounts(userId: string, q: AccountLookup, port?: Port) {
+  const route = q.mode === "source" ? "treg.companies.search" : "treg.companies.enrich";
+  return companies(await routedRead(userId, route, accountArguments(q), q, port), q);
+}
+export async function addresses(userId: string, q: EmailLookup, port?: Port) {
+  const route = q.mode === "find" ? "treg.people.email.find" : "treg.people.email.verify";
+  return workEmails(await routedRead(userId, route, emailArguments(q), q, port), q);
 }

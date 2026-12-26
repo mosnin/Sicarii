@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
-import { prisma } from "@/lib/prisma";
+import { readSnapshot } from "./snapshot";
 import { workAccess } from "./authority";
 import { databaseNow } from "./work-dispatch";
 import type { Caller } from "./work";
@@ -237,27 +237,24 @@ async function delivery(tx: Tx, orgId: string, until: Date) {
 
 export function operations(c: Caller, input: z.input<typeof operatingWindow>) {
   const { hours, detail } = operatingWindow.parse(input);
-  return prisma.$transaction(
-    async (tx) => {
-      const { binding } = await workAccess(tx, c, { tool: "sales_operations" });
-      const until = await databaseNow(tx);
-      const from = new Date(+until - hours * 3600_000);
-      const graph = await tx.salesGraphSpace.findUnique({
-        where: { userId: c.userId },
-        select: { enabled: true, lastSyncAt: true },
-      });
-      const data = {
-        hours,
-        asOf: until.toISOString(),
-        calls: await calls(tx, c.userId, from, until, detail),
-        fleet: await fleet(tx, c.userId, from, until, detail, c.actor.startsWith("human:")),
-        review: await review(tx, c.userId, until),
-        events: binding ? await delivery(tx, binding.orgId, until) : null,
-        graph: graph?.enabled ? { lastSync: graph.lastSyncAt?.toISOString() ?? null } : null,
-      };
-      return data;
-    },
-    { isolationLevel: "RepeatableRead", timeout: 8000 },
-  );
+  return readSnapshot(async (tx) => {
+    const { binding } = await workAccess(tx, c, { tool: "sales_operations" });
+    const until = await databaseNow(tx);
+    const from = new Date(+until - hours * 3600_000);
+    const graph = await tx.salesGraphSpace.findUnique({
+      where: { userId: c.userId },
+      select: { enabled: true, lastSyncAt: true },
+    });
+    const data = {
+      hours,
+      asOf: until.toISOString(),
+      calls: await calls(tx, c.userId, from, until, detail),
+      fleet: await fleet(tx, c.userId, from, until, detail, c.actor.startsWith("human:")),
+      review: await review(tx, c.userId, until),
+      events: binding ? await delivery(tx, binding.orgId, until) : null,
+      graph: graph?.enabled ? { lastSync: graph.lastSyncAt?.toISOString() ?? null } : null,
+    };
+    return data;
+  });
 }
 export type OperatingReport = Awaited<ReturnType<typeof operations>>;

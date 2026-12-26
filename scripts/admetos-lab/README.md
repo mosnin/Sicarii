@@ -20,7 +20,7 @@ The optional Accounts launch check runs when the checkout includes the Scalar pr
 
 Set SCALAR_LAB_CHROMIUM to a local Chromium executable and SCALAR_LAB_SCREENS to an empty private directory for browser checks. These cover light and dark themes, narrow screens, research limits, review, the workspace picker and a two-account project. Each run uses synthetic data.
 
-The lab passes the real Admetos Research Treg adapter a local fetch implementation. It checks the org and agent tags, a unique idempotency key, a decimal USD ceiling, the lack of an end-user header and the returned provider charge. The upstream fixture follows the routed envelope. Verify the public route descriptions separately with `node scripts/check-treg-contract.mjs`.
+The lab passes the real Admetos Research Treg adapter a local fetch implementation. It checks the org and agent tags, a unique idempotency key, a decimal USD ceiling, the lack of an end-user header and the returned provider charge. The upstream fixture follows the routed envelope. The browser checks company search, exact-domain review, people search, enrichment, work address discovery and a separate mailbox verdict. It reads the displayed balances before and after the sequence. The scenario checks the resulting Admetos wallet separately. A completed run in a private screenshot directory writes `display-proof.json` with the synthetic balances and visible decision labels. Verify the public route descriptions separately with `node scripts/check-treg-contract.mjs`.
 
 ### Optional MCP payload measurement
 
@@ -44,7 +44,7 @@ The phone test runs the Glove Worker and its SQLite Durable Object locally in Mi
 * A private response produces no contact. A consented response delivered twice produces one contact and one attribution receipt. A stale human review is refused. The original close, corrected value, reopening and loss share an ordered history.
 * The event subscription and outbox jobs run Scalar's source functions. With Marketer supplied, its webhook receives the six signed commercial deliveries in reverse order and then again. The assertions check the ledger and the current deal separately.
 * A Treg fixture contains a conflicting name and a wrong company. The wallet must release the unused hold, capture the receipt amount and refuse an unfunded workspace before it reaches the provider.
-* An invited member can inspect the workspace, pause sending and read masked keys. Sixteen restricted operations refuse changes. The owner can resume. The browser checks failure and recovery for clipboard access, key revocation, provider rotation and role changes.
+* An invited member can inspect the workspace, pause sending and read masked keys. Nineteen restricted operations refuse changes. The owner can resume. The browser checks failure and recovery for clipboard access, key revocation, provider rotation and role changes.
 * A real Accounts operator action inside the lab revokes an agent. The bus delivers the revocation to Scalar. The open lease must move to review, and a late completion must fail.
 
 ## Where the simulation ends

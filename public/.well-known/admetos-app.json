@@ -679,6 +679,20 @@
         ]
       },
       {
+        "name": "sales_accounts",
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
+      },
+      {
+        "name": "sales_email",
+        "effect": "external",
+        "areas": [
+          "billing"
+        ]
+      },
+      {
         "name": "sales_mailboxes",
         "effect": "read"
       },

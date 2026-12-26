@@ -5,18 +5,20 @@ import { authorizedOrg, hash, type ResearchCaller } from "./research-ledger";
 import type { researchReceipt } from "./candidates";
 
 type Tx = Prisma.TransactionClient;
-export function checkResearchTarget(c: ResearchCaller, domain?: string) {
+export function checkResearchTarget(c: ResearchCaller, domain?: string, email?: string) {
   return prisma.$transaction(async (tx) => {
     await authorizedOrg(tx, c, c.actor.startsWith("human:"));
-    if (
-      domain &&
-      (await tx.suppression.findFirst({
-        where: { userId: c.userId, kind: "DOMAIN", undoneAt: null, value: domain },
-        select: { id: true },
-      }))
-    )
-      throw new OpError("Domain is suppressed. No lookup was made.", 409);
+    if (!domain && !email) return;
+    const host = domain ?? email?.split("@")[1];
+    const blocked = await blockedFields(tx, c.userId, host ? [host] : [], email ? [email] : []);
+    if (blocked.size) throw new OpError("Address or domain is suppressed. No lookup was made.", 409);
   });
+}
+
+export async function requireVisibleAddress(tx: Tx, userId: string, email: string) {
+  const rules = await blockedFields(tx, userId, [email.split("@")[1]], [email]);
+  if (rules.size)
+    throw new OpError("The address or domain is now suppressed. Check the receipt in research history.", 409);
 }
 
 // A request may outlive a grant. Check the principal, the organization

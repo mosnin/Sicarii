@@ -2251,6 +2251,7 @@ model SalesResearchRequest {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   imports       SalesResearchImport[]
+  accounts      SalesAccountImport[]
 
   @@unique([userId, keyHash])
   @@unique([userId, receiptId])
@@ -2289,6 +2290,20 @@ model SalesResearchImport {
 
   @@id([requestId, position])
   @@map("scalar_research_imports")
+}
+
+// Keep the original company ID after a deletion. Replaying a research
+// approval must never resurrect the company or silently create a new one.
+model SalesAccountImport {
+  requestId String
+  request   SalesResearchRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  position  Int
+  actorId   String
+  entityId  String
+  createdAt DateTime @default(now())
+
+  @@id([requestId, position])
+  @@map("scalar_account_imports")
 }
 
 // One short-lived counter per pseudonymous bucket and window length.

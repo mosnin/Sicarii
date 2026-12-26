@@ -66,7 +66,7 @@ export const NumberInputGroup = (
 export const NumberInputDecrement = (
   props: React.ComponentProps<typeof ArkNumberInput.DecrementTrigger>
 ) => {
-  const { className, ...rest } = props;
+  const { className, children, ...rest } = props;
 
   return (
     <ArkNumberInput.DecrementTrigger
@@ -84,8 +84,8 @@ export const NumberInputDecrement = (
       data-slot="number-field-decrement"
       {...rest}
     >
-      <Button aria-label="Decrement" variant="ghost">
-        <Subtract aria-hidden />
+      <Button type="button" aria-label={props["aria-label"] ?? "Decrement"} variant="ghost">
+        {children ?? <Subtract aria-hidden />}
       </Button>
     </ArkNumberInput.DecrementTrigger>
   );
@@ -94,7 +94,7 @@ export const NumberInputDecrement = (
 export const NumberInputIncrement = (
   props: React.ComponentProps<typeof ArkNumberInput.IncrementTrigger>
 ) => {
-  const { className, ...rest } = props;
+  const { className, children, ...rest } = props;
 
   return (
     <ArkNumberInput.IncrementTrigger
@@ -112,8 +112,8 @@ export const NumberInputIncrement = (
       data-slot="number-field-increment"
       {...rest}
     >
-      <Button aria-label="Increment" variant="ghost">
-        <Add aria-hidden />
+      <Button type="button" aria-label={props["aria-label"] ?? "Increment"} variant="ghost">
+        {children ?? <Add aria-hidden />}
       </Button>
     </ArkNumberInput.IncrementTrigger>
   );
@@ -125,6 +125,7 @@ export const NumberInputInput = (props: React.ComponentProps<typeof Input>) => {
   return (
     <ArkNumberInput.Input asChild data-slot="number-field-input" {...rest}>
       <Input
+        size={size}
         className={cn(
           "grow",
           "h-8 in-data-[size=lg]:h-9 in-data-[size=sm]:h-7",

@@ -8,7 +8,9 @@ import * as work from "@/lib/sales/work";
 import * as mail from "@/lib/sales/domains";
 import { approved } from "@/lib/sales/knowledge";
 import { researchSummary } from "@/lib/sales/research-ledger";
-import { agentProspects } from "@/lib/sales/research-agent";
+import { emailLookup, emailDescription } from "@/lib/sales/work-email";
+import { accountLookup, accountDescription } from "@/lib/sales/account-matches";
+import { agentProspects, agentAccounts, agentEmail } from "@/lib/sales/research-agent";
 import { lookup } from "@/lib/sales/treg";
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -81,19 +83,11 @@ export function registerSalesTools(server: McpServer) {
     WRITE,
     (q, e) => call(e, "sales_report", (c) => work.reportTasks(c, q), 120),
   );
-  server.tool(
-    "sales_operations",
-    operationsDescription,
-    operatingWindow.shape,
-    READ,
-    (q, e) => call(e, "sales_operations", (c) => operations(c, q), 12),
+  server.tool("sales_operations", operationsDescription, operatingWindow.shape, READ, (q, e) =>
+    call(e, "sales_operations", (c) => operations(c, q), 12),
   );
-  server.tool(
-    "sales_guide",
-    guideDescription,
-    guide.shape,
-    READ,
-    (q, e) => call(e, "sales_guide", () => salesGuide(q)),
+  server.tool("sales_guide", guideDescription, guide.shape, READ, (q, e) =>
+    call(e, "sales_guide", () => salesGuide(q)),
   );
   server.tool(
     "sales_sources",
@@ -115,6 +109,12 @@ export function registerSalesTools(server: McpServer) {
     lookup.shape,
     EXTERNAL,
     (q, e) => call(e, "sales_prospects", (c) => agentProspects(c.userId, q), 10),
+  );
+  server.tool("sales_accounts", accountDescription, accountLookup.shape, EXTERNAL, (q, e) =>
+    call(e, "sales_accounts", (c) => agentAccounts(c.userId, q), 10),
+  );
+  server.tool("sales_email", emailDescription, emailLookup.shape, EXTERNAL, (q, e) =>
+    call(e, "sales_email", (c) => agentEmail(c.userId, q), 10),
   );
   server.tool(
     "sales_mailboxes",
@@ -154,6 +154,8 @@ export const SALES_TOOL_DECLARATIONS: ToolDeclaration[] = [
   { name: "sales_sources", effect: "read" },
   { name: "sales_budget", effect: "read" },
   { name: "sales_prospects", effect: "external", areas: ["billing"] },
+  { name: "sales_accounts", effect: "external", areas: ["billing"] },
+  { name: "sales_email", effect: "external", areas: ["billing"] },
   { name: "sales_mailboxes", effect: "read" },
   { name: "sales_request_mailbox", effect: "write", compensation: "manual" },
   { name: "sales_provision_mailbox", effect: "external", areas: ["billing"] },

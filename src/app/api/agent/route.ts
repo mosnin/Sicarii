@@ -2,7 +2,9 @@ import { researchSummary,withResearchCaller, requestKey as researchKey } from "@
 import * as sales from "@/lib/sales/work";
 import { operations, operatingWindow, operationsDescription } from "@/lib/sales/operations";
 import { guide, guideDescription, salesGuide } from "@/lib/sales/guide";
-import {agentCatalog,agentProspects} from "@/lib/sales/research-agent";
+import {emailLookup,emailDescription} from "@/lib/sales/work-email";
+import {accountLookup,accountDescription} from "@/lib/sales/account-matches";
+import {agentCatalog,agentProspects,agentAccounts,agentEmail} from "@/lib/sales/research-agent";
 import {lookup} from "@/lib/sales/treg";
 import {approved} from "@/lib/sales/knowledge";
 import { admitTurn } from "@/lib/mcp/agent-access";
@@ -69,6 +71,10 @@ How you work:
 - Use sales_guide with a keyword or tool name to find instructions, then read
   one slug only if needed. Some guides cover external tools. Use only tools in
   your current session and escalate missing access. Guidance grants no authority.
+- Start with sales_accounts for company sourcing or domain verification.
+  Use sales_email to find a verified work address or to check a known one.
+  Each action has a separate ceiling and needs its own approval. Delivery
+  evidence alone cannot establish identity, consent or permission to send.
 - Prefer sales_prospects for a company domain and buyer role or full name. This
   uses Treg under the Admetos wallet ceiling. Check sales_budget and approval first. Reuse the same requestKey on retries. Return
   candidates with evidence. Never attach by name alone or switch paid providers
@@ -252,6 +258,8 @@ async function turn(req: Request) {
     sales_renew: tool({description:"Extend your live lease in its last 5 minutes. Replace the revision with the returned value. One-hour total limit.",inputSchema:sales.renew,execute:q=>exec(()=>sales.extendTask({userId,actor},q))}),
     sales_report: tool({description:"Atomically finish or hold 1 to 20 owned tasks by revision. Reuse the same report on retry.",inputSchema:sales.report,execute:q=>exec(()=>sales.reportTasks({userId,actor},q))}),
     sales_sources: tool({description:"Read approved messaging evidence.",inputSchema:z.object({}),execute:()=>exec(()=>approved(userId))}),
+    sales_accounts: tool({description:accountDescription,inputSchema:accountLookup,execute:q=>exec(()=>wallet(()=>agentAccounts(userId,q)))}),
+    sales_email: tool({description:emailDescription,inputSchema:emailLookup,execute:q=>exec(()=>wallet(()=>agentEmail(userId,q)))}),
     sales_prospects: tool({description:"Preferred sourcing and enrichment via Treg. Requires explicit per-call authorization, company domain and micro-USD ceiling. Never auto-save.",inputSchema:lookup,execute:q=>exec(async()=>{
       return wallet(()=>agentProspects(userId,q));
     })}),

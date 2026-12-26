@@ -54,8 +54,10 @@ export async function getOutreachSettings(userId: string): Promise<OutreachSetti
   const found = await prisma.outreachSettings.findUnique({ where: { userId } });
   const row =
     found ??
+    // Racing first readers must never rewrite a row another reader just
+    // initialized. A no-op UPDATE can invalidate an access snapshot.
     (await prisma.outreachSettings
-      .upsert({ where: { userId }, create: { userId }, update: { userId } })
+      .upsert({ where: { userId }, create: { userId }, update: {} })
       .catch(async (error) => {
         if (error?.code !== "P2002") throw error;
         return prisma.outreachSettings.findUniqueOrThrow({ where: { userId } });

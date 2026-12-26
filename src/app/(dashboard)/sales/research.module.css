@@ -287,3 +287,109 @@
     align-content: center;
   }
 }
+
+.limit {
+  display: grid;
+  flex: 0 0 106px;
+  gap: 4px;
+  min-width: 0;
+}
+.limit > label {
+  min-width: 0;
+}
+.limit [data-slot="number-field-group"] {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 28px;
+  border: var(--edge);
+  background: var(--background);
+  border-radius: 5px;
+  box-shadow: none;
+}
+.limit [data-slot="number-field-group"] > button[type="button"] {
+  padding: 0;
+  border: 0;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--fg-secondary);
+}
+.limit [data-slot="number-field-group"] input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+  box-shadow: none;
+  min-width: 0;
+  text-align: center;
+  padding-inline: 2px;
+}
+.options {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.options > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fg-secondary);
+  font-size: 12px;
+}
+.options > button:hover {
+  color: var(--foreground);
+}
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  align-items: end;
+  gap: 12px;
+  padding-block: 8px 2px;
+}
+button.nextLookup[type="button"]:not([role="switch"]) {
+  display: block;
+  border: 0;
+  background: transparent;
+  height: auto;
+  padding: 0;
+  margin-top: 3px;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--fg-secondary);
+  cursor: pointer;
+}
+.nextLookup:hover {
+  color: var(--foreground);
+}
+.companyAction {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.companyAction p {
+  flex: 0 0 100%;
+}
+.verdict {
+  display: grid;
+  gap: 4px;
+  border-top: var(--edge);
+  margin-top: 10px;
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+}
+.verdict p {
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+@media (max-width: 620px) {
+  .companyAction {
+    justify-content: flex-start;
+  }
+  .limit {
+    flex: 1 0 110px;
+  }
+  .options > button,
+  .nextLookup {
+    min-height: 32px;
+  }
+}

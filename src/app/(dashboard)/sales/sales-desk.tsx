@@ -278,7 +278,8 @@ function Desk({
       if (action === "quote" && result.domain && result.cents)
         setQuote({ id: (data as { id: string }).id, domain: result.domain, cents: result.cents });
       else setQuote(undefined);
-      if (action !== "prospects") setReply(result);
+      const researchLookup = ["prospects", "accounts", "addresses"].includes(action);
+      if (!researchLookup) setReply(result);
       setNotice(
         action === "batch" && result.added !== undefined
           ? result.added +
@@ -288,7 +289,7 @@ function Desk({
             ? "Result recorded. " + result.unlocked + " ready."
             : action === "claim" && !result.tasks?.length
               ? "No work available. Check the slot limit."
-              : action === "prospects" && result.replayed
+              : researchLookup && result.replayed
                 ? "Existing receipt reused. No new charge."
                 : message,
       );

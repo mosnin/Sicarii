@@ -314,6 +314,8 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
     try {
       const reads = await Promise.all(Array.from({ length: 24 }, () => getOutreachSettings(user.id)));
       expect(new Set(reads.map((r) => r.id)).size).toBe(1);
+      expect(new Set(reads.map((r) => r.updatedAt.getTime())).size).toBe(1);
+      expect(reads.every((r) => +r.createdAt === +r.updatedAt)).toBe(true);
       const project = await work.createProject(admin, { name: "Test", key, slots: 12 });
       const projectId = project.id;
       const tasks = Array.from({ length: 100 }, (_, i) => ({

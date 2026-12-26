@@ -57,6 +57,7 @@
       "get_entity_signals",
       "get_provenance",
       "fit_score",
+      "sales_accounts",
       "sales_prospects",
       "estimate_discovery",
       "create_entity",
@@ -71,7 +72,9 @@
     "tools": [
       "search_crm",
       "sales_budget",
+      "sales_accounts",
       "sales_prospects",
+      "sales_email",
       "admetos_approval",
       "get_provenance"
     ]
@@ -87,6 +90,7 @@
       "get_provenance",
       "sales_prospects",
       "update_contact",
+      "sales_email",
       "verify_email",
       "compliance_check"
     ]

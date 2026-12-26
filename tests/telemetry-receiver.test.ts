@@ -86,6 +86,27 @@ describe("Scalar analytics receiver", () => {
     expect((await receive(new Request(INGEST), env, keys)).status).toBe(405);
     expect((await receive(new Request(AUDIENCE + "/health"), env, keys)).status).toBe(204);
   });
+  it("measures work email and company research without recipient, account, receipt or search data", async () => {
+    sink.mockClear();
+    const names = [
+      "scalar.sales.accounts",
+      "scalar.sales.addresses",
+      "scalar.sales.save_company",
+      "scalar.mcp.sales_email",
+      "scalar.mcp.sales_accounts",
+      "scalar.agent.sales_email",
+      "scalar.agent.sales_accounts",
+    ];
+    const batch = names.map((name, i) => ({ ...span(i + 1), name }));
+    expect((await send(packet(batch))).status).toBe(200);
+    expect(sink.mock.calls.map(([point]) => point.blobs[1])).toEqual(names);
+    for (const field of ["domain", "email", "receipt", "query", "fullName"]) {
+      const item = { ...batch[0], attributes: [APP, { key: field, value: { stringValue: "private" } }] };
+      expect((await send(packet([item as Span]))).status).toBe(400);
+    }
+    expect(sink).toHaveBeenCalledTimes(names.length);
+    expect(JSON.stringify(sink.mock.calls)).not.toContain("private");
+  });
   it("rejects a nonconforming batch before the first write", async () => {
     sink.mockClear();
     const first = span();

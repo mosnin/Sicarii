@@ -4,10 +4,19 @@ import type { ResearchAnswer, ResearchRequest } from "@/lib/admetos/research";
 import type { SalesResearchRequest } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
 import { prisma } from "@/lib/prisma";
+import { accountLookup, accountQuery, companies } from "./account-matches";
+import { emailLookup, emailQuery, workEmails, emailOutput } from "./work-email";
 import { candidates, fullIdentity, lookup, object } from "./candidates";
 import { fingerprint, researchCaller, reserve, settle } from "./research-ledger";
 
-const route = z.enum(["treg.people.search", "treg.people.enrich"]);
+const route = z.enum([
+  "treg.people.search",
+  "treg.people.enrich",
+  "treg.companies.search",
+  "treg.companies.enrich",
+  "treg.people.email.find",
+  "treg.people.email.verify",
+]);
 const ref = z.string().regex(/^rsr_[A-Za-z0-9_]{8,64}$/);
 const receipt = z.object({ id: ref, costMicros: z.number().int().min(0) });
 const task = z.string().regex(/^rtk_[a-z0-9]{16,32}$/);
@@ -25,12 +34,33 @@ const binding = (row: SalesResearchRequest) =>
 
 // Save only the matched fields needed for a time-limited human review. A
 // receipt alone never authorizes an import or a follow-up message.
-function sealMatches(row: SalesResearchRequest, req: ResearchRequest, value: unknown) {
+function sealMatches(
+  row: SalesResearchRequest,
+  req: ResearchRequest,
+  value: unknown,
+): { sealedResult?: string; purgeAt?: Date } {
   const k = key();
   const tool = route.safeParse(row.operation);
   const result = object(object(value).result);
   if (!k || !tool.success || result.tool !== tool.data) return {};
   const args = object(object(req.body).arguments);
+  const seal = (query: unknown, output: unknown) => {
+    const serialized = JSON.stringify({ query, result: { tool: tool.data, output } });
+    return {
+      sealedResult: sealSecret(k, serialized, binding(row)),
+      purgeAt: new Date(Date.now() + retention),
+    };
+  };
+  if (tool.data.startsWith("treg.companies.")) {
+    const query = accountQuery(tool.data, args, row.ceilingMicros);
+    if (!query) return {};
+    return seal(query, { companies: companies(value, query).companies });
+  }
+  if (tool.data.startsWith("treg.people.email.")) {
+    const query = emailQuery(tool.data, args, row.ceilingMicros);
+    if (!query) return {};
+    return seal(query, emailOutput(workEmails(value, query)));
+  }
   const enrich = tool.data === "treg.people.enrich";
   const query = lookup.safeParse({
     mode: enrich ? "enrich" : "source",
@@ -49,8 +79,7 @@ function sealMatches(row: SalesResearchRequest, req: ResearchRequest, value: unk
       work_email: p.email,
     })),
   };
-  const serialized = JSON.stringify({ query: query.data, result: { tool: tool.data, output } });
-  return { sealedResult: sealSecret(k, serialized, binding(row)), purgeAt: new Date(Date.now() + retention) };
+  return seal(query.data, output);
 }
 export function readMatches(row: SalesResearchRequest) {
   const k = key();
@@ -60,8 +89,6 @@ export function readMatches(row: SalesResearchRequest) {
   const parsed = object(JSON.parse(raw));
   const result = object(parsed.result);
   if (result.tool !== row.operation || !route.safeParse(result.tool).success) return null;
-  const query = lookup.safeParse(parsed.query);
-  if (!query.success) return null;
   const response = {
     result,
     receipt: { id: row.receiptId, costMicros: row.costMicros },
@@ -69,7 +96,22 @@ export function readMatches(row: SalesResearchRequest) {
     reviewUntil: row.purgeAt,
     replayed: true,
   };
-  return { response, preview: candidates(response, query.data) };
+  if (row.operation.startsWith("treg.companies.")) {
+    const query = accountLookup.safeParse(parsed.query);
+    return query.success
+      ? { kind: "company" as const, response, preview: companies(response, query.data) }
+      : null;
+  }
+  if (row.operation.startsWith("treg.people.email.")) {
+    const query = emailLookup.safeParse(parsed.query);
+    return query.success
+      ? { kind: "email" as const, response, preview: workEmails(response, query.data) }
+      : null;
+  }
+  const query = lookup.safeParse(parsed.query);
+  return query.success
+    ? { kind: "person" as const, response, preview: candidates(response, query.data) }
+    : null;
 }
 export async function purgeResearchResults() {
   const now = new Date();

@@ -13,7 +13,10 @@ import * as budget from "@/lib/sales/research-ledger";
 import * as review from "@/lib/sales/research-review";
 import { cacheEnabled } from "@/lib/sales/research-execution";
 import { checkResearchTarget } from "@/lib/sales/research-access";
-import { lookup, prospects } from "@/lib/sales/treg";
+import { emailLookup } from "@/lib/sales/work-email";
+import { accountLookup } from "@/lib/sales/account-matches";
+import { annotateCompanies, saveCompany, acceptCompany } from "@/lib/sales/research-company";
+import { lookup, prospects, addresses, accounts } from "@/lib/sales/treg";
 
 const readViews = new Set([
   "graph",
@@ -113,6 +116,9 @@ export function POST(req: Request) {
           "approve",
           "provision",
           "prospects",
+          "accounts",
+          "addresses",
+          "save_company",
           "limits",
           "reconcile",
           "accept",
@@ -170,11 +176,20 @@ export function POST(req: Request) {
           case "prospects": {
             const input = parse(lookup);
             await checkResearchTarget(c, input.domain);
-            return review.annotate(
-              c,
-              await budget.withResearchCaller(c, () => prospects(userId, input)),
-            );
+            return review.annotate(c, await budget.withResearchCaller(c, () => prospects(userId, input)));
           }
+          case "accounts": {
+            const input = parse(accountLookup);
+            await checkResearchTarget(c, input.domain);
+            return annotateCompanies(c, await budget.withResearchCaller(c, () => accounts(userId, input)));
+          }
+          case "addresses": {
+            const input = parse(emailLookup);
+            await checkResearchTarget(c, input.domain, input.email);
+            return review.annotate(c, await budget.withResearchCaller(c, () => addresses(userId, input)));
+          }
+          case "save_company":
+            return saveCompany(c, parse(acceptCompany));
           case "limits":
             return budget.configureResearch(c, parse(budget.limits));
           case "reconcile":

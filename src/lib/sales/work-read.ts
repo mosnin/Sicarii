@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { readSnapshot } from "./snapshot";
 import { OpError } from "@/lib/op-error";
 import type { Prisma } from "@/generated/prisma/client";
 import { workAccess } from "./authority";
@@ -58,13 +58,10 @@ function snapshot<T>(
   projectId: string | undefined,
   fn: (tx: Tx, restricted: string | null) => Promise<T>,
 ) {
-  return prisma.$transaction(
-    async (tx) => {
-      const { key } = await workAccess(tx, c, { tool, projectId });
-      return fn(tx, key?.projectId ?? null);
-    },
-    { isolationLevel: "RepeatableRead", timeout: 8000 },
-  );
+  return readSnapshot(async (tx) => {
+    const { key } = await workAccess(tx, c, { tool, projectId });
+    return fn(tx, key?.projectId ?? null);
+  });
 }
 
 const pageFields = {
@@ -286,9 +283,14 @@ export async function capacity(c: Caller, { projectId }: z.infer<typeof plan>) {
 
 export async function humanPlan(c: Caller, input: z.infer<typeof plan>) {
   const result = await capacity(c, input);
-  const records = await prisma.salesTask.findMany({
-    where: { projectId: input.projectId, project: { userId: c.userId }, id: { in: result.path } },
-    select: { id: true, title: true, kind: true, estimateSeconds: true },
+  const records = await snapshot(c, "sales_plan", input.projectId, async (tx) => {
+    const current = await findProject(tx, c, input.projectId);
+    if (current.revision !== result.revision)
+      throw new OpError("The project changed. Refresh the plan.", 409);
+    return tx.salesTask.findMany({
+      where: { projectId: input.projectId, project: { userId: c.userId }, id: { in: result.path } },
+      select: { id: true, title: true, kind: true, estimateSeconds: true },
+    });
   });
   const byId = new Map(records.map((r) => [r.id, r]));
   return { ...result, steps: result.path.flatMap((id) => byId.get(id) ?? []) };

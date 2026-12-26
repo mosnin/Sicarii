@@ -1,343 +1,115 @@
-# scalar · blueprint 3
+# Four ways through Scalar
 
-Can a seller or agent take a named market to a verified next step, then correct the outcome?
+Start with the buyer decision. Each path below names the evidence needed to proceed and the action to take when it changes. These are acceptance criteria for a release. See the [product map](README.md) for what is implemented and [ownership across Admetos](portfolio.md) for the integration evidence.
 
-## Record a buyer commitment · Seller
+A person signs in through Admetos and selects an organization. An agent needs an active grant for the same organization and the specific operation. A link, a saved task and a previously valid token all require a fresh access check. If the check fails, stop and return to the requested page only after authorized sign-in.
 
-**direct** · Record a buyer commitment
+## 1. Record a commitment
 
-~~~mermaid
+A buyer agrees to review a proposal on Tuesday. The seller can record that commitment in CRM without starting research, a project or a campaign.
+
+```mermaid
+flowchart LR
+  A[Open the buyer in CRM] --> B[Check company and opportunity]
+  B --> C[Record owner, evidence and due date]
+  C --> D{Commitment still current?}
+  D -->|Yes| E[Review the next action]
+  D -->|Changed| F[Correct or reopen the deal]
+  F --> G[Publish the new revision]
+  G --> H[Check the consumer receipt]
+```
+
+Keep the deal ID stable. A won deal needs an amount and currency. If the buyer withdraws, the newer revision must replace the earlier result for each authorized consumer. Counting the correction as another sale inflates revenue. Confirm collection separately with Finance.
+
+**Finish when** the seller sees the next action, the deal has one current interpretation and the installed consumer has applied that revision. Without a consumer, the CRM decision stands on its own.
+
+## 2. Research an account with a team
+
+The project owner gives each account a stable task key and sets a slot limit. An agent claims ready work, checks the available budget and describes only the tools needed for that account.
+
+```mermaid
 flowchart TD
-  n0["Admetos Accounts · Choose workspace"]
-  n1["Scalar · Maintain the relationship"]
-  n0 --> n1
-  n2["Scalar · Qualify and correct"]
-  n1 --> n2
-  n3["Admetos Events · Project outcomes"]
-  n2 --> n3
-  n4["Scalar and Admetos · Inspect operations"]
-  n3 --> n4
-  n4 --> q{"What changed?"}
-  q -->|"proven"| b0["Record progress for Record a buyer commitment"]
-  q -->|"blocked"| b1["Reopen the deal and publish the correction"]
-~~~
+  A[Claim a ready task] --> B{Existing verified account?}
+  B -->|Yes| C[Open the CRM record]
+  B -->|No| D[Search companies and check the exact domain]
+  D --> E{One matching company?}
+  E -->|No| F[Hold for identity review]
+  E -->|Yes| G[Review the company]
+  G --> C
+  C --> H[Look up the person and work address]
+  H --> I{Full name and domain agree?}
+  I -->|No| F
+  I -->|Yes| J[Review the person and check suppression]
+  J --> K[Return a record or receipt reference]
+```
 
-**Interruption** · Buyer retracts agreement Buyer retracts agreement Reopen the deal and publish the correction
+Use `sales_accounts` to narrow the market. A company search is a shortlist. Check the exact domain before adding a company. Use `sales_prospects` for people and `sales_email` for work address discovery or a separate mailbox check. Each paid lookup has its own ceiling, authorization and receipt. A catch-all result can apply to a nonexistent person.
 
-**Proof** · Reviewed deal and dated action
+A workspace administrator reviews the import. If evidence conflicts, keep the records separate. If the provider is unavailable, work from an existing verified record or hold the task. An unresolved charge stays on the ledger. [Research and receipts](../operations/research.md) explains the six-hour review window and the UTC spending day.
 
-**proven** · Reviewed deal and dated action → Record progress for Record a buyer commitment
+**Finish when** each accepted record has a source, the task has a concise result, and the next reviewer can see what remains uncertain. Saving an address gives no permission to send.
 
-**blocked** · Buyer retracts agreement → Reopen the deal and publish the correction
+## 3. Approve one message and process a reply
 
-**Admetos Accounts** · Same-site return path → direct origin. Stay signed out
+An authorized reviewer checks the offer, claim sources, sender and draft. The sending service must check current eligibility again when the message is due.
 
-## Build a verified shortlist · Agent
-
-**source** · Build a verified shortlist
-
-~~~mermaid
+```mermaid
 flowchart TD
-  n0["Admetos Accounts · Choose workspace"]
-  n1["Scalar · Set a sales objective"]
-  n0 --> n1
-  n2["Admetos MCP and Scalar · Delegate work"]
-  n1 --> n2
-  n3["Admetos Research and Treg · Source and enrich"]
-  n2 --> n3
-  n4["Scalar · Maintain the relationship"]
-  n3 --> n4
-  n5["Scalar · Review knowledge and signals"]
-  n4 --> n5
-  n5 --> q{"What changed?"}
-  q -->|"proven"| b0["Record progress for Build a verified shortlist"]
-  q -->|"blocked"| b1["Keep an unlinked candidate"]
-~~~
+  A[Review current sources and offer] --> B[Check mailbox, domain and warmup limit]
+  B --> C[Review draft and recipient]
+  C --> D{Eligible at send time?}
+  D -->|No| E[Stop or hold with a reason]
+  D -->|Yes| F[Submit once]
+  F --> G{Provider result known?}
+  G -->|No| H[Reconcile before another attempt]
+  G -->|Accepted| I[Record provider ID and watch for replies]
+  I --> J{Recipient response}
+  J -->|Objection| K[Suppress and stop pending outreach]
+  J -->|Interest| L[Assign a human next step]
+  J -->|Unclear| M[Pause for review]
+```
 
-**Interruption** · Conflicting company Conflicting company Continue from a verified CRM domain when Treg is unavailable. Hold the failed task for reconciliation.
+Keep approval narrow. A source change, a reply, an opt-out, a workspace pause or exhausted sender capacity can invalidate the next step. A new mailbox must follow domain verification and volume limits. Never use artificial exchanges as evidence of recipient interest.
 
-**Proof** · Verified domain and source receipt
+**Finish when** the team can trace the draft, decision and provider result, and any reply has an owner. Verify that an objection stops the next queued message. A provider acceptance alone proves neither delivery nor buyer intent.
 
-**proven** · Verified domain and source receipt → Record progress for Build a verified shortlist
+## 4. Recover an interrupted task
 
-**blocked** · Conflicting company → Keep an unlinked candidate
+An agent loses its connection after a provider call. The supervisor opens Sales desk, then Operations. Check the task revision and the separate transaction receipt before releasing any dependent work.
 
-**Admetos Accounts** · Same-site return path → source origin. Stay signed out
-
-## Approve one bounded sequence · Manager
-
-**outbound** · Approve one bounded sequence
-
-~~~mermaid
+```mermaid
 flowchart TD
-  n0["Admetos Accounts · Choose workspace"]
-  n1["Scalar · Set a sales objective"]
-  n0 --> n1
-  n2["Scalar · Review knowledge and signals"]
-  n1 --> n2
-  n3["Scalar and provider · Set up sender"]
-  n2 --> n3
-  n4["Scalar · Prepare outreach"]
-  n3 --> n4
-  n5["Scalar · Authorize outreach"]
-  n4 --> n5
-  n6["Scalar and provider · Deliver one message"]
-  n5 --> n6
-  n7["Scalar · Process replies"]
-  n6 --> n7
-  n8["Scalar · Qualify and correct"]
-  n7 --> n8
-  n8 --> q{"What changed?"}
-  q -->|"proven"| b0["Record progress for Approve one bounded sequence"]
-  q -->|"blocked"| b1["Keep the recipient stopped"]
-~~~
-
-**Interruption** · Suppression recorded Suppression recorded Keep the recipient stopped
-
-**Proof** · Accepted message and linked reply
-
-**proven** · Accepted message and linked reply → Record progress for Approve one bounded sequence
-
-**blocked** · Suppression recorded → Keep the recipient stopped
-
-**Admetos Accounts** · Same-site return path → outbound origin. Stay signed out
-
-## Recover an interrupted run · Operator
-
-**recovery** · Recover an interrupted run
-
-~~~mermaid
-flowchart TD
-  n0["Admetos Accounts · Choose workspace"]
-  n1["Scalar · Set a sales objective"]
-  n0 --> n1
-  n2["Admetos MCP and Scalar · Delegate work"]
-  n1 --> n2
-  n3["Scalar and Admetos · Inspect operations"]
-  n2 --> n3
-  n4["Admetos Events · Project outcomes"]
-  n3 --> n4
-  n4 --> q{"What changed?"}
-  q -->|"proven"| b0["Record progress for Recover an interrupted run"]
-  q -->|"blocked"| b1["Reconcile the receipt before authorizing another action"]
-~~~
-
-**Interruption** · Prior delivery uncertain An unknown send stays on hold even after a lease expires. Reconcile by provider message ID. Recheck the current consent revision. Reconcile the receipt before authorizing another action
-
-**Proof** · Matching task and event receipts
-
-**proven** · Matching task and event receipts → Record progress for Recover an interrupted run
-
-**blocked** · Prior delivery uncertain → Reconcile the receipt before authorizing another action
-
-**Admetos Accounts** · Same-site return path → recovery origin. Stay signed out
-
-## Choose workspace · Workspace operator
-
-**account** · direct, source, outbound, recovery · 1 entries
-
-Avoid stale authority and duplicated effects
-
-~~~mermaid
-flowchart TD
-  a["Choose workspace"] --> b{"Admetos Accounts"}
-  b -->|"Confirmed"| c["Return to the requested page in the selected org"]
-  b -->|"Interrupted"| d["Expired membership stops work"]
-  d --> e["Recheck choose workspace"]
-  e --> b
-~~~
-
-## Set a sales objective · Workspace operator
-
-**project** · source, outbound, recovery · 1 entries
-
-Avoid stale authority and duplicated effects
-
-~~~mermaid
-flowchart TD
-  a["Set a sales objective"] --> b{"Scalar"}
-  b -->|"Confirmed"| c["One project with an owner and explicit limits"]
-  b -->|"Interrupted"| d["Leave it paused"]
-  d --> e["Recheck set a sales objective"]
-  e --> b
-~~~
-
-## Delegate work · Workspace operator
-
-**agent** · source, recovery · 1 entries
-
-Avoid stale authority and duplicated effects
-
-~~~mermaid
-flowchart TD
-  a["Delegate work"] --> b{"Admetos MCP and Scalar"}
-  b -->|"Confirmed"| c["A leased task names one agent and one deadline"]
-  b -->|"Interrupted"| d["Expire and reassign safe work"]
-  d --> e["Recheck delegate work"]
-  e --> b
-~~~
-
-## Source and enrich · Workspace operator
-
-**source** · source · 1 entries
-
-Avoid stale authority and duplicated effects
-
-~~~mermaid
-flowchart TD
-  a["Source and enrich"] --> b{"Admetos Research and Treg"}
-  b -->|"Confirmed"| c["Receipt within cost limit and evidence for domain"]
-  b -->|"Interrupted"| d["Return candidates without guessing"]
-  d --> e["Recheck source and enrich"]
-  e --> b
-~~~
-
-## Maintain the relationship · Workspace operator
-
-**record** · direct, source · 1 entries
-
-Avoid stale authority and duplicated effects
-
-~~~mermaid
-flowchart TD
-  a["Maintain the relationship"] --> b{"Scalar"}
-  b -->|"Confirmed"| c["One verified CRM record with provenance"]
-  b -->|"Interrupted"| d["Review ambiguous identities"]
-  d --> e["Recheck maintain the relationship"]
-  e --> b
-~~~
-
-## Review knowledge and signals · Workspace operator
-
-**brief** · source, outbound · 1 entries
-
-Avoid stale authority and duplicated effects
-
-~~~mermaid
-flowchart TD
-  a["Review knowledge and signals"] --> b{"Scalar"}
-  b -->|"Confirmed"| c["A dated source backs each claim"]
-  b -->|"Interrupted"| d["Withhold stale proof"]
-  d --> e["Recheck review knowledge and signals"]
-  e --> b
-~~~
-
-## Set up sender · Workspace operator
-
-**mailbox** · outbound · 1 entries
-
-Avoid stale authority and duplicated effects
-
-~~~mermaid
-flowchart TD
-  a["Set up sender"] --> b{"Scalar and provider"}
-  b -->|"Confirmed"| c["An owned domain and verified inbox with a warmup limit"]
-  b -->|"Interrupted"| d["Require provisioning review"]
-  d --> e["Recheck set up sender"]
-  e --> b
-~~~
-
-## Prepare outreach · Workspace operator
-
-**draft** · outbound · 1 entries
-
-Avoid stale authority and duplicated effects
-
-~~~mermaid
-flowchart TD
-  a["Prepare outreach"] --> b{"Scalar"}
-  b -->|"Confirmed"| c["A scoped draft fits the playbook"]
-  b -->|"Interrupted"| d["Hold for a person"]
-  d --> e["Recheck prepare outreach"]
-  e --> b
-~~~
-
-## Authorize outreach · Workspace operator
-
-**gate** · outbound · 1 entries
-
-Avoid stale authority and duplicated effects
-
-~~~mermaid
-flowchart TD
-  a["Authorize outreach"] --> b{"Scalar"}
-  b -->|"Confirmed"| c["Recheck opt-out, caps and current reply state"]
-  b -->|"Interrupted"| d["Pause without changing last contact"]
-  d --> e["Recheck authorize outreach"]
-  e --> b
-~~~
-
-## Deliver one message · Workspace operator
-
-**send** · outbound · 1 entries
-
-Avoid stale authority and duplicated effects
-
-~~~mermaid
-flowchart TD
-  a["Deliver one message"] --> b{"Scalar and provider"}
-  b -->|"Confirmed"| c["Provider accepts one message ID"]
-  b -->|"Interrupted"| d["Reconcile uncertain delivery"]
-  d --> e["Recheck deliver one message"]
-  e --> b
-~~~
-
-## Process replies · Workspace operator
-
-**reply** · outbound · 1 entries
-
-Avoid stale authority and duplicated effects
-
-~~~mermaid
-flowchart TD
-  a["Process replies"] --> b{"Scalar"}
-  b -->|"Confirmed"| c["Replies stop sequences and opt-outs suppress future sends"]
-  b -->|"Interrupted"| d["Resolve ambiguous threads manually"]
-  d --> e["Recheck process replies"]
-  e --> b
-~~~
-
-## Qualify and correct · Workspace operator
-
-**deal** · direct, outbound · 1 entries
-
-Avoid stale authority and duplicated effects
-
-~~~mermaid
-flowchart TD
-  a["Qualify and correct"] --> b{"Scalar"}
-  b -->|"Confirmed"| c["Evidence, owner, due date, revision and currency agree"]
-  b -->|"Interrupted"| d["Reopen and correct projections"]
-  d --> e["Recheck qualify and correct"]
-  e --> b
-~~~
-
-## Project outcomes · Workspace operator
-
-**events** · direct, recovery · 1 entries
-
-Avoid stale authority and duplicated effects
-
-~~~mermaid
-flowchart TD
-  a["Project outcomes"] --> b{"Admetos Events"}
-  b -->|"Confirmed"| c["One revision delivered to each permitted subscriber"]
-  b -->|"Interrupted"| d["Retry the event without repeating its source action"]
-  d --> e["Recheck project outcomes"]
-  e --> b
-~~~
-
-## Inspect operations · Workspace operator
-
-**measure** · direct, recovery · 1 entries
-
-Avoid stale authority and duplicated effects
-
-~~~mermaid
-flowchart TD
-  a["Inspect operations"] --> b{"Scalar and Admetos"}
-  b -->|"Confirmed"| c["Separate delivery, replies, qualified buyers and bookings"]
-  b -->|"Interrupted"| d["Display missing coverage"]
-  d --> e["Recheck inspect operations"]
-  e --> b
-~~~
+  A[Read owner, revision and lease] --> B{Did an external action start?}
+  B -->|No| C[Revalidate permission and requeue safe work]
+  B -->|Yes or unknown| D[Keep the task held]
+  D --> E[Compare the local attempt and provider receipt]
+  E --> F{Do both agree?}
+  F -->|No| G[Escalate with the receipt ID]
+  F -->|Yes| H[Record the confirmed result]
+  H --> I{Consumer missing a revision?}
+  I -->|Yes| J[Replay the event only]
+  I -->|No| K[Continue eligible work]
+```
+
+A lease protects the right to report. Its expiry says nothing about whether money moved or mail left. Revocation stops new work for that principal. An operator can inspect the result under their own grant. Keep contact data, message bodies and credentials out of task summaries and telemetry.
+
+**Finish when** the task history, financial receipt and authorized consumer state agree where applicable. See [project recovery](../operations/projects.md#recover-safely) and [workspace operations](../operations/telemetry.md#workspace-operations).
+
+## Decision owners and evidence
+
+| Decision | Responsible person or service | Check before continuing |
+| --- | --- | --- |
+| Choose a workspace | Admetos Accounts | [Session and organization](../../src/lib/admetos/session.ts) still match. |
+| Set an objective | Project owner | [Intake](../../src/lib/sales/work-intake.ts) has stable keys and valid prerequisites. |
+| Delegate work | Fleet supervisor | [Assignment](../../src/lib/sales/work-dispatch.ts) has a current owner, revision and deadline. |
+| Source a candidate | Researcher | [Receipt](../../src/lib/sales/research-review.ts) is reviewable and the identity matches. |
+| Maintain the account | Seller | [Company review](../../src/lib/sales/research-company.ts) found no conflicting company. |
+| Review claims | Knowledge reviewer | [Evidence](../../src/lib/sales/knowledge.ts) is approved and current. |
+| Prepare a sender | Sending administrator | [Domain and mailbox](../../src/lib/sales/domains.ts) have a confirmed state. |
+| Prepare a message | Seller | [Draft](../../src/lib/outreach/writer.ts) fits the offer and playbook. |
+| Authorize delivery | Reviewer and sending service | [Gate](../../src/lib/outreach/gate.ts) still permits the next action. |
+| Submit once | Sender | [Attempt](../../src/lib/outreach/sender.ts) has a definitive outcome or a hold. |
+| Process a reply | Inbox owner | [Reply handler](../../src/lib/outreach/reply-handler.ts) stopped or transferred the conversation. |
+| Correct a deal | Seller | [Deal revision](../../src/lib/deal-updates.ts) reflects current buyer evidence. |
+| Share a revision | Admetos Events and installed consumer | [Outbox](../../src/lib/admetos/outbox.ts) and consumer receipts refer to the same revision. |
+| Inspect operations | Workspace operator | [Queue and trace coverage](../../src/lib/sales/operations.ts) separate known outcomes from missing evidence. |

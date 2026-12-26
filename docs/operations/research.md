@@ -28,6 +28,23 @@ Run `node scripts/check-treg-contract.mjs` with Node 24 to inspect the public de
 
 Research wraps the provider response at `result.output`. For routed Treg reads, take only the normalized `output` inside that response. The provider body in `raw` and routing metadata are excluded. Older flat responses remain readable. A missing canonical match, an ambiguous owner or a contradictory employer cannot establish identity.
 
+## From a company to a checked mailbox
+
+Choose the task in Sales desk, Research or use the matching MCP operation. Every step has a new spending decision. The next lookup button prepares fields for review. Only **Authorize lookup** makes a request. For agents the three tools all declare an external billing effect. Calling the same routes through `catalog_call` applies the same filters and restrictions.
+
+| Task | Local tool and mode | Evidence and next action |
+| --- | --- | --- |
+| Find companies | `sales_accounts`, `source` | Use an industry, a two-letter country code, a technology or a domain. Add an exact name and employee range to narrow results. Filters vary by provider. Confirm the facts that matter. Choose **Check domain** to prepare a separate request. |
+| Check a company | `sales_accounts`, `enrich` | Supply only the exact domain and cost controls. Compare the returned name and domain. A conflicting website, duplicate domain, suppressed record or expired review blocks import. |
+| Find people | `sales_prospects`, `source` | Choose a current company domain and role. Ask for 1 to 20 rows. The service checks ambiguous identities before shortening results. |
+| Enrich a person | `sales_prospects`, `enrich` | Require a full name and exact employer domain. A valid employer match may have no work address. |
+| Find work email | `sales_email`, `find` | Require a returned full name or both name parts matching the request, a work email on the exact domain and an affirmative provider check. Confidence is the provider's estimate. A missing name or ambiguous address stays blank. |
+| Verify an address | `sales_email`, `verify` | Supply the known work email. Only agreeing positive status and validity fields support a positive verdict. An invalid, unknown or catch-all response cannot establish a usable address. This check alone cannot create a person. |
+
+Use `limit` on each source operation, beginning with the smallest useful sample. For a company search, `employeesMin` and `employeesMax` describe the requested range. Only a subset of returned facts is retained. A website route, company name or job title can change. Reconfirm the person and employer before using the evidence.
+
+A workspace administrator can add a reviewed company or person during the six-hour review window when encrypted review is enabled. The browser submits a receipt-bound position and a confirmation. The server reads the sealed evidence and rechecks workspace, suppression and existing CRM records. A retry returns the existing ID while the identity is still current. Removing a company or person does not let a retry resurrect it. An import never overwrites a record, enrolls a contact, proves consent or starts a sequence.
+
 ## Let an agent research one person
 
 Use the `scalar-prospect` skill. Discover `scalar_sales_budget` and `scalar_sales_prospects` through Admetos. Direct Scalar MCP uses the same names without the `scalar_` prefix. Read the allowance once per batch. Submit only after the workspace is known and the maximum cost is authorized.

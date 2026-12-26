@@ -2,7 +2,7 @@
 // the Next instance the harness just launched. The synthetic session arrives
 // over a private pipe, never through process arguments, logs or a cookie file.
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync,writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 
@@ -101,6 +101,22 @@ try {
   await page.goto(origin + "/sales?view=research", { waitUntil: "domcontentloaded" });
   await button("Enrich person").first().waitFor();
   const picker = page.getByRole("button", { name: /Switch workspace, current workspace/ });
+  const displayProof={};
+  function addProof(id,value){
+    displayProof[id]=value;
+  }
+  async function budgetRead(){
+    const values=await page.locator("dl").filter({hasText:"Workspace remaining"}).locator("dd").allTextContents();
+    assert.equal(values.length,5);
+    return values.map(value=>{
+      assert.match(value,/^\$\d+\.\d{2,6}$/);
+      const [whole,fraction]=value.slice(1).split(".");
+      return Number(whole)*1000000+Number(fraction.padEnd(6,"0"));
+    });
+  }
+  const before=await budgetRead();
+  assert.deepEqual(before,[2300,0,1200,500,2000]);
+  addProof("before",before);
   await capture("Research");
   await page.setViewportSize({ width: 880, height: 760 });
   await picker.click();
@@ -110,6 +126,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 860 });
   await button("Enrich person").first().click();
   await button("Review matches").click();
+  addProof("review",await page.getByRole("heading",{name:"Previous lookup"}).innerText());
   await text("alex@acme.test").first().waitFor();
   await page.getByRole("link", { name: "View contact" }).waitFor();
   assert.equal(await button("Add to People").count(), 0);
@@ -126,7 +143,7 @@ try {
   await capture("Research-limits");
   await button("Save limits").click();
   await page.getByText("Research limits saved.", { exact: false }).first().waitFor();
-  await text("$0.0064").first().waitFor();
+  await text("$0.0057").first().waitFor();
   stage = "lookup";
   await page.getByRole("combobox", { name: "Task" }).selectOption("enrich");
   await field("name").fill("Jules Green");
@@ -167,6 +184,78 @@ try {
   await page.locator("html.dark").waitFor();
   await page.mouse.move(1, 1);
   await capture("Research-dark");
+  const chooseLookup = async (value) =>
+    page.getByRole("combobox", { name: "Task", exact: true }).selectOption(value);
+  const authorize = async () => {
+    await field("ceiling").fill("0.001");
+    await button("Authorize lookup").click();
+  };
+  stage = "company filters";
+  await chooseLookup("accounts");
+  await field("industry").fill("Robotics");
+  await field("country").fill("us");
+  await button("More company filters").click();
+  await field("min").fill("100");
+  await field("max").fill("80");
+  await button("Authorize lookup").click();
+  await text("The minimum headcount exceeds the maximum.").waitFor();
+  await field("min").fill("50");
+  await field("max").fill("200");
+  const limit = page.getByRole("spinbutton", { name: "Result limit" });
+  await limit.fill("3");
+  await field("country").focus();
+  await capture("Companies-filters");
+  await authorize();
+  await button("Check domain").waitFor();
+  assert.equal(await button("Add to Companies").count(), 0);
+  addProof("search",await button("Check domain").innerText());
+  await capture("Companies-search");
+  await button("Check domain").click();
+  assert.equal(await field("domain").inputValue(), "acme.test");
+  await authorize();
+  addProof("company",await button("Add to Companies").innerText());
+  await button("Add to Companies").click();
+  await capture("Companies-confirm");
+  await button("Confirm and save").click();
+  const linkCompany = page.getByRole("link", { name: "View company", exact: true });
+  await linkCompany.waitFor();
+  assert.ok((await linkCompany.getAttribute("href")).startsWith("/crm/entity/"));
+  await page.setViewportSize({ width: 360, height: 760 });
+  await linkCompany.scrollIntoViewIfNeeded();
+  await capture("Companies-mobile");
+  await button("Find people").click();
+  assert.equal(await field("domain").inputValue(), "acme.test");
+  await field("title").fill("Director");
+  await authorize();
+  await page.getByRole("link", { name: "View contact" }).first().waitFor();
+  assert.equal(await page.getByRole("link", { name: "View contact" }).count(), 2);
+  await capture("People-mobile");
+  await chooseLookup("find");
+  await field("domain").fill("acme.test");
+  await field("name").fill("Jordan Green");
+  await authorize();
+  await button("Add to People").waitFor();
+  addProof("accepted",await button("Add to People").innerText());
+  await capture("Email-find");
+  await page
+    .locator("#match-header")
+    .locator("../..")
+    .getByRole("button", { name: "Verify address", exact: true })
+    .click();
+  assert.equal(await field("email").inputValue(), "jordan@acme.test");
+  await authorize();
+  await text("Accepts mail").waitFor();
+  assert.equal(await button("Add to People").count(), 0);
+  addProof("verdict",await text("Accepts mail").innerText());
+  await text("$0.00546").first().waitFor();
+  const totalsAfter=await budgetRead();
+  assert.deepEqual(totalsAfter,[5460,0,2540,500,2000]);
+  addProof("after",totalsAfter);
+  if(directory)writeFileSync(join(directory,"display-proof.json"),JSON.stringify(displayProof));
+  await capture("Email-verdict");
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.locator("#treg-lookup").scrollIntoViewIfNeeded();
+  await capture("Email-desktop");
   await button("Toggle theme").click();
   await page.locator("html:not(.dark)").waitFor();
   await page.goto(origin + "/sales", { waitUntil: "domcontentloaded" });

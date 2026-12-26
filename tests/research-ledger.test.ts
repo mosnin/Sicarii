@@ -1,6 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
+import { saveCompany } from "@/lib/sales/research-company";
+import { workEmails } from "@/lib/sales/work-email";
 import { agentPeople } from "@/lib/sales/research-agent";
 import { checkResearchTarget } from "@/lib/sales/research-access";
 import { candidates } from "@/lib/sales/candidates";
@@ -127,7 +129,127 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("research against disp
     await prisma.fieldProvenance.deleteMany({
       where: { recordType: "contact", recordId: { in: saved.map((c) => c.id) } },
     });
+    const entities = await prisma.entity.findMany({ where: { userId }, select: { id: true } });
+    await prisma.fieldProvenance.deleteMany({
+      where: { recordType: "entity", recordId: { in: entities.map((e) => e.id) } },
+    });
     await prisma.user.delete({ where: { id: userId } });
+  });
+  const account = {
+    name: "Acme",
+    domain: "acme.test",
+    country: "US",
+    employees: "10-20",
+    industry: "Robotics",
+  };
+  const bill = async (
+    tool: string,
+    args: Record<string, unknown>,
+    output: unknown,
+    costMicros = 740,
+    key = unique(),
+  ) => {
+    const request = { ...req, body: { tool, arguments: args, maxCostMicros: 1000 } };
+    const response = {
+      result: { tool, output: { output, raw: { token: "raw is excluded" } } },
+      receipt: { id: ref(), costMicros },
+    };
+    const value = await paid(key, async () => ({ ok: true, value: response }), request);
+    return {
+      value,
+      key,
+      id: value.operationId,
+      approve: { id: value.operationId, position: 0 as const, confirmed: true as const },
+    };
+  };
+  const confirmAccount = () => bill("treg.companies.enrich", { domain: account.domain }, account);
+  it("keeps company discovery separate from an authorized exact-domain import", async () => {
+    const source = await bill(
+      "treg.companies.search",
+      { industry: "Robotics", limit: 3 },
+      { companies: [account] },
+      0,
+    );
+    const original = await review(admin(), source.id);
+    expect("companies" in original && original.companies).toEqual([account]);
+    await expect(saveCompany(admin(), source.approve)).rejects.toMatchObject({ status: 409 });
+    const proof = await confirmAccount();
+    await expect(saveCompany(machine(), proof.approve)).rejects.toMatchObject({ status: 403 });
+    await expect(accept(admin(), proof.approve)).rejects.toMatchObject({ status: 409 });
+    const results = await Promise.all(Array.from({ length: 12 }, () => saveCompany(admin(), proof.approve)));
+    expect(new Set(results.map((r) => r.entityId)).size).toBe(1);
+    expect(results.filter((r) => !r.replayed)).toHaveLength(1);
+    const entityId = results[0].entityId;
+    expect(await prisma.entity.count({ where: { userId } })).toBe(1);
+    expect(await prisma.contact.count({ where: { userId } })).toBe(0);
+    expect(await prisma.fieldProvenance.count({ where: { recordId: entityId, source: "treg" } })).toBe(6);
+    expect(await prisma.activity.count({ where: { userId, entityId, kind: "note" } })).toBe(1);
+    expect((await review(admin(), proof.id)).imports).toEqual([{ position: 0, entityId }]);
+    expect((await history(admin(), { state: "matches" })).items[0]._count.accounts).toBe(1);
+    const again = await confirmAccount();
+    await expect(saveCompany(admin(), again.approve)).rejects.toMatchObject({ status: 409 });
+    expect((await review(admin(), again.id)).imports).toEqual([{ position: 0, entityId }]);
+    await prisma.entity.delete({ where: { id: entityId } });
+    await prisma.fieldProvenance.deleteMany({ where: { recordId: entityId } });
+    await expect(saveCompany(admin(), proof.approve)).rejects.toMatchObject({ status: 409 });
+    expect(await prisma.entity.count({ where: { userId } })).toBe(0);
+  });
+  it("detects a conflicting legacy website and rechecks domain suppression before approval", async () => {
+    const proof = await confirmAccount();
+    const other = await prisma.entity.create({
+      data: { userId, name: "A different company", website: "https://www.acme.test/about" },
+    });
+    await expect(saveCompany(admin(), proof.approve)).rejects.toMatchObject({ status: 409 });
+    expect((await review(admin(), proof.id)).unavailable).toMatchObject([{ position: 0 }]);
+    await prisma.entity.delete({ where: { id: other.id } });
+    await prisma.suppression.create({
+      data: { userId, kind: "DOMAIN", value: "acme.test", reason: "manual" },
+    });
+    expect(JSON.stringify(await review(admin(), proof.id))).not.toContain("acme.test");
+    await expect(saveCompany(admin(), proof.approve)).rejects.toMatchObject({ status: 409 });
+    expect(await prisma.entity.count({ where: { userId } })).toBe(0);
+  });
+  it("returns an independently billed work address and verdict, never imports from a verdict", async () => {
+    const tool = "treg.people.email.find";
+    const args = { domain: "acme.test", full_name: "Alex Green" };
+    const proof = await bill(
+      tool,
+      args,
+      { email: match.work_email, verified: true, confidence: 0.97, first_name: "Alex", last_name: "Green" },
+      940,
+    );
+    const replay = await bill(tool, args, { email: "other@acme.test", verified: true }, 940, proof.key);
+    const q = { mode: "find" as const, domain: args.domain, fullName: args.full_name, maxCostMicros: 1000 };
+    expect(replay.value.replayed).toBe(true);
+    expect(JSON.stringify(replay.value)).not.toContain("raw is excluded");
+    expect(workEmails(replay.value, q).people).toEqual(workEmails(proof.value, q).people);
+    expect(await review(admin(), proof.id)).toMatchObject({
+      people: [{ name: args.full_name, email: match.work_email }],
+      confidence: 0.97,
+    });
+    const check = await bill(
+      "treg.people.email.verify",
+      { email: match.work_email },
+      { valid: true, status: "accept_all" },
+      700,
+    );
+    expect(await review(admin(), check.id)).toMatchObject({
+      verification: { email: match.work_email, status: "catch_all" },
+      people: [],
+    });
+    await expect(accept(admin(), check.approve)).rejects.toMatchObject({ status: 409 });
+    expect(await researchSummary(admin(), true)).toMatchObject({ spent: 1640 });
+    const created = await accept(admin(), proof.approve);
+    await prisma.contact.update({ where: { id: created.contactId }, data: { name: "Another Name" } });
+    await expect(accept(admin(), proof.approve)).rejects.toMatchObject({ status: 409 });
+    await prisma.suppression.create({
+      data: { userId, kind: "EMAIL", value: match.work_email, reason: "manual" },
+    });
+    expect(JSON.stringify(await review(admin(), proof.id))).not.toContain(match.work_email);
+    await expect(review(admin(), check.id)).rejects.toMatchObject({ status: 409 });
+    await expect(checkResearchTarget(admin(), undefined, match.work_email)).rejects.toMatchObject({
+      status: 409,
+    });
   });
   it("rechecks the exact actor and suppression at display time, even on replay", async () => {
     const actor = machine();
@@ -184,7 +306,7 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("research against disp
     const reopened = await review(admin(), first.operationId!);
     expect(first.people[0].email).toEqual(match.work_email);
     expect(repeat.people).toEqual(first.people);
-    expect(reopened.people).toEqual(first.people);
+    expect("people" in reopened && reopened.people).toEqual(first.people);
     expect(call).toHaveBeenCalledTimes(1);
     expect(await accept(admin(), { id: first.operationId!, position: 0, confirmed: true })).toHaveProperty(
       "contactId",
@@ -283,7 +405,7 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("research against disp
     expect(JSON.stringify(repeat)).not.toContain("must never");
     expect(readMatches({ ...row, id: randomUUID() })).toBeNull();
     const proof = await review(admin(), row.id);
-    expect(proof.people).toEqual([
+    expect("people" in proof && proof.people).toEqual([
       { name: "Alex Green", domain: "acme.test", title: "Editor", email: "alex@acme.test" },
     ]);
     expect(await prisma.contact.count({ where: { userId } })).toBe(0);

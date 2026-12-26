@@ -714,6 +714,12 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "sales_accounts": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
     "sales_budget": {
       "destructiveHint": false,
       "idempotentHint": true,
@@ -724,6 +730,12 @@
       "destructiveHint": false,
       "idempotentHint": false,
       "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "sales_email": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
       "readOnlyHint": false
     },
     "sales_enqueue": {
@@ -953,8 +965,8 @@
     "transport": "streamable-http"
   },
   "instructions": {
-    "length": 1392,
-    "sha256": "396c3c7a4a8387ae0e0e13848e5e64bbf5fbc8588fa68c36629f6d1589a779f7"
+    "length": 1478,
+    "sha256": "ce8ca0c97abccddfdefa97fbd4eed312ac584136696751a82b68635d9a42939f"
   },
   "kind": "server-snapshot",
   "prompts": [],
@@ -3983,6 +3995,77 @@
       "name": "review_email"
     },
     {
+      "description": "Treg company research. Source by industry, technology, ISO country or domain. Enrich by exact domain only. Use approved maxCostMicros and a stable requestKey. Review only.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "country": {
+            "pattern": "^[a-zA-Z]{2}$",
+            "type": "string"
+          },
+          "domain": {
+            "maxLength": 253,
+            "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,24}$",
+            "type": "string"
+          },
+          "employeesMax": {
+            "maximum": 100000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "employeesMin": {
+            "maximum": 100000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "industry": {
+            "maxLength": 120,
+            "minLength": 2,
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxCostMicros": {
+            "exclusiveMinimum": 0,
+            "maximum": 250000,
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "enrich",
+              "source"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 2,
+            "type": "string"
+          },
+          "requestKey": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$",
+            "type": "string"
+          },
+          "technology": {
+            "maxLength": 120,
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "required": [
+          "maxCostMicros",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "name": "sales_accounts"
+    },
+    {
       "description": "Check shared agent research headroom and per-call cap in micro-USD. Admetos enforces the wallet separately.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -4034,6 +4117,54 @@
         "type": "object"
       },
       "name": "sales_claim"
+    },
+    {
+      "description": "Treg work email. Find with fullName and company domain or verify a known email. Use approved maxCostMicros and a stable requestKey per call. No outreach permission.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "domain": {
+            "maxLength": 253,
+            "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,24}$",
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "maxLength": 254,
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "type": "string"
+          },
+          "fullName": {
+            "maxLength": 120,
+            "minLength": 3,
+            "type": "string"
+          },
+          "maxCostMicros": {
+            "exclusiveMinimum": 0,
+            "maximum": 250000,
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "find",
+              "verify"
+            ],
+            "type": "string"
+          },
+          "requestKey": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "maxCostMicros",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "name": "sales_email"
     },
     {
       "description": "Queue 1 to 100 stable keys. Optional dependsOn lists prerequisite keys. Estimates are in seconds. No execution.",
