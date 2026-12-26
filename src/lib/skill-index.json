@@ -23,6 +23,8 @@
       "sales_project",
       "sales_enqueue",
       "sales_plan",
+      "sales_budget",
+      "sales_run_research",
       "sales_claim",
       "sales_task",
       "sales_renew",

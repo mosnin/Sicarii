@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useSalesRead } from "@/components/dashboard/use-sales-read";
 import { useSearchParams } from "next/navigation";
 import { Lookup, type Prepare, type ResearchSeed } from "./research-lookup";
 import { CompanyRows, DeliveryCheck, ContactApproval } from "./research-results";
@@ -641,6 +642,46 @@ function History({
   );
 }
 
+function RequestedReview({
+  id,
+  act,
+  prepare,
+  close,
+}: {
+  id: string;
+  act: Act;
+  prepare: Prepare;
+  close: () => void;
+}) {
+  const { row, problem, refresh } = useSalesRead<Reply>(
+    new URLSearchParams({ view: "matches", id }).toString(),
+    id,
+  );
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (row || problem) panel.current?.focus();
+  }, [row, problem]);
+  return (
+    <div ref={panel} tabIndex={-1} className={ui.focus}>
+      {row ? (
+        <Matches key={id} data={row} act={act} prepare={prepare} close={close} />
+      ) : problem ? (
+        <div className={ui.actions}>
+          <p role="alert">{problem}</p>
+          <Button variant="outline" size="sm" onClick={refresh}>
+            Retry review
+          </Button>
+          <Button variant="outline" size="sm" onClick={close}>
+            Close
+          </Button>
+        </div>
+      ) : (
+        <p role="status">Loading reviewed evidence...</p>
+      )}
+    </div>
+  );
+}
+
 export function ResearchControls({
   admin,
   balance,
@@ -659,8 +700,11 @@ export function ResearchControls({
   const params = useSearchParams();
   const [limits, edit] = useState(params.get("edit") === "limits");
   const [result, display] = useState<Reply>();
+  const requested = params.get("request");
+  const [closed, dismiss] = useState<string | null>(null);
   const [seed, draft] = useState<ResearchSeed & { revision: number }>({ task: "source", revision: 0 });
   const prepare: Prepare = (input) => {
+    dismiss(requested);
     draft((previous) => ({ ...input, revision: previous.revision + 1 }));
     display(undefined);
     requestAnimationFrame(() => {
@@ -675,6 +719,7 @@ export function ResearchControls({
   };
   const review = useRef<HTMLDivElement>(null);
   function show(data: Reply) {
+    dismiss(requested);
     display(data);
     requestAnimationFrame(() => review.current?.focus());
   }
@@ -732,6 +777,15 @@ export function ResearchControls({
         remaining={balance.remaining}
         onResult={show}
       />
+      {requested && requested !== closed && !result && (
+        <RequestedReview
+          key={requested}
+          id={requested}
+          act={act}
+          prepare={prepare}
+          close={() => dismiss(requested)}
+        />
+      )}
       <div ref={review} tabIndex={-1} className={ui.focus}>
         {result && (
           <Matches

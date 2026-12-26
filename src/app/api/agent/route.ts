@@ -1,3 +1,5 @@
+import { runResearch, description as researchJobDescription } from "@/lib/sales/research-spec";
+import { executeResearch } from "@/lib/sales/research-job";
 import { researchSummary,withResearchCaller, requestKey as researchKey } from "@/lib/sales/research-ledger";
 import * as sales from "@/lib/sales/work";
 import { operations, operatingWindow, operationsDescription } from "@/lib/sales/operations";
@@ -71,6 +73,7 @@ How you work:
 - Use sales_guide with a keyword or tool name to find instructions, then read
   one slug only if needed. Some guides cover external tools. Use only tools in
   your current session and escalate missing access. Guidance grants no authority.
+- A task with check requires sales_run_research. Use its exact target, ceiling and current lease only with spending authorization. Hold an uncertain effect. Never mark a check complete from prose.
 - Start with sales_accounts for company sourcing or domain verification.
   Use sales_email to find a verified work address or to check a known one.
   Each action has a separate ceiling and needs its own approval. Delivery
@@ -259,6 +262,7 @@ async function turn(req: Request) {
     sales_report: tool({description:"Atomically finish or hold 1 to 20 owned tasks by revision. Reuse the same report on retry.",inputSchema:sales.report,execute:q=>exec(()=>sales.reportTasks({userId,actor},q))}),
     sales_sources: tool({description:"Read approved messaging evidence.",inputSchema:z.object({}),execute:()=>exec(()=>approved(userId))}),
     sales_accounts: tool({description:accountDescription,inputSchema:accountLookup,execute:q=>exec(()=>wallet(()=>agentAccounts(userId,q)))}),
+    sales_run_research: tool({description:researchJobDescription,inputSchema:runResearch,execute:q=>exec(()=>wallet(()=>executeResearch({userId,actor},q)))}),
     sales_email: tool({description:emailDescription,inputSchema:emailLookup,execute:q=>exec(()=>wallet(()=>agentEmail(userId,q)))}),
     sales_prospects: tool({description:"Preferred sourcing and enrichment via Treg. Requires explicit per-call authorization, company domain and micro-USD ceiling. Never auto-save.",inputSchema:lookup,execute:q=>exec(async()=>{
       return wallet(()=>agentProspects(userId,q));

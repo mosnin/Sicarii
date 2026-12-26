@@ -6,7 +6,7 @@ import { OpError } from "@/lib/op-error";
 import type { Prisma, SalesTask } from "@/generated/prisma/client";
 
 import { key, insertTasks, batch } from "./work-intake";
-import { allocate, claim, compact, databaseNow } from "./work-dispatch";
+import { allocate, claim, brief, compact, databaseNow } from "./work-dispatch";
 import { recordTasks, renewLease, finish, report, renew } from "./work-report";
 import { fields } from "./work-read";
 export { readWork, query, inspect, detail, plan, capacity, humanPlan } from "./work-read";
@@ -60,7 +60,16 @@ async function locked<T>(
   c: Caller,
   projectId: string,
   tool: "sales_enqueue" | "sales_claim" | "sales_report" | "sales_finish" | "sales_renew" | "admin",
-  fn: (tx: Tx, p: { slots: number; paused: boolean; revision: number; expiresAt: Date | null }) => Promise<T>,
+  fn: (
+    tx: Tx,
+    p: {
+      slots: number;
+      paused: boolean;
+      revision: number;
+      expiresAt: Date | null;
+      canClaimResearch: boolean;
+    },
+  ) => Promise<T>,
   shouldNotify: (result: T) => boolean = () => true,
 ) {
   const key = JSON.stringify([c.userId, projectId]);
@@ -83,12 +92,12 @@ async function locked<T>(
           { slots: number; paused: boolean; revision: number }[]
         >`SELECT slots, paused,revision FROM scalar_sales_projects WHERE id=${projectId} AND "userId"=${c.userId} FOR UPDATE`;
         if (!p) throw new OpError("Project not found.", 404);
-        const { binding, key } = await workAccess(tx, c, {
+        const { binding, key, canClaimResearch } = await workAccess(tx, c, {
           projectId,
           ...(tool === "admin" ? {} : { tool }),
         });
         if (tool === "admin" && binding) await workAccess(tx, c, { admin: true });
-        const output = await fn(tx, { ...p, expiresAt: key?.expiresAt ?? null });
+        const output = await fn(tx, { ...p, expiresAt: key?.expiresAt ?? null, canClaimResearch });
         if (process.env.SCALAR_LIVE_POSTGRES_URL && shouldNotify(output))
           await tx.$executeRaw`SELECT pg_notify('scalar_sales_changed',${audience(c.userId)})`;
         return output;
@@ -128,7 +137,7 @@ async function move(
     },
     select: compact,
   });
-  return row;
+  return brief(row);
 }
 
 export function claimTasks(c: Caller, input: z.infer<typeof claim>) {
@@ -138,7 +147,7 @@ export function claimTasks(c: Caller, input: z.infer<typeof claim>) {
     "sales_claim",
     async (tx, p) => {
       if (p.paused) throw new OpError("Project paused.", 409);
-      return allocate(tx, c.actor, p.slots, input, p.expiresAt);
+      return allocate(tx, c.actor, p.slots, input, p.expiresAt, p.canClaimResearch);
     },
     (v) => !v.replayed && (v.expired > 0 || v.tasks.length > 0),
   );
@@ -169,7 +178,7 @@ export function finishTask(c: Caller, input: z.infer<typeof finish>) {
     "sales_finish",
     async (tx) => {
       const r = await recordTasks(tx, c.actor, { projectId, results: [result] });
-      return { ...r.tasks[0], unlocked: r.unlocked, replayed: r.replayed > 0 };
+      return { ...brief(r.tasks[0]), unlocked: r.unlocked, replayed: r.replayed > 0 };
     },
     (v) => !v.replayed,
   );
@@ -204,6 +213,19 @@ export function returnTask(c: Caller, input: z.infer<typeof release>) {
         )
       )
         throw new OpError("Only a reconciled hold or expired lease can return to the queue.", 409);
+      if (t.check != null) {
+        if (!input.evidence)
+          throw new OpError("Record how the research hold was checked before requeue.", 409);
+        const prior = await tx.salesResearchRequest.findFirst({
+          where: { workTaskId: t.id, state: { not: "released" } },
+          select: { id: true },
+        });
+        if (prior)
+          throw new OpError(
+            "This task has a research receipt or pending charge. Review the receipt. No repeat lookup was authorized.",
+            409,
+          );
+      }
       return move(
         tx,
         c,

@@ -11,12 +11,14 @@ export const claim = z.object({
   requestKey: key.optional(),
   kind: z.enum(kinds).optional(),
   taskId: z.string().uuid().optional(),
+  checks: z.enum(["only", "skip"]).optional(),
 });
 export const compact = {
   id: true,
   requestKey: true,
   title: true,
   kind: true,
+  check: true,
   state: true,
   revision: true,
   leaseUntil: true,
@@ -26,6 +28,8 @@ export const compact = {
   dueAt: true,
 } as const;
 type Assignment = Prisma.SalesTaskGetPayload<{ select: typeof compact }>;
+export const brief = <T extends { check: unknown }>(t: T) =>
+  t.check == null ? { ...t, check: undefined } : t;
 export const expiredReason = "Lease expired. Reconcile effects before returning to the queue.";
 const digest = (v: string) => createHash("sha256").update(v).digest("hex");
 export async function databaseNow(tx: Tx) {
@@ -39,14 +43,21 @@ export async function allocate(
   tx: Tx,
   actor: string,
   slots: number,
-  { projectId, count, kind, taskId, requestKey }: z.infer<typeof claim>,
+  { projectId, count, kind, taskId, requestKey, checks }: z.infer<typeof claim>,
   expiresAt: Date | null = null,
+  canClaimResearch = false,
 ) {
   const identity = requestKey
     ? { projectId, actorHash: digest(actor), requestHash: digest(requestKey) }
     : null;
   if (taskId && count !== 1) throw new OpError("Choose one task per targeted claim.");
-  const signature = digest(JSON.stringify([count, kind ?? null, taskId ?? null]));
+  const manual = checks !== "only";
+  const verified = canClaimResearch && checks !== "skip";
+  // The default signature is durable across upgrades. Changes to authority
+  // may shrink a replay but cannot change the initial list or lease new work.
+  const signature = digest(
+    JSON.stringify([count, kind ?? null, taskId ?? null, ...(checks ? [checks] : [])]),
+  );
   if (identity) {
     const replay = await tx.salesDispatch.findUnique({
       where: { projectId_actorHash_requestHash: identity },
@@ -67,9 +78,16 @@ export async function allocate(
       // A replay can only recover unchanged, live leases. It can never
       // acquire replacement work or return a task that changed hands.
       const tasks = replay.taskIds.flatMap((id, i) =>
-        active.filter((t) => t.id === id && t.revision === replay.revisions[i]),
+        active.filter(
+          (t) => t.id === id && t.revision === replay.revisions[i] && (t.check == null ? manual : verified),
+        ),
       );
-      return { tasks, replayed: true, expired: replay.expired, stale: replay.taskIds.length - tasks.length };
+      return {
+        tasks: tasks.map(brief),
+        replayed: true,
+        expired: replay.expired,
+        stale: replay.taskIds.length - tasks.length,
+      };
     }
   }
   const now = await databaseNow(tx);
@@ -92,7 +110,8 @@ export async function allocate(
       SELECT id,ordinal FROM scalar_sales_tasks
       WHERE "projectId"=${projectId} AND state='ready'
         AND (${kind ?? null}::text IS NULL OR kind=${kind ?? null}::text)
-      AND (${taskId ?? null}::text IS NULL OR id=${taskId ?? null}::text)
+        AND (${taskId ?? null}::text IS NULL OR id=${taskId ?? null}::text)
+        AND ((${manual}::boolean AND "check" IS NULL) OR (${verified}::boolean AND "check" IS NOT NULL))
       ORDER BY ordinal,id LIMIT ${room}
     ), leased AS (
       UPDATE scalar_sales_tasks t SET state='leased',owner=${actor},"leaseUntil"=${until},"leaseStartedAt"=${now},
@@ -103,7 +122,7 @@ export async function allocate(
       INSERT INTO scalar_sales_receipts (id,"taskId",revision,state,actor)
       SELECT gen_random_uuid()::text,id,revision,'leased',${actor} FROM leased
     )
-    SELECT id,"requestKey",title,kind,state,revision,"leaseUntil",attempts,result,"estimateSeconds","dueAt"
+    SELECT id,"requestKey",title,kind,"check",state,revision,"leaseUntil",attempts,result,"estimateSeconds","dueAt"
     FROM leased ORDER BY ordinal,id`
     : [];
   if (identity)
@@ -116,5 +135,5 @@ export async function allocate(
         expired,
       },
     });
-  return { tasks, expired, stale: 0, replayed: false };
+  return { tasks: tasks.map(brief), expired, stale: 0, replayed: false };
 }

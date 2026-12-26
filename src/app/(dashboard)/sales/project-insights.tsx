@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { ResearchStep, type Evidence } from "./project-research";
 import { useSalesRead } from "@/components/dashboard/use-sales-read";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,6 +46,7 @@ type History = {
   evidence: string | null;
 };
 type View = {
+  research?: Evidence;
   task: Task;
   prerequisites: Task[];
   dependents: Task[];
@@ -338,7 +340,9 @@ function TaskRecord({ id, project, version, busy, problem, show, admin, act, att
     const response = await act(name, params, message);
     if (response) {
       const ok = name !== "claim" || response.tasks?.length;
-      tell(ok ? message : "No slots or task no longer available. Refresh before retrying.");
+      tell(
+        ok ? (response.summary ?? message) : "No slots or task no longer available. Refresh before retrying.",
+      );
       open(false);
       request.current = "";
       jump([]);
@@ -436,10 +440,23 @@ function TaskRecord({ id, project, version, busy, problem, show, admin, act, att
             </dl>
             {t.result && <p className={ui.outcome}>{t.result}</p>}
             {problem && <p role="alert">{problem}</p>}
-            <p role="status">{feedback}</p>
+            <p role="status">{feedback !== t.result ? feedback : ""}</p>
             <fieldset className={ui.operations} disabled={busy}>
+              {t.check && (
+                <ResearchStep
+                  key={t.revision}
+                  task={{ ...t, check: t.check }}
+                  admin={admin}
+                  projectId={projectId}
+                  paused={project.paused}
+                  evidence={r.research}
+                  now={now}
+                  perform={perform}
+                  remaining={remaining}
+                />
+              )}
               <div className={ui.inline}>
-                {t.state === "ready" && (
+                {t.state === "ready" && (!t.check || admin) && (
                   <Button
                     size="sm"
                     disabled={project.paused}
@@ -459,6 +476,7 @@ function TaskRecord({ id, project, version, busy, problem, show, admin, act, att
                   t.state === "leased" &&
                   remaining > 0 &&
                   remaining <= 300000 &&
+                  r.research?.revision !== t.revision &&
                   !project.paused && (
                     <Button
                       variant="outline"
@@ -471,13 +489,13 @@ function TaskRecord({ id, project, version, busy, problem, show, admin, act, att
                 <Button size="sm" variant="outline" onClick={() => attach(t)}>
                   Add dependent tasks
                 </Button>
-                {admin && t.state === "held" && (
+                {admin && t.state === "held" && (!r.research || r.research.state === "released") && (
                   <Button size="sm" variant="outline" aria-expanded={inputs} onClick={() => open(!inputs)}>
                     {inputs ? "Cancel" : "Requeue"}
                   </Button>
                 )}
               </div>
-              {admin && t.state === "held" && inputs && (
+              {admin && t.state === "held" && inputs && (!r.research || r.research.state === "released") && (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -515,27 +533,33 @@ function TaskRecord({ id, project, version, busy, problem, show, admin, act, att
                     const f = new FormData(e.currentTarget);
                     void perform(
                       "finish",
-                      { ...actions, state: f.get("state"), result: String(f.get("result") ?? "").trim() },
+                      {
+                        ...actions,
+                        state: t.check ? "held" : f.get("state"),
+                        result: String(f.get("result") ?? "").trim(),
+                      },
                       "Result recorded.",
                     );
                   }}
                 >
                   <label>
-                    Evidence or blocker
+                    {t.check ? "Reason for review" : "Evidence or blocker"}
                     <Input
                       name="result"
                       required
                       maxLength={600}
-                      placeholder="A brief finding or receipt ID"
+                      placeholder={t.check ? "What needs checking?" : "A brief finding or receipt ID"}
                     />
                   </label>
                   <div className={ui.inline}>
-                    <select aria-label="Result state" name="state">
-                      <option value="done">Done</option>
-                      <option value="held">Needs review</option>
-                    </select>
-                    <Button size="sm" type="submit">
-                      Save result
+                    {!t.check && (
+                      <select aria-label="Result state" name="state">
+                        <option value="done">Done</option>
+                        <option value="held">Needs review</option>
+                      </select>
+                    )}
+                    <Button size="sm" type="submit" variant={t.check ? "outline" : "default"}>
+                      {t.check ? "Hold for review" : "Save result"}
                     </Button>
                   </div>
                 </form>
@@ -556,9 +580,15 @@ function TaskRecord({ id, project, version, busy, problem, show, admin, act, att
                     <strong>
                       {h.action === "renew"
                         ? "Lease renewed"
-                        : h.action === "release"
-                          ? "Requeued"
-                          : labels[h.state]}
+                        : h.action === "run_research"
+                          ? h.state === "done"
+                            ? "Research verified"
+                            : "Research held"
+                          : h.action === "apply_research"
+                            ? "Receipt applied"
+                            : h.action === "release"
+                              ? "Requeued"
+                              : labels[h.state]}
                     </strong>
                     <span>{dateTime(h.createdAt)}</span>
                   </div>

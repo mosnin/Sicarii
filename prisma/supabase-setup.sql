@@ -1341,6 +1341,7 @@ CREATE TABLE IF NOT EXISTS "scalar_sales_tasks" (
     "ordinal" INTEGER NOT NULL DEFAULT 0,
     "leaseStartedAt" TIMESTAMP(3),
     "estimateSeconds" INTEGER,
+    "check" JSONB,
     "dueAt" TIMESTAMP(3),
 
     CONSTRAINT "scalar_sales_tasks_pkey" PRIMARY KEY ("id")
@@ -1468,6 +1469,8 @@ CREATE TABLE IF NOT EXISTS "scalar_research_requests" (
     "receiptId" TEXT,
     "remoteTaskId" TEXT,
     "startReceiptId" TEXT,
+    "workTaskId" TEXT,
+    "workRevision" INTEGER,
     "pollAfter" TIMESTAMP(3),
     "polls" INTEGER NOT NULL DEFAULT 0,
     "reason" TEXT,
@@ -1982,6 +1985,7 @@ ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(
 ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "ordinal" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "leaseStartedAt" TIMESTAMP(3);
 ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "estimateSeconds" INTEGER;
+ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "check" JSONB;
 ALTER TABLE "scalar_sales_tasks" ADD COLUMN IF NOT EXISTS "dueAt" TIMESTAMP(3);
 ALTER TABLE "scalar_sales_dispatches" ADD COLUMN IF NOT EXISTS "taskIds" TEXT[];
 ALTER TABLE "scalar_sales_dispatches" ADD COLUMN IF NOT EXISTS "revisions" INTEGER[];
@@ -2013,6 +2017,8 @@ ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "costMicros" INT
 ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "receiptId" TEXT;
 ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "remoteTaskId" TEXT;
 ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "startReceiptId" TEXT;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "workTaskId" TEXT;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "workRevision" INTEGER;
 ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "pollAfter" TIMESTAMP(3);
 ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "polls" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "reason" TEXT;
@@ -2535,6 +2541,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_requests_userId_remoteTaskId_
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_requests_userId_startReceiptId_key" ON "scalar_research_requests"("userId", "startReceiptId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_requests_workTaskId_workRevision_key" ON "scalar_research_requests"("workTaskId", "workRevision");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_research_decisions_userId_createdAt_idx" ON "scalar_research_decisions"("userId", "createdAt");

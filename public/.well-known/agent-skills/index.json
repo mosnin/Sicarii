@@ -13,7 +13,7 @@
       "description": "Plan dependencies, claim leased work and return evidence from one or many workers.",
       "type": "skill-md",
       "url": "./scalar-fleet/SKILL.md",
-      "digest": "sha256:edf47ab374733c756f6a101ea30f479a209466724d221fd2ed9d2ce7583b32f0"
+      "digest": "sha256:9c8c38b19445ad1f04502043f89b7306e1f26adb1bf5d78bc44d5abecba72a1b"
     },
     {
       "name": "scalar-controls",

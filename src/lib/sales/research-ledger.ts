@@ -6,6 +6,8 @@ import { OpError } from "@/lib/op-error";
 import { prisma } from "@/lib/prisma";
 import { readSnapshot } from "./snapshot";
 import { authorizeWork } from "./authority";
+import { lockResearchProject, validateReservation } from "./research-lease";
+import type { ResearchJob } from "./research-spec";
 import { audience } from "./live";
 
 export const limits = z
@@ -37,7 +39,7 @@ export const requestKey = z
   .max(128)
   .regex(/^[A-Za-z0-9][A-Za-z0-9_.:/-]*$/);
 export const ticket = z.object({ id: z.string().uuid() });
-export type ResearchCaller = { userId: string; actor: string };
+export type ResearchCaller = { userId: string; actor: string; job?: ResearchJob };
 const current = new AsyncLocalStorage<ResearchCaller>();
 export function withResearchCaller<T>(caller: ResearchCaller, fn: () => T): T {
   return current.run(caller, fn);
@@ -236,10 +238,16 @@ export async function reserve(c: ResearchCaller, q: Reservation) {
   const delegated = !c.actor.startsWith("human:");
   return prisma.$transaction(
     async (tx) => {
+      if (c.job) await lockResearchProject(tx, c.userId, c.job.projectId);
       await lock(tx, c, q.orgId);
+      if (c.job) await validateReservation(tx, c, c.job, q);
       const from = dayStart();
       const keyHash = hash(
-        q.requestKey ? "key:" + q.requestKey : [from.toISOString(), actorHash, q.fingerprint].join("|"),
+        c.job
+          ? "project-research:" + c.job.taskId + ":" + c.job.revision
+          : q.requestKey
+            ? "key:" + q.requestKey
+            : [from.toISOString(), actorHash, q.fingerprint].join("|"),
       );
       const before = await tx.salesResearchRequest.findUnique({
         where: { userId_keyHash: { userId: c.userId, keyHash } },
@@ -277,6 +285,7 @@ export async function reserve(c: ResearchCaller, q: Reservation) {
           fingerprint: q.fingerprint,
           operation: q.operation,
           delegated,
+          ...(c.job ? { workTaskId: c.job.taskId, workRevision: c.job.revision } : {}),
           policyVersion: policy.revision,
           ceilingMicros: q.ceilingMicros,
           state: "reserved",

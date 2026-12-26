@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { runResearch } from "@/lib/sales/research-spec";
+import { executeResearch, recoverResearch, applyResearch } from "@/lib/sales/research-job";
 import { operations, operatingWindow } from "@/lib/sales/operations";
 import { observed } from "@/lib/admetos/observability";
 import { isResearchConfigured } from "@/lib/research-operations";
@@ -119,6 +121,8 @@ export function POST(req: Request) {
           "accounts",
           "addresses",
           "save_company",
+          "run_research",
+          "apply_research",
           "limits",
           "reconcile",
           "accept",
@@ -188,6 +192,10 @@ export function POST(req: Request) {
             await checkResearchTarget(c, input.domain, input.email);
             return review.annotate(c, await budget.withResearchCaller(c, () => addresses(userId, input)));
           }
+          case "run_research":
+            return executeResearch(c, parse(runResearch));
+          case "apply_research":
+            return applyResearch(c, parse(recoverResearch));
           case "save_company":
             return saveCompany(c, parse(acceptCompany));
           case "limits":

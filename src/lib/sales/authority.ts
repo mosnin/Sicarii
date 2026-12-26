@@ -10,7 +10,12 @@ type Caller = { userId: string; actor: string };
 // commit. Revocation takes the exclusive lock on this same mapping. An agent
 // already queued on a project must pass this check after it gets its turn.
 export async function authorizeWork(tx: Tx, c: Caller, admin = false) {
-  return (await workAccess(tx, c, { admin })).binding;
+  const access = await workAccess(tx, c, { admin });
+  // Paid tools of the in-app assistant require the operator's current
+  // admin role, even after an asynchronous provider call.
+  if (access.binding && c.actor.startsWith("internal:"))
+    await member(tx, c.userId, c.actor.slice("internal:".length), true);
+  return access.binding;
 }
 
 type Target = {
@@ -82,7 +87,7 @@ export async function workAccess(tx: Tx, c: Caller, { admin, tool, projectId }: 
       await member(tx, c.userId, principal);
     }
   }
-  if (!binding) return { binding, key };
+  if (!binding) return { binding, key, canClaimResearch: false };
   if (agent) {
     const blocked = await tx.admetosAgentBlock.findUnique({
       where: { workspaceId_agentId: { workspaceId: c.userId, agentId: agent } },
@@ -91,10 +96,14 @@ export async function workAccess(tx: Tx, c: Caller, { admin, tool, projectId }: 
     if (blocked) throw new OpError("Agent access withdrawn.", 403);
   }
   const person = /^(?:human|internal):(.+)$/.exec(c.actor)?.[1];
-  if (person) await member(tx, c.userId, person, admin);
+  const role = person ? await member(tx, c.userId, person, admin) : null;
   if (admin && !person) throw new OpError("Workspace admin required.", 403);
   if (!person && !c.actor.startsWith("mcp:")) throw new OpError("Unknown sales principal.", 403);
-  return { binding, key };
+  // An unbound workspace, member and project-only key cannot run
+  // paid tasks. Do not strand these tasks behind a lease they cannot use.
+  // Agent allowance and the live wallet still have to approve at execution.
+  const canClaimResearch = !key?.projectId && (!person || role === "admin");
+  return { binding, key, canClaimResearch };
 }
 
 async function member(tx: Tx, workspaceId: string, userId: string, admin = false) {
@@ -104,6 +113,7 @@ async function member(tx: Tx, workspaceId: string, userId: string, admin = false
   });
   if (!active) throw new OpError("Workspace membership ended.", 403);
   if (admin && active.role !== "admin") throw new OpError("Workspace admin required.", 403);
+  return active.role;
 }
 
 export async function lockMembership(tx: Tx, workspaceId: string) {

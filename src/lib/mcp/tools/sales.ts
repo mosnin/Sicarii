@@ -11,6 +11,8 @@ import { researchSummary } from "@/lib/sales/research-ledger";
 import { emailLookup, emailDescription } from "@/lib/sales/work-email";
 import { accountLookup, accountDescription } from "@/lib/sales/account-matches";
 import { agentProspects, agentAccounts, agentEmail } from "@/lib/sales/research-agent";
+import { runResearch, description as researchJobDescription } from "@/lib/sales/research-spec";
+import { executeResearch } from "@/lib/sales/research-job";
 import { lookup } from "@/lib/sales/treg";
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -36,21 +38,21 @@ export function registerSalesTools(server: McpServer) {
   );
   server.tool(
     "sales_enqueue",
-    "Queue 1 to 100 stable keys. Optional dependsOn lists prerequisite keys. Estimates are in seconds. No execution.",
+    "Queue 1 to 100 stable keys. Optional dependsOn lists prerequisite keys. A research check requires sales_run_research and separate spend authority. No execution.",
     work.batch.shape,
     WRITE,
     (q, e) => call(e, "sales_enqueue", (c) => work.addTasks(c, q), 30),
   );
   server.tool(
     "sales_claim",
-    "Lease up to 20 ready tasks for 15 minutes. Use a fresh requestKey per pull, reuse on retry. No send or spend authority.",
+    "Lease up to 20 ready tasks for 15 minutes. Use a fresh requestKey per pull, reuse on retry. Set checks to skip or only for Treg tasks. No send or spend authority.",
     work.claim.shape,
     WRITE,
     (q, e) => call(e, "sales_claim", (c) => work.claimTasks(c, q)),
   );
   server.tool(
     "sales_finish",
-    "Finish your lease with revision and compact evidence, or hold an uncertain effect for a person.",
+    "Finish your lease or hold an uncertain effect. For a task with check, use sales_run_research to finish.",
     work.finish.shape,
     WRITE,
     (q, e) => call(e, "sales_finish", (c) => work.finishTask(c, q), 300),
@@ -113,6 +115,9 @@ export function registerSalesTools(server: McpServer) {
   server.tool("sales_accounts", accountDescription, accountLookup.shape, EXTERNAL, (q, e) =>
     call(e, "sales_accounts", (c) => agentAccounts(c.userId, q), 10),
   );
+  server.tool("sales_run_research", researchJobDescription, runResearch.shape, EXTERNAL, (q, e) =>
+    call(e, "sales_run_research", (c) => executeResearch(c, q), 30),
+  );
   server.tool("sales_email", emailDescription, emailLookup.shape, EXTERNAL, (q, e) =>
     call(e, "sales_email", (c) => agentEmail(c.userId, q), 10),
   );
@@ -155,6 +160,7 @@ export const SALES_TOOL_DECLARATIONS: ToolDeclaration[] = [
   { name: "sales_budget", effect: "read" },
   { name: "sales_prospects", effect: "external", areas: ["billing"] },
   { name: "sales_accounts", effect: "external", areas: ["billing"] },
+  { name: "sales_run_research", effect: "external", areas: ["billing"] },
   { name: "sales_email", effect: "external", areas: ["billing"] },
   { name: "sales_mailboxes", effect: "read" },
   { name: "sales_request_mailbox", effect: "write", compensation: "manual" },

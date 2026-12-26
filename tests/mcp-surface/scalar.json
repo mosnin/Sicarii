@@ -810,6 +810,12 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
+    "sales_run_research": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
     "sales_sources": {
       "destructiveHint": false,
       "idempotentHint": true,
@@ -965,8 +971,8 @@
     "transport": "streamable-http"
   },
   "instructions": {
-    "length": 1478,
-    "sha256": "ce8ca0c97abccddfdefa97fbd4eed312ac584136696751a82b68635d9a42939f"
+    "length": 1560,
+    "sha256": "e29f069fcbee7328b4150147765065d29a5ed4af5010eff74f411cbed567b1a0"
   },
   "kind": "server-snapshot",
   "prompts": [],
@@ -4075,10 +4081,17 @@
       "name": "sales_budget"
     },
     {
-      "description": "Lease up to 20 ready tasks for 15 minutes. Use a fresh requestKey per pull, reuse on retry. No send or spend authority.",
+      "description": "Lease up to 20 ready tasks for 15 minutes. Use a fresh requestKey per pull, reuse on retry. Set checks to skip or only for Treg tasks. No send or spend authority.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
+          "checks": {
+            "enum": [
+              "only",
+              "skip"
+            ],
+            "type": "string"
+          },
           "count": {
             "default": 1,
             "maximum": 20,
@@ -4167,7 +4180,7 @@
       "name": "sales_email"
     },
     {
-      "description": "Queue 1 to 100 stable keys. Optional dependsOn lists prerequisite keys. Estimates are in seconds. No execution.",
+      "description": "Queue 1 to 100 stable keys. Optional dependsOn lists prerequisite keys. A research check requires sales_run_research and separate spend authority. No execution.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
@@ -4180,6 +4193,45 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "check": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "domain": {
+                      "maxLength": 253,
+                      "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,24}$",
+                      "type": "string"
+                    },
+                    "limit": {
+                      "maximum": 20,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxCostMicros": {
+                      "maximum": 250000,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "mode": {
+                      "enum": [
+                        "company",
+                        "people"
+                      ],
+                      "type": "string"
+                    },
+                    "title": {
+                      "maxLength": 100,
+                      "minLength": 1,
+                      "pattern": "^[^\\p{Cc}\\u202a-\\u202e\\u2066-\\u2069]+$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "domain",
+                    "maxCostMicros",
+                    "mode"
+                  ],
+                  "type": "object"
+                },
                 "dependsOn": {
                   "items": {
                     "maxLength": 100,
@@ -4241,7 +4293,7 @@
       "name": "sales_enqueue"
     },
     {
-      "description": "Finish your lease with revision and compact evidence, or hold an uncertain effect for a person.",
+      "description": "Finish your lease or hold an uncertain effect. For a task with check, use sales_run_research to finish.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
@@ -4574,6 +4626,76 @@
         "type": "object"
       },
       "name": "sales_request_mailbox"
+    },
+    {
+      "description": "Run one paid Treg research lease, up to check.maxCostMicros. Copy check exactly from the task. Verified matches release dependents. Holds require review. Never sends or saves contacts.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "check": {
+            "additionalProperties": false,
+            "properties": {
+              "domain": {
+                "maxLength": 253,
+                "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,24}$",
+                "type": "string"
+              },
+              "limit": {
+                "maximum": 20,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "maxCostMicros": {
+                "maximum": 250000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "mode": {
+                "enum": [
+                  "company",
+                  "people"
+                ],
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "^[^\\p{Cc}\\u202a-\\u202e\\u2066-\\u2069]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "domain",
+              "maxCostMicros",
+              "mode"
+            ],
+            "type": "object"
+          },
+          "projectId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 2147483646,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "taskId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "check",
+          "projectId",
+          "revision",
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "name": "sales_run_research"
     },
     {
       "description": "Read current human-approved facts, URLs and expiry dates for grounded messaging.",

@@ -2088,6 +2088,8 @@ model SalesTask {
   ordinal         Int                   @default(0)
   leaseStartedAt  DateTime?
   estimateSeconds Int?
+  // Optional immutable Treg lookup. The plan itself grants no spending access.
+  check           Json?
   dueAt           DateTime?
   receipts        SalesReceipt[]
   prerequisites   SalesTaskDependency[] @relation("SalesNeeds")
@@ -2242,6 +2244,10 @@ model SalesResearchRequest {
   receiptId     String?
   remoteTaskId  String?
   startReceiptId String?
+  // Each paid task revision can reserve once. Keep the identifiers after
+  // removal so old receipts never authorize a second external effect.
+  workTaskId    String?
+  workRevision  Int?
   pollAfter     DateTime?
   polls         Int      @default(0)
   reason        String?
@@ -2261,6 +2267,7 @@ model SalesResearchRequest {
   @@index([purgeAt])
   @@index([pollAfter])
   @@unique([userId, startReceiptId])
+  @@unique([workTaskId, workRevision])
   @@map("scalar_research_requests")
 }
 

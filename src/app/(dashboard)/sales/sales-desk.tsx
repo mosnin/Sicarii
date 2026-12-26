@@ -38,6 +38,7 @@ type Quote = { domain: string; cents: number };
 type Result = Reply & {
   error?: string;
   state?: string;
+  summary?: string;
   id?: string;
   records?: { type: string; name: string; value: string }[];
   tasks?: Task[];
@@ -281,17 +282,19 @@ function Desk({
       const researchLookup = ["prospects", "accounts", "addresses"].includes(action);
       if (!researchLookup) setReply(result);
       setNotice(
-        action === "batch" && result.added !== undefined
-          ? result.added +
+        (action === "run_research" || action === "apply_research") && result.summary
+          ? result.summary
+          : action === "batch" && result.added !== undefined
+            ? result.added +
               " added" +
               (result.duplicates ? ", " + result.duplicates + " already in the project." : ".")
-          : action === "finish" && result.unlocked
-            ? "Result recorded. " + result.unlocked + " ready."
-            : action === "claim" && !result.tasks?.length
-              ? "No work available. Check the slot limit."
-              : researchLookup && result.replayed
-                ? "Existing receipt reused. No new charge."
-                : message,
+            : action === "finish" && result.unlocked
+              ? "Result recorded. " + result.unlocked + " ready."
+              : action === "claim" && !result.tasks?.length
+                ? "No work available. Check the slot limit."
+                : researchLookup && result.replayed
+                  ? "Existing receipt reused. No new charge."
+                  : message,
       );
       attach(undefined);
       setOpen(false);

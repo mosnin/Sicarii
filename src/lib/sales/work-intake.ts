@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
+import { checkSpec, researchSpec, sameCheck } from "./research-spec";
 import { topology } from "./topology";
 
 type Tx = Prisma.TransactionClient;
@@ -17,6 +18,7 @@ const entry = z
     key,
     title: z.string().trim().min(1).max(240),
     kind: z.enum(kinds),
+    check: researchSpec.optional(),
     dependsOn: z.array(key).max(16).optional(),
     estimateSeconds: z.number().int().min(1).max(86400).optional(),
     dueAt: z.string().datetime({ offset: true }).optional(),
@@ -33,6 +35,7 @@ export async function insertTasks(tx: Tx, actor: string, { projectId, tasks }: z
       title: true,
       requestKey: true,
       kind: true,
+      check: true,
       state: true,
       estimateSeconds: true,
       dueAt: true,
@@ -56,6 +59,8 @@ export async function insertTasks(tx: Tx, actor: string, { projectId, tasks }: z
   const edges: Prisma.SalesTaskDependencyCreateManyInput[] = [];
   for (const t of tasks) {
     const prev = known.get(t.key);
+    const check = t.check ? checkSpec(t.check) : undefined;
+    if (check && t.kind !== "research") throw new OpError("Only a research task can require a Treg check.");
     const parents = t.dependsOn ?? [];
     const dueAt = t.dueAt ? new Date(t.dueAt) : null;
     if (dueAt && !Number.isFinite(dueAt.getTime())) throw new OpError("Invalid deadline.");
@@ -64,6 +69,7 @@ export async function insertTasks(tx: Tx, actor: string, { projectId, tasks }: z
       if (
         prev.title !== t.title ||
         prev.kind !== t.kind ||
+        !sameCheck(prev.check, check) ||
         prev.estimateSeconds !== (t.estimateSeconds ?? null) ||
         prev.dueAt?.getTime() !== dueAt?.getTime() ||
         before.size !== parents.length ||
@@ -80,6 +86,7 @@ export async function insertTasks(tx: Tx, actor: string, { projectId, tasks }: z
       requestKey: t.key,
       title: t.title,
       kind: t.kind,
+      ...(check ? { check } : {}),
       state,
       estimateSeconds: t.estimateSeconds ?? null,
       dueAt,

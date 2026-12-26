@@ -41,6 +41,7 @@ flowchart TD
 | Who can act? | Sign in, switch workspace, Settings, Agent | Admetos bearer, Scalar OAuth or scoped key | [Auth](../admetos.md). Validate a real organization switch, role downgrade, uninstall, key rotation and sign-out before launch. |
 | What is the objective? | Sales desk, Projects | sales_project, sales_enqueue, sales_work | [Project guide](../operations/projects.md). Acyclic prerequisites, state counts, slot comparisons and a critical path via sales_plan. See the [paired scheduling study](queue-experiment.md). Operators pause or resize projects. |
 | Who owns the next step? | Claim next, Report, Requeue | sales_task, sales_claim, sales_renew, sales_finish, sales_report | A claim is an expiring lease. A worker supplies the revision and a concise result. Expired leases appear under review immediately. The next claim persists the hold. Reconcile side effects before release. |
+| Which claim has evidence? | Projects, Account review, Research evidence | sales_run_research | [Verified tasks](../operations/projects.md#require-a-treg-receipt). A named task, fixed target and ceiling, one lease, a matching provider receipt and current eligible evidence control completion. The reviewer can inspect matches separately. |
 | What can we spend? | Research, Edit limits, Request history | sales_budget and Admetos approval | [Research policy](../operations/research.md). Shared daily cap, agent share, per-request ceiling and unreconciled holds. Admetos owns the wallet. |
 | Which companies match? | Research, Find companies, Check a company | sales_accounts | Review a search by industry, country, technology or domain. Only a separate exact-domain result can create a new company. [Company checks](../../src/lib/sales/research-company.ts) |
 | What does the email evidence mean? | Research, Find work email, Verify an address | sales_email | Require the full name and matching work domain. Delivery checks never authorize outreach. [Work address rules](../../src/lib/sales/work-email.ts) |
@@ -56,7 +57,7 @@ flowchart TD
 
 The [portfolio map](portfolio.md) lists who owns each decision, the producer and consumer code at reviewed revisions, overlapping sales stores and the checks required for a live connection.
 
-The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 156 tools, 12 published event types, eleven subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
+The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 157 tools, 12 published event types, eleven subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
 
 | Product or service | Implemented boundary | What must still be proven |
 |---|---|---|
@@ -80,6 +81,8 @@ The [installation manifest](../../public/.well-known/admetos-app.json) is author
 Individual operators can begin with one slot and manual approval. For a team, separate review from research and use a small spending ceiling. For a fleet, limit simultaneous work by mailbox headroom, budget and observed provider latency. A project slot limit is not a measured throughput guarantee. The queue coordinates workers. External agents or the built-in assistant still need to perform the assigned work.
 
 ## Operator evidence and economics
+
+The [handoff study](agent-study.md) compares eight synthetic workflows. It explains the difference between a correct refusal and a successful resolution, the assumed cost of review and why production evidence is still needed.
 
 - Record each source receipt, accepted identity, draft version, approval actor, provider ID, response class, opt-out and corrected deal ID. Some correlations still need a production receipt. Use the smallest retention period that satisfies the workspace's policy.
 - Compare cohorts by sender, audience, strategy version and time period. Use unique people and allow time for replies. Calculate qualified replies divided by delivered prospects, attended meetings divided by booked meetings, and total attributable costs divided by verified wins. Leave a metric unknown when the denominator is unavailable.

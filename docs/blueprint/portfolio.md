@@ -19,7 +19,7 @@ A human can review the same rows an agent sees through a workspace grant. Human-
 
 ## Source evidence
 
-A portfolio snapshot at 13:36 UTC covered 1,140 GitHub branch heads across 25 repositories, with 1,122 distinct trees. Of these heads, 222 included at least one file named `admetos-app.json` outside fixture and dependency paths. There were 50 distinct manifest revisions across the repositories. Scalar alone had 103 heads and 101 distinct trees. These counts include historical and unmerged branches. They are not an estimate of live installations.
+A portfolio snapshot at 14:10 UTC covered 1,140 GitHub branch heads across 25 repositories, with 1,122 distinct trees. Of these heads, 222 included at least one file named `admetos-app.json` outside fixture and dependency paths. There were 50 distinct manifest revisions across the repositories. Scalar alone had 103 heads and 101 distinct trees. These counts include historical and unmerged branches. They are not an estimate of live installations.
 
 The audit used remote branch lists, fetched commits, recursive path inventories, Git blob identities and parsed manifests. For each seam below, read the provider and consumer source before promoting it. Repeated blobs are the same contract even when application code differs. Recheck the source selected for release.
 
@@ -35,6 +35,10 @@ The audit used remote branch lists, fetched commits, recursive path inventories,
 | Podium | [Review proposal](https://github.com/mosnin/podium/blob/213a61d62ec34106d1baf75080ffb2f41032446e/apps/server/src/services/review-offer.ts) and [Scalar assessment](../../src/lib/commercial/podium.ts) are pure functions. | A trusted resolver must confirm the current buyer turn, installation, grant, contact and account. The reviewed code does not establish a deployed meeting feed. |
 | Operate and Fabric1 | [Operate](https://github.com/mosnin/Clickup/blob/971d547453a78386976b496272eb8ecbe5754c0b/public/.well-known/admetos-app.json) models work. [Fabric1](https://github.com/mosnin/Pipes/blob/e25a2b4954c161af0697fb3ef319da58565a5669/public/.well-known/admetos-app.json) models workflow versions, evaluations and runs. | Pass the stable project ID, task ID, attempt and result receipt through Admetos. Establish the matching grants. Keep one active sales lease and reconcile interruptions. |
 | Symbolic, Cadre and Heat Ray | [Symbolic](https://github.com/mosnin/symbolic/blob/9b65a1f7a182d0335e1e08e167a74d0f15a34d69/apps/web/public/.well-known/admetos-app.json) exposes run evidence. The inspected Cadre and Heat Ray trees had no matching app manifest path. | Verify the exact adapter and authorized worker role. Do not assume a fleet integration from shared branding or an assignment alone. |
+
+The [Poggle meter](https://github.com/mosnin/markdown/blob/bdb0bb6d02d61db47de1e8d313b380cbe893b66d/workers/platform/src/meter.ts) counts verified outcomes within the transaction that commits the work. Its [Admetos receiver](https://github.com/mosnin/Admetos/blob/3591965f5809226a7273469f56545180849483aa/platform/apps/poggle-access/README.md) accepts explicitly named facts and requires a compatible receiver rollout before new counters. These metrics cover Poggle. Scalar needs its own observed handoff and receipt.
+
+[Stored wiki review](https://github.com/mosnin/agentwiki/blob/3a44e6c/cloudflare/engine/wiki-read.mjs) reports title collisions and moved context pins. When a source moves, require a fresh citation review before representing it as an approved sales claim. A title alone cannot identify the source.
 
 ## Release check
 

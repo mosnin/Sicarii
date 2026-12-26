@@ -3,7 +3,7 @@ import { readSnapshot } from "./snapshot";
 import { OpError } from "@/lib/op-error";
 import type { Prisma } from "@/generated/prisma/client";
 import { workAccess } from "./authority";
-import { compact, databaseNow, expiredReason } from "./work-dispatch";
+import { brief, compact, databaseNow, expiredReason } from "./work-dispatch";
 import { kinds } from "./work-intake";
 import { planWork } from "./topology";
 import type { Caller } from "./work";
@@ -171,7 +171,7 @@ export function readWork(
       tasks: rows.slice(0, 30).map(({ owner, _count, ...t }) => {
         const { ordinal, ...v } = visible(t, now);
         return {
-          ...v,
+          ...brief(v),
           ...(action && ordinal ? { number: ordinal } : {}),
           mine: v.state === t.state && owner === c.actor,
           ...(_count.prerequisites ? { waitingFor: _count.prerequisites } : {}),
@@ -224,9 +224,48 @@ export function detail(c: Caller, { projectId, taskId, before }: z.infer<typeof 
     if (!t) throw new OpError("Task not found.", 404);
     const { owner, ordinal, prerequisites, dependents, receipts, _count, ...task } = t;
     const view = visible(task, now);
+    const proof =
+      t.check != null
+        ? await tx.salesResearchRequest.findFirst({
+            where: { workTaskId: t.id, userId: c.userId },
+            orderBy: { workRevision: "desc" },
+            select: { workRevision: true, state: true, id: true, purgeAt: true, costMicros: true },
+          })
+        : null;
+    const reviewer =
+      proof &&
+      c.actor.startsWith("human:") &&
+      (await tx.teamMember.findFirst({
+        where: { workspaceId: c.userId, userId: c.actor.slice(6), role: "admin" },
+        select: { id: true },
+      }));
+    const current = proof && reviewer && proof.purgeAt && proof.purgeAt > now;
+    const held =
+      current && task.state === "held"
+        ? await tx.salesReceipt.findUnique({
+            where: { taskId_revision: { taskId: task.id, revision: task.revision } },
+            select: { action: true },
+          })
+        : null;
     return {
+      ...(proof
+        ? {
+            research: {
+              revision: proof.workRevision,
+              state: proof.state,
+              ...(reviewer
+                ? {
+                    operationId: proof.id,
+                    costMicros: proof.costMicros,
+                    reviewUntil: current ? proof.purgeAt : null,
+                    mayApply: !!held && held.action !== "run_research" && proof.state === "settled",
+                  }
+                : {}),
+            },
+          }
+        : {}),
       task: {
-        ...view,
+        ...brief(view),
         ...(ordinal ? { number: ordinal } : {}),
         mine: view.state === task.state && owner === c.actor,
       },

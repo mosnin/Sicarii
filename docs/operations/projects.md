@@ -11,6 +11,38 @@ Scalar stores the project, tasks, result history and assignments in Postgres. Us
 5. Record a short result using the receipt or record reference. Complete releases all direct children whose prerequisites are now complete. Hold an uncertain outcome. An administrator checks the provider and the latest sales record before returning held work to the queue.
 6. Use the task link to share the decision with another authorized member. Access is checked again. A link alone cannot grant access.
 
+## Require a Treg receipt
+
+Choose **Account review**. Under **Research evidence**, keep **Worker report** for a manual investigation or choose a Treg check. Enter one exact domain per line and set a limit in USD for each call. The total is a ceiling for the entered lookups, before other spending or holds. Queueing does not reserve it.
+
+- **Treg company check** requires one result with the exact domain.
+- **Treg people search** requires at least one person with a full name at the domain. Choose a result limit from 1 to 20. A supplied job title must match after normalizing case and whitespace. Suppressed people cannot qualify the result.
+
+A caller needs an eligible lease and separate authority to spend. On an owned task, an administrator selects **Run through Admetos** and confirms the ceiling. A project key cannot pay. A successful lookup records a short result, releases eligible dependents and leaves the actual matches in Research. Follow **Review matches** during the review window. Saving a company or person is a separate decision.
+
+For an agent, send a task like this in `sales_enqueue`. The limit in this example is $0.001. Confirm the current quote and policy before using a particular amount.
+
+```json
+{
+  "key": "pilot-1",
+  "kind": "research",
+  "title": "Confirm the company domain",
+  "check": { "mode": "company", "domain": "acme.test", "maxCostMicros": 1000 }
+}
+```
+
+After `sales_claim`, copy the project ID, task ID, revision and `check` into `sales_run_research`. For a people search use `"mode": "people"`, include `limit` and optionally `title`. Check `sales_budget`, review any Admetos approval request and follow its ID. A pending approval is not authority to try another tool. An agent can report a blocker. A text report cannot complete a verified task.
+
+| Interruption | Safe next decision |
+| --- | --- |
+| Response lost | Read `sales_task`. A repeated call from the same actor and lease recovers the existing outcome or reports the current reservation. |
+| Refusal with confirmed release | An administrator can reconcile, record the reason and requeue. The new revision requires its own authorization. |
+| Uncertain charge | Keep the task held. Match the receipt to the wallet before resolving the amount in Research. A manual amount alone cannot prove a result. |
+| Grant withdrawn after dispatch | The paid receipt stays with the workspace. Only an administrator can apply a current matching receipt to the held task. No new charge is required. |
+| Suppression, no match or expired evidence | Keep dependent work stopped. Reassess the target before planning a different task. A retry cannot buy the same result on that task. |
+
+The database locks the project and rechecks authority before reserving funds. It releases those locks before contacting the provider. On return it checks the task, lease, organization, operation, charge and sealed evidence again. A unique task and lease revision prevents two callers from reserving the same run. See [research billing](research.md) for reconciliation and retention.
+
 ## Agent protocol
 
 Through the Admetos gateway, find the installed Scalar tools and describe only the ones you need. Gateway names begin with `scalar_`. The native names below also work in the local [fleet skill](../../plugins/scalar/skills/scalar-fleet/SKILL.md).
@@ -21,8 +53,9 @@ Through the Admetos gateway, find the installed Scalar tools and describe only t
 | `sales_enqueue` | Supply 1 to 100 tasks, each with a unique key, title and kind. Optional `dependsOn` holds up to 16 keys in this project, from the same batch or a prior batch. Supply estimated seconds from 1 to 86,400 and offset-aware deadlines when known. Cycles, changed keys and unresolved parents reject the batch. |
 | `sales_work` | Fetch 30 at a time. Repeat the same filters with `next` as `cursor`. ID order keeps a task's position across state changes. With `order=action` ready tasks come first, then holds, leases, waiting and completed work. A live change can move a task between pages. Restart on filter changes and use a fresh scan for new arrivals. |
 | `sales_plan` | Compare slot scenarios and inspect the first 12 tasks on one longest remaining path. Up to 10,000 open tasks and 160,000 open prerequisite links per plan. Split a larger project into phases before reaching this limit. |
-| `sales_claim` | Use a fresh `requestKey` per pull and reuse it if that response is lost. Request 1 to 20 tasks, optionally by kind. For a particular `taskId` request one. A replay returns only unchanged, live assignments from the first result. Treat stale or empty results as a stop signal. |
+| `sales_claim` | Use a fresh `requestKey` per pull and reuse it if that response is lost. Request 1 to 20 tasks, optionally by kind. Request `checks: "only"` for Treg work or `checks: "skip"` for worker reports. Project-only keys and non-admin human operators automatically skip verified checks. For a particular `taskId` request one. A replay returns only unchanged, live assignments from the first result. Treat stale or empty results as a stop signal. |
 | `sales_task` | Read all direct parents with results, the first 12 children and the latest 20 receipts. Continue history with `before`. Do not pass private text into another product without authorization. |
+| `sales_run_research` | For a lease with a check, copy its projectId, taskId, revision and check. Run only under a separate spending grant. This operation records the verified outcome. |
 | `sales_renew` | Supply task ID, project ID and current revision during the final five minutes. A lease begins at 15 minutes, extends by up to 15 minutes and lasts at most one hour from the original assignment. Use the returned revision. A paused project accepts reports and blocks claims and renewals. |
 | `sales_report` | Return 1 to 20 results for one project with the current owner, task ID, revision, state (`done` or `held`) and a short result. Use `sales_finish` for one. One conflict rejects all changes. Retry identical arguments, including the result. |
 

@@ -8,6 +8,7 @@ import { accountLookup, accountQuery, companies } from "./account-matches";
 import { emailLookup, emailQuery, workEmails, emailOutput } from "./work-email";
 import { candidates, fullIdentity, lookup, object } from "./candidates";
 import { fingerprint, researchCaller, reserve, settle } from "./research-ledger";
+import { routeFor } from "./research-spec";
 
 const route = z.enum([
   "treg.people.search",
@@ -183,12 +184,34 @@ export async function runPaid(
       : 50000;
   const ceilingMicros = Number(body.maxCostMicros ?? baseline);
   const call = { ...req, body: { ...body, maxCostMicros: ceilingMicros } };
+  const requestFingerprint = fingerprint(call);
+  if (c.job) {
+    // Check what will actually go on the wire before reserving any money.
+    // A new adapter must not broaden an approved search or omit its principal.
+    const { check } = c.job;
+    const agentId = /^mcp:admetos:(agt_[A-Za-z0-9_]{8,64})$/.exec(c.actor)?.[1];
+    const expected = {
+      method: "POST",
+      path: "/v1/catalog/call",
+      body: {
+        tool: routeFor(check),
+        arguments:
+          check.mode === "company"
+            ? { domain: check.domain }
+            : { company_domain: check.domain, title: check.title, limit: check.limit },
+        maxCostMicros: check.maxCostMicros,
+        agentId,
+      },
+    };
+    if (fingerprint(expected) !== requestFingerprint)
+      throw new OpError("Research request changed. No funds reserved.", 409);
+  }
   const { row, fresh } = await reserve(c, {
     orgId,
     operation,
     ceilingMicros,
     requestKey,
-    fingerprint: fingerprint(call),
+    fingerprint: requestFingerprint,
   });
   if (!fresh) return replay(row);
 

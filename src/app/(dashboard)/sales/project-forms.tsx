@@ -2,6 +2,9 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { RequirementFields, type Requirement } from "./project-research";
+import { micros } from "@/lib/sales/amount";
+import { checkSpec, type Check } from "@/lib/sales/research-spec";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
@@ -34,6 +37,7 @@ export type Task = {
   id: string;
   number?: number;
   requestKey: string;
+  check?: Check;
   title: string;
   kind: string;
   state: string;
@@ -50,7 +54,7 @@ export type Action = (
   action: string,
   data: object,
   message: string,
-) => Promise<{ tasks?: Task[]; id?: string; unlocked?: number } | undefined>;
+) => Promise<{ tasks?: Task[]; id?: string; unlocked?: number; summary?: string } | undefined>;
 export function kindLabel(kind: string) {
   return taskKinds[kind as keyof typeof taskKinds] ?? kind.replaceAll("_", " ");
 }
@@ -87,6 +91,8 @@ export function TaskComposer({
 }) {
   const [mode, change] = useState<Mode>("many");
   const [lines, edit] = useState("");
+  const [requirement, chooseRequirement] = useState<Requirement>("manual");
+  const verified = mode === "accounts" && requirement !== "manual";
   const [issue, setIssue] = useState("");
   const [prefix, setPrefix] = useState("");
   const [needed, choose] = useState(selected?.requestKey ?? "");
@@ -118,7 +124,28 @@ export function TaskComposer({
       ...(due ? { dueAt: new Date(due).toISOString() } : {}),
     };
     const kind = value("kind");
-    const payload = JSON.stringify([mode, items, kind, dependencies, options, prefix.trim()]);
+    let checks: Check[] = [];
+    if (verified) {
+      const maxCostMicros = micros(value("maximum"), 250000);
+      if (!maxCostMicros) return setIssue("Use a positive limit up to $0.25, with up to six decimal places.");
+      try {
+        checks = items.map((domain) =>
+          checkSpec({
+            domain,
+            mode: requirement,
+            maxCostMicros,
+            ...(requirement === "people"
+              ? { limit: Number(value("peopleCount")), title: value("targetRole") || undefined }
+              : {}),
+          }),
+        );
+      } catch {
+        return setIssue(
+          "Check each company domain. Use acme.test without a path or protocol. For people, choose 1 to 20 results.",
+        );
+      }
+    }
+    const payload = JSON.stringify([mode, items, kind, dependencies, options, prefix.trim(), checks]);
     if (!request.current.id || request.current.data !== payload)
       request.current = { id: crypto.randomUUID(), data: payload };
     const base = prefix.trim() || request.current.id;
@@ -128,7 +155,15 @@ export function TaskComposer({
         return chain.map((step, j) => ({
           key: key(i) + "-" + step,
           kind: step,
-          title: title + " / " + taskTitle[step],
+          title:
+            title +
+            " / " +
+            (step === "research" && verified
+              ? requirement === "company"
+                ? "Check company domain"
+                : "Find named buyers"
+              : taskTitle[step]),
+          ...(step === "research" && verified ? { check: checks[i] } : {}),
           dependsOn: j ? [key(i) + "-" + chain[j - 1]] : dependencies,
           ...options,
         }));
@@ -167,7 +202,12 @@ export function TaskComposer({
       )}
       {mode === "series" && <p>Each task waits for the previous result. A hold stops the sequence.</p>}
       <label>
-        {mode === "accounts" ? "One company or domain per line" : "One task per line"}, up to {limit}
+        {verified
+          ? "One domain per line"
+          : mode === "accounts"
+            ? "One company or domain per line"
+            : "One task per line"}
+        , up to {limit}
         <Textarea
           name="titles"
           required
@@ -178,6 +218,9 @@ export function TaskComposer({
           placeholder={mode === "accounts" ? "northwind.example" : "Verify the buyer’s current role"}
         />
       </label>
+      {mode === "accounts" && (
+        <RequirementFields value={requirement} count={items.length} choose={chooseRequirement} />
+      )}
       <div className={ui.inputs}>
         {mode !== "accounts" && (
           <label>
@@ -234,7 +277,11 @@ export function TaskComposer({
       <div className={ui.inline}>
         <span className={styles.meta}>
           {count} {count === 1 ? "task" : "tasks"}
-          {mode === "accounts" ? " across " + items.length + " accounts" : ""}
+          {mode === "accounts"
+            ? items.length === 1
+              ? " for 1 account"
+              : " across " + items.length + " accounts"
+            : ""}
         </span>
         <Button type="submit" size="sm" variant="outline" className={styles.primary}>
           Add to project
@@ -282,7 +329,7 @@ export function TaskRows({
               </p>
             )}
           </div>
-          <span>{kindLabel(t.kind)}</span>
+          <span>{t.check ? "Treg research" : kindLabel(t.kind)}</span>
           <span>
             {t.dueAt
               ? "Due " + dateTime(t.dueAt)
@@ -296,12 +343,20 @@ export function TaskRows({
             variant="outline"
             onClick={() => show(t.id)}
             aria-label={
-              (t.mine && t.state === "leased" ? "Report" : admin && t.state === "held" ? "Review" : "Open") +
+              (t.mine && t.state === "leased" && !t.check
+                ? "Report"
+                : admin && t.state === "held"
+                  ? "Review"
+                  : "Open") +
               " " +
               t.title
             }
           >
-            {t.mine && t.state === "leased" ? "Report" : admin && t.state === "held" ? "Review" : "Open"}
+            {t.mine && t.state === "leased" && !t.check
+              ? "Report"
+              : admin && t.state === "held"
+                ? "Review"
+                : "Open"}
           </Button>
         </li>
       ))}

@@ -58,6 +58,8 @@ export const OPERATIONS = new Set([
   "scalar.sales.prospects",
   "scalar.sales.accounts",
   "scalar.sales.addresses",
+  "scalar.sales.run_research",
+  "scalar.sales.apply_research",
   "scalar.sales.save_company",
   "scalar.sales.limits",
   "scalar.sales.reconcile",

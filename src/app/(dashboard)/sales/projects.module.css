@@ -420,3 +420,25 @@ form.search input[type="search"] {
     --space: 14px;
   }
 }
+
+.researchStep {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.researchStep .inline {
+  font-size: 13px;
+}
+.researchStep p {
+  color: var(--fg-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.researchStep a {
+  color: var(--foreground);
+  text-underline-offset: 3px;
+  text-decoration: underline;
+}

@@ -1112,6 +1112,48 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       held: 0,
     });
     log("treg-approval", { newRoutes: 2, replays: 2, totalAgentSpend: 1500, totalSpend: 2300, rawFields: 0 });
+    // Plan and lease without spending. Only a separately authorized call
+    // can advance the prerequisite. Replaying the same lease costs nothing.
+    const check = { mode: "people", domain: "acme.test", title: "Director", limit: 3, maxCostMicros: 500 };
+    const verifiedPlan = {
+      projectId: flow,
+      tasks: [
+        { key: "verify-directors", kind: "research", title: "Check directors", check },
+        {
+          key: "review-directors",
+          kind: "review",
+          title: "Review candidate evidence",
+          dependsOn: ["verify-directors"],
+        },
+      ],
+    };
+    expect((await tool("sales_enqueue", verifiedPlan)).added).toBe(2);
+    const lease = (
+      await tool("sales_claim", { projectId: flow, kind: "research", checks: "only", count: 1, requestKey: "verified-pull" })
+    ).tasks[0];
+    expect(lease.check).toEqual(check);
+    const run = { projectId: flow, taskId: lease.id, revision: lease.revision, check };
+    const runOnce = async () => follow(await approve("paid:task", "scalar_sales_run_research", run));
+    expect(e.catalog.calls).toHaveLength(4);
+    const verified = await runOnce();
+    expect(verified.result.isError).not.toBe(true);
+    expect(JSON.stringify(verified.result.content)).toContain("named people");
+    expect(JSON.stringify(verified.result.content)).not.toMatch(
+      /alex@|jules@|_treg|Private Decoy|hidden-upstream/,
+    );
+    const retry = await runOnce();
+    expect(retry.result.isError).not.toBe(true);
+    expect(e.catalog.calls).toHaveLength(5);
+    expect(e.catalog.calls.at(-1)).toMatchObject({
+      ceilingMicros: 500,
+      meta: { org: w.orgId, agentId: agent.id },
+    });
+    const proof = await tool("sales_task", { projectId: flow, taskId: lease.id });
+    expect(proof.research).toEqual({ revision: lease.revision, state: "settled" });
+    expect(proof.task.state).toBe("done");
+    expect(proof.dependents[0].state).toBe("ready");
+    expect((await e.read(w.orgId)).balanceMicros).toBe(200000 - 2300);
+    log("verified-task", { approvals: 2, providerCalls: 1, unlocked: 1, rawFields: 0, ceilingMicros: 500 });
     const stopped = {
       projectId,
       tasks: [{ key: "revocable", kind: "qualify", title: "Hold this if permission changes" }],
@@ -1158,6 +1200,8 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       "content-type": "application/json",
     };
     const restricted = [
+      ["POST", "/api/sales", { action: "run_research", data: run }],
+      ["POST", "/api/sales", { action: "apply_research", data: { ...run, heldRevision: lease.revision + 1 } }],
       ["POST", "/api/sales", { action: "accounts", data: accountQuery }],
       ["POST", "/api/sales", { action: "addresses", data: workQuery }],
       [
@@ -1229,15 +1273,15 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       );
       const [code] = await end;
       expect(code).toBe(0);
-      expect(e.catalog.calls).toHaveLength(10);
+      expect(e.catalog.calls).toHaveLength(12);
       expect(new Set(e.catalog.calls.map((r) => r.id)).size).toBe(6);
-      expect((await e.read(w.orgId)).balanceMicros).toBe(200000 - 5460);
+      expect((await e.read(w.orgId)).balanceMicros).toBe(200000 - 6180);
       expect((await seller.get("/api/sales?view=research")).research).toMatchObject({
-        spent: 5460,
+        spent: 6180,
         held: 0,
         agentSpent: 1500,
       });
-      log("treg-browser", { routes: 6, calls: 10, spent: 5460, account: true, deliveryCheck: true });
+      log("treg-browser", { routes: 6, calls: 12, spent: 6180, account: true, deliveryCheck: true });
       log("browser", {
         skills: true,
         desktop: true,
@@ -1255,7 +1299,7 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect((await other.get()).projects).toHaveLength(0);
     const empty = await other.post("prospects", query);
     expect(empty.status).toBe(402);
-    expect(e.catalog.calls).toHaveLength(process.env.SCALAR_LAB_CHROMIUM ? 10 : 4);
+    expect(e.catalog.calls).toHaveLength(process.env.SCALAR_LAB_CHROMIUM ? 12 : 5);
     expect((await e.read(w.second)).heldMicros).toBe(0);
     expect((await rpc(token, "tools/list", {}, "saltwater")).status).toBe(403);
     const available = await other.get("/api/auth/admetos/workspaces");

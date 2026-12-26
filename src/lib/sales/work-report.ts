@@ -38,6 +38,11 @@ export async function recordTasks(tx: Tx, actor: string, { projectId, results }:
   for (const r of results) {
     const t = known.get(r.taskId);
     if (t && t.revision === r.revision + 1 && t.state === r.state && t.result === r.result) continue;
+    if (t?.check != null && r.state === "done")
+      throw new OpError(
+        "This task requires a verified Treg result. Use sales_run_research or place a hold.",
+        409,
+      );
     if (!t || t.state !== "leased" || t.revision !== r.revision || !t.leaseUntil || t.leaseUntil <= now)
       throw conflict();
     changed.push(r);
@@ -62,7 +67,7 @@ export async function recordTasks(tx: Tx, actor: string, { projectId, results }:
         INSERT INTO scalar_sales_receipts (id,"taskId",revision,state,actor,action,evidence)
         SELECT gen_random_uuid()::text,id,revision,state,${actor},'report',result FROM finished
       )
-      SELECT id,"requestKey",title,kind,state,revision,"leaseUntil",attempts,result,"estimateSeconds","dueAt"
+      SELECT id,"requestKey",title,kind,"check",state,revision,"leaseUntil",attempts,result,"estimateSeconds","dueAt"
       FROM finished`;
     if (saved.length !== changed.length) throw conflict();
     for (const t of saved) known.set(t.id, t);
@@ -95,6 +100,14 @@ export async function renewLease(
   if (t.revision === input.revision + 1 && t.receipts[0]?.action === "renew")
     return { id: t.id, revision: t.revision, leaseUntil: t.leaseUntil, replayed: true };
   if (t.revision !== input.revision) throw conflict();
+  if (
+    t.check != null &&
+    (await tx.salesResearchRequest.findFirst({
+      where: { workTaskId: t.id, workRevision: t.revision },
+      select: { id: true },
+    }))
+  )
+    throw new OpError("Research started. Check the original lease instead of renewing.", 409);
   if (+t.leaseUntil - +now > 300000)
     throw new OpError("Renew during the last five minutes of an active lease.", 409);
   if (expiresAt && +expiresAt <= +t.leaseUntil)
