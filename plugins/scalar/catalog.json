@@ -1,7 +1,7 @@
 [
   { "slug": "scalar-mcp-agent", "group": "Access", "terms": "gateway auth setup tokens api keys discover connect" },
   { "slug": "scalar-fleet", "group": "Projects", "terms": "team dag coordinator task planning worker renew hold retry" },
-  { "slug": "scalar-controls", "group": "Access", "terms": "credits receipt wallet cost limit billing policy payment grant" },
+  { "slug": "scalar-controls", "group": "Access", "terms": "credits receipt wallet cost limit billing policy payment grant operations monitoring latency queues" },
   { "slug": "scalar-discover", "group": "Research", "terms": "icp segment company organization find leads fit" },
   { "slug": "scalar-prospect", "group": "Research", "terms": "sourcing contacts people data lookup enrichment domain role" },
   { "slug": "scalar-enrich", "group": "Research", "terms": "match accuracy email provenance identity contact" },

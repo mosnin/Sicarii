@@ -34,8 +34,10 @@
     "slug": "scalar-controls",
     "name": "Reconcile spend and approvals",
     "group": "Access",
-    "terms": "credits receipt wallet cost limit billing policy payment grant",
+    "terms": "credits receipt wallet cost limit billing policy payment grant operations monitoring latency queues",
     "tools": [
+      "sales_operations",
+      "sales_work",
       "get_usage",
       "sales_budget",
       "sales_prospects",

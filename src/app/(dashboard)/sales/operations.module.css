@@ -1,0 +1,336 @@
+.wrap {
+  container-type: inline-size;
+  min-width: 0;
+}
+.wrap section {
+  margin-block: 18px;
+}
+.head,
+.explain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  color: var(--fg-secondary);
+  font-size: 12px;
+}
+.head {
+  min-height: 30px;
+  margin-bottom: 8px;
+}
+.head h2 {
+  scroll-margin-top: calc(var(--sticky-top, 64px) + 16px);
+}
+.wrap a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+}
+.wrap a:hover {
+  text-decoration-color: currentColor;
+}
+.head label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.head label select {
+  font-size: 12px;
+  padding: 3px 8px;
+  color: var(--foreground);
+}
+.list,
+.delivery,
+.stats,
+.frame,
+.empty {
+  border: var(--edge);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.list li {
+  display: grid;
+  gap: 6px 12px;
+  grid-template-columns: 34px minmax(130px, 0.8fr) minmax(190px, 2fr) auto;
+  align-items: baseline;
+  padding: var(--row-space) 14px var(--row-space) 6px;
+}
+.list li + li,
+.delivery > div + div {
+  border-top: var(--edge);
+}
+.list li strong {
+  text-align: end;
+}
+.list a,
+.list p,
+.summary,
+.empty,
+.note,
+.methods p {
+  font-size: 12px;
+}
+.empty {
+  padding: var(--row-space) 12px;
+}
+.range {
+  display: inline-flex;
+  gap: 1px;
+  border: var(--edge);
+  border-radius: 6px;
+  padding: 2px;
+}
+.head .range a {
+  padding: 3px 10px;
+  font-weight: 500;
+  border-radius: 4px;
+  color: var(--fg-secondary);
+  text-decoration: none;
+}
+.head .range a:is(:hover, [aria-current]) {
+  color: var(--foreground);
+  background: var(--hover);
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.stats > div {
+  display: flex;
+  flex-flow: column;
+  justify-content: space-between;
+  padding: var(--row-space) 14px;
+}
+.stats > div + div {
+  border-inline-start: var(--edge);
+}
+.stats dt,
+.delivery dt {
+  color: var(--fg-secondary);
+  font-size: 12px;
+}
+.stats dd {
+  letter-spacing: -0.02em;
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+  margin-top: 3px;
+}
+.explain {
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.wrap .explain button {
+  font: inherit;
+  color: var(--foreground);
+  border: none;
+  padding: 2px 0;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--border);
+}
+.methods p {
+  margin-block: 6px;
+  max-width: 86ch;
+}
+.methods {
+  padding-bottom: 4px;
+}
+.frame table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  border-spacing: 0;
+}
+.frame :is(th, td) {
+  text-align: end;
+  overflow-wrap: anywhere;
+  padding: calc(var(--row-space) * 0.75) 12px;
+  font-weight: 400;
+  vertical-align: middle;
+}
+.frame tbody tr {
+  border-top: var(--edge);
+}
+.frame thead th {
+  color: var(--fg-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--hover);
+}
+.frame th:first-child {
+  text-align: start;
+  width: 34%;
+}
+.frame code {
+  font-size: 12px;
+}
+.frame th span,
+.frame td:before {
+  color: var(--fg-secondary);
+  font-size: 12px;
+}
+.frame td[data-issue="true"] {
+  color: var(--tag-red);
+}
+.mobile {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .frame tbody tr:hover,
+  .list li:hover {
+    background: var(--hover);
+  }
+}
+.summary {
+  margin: 0 0 10px;
+}
+.note {
+  margin: 7px 0;
+}
+.delivery > div {
+  display: grid;
+  grid-template-columns: minmax(104px, 24%) 1fr;
+  align-items: baseline;
+  padding: calc(var(--row-space) * 0.75) 12px;
+  column-gap: 12px;
+}
+.delivery dd {
+  overflow-wrap: anywhere;
+}
+@container (max-width:820px) {
+  .stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .stats > div:nth-child(4) {
+    border-inline-start: none;
+  }
+  .stats > div:nth-child(n + 4) {
+    border-top: var(--edge);
+  }
+  .frame :is(th, td) {
+    padding-inline: 8px;
+  }
+  .frame th:first-child {
+    width: 30%;
+  }
+}
+@container (max-width:690px) {
+  .frame :is(table, tbody) {
+    display: block;
+  }
+  .mobile {
+    display: inline;
+  }
+  .frame thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .frame tbody tr {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+    padding: var(--row-space) 12px;
+  }
+  .frame tbody tr:first-child {
+    border-top: 0;
+  }
+  .frame tbody :is(th, td) {
+    text-align: start;
+    display: block;
+    padding: 0;
+  }
+  .frame tbody th:first-child {
+    width: auto;
+    grid-column: 1/-1;
+  }
+  .frame td:before {
+    display: block;
+    content: attr(data-label);
+  }
+  .list li {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding-inline: 12px;
+    gap: 3px 8px;
+  }
+  .list p {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .list li strong {
+    text-align: start;
+  }
+}
+@container (max-width:485px) {
+  .frame tbody tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 4px;
+  }
+  .frame tbody tr,
+  .stats > div {
+    padding-inline: 9px;
+  }
+  .stats dd {
+    font-size: 16px;
+  }
+  .delivery > div {
+    grid-template-columns: minmax(80px, 32%) 1fr;
+    padding-inline: 9px;
+  }
+  .list li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .list a {
+    grid-column: 1/-1;
+    padding-block: 3px;
+  }
+  .head h2 {
+    flex-basis: 100%;
+  }
+  .head > span {
+    display: none;
+  }
+  .head:has(.range) h2 {
+    flex-basis: auto;
+  }
+  .head .range a {
+    padding: 5px 10px;
+  }
+  .head label:has(select) {
+    flex: 1 1 auto;
+  }
+  .head label select {
+    padding-block: 6px;
+  }
+  .wrap .explain button {
+    min-height: 32px;
+  }
+}
+@container (max-width:330px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stats > div:nth-child(odd) {
+    border-inline-start: 0;
+  }
+  .stats > div:nth-child(even) {
+    border-inline-start: var(--edge);
+  }
+  .stats > div:nth-child(3) {
+    border-top: var(--edge);
+  }
+  .frame td:before {
+    font-size: 11px;
+  }
+}
+@container (max-width:285px) {
+  .frame tbody tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

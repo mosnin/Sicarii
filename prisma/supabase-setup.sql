@@ -1268,6 +1268,10 @@ CREATE TABLE IF NOT EXISTS "agent_call_logs" (
     "tool" TEXT NOT NULL,
     "allowed" BOOLEAN NOT NULL,
     "reason" TEXT,
+    "surface" TEXT,
+    "outcome" TEXT,
+    "durationMs" INTEGER,
+    "traceId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "agent_call_logs_pkey" PRIMARY KEY ("id")
@@ -1937,6 +1941,10 @@ ALTER TABLE "consent_records" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) 
 ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "actorId" TEXT;
 ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "actorLabel" TEXT;
 ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "reason" TEXT;
+ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "surface" TEXT;
+ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "outcome" TEXT;
+ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "durationMs" INTEGER;
+ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "traceId" TEXT;
 ALTER TABLE "agent_call_logs" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "entity_signals" ADD COLUMN IF NOT EXISTS "num" DOUBLE PRECISION;
 ALTER TABLE "entity_signals" ADD COLUMN IF NOT EXISTS "text" TEXT;
@@ -2271,6 +2279,9 @@ CREATE INDEX IF NOT EXISTS "admetos_outbox_publishedAt_droppedAt_nextAttemptAt_i
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "admetos_outbox_droppedAt_idx" ON "admetos_outbox"("droppedAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "admetos_outbox_orgId_publishedAt_droppedAt_createdAt_idx" ON "admetos_outbox"("orgId", "publishedAt", "droppedAt", "createdAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "admetos_subscriptions_subscriptionId_key" ON "admetos_subscriptions"("subscriptionId");

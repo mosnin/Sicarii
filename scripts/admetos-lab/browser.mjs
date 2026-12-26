@@ -274,6 +274,42 @@ try {
   await button("Assigned to me").click();
   await page.getByRole("link", { name: "In progress 1", exact: true }).waitFor();
   await capture("Task-mine-dark");
+  stage = "operations";
+  await page
+    .getByRole("navigation", { name: "Sales desk" })
+    .getByRole("link", { name: "Operations", exact: true })
+    .click();
+  const tools = page.getByRole("table", { name: "Tool activity" });
+  await tools.waitFor();
+  await page.getByRole("table", { name: "Project queues" }).waitFor();
+  await page.getByRole("link", { name: "Last 6 hours" }).waitFor();
+  await capture("Operations-dark");
+  await button("How it’s measured").click();
+  await page.getByText(/95% Wilson interval/).waitFor();
+  await page.getByRole("combobox", { name: "Sort tools" }).selectOption("total");
+  await tools.locator('[aria-sort="descending"]').waitFor();
+  assert.equal((await tools.locator('[aria-sort="descending"]').textContent()).trim(), "Calls");
+  await capture("Operations-method");
+  await page.getByRole("link", { name: "Last hour", exact: true }).click();
+  await page.locator('a[aria-current="true"][aria-label="Last hour"]').waitFor();
+  await page.setViewportSize({ width: 320, height: 740 });
+  await capture("Operations-small");
+  await tools.scrollIntoViewIfNeeded();
+  await capture("Operations-table");
+  const queues = page.getByRole("table", { name: "Project queues" });
+  await queues.scrollIntoViewIfNeeded();
+  await capture("Operations-queues");
+  const delivery = page.getByRole("region", { name: "Delivery and access" });
+  await delivery.scrollIntoViewIfNeeded();
+  await capture("Operations-delivery");
+  await queues
+    .getByRole("link", { name: /Review held tasks in/ })
+    .first()
+    .click();
+  await page.waitForURL((url) => url.pathname === "/sales" && url.searchParams.get("state") === "held");
+  await page.getByRole("navigation", { name: "Filter tasks" }).waitFor();
+  await capture("Operations-hold");
+  await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto(origin + "/settings?tab=agent", { waitUntil: "domcontentloaded" });
   await text("Project graph").first().waitFor();
   await text("Service not connected").first().waitFor();
@@ -289,6 +325,11 @@ try {
   const fits = await audit.evaluate((table) => table.scrollWidth <= table.parentElement.clientWidth + 1);
   assert.ok(fits, "Agent calls should fit on a phone");
   await capture("Audit-mobile");
+  const summary = audit.getByText("Trace", { exact: true }).first();
+  await summary.click();
+  await button("Copy trace ID").waitFor();
+  await capture("Audit-trace");
+  await summary.click();
   const requestChecks = [];
   page.on("request", (req) => {
     const path = new URL(req.url()).pathname;
@@ -427,7 +468,16 @@ try {
   assert.equal(await agentAccess.isEnabled(), false);
   assert.equal(await button("Create key").count(), 0);
   await button("Show revoked (1)").waitFor();
+  assert.equal(await page.getByText("Trace", { exact: true }).count(), 0);
   await capture("Agent-member");
+  await page.goto(origin + "/sales?view=operations&hours=24", { waitUntil: "domcontentloaded" });
+  await page.getByRole("table", { name: "Tool activity" }).waitFor();
+  await capture("Operations-member");
+  await button("Toggle theme").click();
+  await page.locator("html:not(.dark)").waitFor();
+  await capture("Operations-light");
+  await button("Toggle theme").click();
+  await page.locator("html.dark").waitFor();
   await page.goto(origin + "/settings?tab=connections", { waitUntil: "domcontentloaded" });
   await text("Managed by your Admetos workspace admin.").waitFor();
   assert.equal(await voice.count(), 0);

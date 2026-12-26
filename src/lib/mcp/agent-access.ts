@@ -1,38 +1,107 @@
-// The agent kill switch and call log (Card 0020, item 55). Every MCP tool call
-// passes through checkAgentAccess: when the tenant has switched agent access
-// off (Set up > Agent), every call is refused until a human turns it back on
-// from the app. Every call, allowed or refused, is logged to AgentCallLog.
-//
-// Agents can never flip the switch: there is no MCP tool for it, and the REST
-// route that does is human-session only.
-
+// All replicas consult the durable switch for every invocation. An agent can
+// never change the switch. Only the human admin route can change this policy.
 import { prisma } from "@/lib/prisma";
 import { getOutreachSettings } from "@/lib/outreach/settings";
 import { BILLING_TOOLS } from "@/lib/admetos/mcp-tools";
+import { observed } from "@/lib/admetos/observability";
+import { currentTraceparent, parseTraceparent } from "@/lib/admetos/trace";
 
-// All replicas consult the durable switch. There is no local stale window.
-export function invalidateAgentAccess(userId: string) { void userId; }
+export function invalidateAgentAccess(userId: string) {
+  void userId;
+}
 
-/** Why this agent call is refused, or null. Logs the call either way. */
-export async function checkAgentAccess(
-  userId: string,
-  tool: string,
-  actor: { id: string; label: string } | null,
-): Promise<string | null> {
-  let reason: string | null = null;
+type Principal = { id: string; label: string };
+type Decision = "admitted" | "succeeded" | "failed" | "denied";
+type Context = {
+  userId: string;
+  actor: Principal;
+  surface: "mcp" | "internal";
+  tool: string;
+  // These are server policy messages only. Never supply provider errors,
+  // untrusted model output, arguments or request data.
+  denied?: string | null;
+};
+
+export async function accessReason(userId: string, tool: string): Promise<string | null> {
   try {
-    const a = await getOutreachSettings(userId);
-    if (!a.agentAccessEnabled) reason = "Agent access is switched off for this workspace. A person can turn it back on in Scalar under Settings, Agent.";
-    else if (!a.agentMayBuy && BILLING_TOOLS.has(tool)) reason = "Buying credits or a plan is turned off for agents in this workspace. A person can buy in the app.";
+    const settings = await getOutreachSettings(userId);
+    if (!settings.agentAccessEnabled)
+      return "Agent access is switched off for this workspace. A person can turn it back on in Scalar under Settings, Agent.";
+    if (!settings.agentMayBuy && BILLING_TOOLS.has(tool))
+      return "Buying credits or a plan is turned off for agents in this workspace. A person can buy in the app.";
+    return null;
   } catch {
-    reason = "Workspace access could not be verified. Retry after settings are available.";
+    return "Workspace access could not be verified. Retry after settings are available.";
   }
+}
+
+async function record(c: Context, start: number, outcome: Decision, reason: string | null) {
   try {
-    void prisma.agentCallLog
-      .create({ data: { userId, tool, allowed: reason === null, reason, actorId: actor?.id ?? null, actorLabel: actor?.label ?? null } })
-      .catch(() => {});
+    await prisma.agentCallLog.create({
+      data: {
+        userId: c.userId,
+        actorId: c.actor.id,
+        actorLabel: c.actor.label,
+        tool: c.tool,
+        surface: c.surface,
+        allowed: outcome !== "denied",
+        reason,
+        outcome,
+        traceId: parseTraceparent(currentTraceparent())?.traceId ?? null,
+        durationMs: Math.min(2147483647, Math.max(0, Math.round(performance.now() - start))),
+      },
+    });
   } catch {
-    // Logging must never break a tool call.
+    // A successful external effect must not become a retryable failure if a
+    // diagnostic insert fails. Use the tool's receipt to reconcile effects.
+    console.warn("scalar.agent_log_unavailable");
   }
+}
+
+// Admission applies to one assistant turn. Its tools have separate outcomes.
+// A streamed response can continue after the turn has been admitted.
+export async function admitTurn(userId: string, actor: Principal) {
+  const start = performance.now();
+  const reason = await accessReason(userId, "internal_agent");
+  await record(
+    { userId, actor, surface: "internal", tool: "internal_agent" },
+    start,
+    reason ? "denied" : "admitted",
+    reason,
+  );
   return reason;
+}
+
+export function failedTool(value: unknown) {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    (("isError" in value && value.isError === true) || ("error" in value && Boolean(value.error)))
+  );
+}
+
+export function runAgentCall<T, R>(
+  c: Context,
+  execute: () => T | Promise<T>,
+  refuse: (reason: string) => R,
+  refresh?: () => Promise<string | null>,
+) {
+  const span = (c.surface === "internal" ? "scalar.agent." : "scalar.mcp.") + c.tool;
+  return observed(span, async () => {
+    const start = performance.now();
+    let outcome: Decision = "failed";
+    let reason: string | null = null;
+    try {
+      reason = c.denied ?? (refresh ? await refresh() : null) ?? (await accessReason(c.userId, c.tool));
+      if (reason) {
+        outcome = "denied";
+        return refuse(reason);
+      }
+      const result = await execute();
+      outcome = failedTool(result) ? "failed" : "succeeded";
+      return result;
+    } finally {
+      await record(c, start, outcome, reason);
+    }
+  });
 }

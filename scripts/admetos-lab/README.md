@@ -10,6 +10,10 @@ To include the Marketer consumer, provide a second checkout containing the Scala
 
     node scripts/admetos-lab/verify.mjs ../Admetos/platform ../autocontent
 
+Use `SCALAR_TELLME_SOURCE=/path/to/agentform` to include the reviewed TellMe producer at [cf41546](https://github.com/mosnin/agentform/commit/cf41546c8c3ca9d6022b86cf5b53feec1deb6e99). The lab imports only the pure form and event contract. It checks an opt-out, mismatched policy and wrong organization, then delivers three synthetic submissions twice each. A private submission must produce no contact. Sharing identity without campaign permission creates one contact. Only a separate positive response may add a campaign receipt. Without the path, the run reports `fixture` and covers only the receiver side. Neither option connects to a hosted form.
+
+The same scenario queries `sales_operations` after completed work, looks up the trace in the human log, verifies that a teammate cannot see trace IDs, and checks that a workspace read excludes project titles. Browser checks exercise the time range, latency details, table sorting, a narrow phone and workspace roles.
+
 For the shared-host check, apply Admetos PR 100 including its Accounts and contract changes. Set SCALAR_LAB_MOUNT=1 to route every gateway request under /mcp/workspaces. The default run covers the dedicated host. Both use disposable organizations. No DNS or public routing changes are required.
 
 The optional Accounts launch check runs when the checkout includes the Scalar product panel. Before the browser run, generate its local assets from Admetos/platform with `node apps/web/scripts/build-feedback.mjs`. The browser renders the actual Accounts markup and local styles without executing feedback scripts. The test follows the signed launch path with the same organization. No client credentials are written to screenshots.

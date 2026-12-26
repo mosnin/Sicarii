@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ConfirmDialog, LoadError, Loading, Note, Row, Section, ago, api, useLoad } from "./kit";
+import { ConfirmDialog, CopyField, LoadError, Loading, Note, Row, Section, ago, api, useLoad } from "./kit";
 
 type Call = {
   id: string;
@@ -21,6 +21,10 @@ type Call = {
   tool: string;
   allowed: boolean;
   reason: string | null;
+  outcome: "succeeded" | "failed" | "admitted" | "denied" | null;
+  surface: "internal" | "mcp" | null;
+  durationMs: number | null;
+  traceId?: string | null;
   createdAt: string;
 };
 type Access = {
@@ -171,11 +175,35 @@ export function AgentAccessSection({ admin }: { admin: boolean }) {
                 <tbody>
                   {d.calls.map((c) => (
                     <tr key={c.id}>
-                      <td className="font-mono text-xs text-foreground">{c.tool}</td>
+                      <td className="text-xs text-foreground">
+                        <code>{c.tool === "internal_agent" ? "Assistant turn" : c.tool}</code>
+                        {c.surface && (
+                          <p className="mt-0.5 text-fg-secondary">
+                            {c.surface === "internal" ? "In app" : "MCP"}
+                            {c.durationMs != null && " · " + c.durationMs.toLocaleString() + " ms"}
+                          </p>
+                        )}
+                      </td>
                       <td className="max-w-80">
                         <div className="flex min-w-0 items-center gap-1.5">
-                          <Badge variant={c.allowed ? "success" : "destructive"}>
-                            {c.allowed ? "Allowed" : "Refused"}
+                          <Badge
+                            variant={
+                              !c.allowed || c.outcome === "failed"
+                                ? "destructive"
+                                : c.outcome === "succeeded"
+                                  ? "success"
+                                  : "secondary"
+                            }
+                          >
+                            {!c.allowed
+                              ? "Refused"
+                              : c.outcome === "failed"
+                                ? "Failed"
+                                : c.outcome === "succeeded"
+                                  ? "Succeeded"
+                                  : c.outcome === "admitted"
+                                    ? "Started"
+                                    : "Allowed"}
                           </Badge>
                           {c.reason && (
                             <span className="truncate text-xs text-fg-tertiary" title={c.reason}>
@@ -192,6 +220,14 @@ export function AgentAccessSection({ admin }: { admin: boolean }) {
                         title={new Date(c.createdAt).toLocaleString()}
                       >
                         {ago(c.createdAt)}
+                        {admin && c.traceId && (
+                          <details className={styles.trace}>
+                            <summary>Trace</summary>
+                            <div>
+                              <CopyField label="trace ID" value={c.traceId} />
+                            </div>
+                          </details>
+                        )}
                       </td>
                     </tr>
                   ))}

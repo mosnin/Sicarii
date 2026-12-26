@@ -2,7 +2,7 @@
 // whether agents may buy credits, and the call log. Human session only: these
 // are REST routes, never MCP tools, so an agent can never turn itself back on.
 // Switching access off revokes nothing: keys and OAuth grants stay, and every
-// call is refused by checkAgentAccess until a person turns it back on.
+// call is refused by runAgentCall until a person turns it back on.
 
 import { prisma } from "@/lib/prisma";
 import { clampListLimit } from "@/lib/crm-operations";
@@ -11,7 +11,10 @@ import { OpError } from "@/lib/op-error";
 import { getOutreachSettings, changeWorkspaceSettings } from "@/lib/outreach/settings";
 import { invalidateAgentAccess } from "@/lib/mcp/agent-access";
 
-export async function getAgentAccess(userId: string, opts: { limit?: number; before?: string | null } = {}) {
+export async function getAgentAccess(
+  userId: string,
+  opts: { limit?: number; before?: string | null; admin?: boolean } = {},
+) {
   const settings = await getOutreachSettings(userId);
   const take = clampListLimit(opts.limit);
   // Older clients send an ISO instant. New cursors include the last ID
@@ -43,6 +46,10 @@ export async function getAgentAccess(userId: string, opts: { limit?: number; bef
         tool: true,
         allowed: true,
         reason: true,
+        surface: true,
+        outcome: true,
+        durationMs: true,
+        ...(opts.admin ? { traceId: true } : {}),
         createdAt: true,
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],

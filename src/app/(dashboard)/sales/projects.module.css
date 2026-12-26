@@ -9,7 +9,7 @@
   margin-right: auto;
 }
 .search {
-  margin-top: 16px;
+  margin: 8px 0 12px;
 }
 form.search input[type="search"] {
   flex: 1 1 140px;

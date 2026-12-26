@@ -81,6 +81,14 @@ try {
     handoff.SCALAR_LAB_PLAYWRIGHT = createRequire(import.meta.url).resolve("playwright");
     if (process.env.SCALAR_LAB_SCREENS) handoff.SCALAR_LAB_SCREENS = resolve(process.env.SCALAR_LAB_SCREENS);
   }
+  if (process.env.SCALAR_TELLME_SOURCE) {
+    // This module is a pure event builder. It has no runtime dependencies or
+    // connection to the respondent database. Only use a reviewed local source.
+    const builder = resolve(process.env.SCALAR_TELLME_SOURCE, "convex/lib/admetosObjects.ts");
+    const output = join(fixture, "tellme.ts");
+    copyFileSync(builder, output);
+    handoff.SCALAR_LAB_TELLME = output;
+  }
   const dest = join(fixture, "scalar.test.ts");
   copyFileSync(join(here, "scenario.mjs"), dest);
   const test = spawnSync(

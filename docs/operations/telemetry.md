@@ -55,3 +55,29 @@ For an incident, filter on the trace ID from the Admetos activity record. Link c
 ## Reproduce the checks
 
 Run `pnpm exec vitest run tests/trace-export.test.ts tests/telemetry-receiver.test.ts`. Set `SCALAR_MEASURE_TRACES=1` and pass `--silent=false --reporter verbose` for a local 256,000-span stress test. It includes signature verification and parsing with in-memory writes. For real app and gateway traffic use the [isolated rehearsal](../../scripts/admetos-lab/README.md), which validates exported batches against the Worker parser.
+
+## Workspace operations
+
+Open Sales desk, Operations. Agents with workspace read access can use `sales_operations`. Request `hours` of 1, 6 or 24. The default is 6. Start without `detail` to save context. Set it to true only for the first eight affected tools and first six open projects. The human view includes project names. The agent response returns IDs and counts. A key limited to one project uses `sales_work` and `sales_plan` instead.
+
+The report reads a single repeatable Postgres snapshot and takes the database time. Counts use the signed-in workspace. Event counts use the active Admetos organization. A missing connection is different from a connected org with no queued events. No agent prompt, customer data, error text or wallet value enters this report.
+
+- **Now** includes work awaiting a decision, held and overdue tasks, active leases, provider issues, send settings, graph opt-in, mailbox setup, research and event delivery. Pause and approval are separate decisions. An active inbox may have read failures. A task can be both held and overdue. Do not add the rows to estimate unique items.
+- **Activity** counts finished tasks and recorded tool calls in the selected rolling window. The report excludes its own reads and assistant admissions. An interrupted process or failed log write can leave a gap. Check for `scalar.agent_log_unavailable` and confirm effects from transaction receipts.
+- A call is refused when the tool admission check declines it. An approved execution may subsequently fail. A tool result that records a hold, a rejected draft or no matches can still be successful. Earlier allowed records with no final disposition are unknown. An anonymous request stopped before an actor is established appears only in request-level monitoring.
+- Success is successes divided by successes plus execution failures. The display uses the two-sided 95% Wilson score interval with the normal quantile 1.959964. This interval assumes independent observations with one underlying rate. Retries and batches often violate that assumption. Treat the bounds as descriptive. Never use them as automatic authority to send or spend.
+- Durations include policy checks and callback execution, ending before log insertion. Median, P95 and P99 use discrete ranks over recorded execution times. A zero-millisecond result is valid. No measurement means unknown latency. The timing excludes network transit to Scalar and waits in other products.
+- An unresolved research item is uncertain, reserved for at least two minutes or running for at least a day. An event delayed over five minutes needs a drain check. Only the service operator can redrive dropped events. An unconfirmed send must be reconciled with the provider before another attempt.
+- Open Settings, Agent for recent entries. The source, outcome and duration remain next to the tool. Admins can expand Trace and copy an ID for the collector query. The ID correlates observations and conveys no authority. An unsampled ID may have no collector rows.
+
+The browser refreshes visible operations every 30 seconds and combines project and research notifications over five seconds. Hidden tabs close the stream. Refresh after changing an external dependency.
+
+### Controlled evidence on 26 December 2026
+
+The isolated candidate serving `d7137e8` sent a health probe and an anonymous tool-list request. The Vercel workload used a short-lived audience-bound identity. The Cloudflare dataset showed `scalar.health` with status ok and `scalar.mcp.request` with reason denied. The application returned HTTP 401 for the latter. This verifies transport from the preview. Neither probe exercised real customer accounts or production traffic.
+
+### Operations load check
+
+In a disposable local Postgres fixture with the current schema, run `SCALAR_LOCAL_FIXTURE=1 SCALAR_MEASURE_OPERATIONS=1 pnpm exec vitest run tests/sales-operations.test.ts --silent=false --reporter verbose`. Use the isolated database setup described in [the agent project guide](projects.md). Never run load fixtures against a customer workspace.
+
+The 26 December check inserted 200,000 observations across 50 operations. It checked 180,000 successful executions, 10,000 failures and 10,000 refusals. With no project detail to transmit, the compact JSON measured 704 bytes. Removing the second aggregation from that path reduced the median of eight warm reads from 409 ms to 222 ms on this shared development host. The same version took a median 371 ms to return the detailed report (1,434 bytes). These measurements include database access and response construction in the test process. They exclude network transit, customer traffic and live platform latency.

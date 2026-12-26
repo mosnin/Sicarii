@@ -6,8 +6,12 @@ import { getAgentAccess, setAgentAccess } from "@/lib/channels/agent-access";
 // refusedCount, totalCount }. Page older calls with before=<nextBefore>.
 export async function GET(req: Request) {
   const q = query(req);
-  return humanRoute("GET /api/agent-access", { bucket: "agent-access-read", limit: 120 }, async (user) =>
-    getAgentAccess(user.id, { limit: intParam(q.get("limit")), before: q.get("before") }),
+  return humanRoute("GET /api/agent-access", { bucket: "agent-access-read", limit: 120 }, async (user, ctx) =>
+    getAgentAccess(user.id, {
+      admin: ctx.workspaceRole === "admin",
+      limit: intParam(q.get("limit")),
+      before: q.get("before"),
+    }),
   );
 }
 

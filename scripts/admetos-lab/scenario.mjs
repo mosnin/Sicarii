@@ -622,21 +622,69 @@ async function handoff(w, app, seller, tool) {
       actorid: "tellme",
       data,
     });
-  await send.publish(report("private", { object: { title: "Private response" } }));
+  const producer =
+    process.env.SCALAR_LAB_TELLME && (await import(/* @vite-ignore */ process.env.SCALAR_LAB_TELLME));
+  const reference = "94fe3c28-dcfb-43d8-8322-a8e19628351f";
+  function response(id, share, allow) {
+    if (!producer)
+      return report(
+        id,
+        share
+          ? {
+              respondent: { name: "Alex Green", email: "alex@acme.test", company: "Acme" },
+              ...(allow
+                ? { attribution: { reference, purpose: "attribution", granted: true, policyVersion: "v1" } }
+                : {}),
+            }
+          : { object: { title: "Private response" } },
+      );
+    const formId = "salespilot";
+    const config = JSON.stringify({ [formId]: { orgId: w.orgId, reference, policyVersion: "v1" } });
+    const field = {
+      key: producer.ATTRIBUTION_KEY,
+      label: producer.ATTRIBUTION_LABEL,
+      type: "multiple_choice",
+      required: false,
+      options: ["Yes", "No"],
+    };
+    const choice = (value) => producer.campaignChoice(config, formId, field, value);
+    const saved = choice(allow ? "Yes" : "No");
+    const current = choice("Yes");
+    expect(producer.matchesChoice(saved, current, w.orgId)).toBe(allow);
+    expect(producer.matchesChoice(saved, current, "org_another")).toBe(false);
+    expect(producer.matchesChoice(saved, { ...current, policyVersion: "v2" }, w.orgId)).toBe(false);
+    const { subject, data } = producer.responseSubmittedData({
+      submissionId: id,
+      formId,
+      formTitle: "Contact request",
+      completedAt: Date.now(),
+      shareRespondent: share,
+      answers: [
+        { fieldKey: "email", type: "email", label: "Email", value: "alex@acme.test" },
+        { fieldKey: "full_name", type: "short_text", label: "Name", value: "Alex Green" },
+        { fieldKey: "company", type: "short_text", label: "Company", value: "Acme" },
+        { fieldKey: "notes", type: "short_text", label: "Notes", value: "PRIVATE RESPONSE" },
+      ],
+      campaignGrant: producer.matchesChoice(saved, current, w.orgId) ? saved : undefined,
+    });
+    const envelope = report(id, data);
+    expect(envelope.subject).toBe(subject);
+    expect(envelope.type).toBe(producer.RESPONSE_SUBMITTED);
+    expect(Boolean(data.respondent)).toBe(share);
+    expect(Boolean(data.attribution)).toBe(share && allow);
+    expect(JSON.stringify(data)).not.toContain("PRIVATE RESPONSE");
+    return envelope;
+  }
+  await send.publish(response("private", false, true));
   await deliverAll();
   expect(await tool("list_contacts", {})).toHaveLength(0);
-  const event = report("shared", {
-    respondent: { name: "Alex Green", email: "alex@acme.test", company: "Acme" },
-    attribution: {
-      reference: "94fe3c28-dcfb-43d8-8322-a8e19628351f",
-      purpose: "attribution",
-      granted: true,
-      policyVersion: "v1",
-    },
-  });
-  await send.publish(event);
+  await send.publish(response("sharedonly", true, false));
   await deliverAll();
-  expect(accepted).toEqual([200, 200, 200, 200]);
+  expect(await tool("list_contacts", { query: "alex@acme.test" })).toHaveLength(1);
+  await send.publish(response("shared", true, true));
+  await deliverAll();
+  expect(accepted).toEqual([200, 200, 200, 200, 200, 200]);
+  log("tellme", { builder: producer ? "repository" : "fixture", responses: 3, deliveries: 6, contacts: 1 });
   const contacts = await tool("list_contacts", { query: "alex@acme.test" });
   expect(contacts).toHaveLength(1);
   const pipelineId = (await tool("create_pipeline", { name: "Expansion" })).id;
@@ -722,7 +770,7 @@ async function handoff(w, app, seller, tool) {
   w.deliverAll = deliverAll;
   log("commercial", {
     privateIgnored: true,
-    replayedForms: 2,
+    replayedForms: accepted.length / 2,
     contacts: 1,
     revisionConflict: true,
     deliveries: received.length,
@@ -882,6 +930,22 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     const task = await tool("sales_task", { projectId: flow, taskId: review.id });
     expect(task.prerequisites).toHaveLength(2);
     expect(task.prerequisites.every((t) => t.state === "done" && t.result === "test:proof")).toBe(true);
+    const operational = await tool("sales_operations", { hours: 1, detail: true });
+    expect(operational.fleet.done).toBeGreaterThanOrEqual(3);
+    expect(operational.calls.succeeded).toBeGreaterThan(5);
+    expect(operational.calls.measured).toBeGreaterThan(5);
+    expect(operational.fleet.items.find((p) => p.id === flow).name).toBeUndefined();
+    const logbook = await seller.get("/api/agent-access");
+    expect(logbook.calls.find((c) => c.tool === "sales_report")).toMatchObject({
+      outcome: "succeeded",
+      surface: "mcp",
+      traceId: expect.stringMatching(/^[a-f0-9]{32}$/),
+    });
+    log("operations", {
+      finished: operational.fleet.done,
+      executed: operational.calls.measured,
+      linked: true,
+    });
     const queued = await seller.get("/api/sales?view=plan&projectId=" + flow);
     expect(queued.total).toBe(180);
     log("project-graph", { steps: 3, critical: 240, afterReport: 180, replay: true, evidence: 2 });
@@ -1090,7 +1154,9 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       });
       expect(check.status, method + " " + path).toBe(403);
     }
-    expect((await teammate.get("/api/agent-access")).enabled).toBe(true);
+    const history = await teammate.get("/api/agent-access");
+    expect(history.enabled).toBe(true);
+    expect(history.calls.every((c) => !("traceId" in c))).toBe(true);
     expect((await teammate.get("/api/keys")).keys).toHaveLength(0);
     expect(
       (await teammate.post("", { action: "pause", reason: "operator stop" }, "/api/outreach/sending")).status,
@@ -1216,6 +1282,7 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     for (const op of [
       "scalar.session.login",
       "scalar.mcp.request",
+      "scalar.mcp.sales_operations",
       "scalar.mcp.sales_guide",
       "scalar.mcp.sales_claim",
       "scalar.integrations.accounts",

@@ -2,7 +2,7 @@
   container-type: inline-size;
   overflow-x: auto;
 }
-@container (max-width: 620px) {
+@container (max-width: 720px) {
   .calls table {
     display: block;
     width: 100%;
@@ -50,5 +50,47 @@
   .calls tbody tr td:nth-child(2) > div > span[title] {
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+}
+
+.trace summary {
+  display: inline-block;
+  color: var(--fg-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--border);
+  padding: 3px 0;
+  cursor: pointer;
+}
+.trace summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.trace > div {
+  text-align: start;
+  width: min(220px, 54cqw);
+  white-space: normal;
+  margin-block: 6px;
+}
+.calls table tbody td {
+  height: auto;
+  padding-block: 7px;
+}
+@container (max-width: 720px) {
+  .calls table tbody tr td {
+    padding: 0;
+  }
+  .calls table tbody tr:hover td {
+    background-color: transparent;
+  }
+  .calls table tbody tr td:last-child:not(:has(details[open])) details {
+    display: inline-block;
+    margin-inline-start: 8px;
+  }
+  .calls tbody tr:has(details[open]) td:last-child {
+    grid-column: 1/-1;
+  }
+  .calls tbody tr:has(details[open]) .trace > div {
+    width: 100%;
   }
 }

@@ -11,6 +11,8 @@ import { useEffect, useState, useRef, type FormEvent } from "react";
 import { playIconSound } from "@/lib/sounds";
 import { Briefcase } from "@/components/jiggicons";
 import { ResearchControls, type Balance, type Reply } from "./research-controls";
+import { Operations } from "./operations";
+import type { OperatingReport } from "@/lib/sales/operations";
 import styles from "./sales.module.css";
 
 import { TaskComposer, TaskRows, labels, taskKinds, type Task, type Project } from "./project-forms";
@@ -27,6 +29,7 @@ type Snapshot = {
   next?: string;
   domains?: Entry[];
   research?: Balance;
+  operations?: OperatingReport;
   cache?: boolean;
   available?: boolean;
   sources?: { id: string; statement: string; url: string; expiresAt: string }[];
@@ -49,6 +52,7 @@ const tabs = [
   ["research", "Research"],
   ["sources", "Knowledge"],
   ["domains", "Domains"],
+  ["operations", "Operations"],
 ];
 const states = Object.keys(labels);
 const key = () => crypto.randomUUID();
@@ -72,19 +76,22 @@ export function SalesDesk({ preferenceKey, stream }: { preferenceKey: string; st
   const owner = search.get("owner") === "me" ? "me" : "";
   const task = search.get("task") ?? "";
   const cursor = search.get("cursor") ?? "";
+  const hours = search.get("hours") ?? "6";
   const query: Record<string, string> =
-    view !== "projects"
-      ? { view }
-      : {
-          ...(projectId
-            ? { projectId, order: cursor && !cursor.startsWith("a1.") ? "stable" : "action" }
-            : {}),
-          ...(q ? { q } : {}),
-          ...(kind ? { kind } : {}),
-          ...(owner ? { owner } : {}),
-          ...(state ? { state } : {}),
-          ...(cursor ? { cursor } : {}),
-        };
+    view === "operations"
+      ? { view, hours: ["1", "6", "24"].includes(hours) ? hours : "6" }
+      : view !== "projects"
+        ? { view }
+        : {
+            ...(projectId
+              ? { projectId, order: cursor && !cursor.startsWith("a1.") ? "stable" : "action" }
+              : {}),
+            ...(q ? { q } : {}),
+            ...(kind ? { kind } : {}),
+            ...(owner ? { owner } : {}),
+            ...(state ? { state } : {}),
+            ...(cursor ? { cursor } : {}),
+          };
   return (
     <Desk
       key={JSON.stringify([query, preferenceKey])}
@@ -169,7 +176,7 @@ function Desk({
           queued = undefined;
           void refresh();
         },
-        view === "research" ? 2400 : 1000,
+        view === "operations" ? 5000 : view === "research" ? 2400 : 1000,
       );
     }
     function visibility() {
@@ -178,7 +185,7 @@ function Desk({
         feed = undefined;
         return;
       }
-      if (stream && (view === "projects" || view === "research") && !feed) {
+      if (stream && ["projects", "research", "operations"].includes(view) && !feed) {
         feed = new EventSource("/api/sales/stream");
         feed.onmessage = invalidate;
       }
@@ -187,9 +194,10 @@ function Desk({
     let ticks = 0;
     const timer = setInterval(
       () => {
-        if (!document.hidden && (feed?.readyState !== 1 || ++ticks % 5 === 0)) void refresh();
+        if (!document.hidden && (view === "operations" || feed?.readyState !== 1 || ++ticks % 5 === 0))
+          void refresh();
       },
-      projectId ? 6000 : 20000,
+      view === "operations" ? 30000 : projectId ? 6000 : 20000,
     );
     const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel(preferenceKey) : null;
     if (channel)
@@ -214,7 +222,12 @@ function Desk({
           throw new Error(value.error ?? "Sign in again to refresh.");
         }
         if (!alive) return;
-        const count = value.counts?.held ?? 0;
+        const count = value.operations
+          ? value.operations.fleet.held +
+            value.operations.review.maybeSent +
+            value.operations.review.unresolved +
+            (value.operations.events?.dropped ?? 0)
+          : (value.counts?.held ?? 0);
         if (previous.current !== undefined && count > previous.current && alerts)
           setNotice("New work needs review.");
         previous.current = count;
@@ -468,7 +481,10 @@ function Desk({
       </div>
       {snap && (
         <fieldset disabled={busy}>
-          {view !== "research" && (
+          {view === "operations" && snap.operations && (
+            <Operations report={snap.operations} admin={snap.admin} />
+          )}
+          {view !== "research" && view !== "operations" && (
             <div className={styles.bar}>
               <h2>
                 {p?.name ??
@@ -527,7 +543,7 @@ function Desk({
           {open && p && (
             <TaskComposer key={selected?.id ?? "new"} act={act} projectId={projectId} selected={selected} />
           )}
-          {open && !p && view !== "research" && (
+          {open && !p && view !== "research" && view !== "operations" && (
             <form className={styles.form} onSubmit={submit}>
               {view === "sources" ? (
                 <>

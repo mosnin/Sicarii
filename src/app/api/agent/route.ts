@@ -1,9 +1,12 @@
 import { researchSummary,withResearchCaller, requestKey as researchKey } from "@/lib/sales/research-ledger";
 import * as sales from "@/lib/sales/work";
+import { operations, operatingWindow, operationsDescription } from "@/lib/sales/operations";
 import { guide, guideDescription, salesGuide } from "@/lib/sales/guide";
 import {lookup,prospects} from "@/lib/sales/treg";
 import {approved} from "@/lib/sales/knowledge";
-import {checkAgentAccess} from "@/lib/mcp/agent-access";
+import { admitTurn } from "@/lib/mcp/agent-access";
+import { guardInternalTools } from "@/lib/mcp/internal-tools";
+import { observed } from "@/lib/admetos/observability";
 import { NextResponse } from "next/server";
 import {
   streamText,
@@ -146,12 +149,16 @@ async function exec(fn: () => Promise<unknown>) {
     return await fn();
   } catch (e) {
     if (e instanceof OpError) return { error: e.message };
-    console.error("agent tool error", e);
+    console.error("scalar.agent_tool_failed");
     return { error: "Internal error" };
   }
 }
 
-export async function POST(req: Request) {
+export function POST(req: Request) {
+  return observed("scalar.agent.turn", () => turn(req), req.headers.get("traceparent"), 2);
+}
+
+async function turn(req: Request) {
   let userId: string;
   let actor: string;
   let admin: boolean;
@@ -160,7 +167,7 @@ export async function POST(req: Request) {
     const {account:user, actor:person,workspaceRole} = await getAuthContext();
     actor="internal:"+person.id;
     admin=workspaceRole==="admin";
-    const denied=await checkAgentAccess(user.id,"internal_agent",{id:actor,label:"Scalar"});
+    const denied=await admitTurn(user.id,{id:actor,label:"Scalar"});
     if(denied) return NextResponse.json({error:denied},{status:403});
     userId = user.id;
     productContext = user.productContext;
@@ -218,13 +225,17 @@ export async function POST(req: Request) {
     await storeMemory(userId, "message", `Operator: ${lastUserText}`, conversationId);
   }
 
-  async function wallet<T>(name:string,fn:()=>Promise<T>){
-    const reason=await checkAgentAccess(userId,name,{id:actor,label:"Scalar"});
-    if(!admin || reason) throw new OpError(reason??"Admin required",403);
+  async function wallet<T>(fn:()=>Promise<T>){
+    if (!admin) throw new OpError("Admin required",403);
     return withResearchCaller({userId,actor},fn);
   }
 
   const tools = {
+    sales_operations: tool({
+      description: operationsDescription,
+      inputSchema: operatingWindow,
+      execute: (q) => exec(() => operations({userId,actor},q)),
+    }),
     sales_guide: tool({
       description: guideDescription,
       inputSchema: guide,
@@ -242,9 +253,7 @@ export async function POST(req: Request) {
     sales_report: tool({description:"Atomically finish or hold 1 to 20 owned tasks by revision. Reuse the same report on retry.",inputSchema:sales.report,execute:q=>exec(()=>sales.reportTasks({userId,actor},q))}),
     sales_sources: tool({description:"Read approved messaging evidence.",inputSchema:z.object({}),execute:()=>exec(()=>approved(userId))}),
     sales_prospects: tool({description:"Preferred sourcing and enrichment via Treg. Requires explicit per-call authorization, company domain and micro-USD ceiling. Never auto-save.",inputSchema:lookup,execute:q=>exec(async()=>{
-      const reason=await checkAgentAccess(userId,"sales_prospects",{id:actor,label:"Scalar"});
-      if(!admin || reason) throw new OpError(reason??"Admin required",403);
-      return withResearchCaller({userId,actor},()=>prospects(userId,q));
+      return wallet(()=>prospects(userId,q));
     })}),
     recall: tool({
       description:
@@ -285,7 +294,7 @@ export async function POST(req: Request) {
         mode: z.enum(["fast", "advanced"]).optional().describe("fast is cheaper; advanced (default) reads more."),
         maxResults: z.number().int().min(1).max(20).optional(),
       }),
-      execute: (q) => exec(() => wallet("research_web",()=>researchWeb(userId,q))),
+      execute: (q) => exec(() => wallet(()=>researchWeb(userId,q))),
     }),
     research_start: tool({
       description:
@@ -297,7 +306,7 @@ export async function POST(req: Request) {
         processor: z.enum(SCALAR_PROCESSORS).optional(),
         outputSchema: z.record(z.string(), z.unknown()).optional().describe("A JSON Schema object for the answer, at most 30 properties."),
       }),
-      execute: (q) => exec(() => wallet("research_start",()=>startResearch(userId,q))),
+      execute: (q) => exec(() => wallet(()=>startResearch(userId,q))),
     }),
     research_get: tool({
       description: "Read a research task: running, completed with its output and the sources for each field, or failed.",
@@ -324,7 +333,7 @@ export async function POST(req: Request) {
         arguments: z.record(z.string(), z.unknown()).optional(),
         maxCostMicros: z.number().int().min(1).max(250_000).optional(),
       }),
-      execute: (q) => exec(() => wallet("catalog_call",()=>catalogCall(userId,q))),
+      execute: (q) => exec(() => wallet(()=>catalogCall(userId,q))),
     }),
     maps_leads: tool({
       description:
@@ -563,7 +572,7 @@ export async function POST(req: Request) {
     model: openai(MODEL),
     system,
     messages: modelMessages,
-    tools,
+    tools: guardInternalTools(userId,actor,tools),
     stopWhen: stepCountIs(12),
     onFinish: async ({ text }) => {
       if (!text?.trim()) return;

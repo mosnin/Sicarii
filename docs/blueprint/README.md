@@ -48,11 +48,13 @@ flowchart TD
 | What should a message say? | Campaigns, Outbox | lint_email, review_email, queue_email | [Playbooks](../../src/lib/outreach/playbooks.ts) and [writer](../../src/lib/outreach/writer.ts). Use verifiable relevance, accurate identity and a single low-pressure question. No invented familiarity. |
 | May it leave now? | Review, opt-outs, pause, time windows, volume and warmup | compliance_check, sending_status, never_email_list, pause_sending | [Gate](../../src/lib/outreach/gate.ts) and [sender](../../src/lib/outreach/sender.ts). SENDING reserves capacity before provider I/O. MAYBE_SENT needs reconciliation. |
 | What happened? | Conversations, Calendar, Numbers, CRM | list_needs_you, add_suppression, record_meeting, numbers_summary | Classify replies, stop on objection, record commitments and correct the outcome. Keep booked, attended, won and collected amounts distinct. |
-| Is it healthy? | [Operations guide](../operations/telemetry.md), environment doctor | Cloudflare availability checks, outbox, sampled spans and projection receipts | Verify collector receipt and downstream processing separately. Availability alone says nothing about a tenant's successful workflow. |
+| Is it healthy? | Sales desk, [Operations](../operations/telemetry.md#workspace-operations) and Settings, Agent | sales_operations, Cloudflare checks, outbox, sampled spans and projection receipts | Verify collector receipt and downstream processing separately. Availability alone says nothing about a tenant's successful workflow. |
 
 ## Admetos integration
 
-The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 153 tools, 12 published event types, eleven subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
+The [portfolio map](portfolio.md) lists who owns each decision, the producer and consumer code at reviewed revisions, overlapping sales stores and the checks required for a live connection.
+
+The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 154 tools, 12 published event types, eleven subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
 
 | Product or service | Implemented boundary | What must still be proven |
 |---|---|---|

@@ -50,7 +50,12 @@ export async function observed<T>(
         result.kind !== "ok"
       ) {
         reason = result.kind === "retry" ? "unavailable" : "denied";
-      } else if (result !== null && typeof result === "object" && "isError" in result && result.isError) {
+      } else if (
+        result !== null &&
+        typeof result === "object" &&
+        (("isError" in result && result.isError === true) ||
+          (name.startsWith("scalar.agent.") && "error" in result && result.error))
+      ) {
         reason = "tool_error";
       }
       return result;

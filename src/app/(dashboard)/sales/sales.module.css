@@ -115,6 +115,10 @@
   border-bottom: 2px solid transparent;
   white-space: nowrap;
 }
+.desk nav a:hover {
+  text-decoration:none;
+  color:var(--foreground);
+}
 .desk nav a[aria-current] {
   border-color: var(--foreground);
   color: var(--foreground);
@@ -312,14 +316,19 @@
   }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 560px) {
   .desk nav[aria-label="Sales desk"] {
-    justify-content: space-between;
-    gap: 4px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 6px;
     font-size: 12px;
-    flex-wrap: wrap;
-    row-gap: 0;
   }
+  .desk nav[aria-label="Sales desk"] a {
+    text-align: center;
+    padding-block: 7px;
+  }
+}
+@media (max-width: 380px) {
   .desk .row[data-project-controls] {
     gap: 6px;
     font-size: 12px;

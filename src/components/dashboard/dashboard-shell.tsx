@@ -106,7 +106,7 @@ type Tile = {
 const LAUNCHPAD_TILES: Tile[] = [
   { label: "Connect", href: "/connect", description: "Set up Admetos MCP and verify agent access." },
   { label: "Insights", href: "/insights", description: "Inspect saved panels and compare outcomes." },
-  { label: "Sales desk", href: "/sales", description: "Projects, task assignments, research and sender setup." },
+  { label: "Sales desk", href: "/sales", description: "Manage projects, research, knowledge, senders and operations." },
   {
     label: "Dashboard",
     href: "/dashboard",
@@ -210,7 +210,7 @@ const CAPABILITIES = ["Discover", "Enrich", "Converse", "Close"];
 
 // The one line under each view's title in the view header.
 const VIEW_SUBTITLES: Record<string, string> = {
-  "/sales": "Projects, research and sending identities",
+  "/sales": "Projects, research, domains and operations",
   "/dashboard": "Your pipeline at a glance",
   "/discover": "Pull real companies and people into your CRM",
   "/radar": "Standing scans for in-market signals",

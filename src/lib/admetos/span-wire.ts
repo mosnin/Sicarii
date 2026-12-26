@@ -31,6 +31,7 @@ export const OPERATIONS = new Set([
   "scalar.fleet.sweep",
   "scalar.agent.turn",
   "scalar.sales.read",
+  "scalar.sales.operations",
   "scalar.sales.history",
   "scalar.sales.plan",
   "scalar.sales.task",

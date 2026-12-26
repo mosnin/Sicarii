@@ -141,7 +141,7 @@ async function structured(result: Promise<ToolResult>): Promise<ToolResult> {
 import { fail, run, gated, userIdFrom, actorFrom } from "@/lib/mcp/helpers";
 import { registerExtraTools } from "@/lib/mcp/tools";
 import { keyAllows, keyInstructions, type KeyProfile, type KeyScope } from "@/lib/mcp/key-profiles";
-import { checkAgentAccess } from "@/lib/mcp/agent-access";
+import { runAgentCall } from "@/lib/mcp/agent-access";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 // Two-step x402 over MCP. An MCP tool call can't carry the HTTP-402
@@ -284,17 +284,17 @@ function fenceTools<S extends { tool: (...args: never[]) => unknown }>(server: S
     args[args.length - 1] = (...callArgs: unknown[]) => {
       const extra = callArgs[callArgs.length - 1] as { authInfo?: AuthInfo };
       const key = (extra.authInfo?.extra as { key?: KeyScope } | undefined)?.key;
-      if (key && !keyAllows(key.accessProfile, name, READ_TOOLS.has(name)))
-        return fail("This key does not permit that operation.");
-      const denial = admetosDenial(name, extra) ?? grantDenial(name, extra);
-      if (denial) return fail(denial);
-      // The agent kill switch and call log (Card 0020): refused calls never run.
       const userId = (extra.authInfo?.extra as { userId?: string } | undefined)?.userId;
-      if (!userId || !actorFrom(extra)) return fail("Missing actor");
-      return observed("scalar.mcp."+name, async () => {
-        const refused = await checkAgentAccess(userId, name, actorFrom(extra));
-        return refused ? fail(refused) : cb(...callArgs);
-      });
+      const actor = actorFrom(extra);
+      if (!userId || !actor) return fail("Missing actor");
+      const denied = key && !keyAllows(key.accessProfile, name, READ_TOOLS.has(name))
+        ? "This key does not permit that operation."
+        : admetosDenial(name, extra) ?? grantDenial(name, extra);
+      return runAgentCall(
+        { userId, actor, surface: "mcp", tool: name, denied },
+        () => cb(...callArgs),
+        fail,
+      );
     };
     return register(...args);
   };

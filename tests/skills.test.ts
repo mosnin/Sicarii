@@ -39,6 +39,7 @@ describe("agent skill delivery", () => {
     expect(findSkills("  Treg  ")[0]?.slug).toBe("scalar-prospect");
     expect(findSkills("scalar_sales_plan")[0]?.slug).toBe("scalar-fleet");
     expect(findSkills("wallet", "Access")[0]?.slug).toBe("scalar-controls");
+    expect(findSkills("sales_operations")[0]?.slug).toBe("scalar-controls");
     expect(findSkills("review", "Invalid")).toEqual([]);
     expect(findSkills("").length).toBe(SKILLS.length);
     expect(getSkill("scalar-mailboxes")?.tools).toContain("sales_request_mailbox");

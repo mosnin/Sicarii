@@ -18,6 +18,7 @@ type Target = {
   tool?:
     | "sales_project"
     | "sales_work"
+    | "sales_operations"
     | "sales_task"
     | "sales_plan"
     | "sales_enqueue"
@@ -67,7 +68,11 @@ export async function workAccess(tx: Tx, c: Caller, { admin, tool, projectId }: 
     if (stored) {
       key = keyScope(stored, +stored.now);
       if (!key || stored.revokedAt) throw new OpError("Key expired or revoked.", 403);
-      const read = tool === "sales_work" || tool === "sales_task" || tool === "sales_plan";
+      const read =
+        tool === "sales_work" ||
+        tool === "sales_task" ||
+        tool === "sales_plan" ||
+        tool === "sales_operations";
       if (!keyAllows(key.accessProfile, tool ?? "", read))
         throw new OpError("This key does not permit that operation.", 403);
       if (key.projectId && key.projectId !== projectId && !(tool === "sales_work" && !projectId))

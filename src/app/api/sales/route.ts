@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { operations, operatingWindow } from "@/lib/sales/operations";
 import { observed } from "@/lib/admetos/observability";
 import { isResearchConfigured } from "@/lib/research-operations";
 import { requireSameView } from "@/lib/admetos/scope";
@@ -13,7 +14,17 @@ import * as review from "@/lib/sales/research-review";
 import { cacheEnabled } from "@/lib/sales/research-execution";
 import { lookup, prospects } from "@/lib/sales/treg";
 
-const readViews = new Set(["graph", "sources", "domains", "research", "history", "matches", "plan", "task"]);
+const readViews = new Set([
+  "graph",
+  "sources",
+  "domains",
+  "research",
+  "history",
+  "matches",
+  "plan",
+  "task",
+  "operations",
+]);
 export function GET(req: Request) {
   const view = new URL(req.url).searchParams.get("view");
   const name = view && readViews.has(view) ? view : "read";
@@ -24,6 +35,15 @@ function readSales(req: Request) {
     requireSameView(req, userId, actorId);
     const c = { userId, actor: "human:" + actorId };
     const params = new URL(req.url).searchParams;
+    if (params.get("view") === "operations") {
+      const hours = params.get("hours");
+      const parsed = operatingWindow.safeParse({
+        hours: hours === null ? undefined : Number(hours),
+        detail: true,
+      });
+      if (!parsed.success) throw new OpError("Choose 1, 6 or 24 hours.");
+      return { admin, operations: await operations(c, parsed.data) };
+    }
     if (params.get("view") === "graph") {
       if (!admin) throw new OpError("Workspace admin required.", 403);
       return graph.graphStatus(c);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { operations, operatingWindow, operationsDescription } from "@/lib/sales/operations";
 import { guide, guideDescription, salesGuide } from "@/lib/sales/guide";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDeclaration } from "@/lib/admetos/mcp-tools";
@@ -80,6 +81,13 @@ export function registerSalesTools(server: McpServer) {
     (q, e) => call(e, "sales_report", (c) => work.reportTasks(c, q), 120),
   );
   server.tool(
+    "sales_operations",
+    operationsDescription,
+    operatingWindow.shape,
+    READ,
+    (q, e) => call(e, "sales_operations", (c) => operations(c, q), 12),
+  );
+  server.tool(
     "sales_guide",
     guideDescription,
     guide.shape,
@@ -140,6 +148,7 @@ export const SALES_TOOL_DECLARATIONS: ToolDeclaration[] = [
   { name: "sales_plan", effect: "read" },
   { name: "sales_renew", effect: "write", compensation: "manual" },
   { name: "sales_report", effect: "write", compensation: "manual" },
+  { name: "sales_operations", effect: "read" },
   { name: "sales_guide", effect: "read" },
   { name: "sales_sources", effect: "read" },
   { name: "sales_budget", effect: "read" },

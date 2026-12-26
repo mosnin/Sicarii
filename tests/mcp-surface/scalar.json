@@ -750,6 +750,12 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "sales_operations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "sales_plan": {
       "destructiveHint": false,
       "idempotentHint": true,
@@ -4176,6 +4182,37 @@
         "type": "object"
       },
       "name": "sales_mailboxes"
+    },
+    {
+      "description": "Workspace operations for 1, 6 or 24 hours. Current queues, review needs, agent outcomes and latency. Detail adds top tools and projects. No messages or spending.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "detail": {
+            "default": false,
+            "type": "boolean"
+          },
+          "hours": {
+            "anyOf": [
+              {
+                "const": 1,
+                "type": "number"
+              },
+              {
+                "const": 6,
+                "type": "number"
+              },
+              {
+                "const": 24,
+                "type": "number"
+              }
+            ],
+            "default": 6
+          }
+        },
+        "type": "object"
+      },
+      "name": "sales_operations"
     },
     {
       "description": "Critical path, blocked work and slot scenarios for at most 10,000 open tasks. Hypothetical. Steps unless every task has seconds.",

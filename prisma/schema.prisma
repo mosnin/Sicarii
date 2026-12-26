@@ -1324,6 +1324,7 @@ model AdmetosOutbox {
 
   @@index([publishedAt, droppedAt, nextAttemptAt])
   @@index([droppedAt])
+  @@index([orgId, publishedAt, droppedAt, createdAt])
   @@map("admetos_outbox")
 }
 
@@ -2001,6 +2002,12 @@ model AgentCallLog {
   tool       String
   allowed    Boolean
   reason     String?
+  // Historical records contain the admission decision only. No prompts,
+  // results, addresses or free-form error messages belong here.
+  surface    String?
+  outcome    String?
+  durationMs Int?
+  traceId    String?
   createdAt  DateTime @default(now())
 
   @@index([userId, createdAt])
