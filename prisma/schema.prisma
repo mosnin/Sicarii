@@ -2276,3 +2276,15 @@ model SalesResearchImport {
   @@id([requestId, position])
   @@map("scalar_research_imports")
 }
+
+// One short-lived counter per pseudonymous bucket and window length.
+// The database clock selects the fixed window across all replicas.
+model ScalarRateWindow {
+  bucket  String @id
+  untilMs BigInt
+  used    Int
+  granted Int    @default(0)
+
+  @@index([untilMs])
+  @@map("scalar_rate_windows")
+}

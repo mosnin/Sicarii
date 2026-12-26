@@ -23,6 +23,7 @@
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
     "db:deploy": "node scripts/db-deploy.mjs",
+    "db:verify": "node --no-warnings scripts/verify-storage.mjs",
     "db:studio": "prisma studio",
     "smoke:mcp": "node scripts/mcp-smoke.mjs",
     "smoke:agentphone": "node scripts/agentphone-smoke.mjs",

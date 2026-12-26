@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
 import { Client } from "pg";
+import { verifyStorage } from "../verify-storage.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = resolve(here, "../..");
@@ -64,6 +65,9 @@ try {
       handoff.MARKETER_DATABASE_URL = dsn;
     }
     await client.query(readFileSync(join(source, "prisma/supabase-setup.sql"), "utf8"));
+    const storage = await verifyStorage(client);
+    if (!storage.ok) throw new Error("Scalar database layout differs from this release.");
+    console.log("LAB storage", JSON.stringify(storage.expected));
   } finally {
     await client.end();
   }

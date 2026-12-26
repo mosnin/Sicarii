@@ -49,6 +49,34 @@ export interface DoctorReport {
 
 type Env = Record<string, string | undefined>;
 
+const redisVars = ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"];
+export function rateLimitBackend(env: Env): "postgres" | "upstash" | "memory" | "unavailable" {
+  const mode = env.SCALAR_RATE_LIMIT_BACKEND?.trim();
+  const hasDb = isSet(env, "POSTGRES_PRISMA_URL");
+  if (mode === "postgres") return hasDb ? "postgres" : "unavailable";
+  if (mode && mode !== "upstash") return "unavailable";
+  if (mode === "upstash" || anySet(env, redisVars)) return allSet(env, redisVars) ? "upstash" : "unavailable";
+  if (env.NODE_ENV !== "production") return "memory";
+  return hasDb ? "postgres" : "unavailable";
+}
+
+function rateStoreCheck(env: Env): EnvCheck {
+  const backend = rateLimitBackend({ ...env, NODE_ENV: "production" });
+  const vars = ["SCALAR_RATE_LIMIT_BACKEND", "POSTGRES_PRISMA_URL", ...redisVars];
+  return {
+    name: "Shared rate limits",
+    vars,
+    status: backend === "postgres" || backend === "upstash" ? "pass" : "missing",
+    detail:
+      backend === "postgres"
+        ? "Postgres selected. Verify scalar_rate_windows exists on the primary."
+        : backend === "upstash"
+          ? "Upstash selected. Verify counters and expiry across instances."
+          : "Set POSTGRES_PRISMA_URL or both Upstash settings. Fix partial or invalid backend choices before release.",
+  };
+}
+
+
 function isSet(env: Env, name: string): boolean {
   return Boolean(env[name]?.trim());
 }
@@ -288,12 +316,7 @@ export function runEnvDoctor(env: Env = process.env): DoctorReport {
     {
       group: "Rate limiting",
       checks: [
-        allOrNothing(
-          "Upstash Redis",
-          ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"],
-          env,
-          "Required in production - without it, rate limits are per-serverless-instance and bypassable across autoscaled instances."
-        ),
+        rateStoreCheck(env),
       ],
     },
     {

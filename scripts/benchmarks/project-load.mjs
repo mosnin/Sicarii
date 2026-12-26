@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
+import { verifyStorage } from "../verify-storage.mjs";
 
 const script = fileURLToPath(import.meta.url);
 const root = resolve(dirname(script), "../..");
@@ -32,13 +33,39 @@ if (process.send) {
   });
   const work = await vite.ssrLoadModule("/src/lib/sales/work.ts");
   const { prisma } = await vite.ssrLoadModule("/src/lib/prisma.ts");
+  const limits = await vite.ssrLoadModule("/src/lib/rate-limit.ts");
+  assert(limits.isDurableRateLimit(), "Expected shared backend");
+  const { createWindowCounter } = await vite.ssrLoadModule("/src/lib/rate-windows.ts");
+  const queries = { single: 0, coalesced: 0 };
+  const counters = {
+    single: createWindowCounter(1, () => queries.single++),
+    coalesced: createWindowCounter(128, () => queries.coalesced++),
+  };
   process.on("message", async ({ id, method, actor, input }) => {
     const start = performance.now();
     try {
       assert(
-        ["addTasks", "createProject", "claimTasks", "reportTasks", "capacity", "readWork"].includes(method),
+        [
+          "limit",
+          "single",
+          "coalesced",
+          "totals",
+          "addTasks",
+          "createProject",
+          "claimTasks",
+          "reportTasks",
+          "capacity",
+          "readWork",
+        ].includes(method),
       );
-      const result = await work[method](actor, input);
+      const result =
+        method === "limit"
+          ? await limits.checkRateLimit(input.key, input.total, input.window)
+          : method === "totals"
+            ? queries
+            : Object.hasOwn(counters, method)
+              ? await counters[method](input.key, input.total, input.window)
+              : await work[method](actor, input);
       process.send?.({ id, result, ms: performance.now() - start });
     } catch (e) {
       process.send?.({ id, error: String(e.message).slice(0, 220), status: e.status });
@@ -82,6 +109,7 @@ if (process.send) {
         HOME: dir,
         TMPDIR: dir,
         SCALAR_LOAD_DIR: dir,
+        SCALAR_RATE_LIMIT_BACKEND: "postgres",
         POSTGRES_PRISMA_URL:
           "postgresql://scalar@localhost:" +
           port +
@@ -137,8 +165,75 @@ if (process.send) {
     active = true;
     await client.connect();
     await client.query(readFileSync(join(root, "prisma/supabase-setup.sql"), "utf8"));
+    const storage = await verifyStorage(client);
+    assert.ok(storage.ok, "Apply the matching schema before running the load test.");
     const agents = await Promise.all(Array.from({ length: replicas }, node));
     const userId = randomUUID();
+    // Race separate processes against a single rate window. Leave room
+    // around time boundaries even on a slow machine.
+    const window = [86400000, 80000000, 70123456].find((ms) => ms - (Date.now() % ms) > 180000);
+    assert.ok(window);
+    const total = 64;
+    const rateStart = performance.now();
+    const sample = await Promise.all(
+      Array.from({ length: 512 }, (_, i) =>
+        agents[i % replicas]("limit", {}, { key: "fixture:" + userId, total, window }),
+      ),
+    );
+    const admitted = sample.filter((r) => r.success);
+    assert.equal(admitted.length, total);
+    assert.equal(new Set(admitted.map((r) => r.remaining)).size, total);
+    assert.equal(new Set(sample.map((r) => r.resetAt)).size, 1);
+    assert.equal(sample.filter((r) => !r.success && r.remaining === 0).length, 512 - total);
+    const windowRace = {
+      calls: sample.length,
+      admitted: admitted.length,
+      elapsedMs: Math.round(performance.now() - rateStart),
+    };
+    const stored = await client.query("SELECT bucket,used FROM scalar_rate_windows");
+    assert.equal(stored.rowCount, 1);
+    assert.equal(stored.rows[0].used, total);
+    assert.ok(!stored.rows[0].bucket.includes(userId));
+    const pairs = Number(process.argv[5] ?? 0);
+    assert(Number.isInteger(pairs) && pairs >= 0 && pairs <= 50);
+    const windows = [];
+    if (pairs) {
+      async function calls(mode) {
+        const counts = await Promise.all(agents.map((run) => run("totals", {}, {})));
+        return counts.reduce((sum, v) => sum + v[mode], 0);
+      }
+      async function trial(mode) {
+        const key = randomUUID();
+        const before = await calls(mode);
+        const begin = performance.now();
+        const results = await Promise.all(
+          Array.from({ length: 512 }, (_, i) => agents[i % replicas](mode, {}, { key, total, window })),
+        );
+        const ms = Math.round((performance.now() - begin) * 10) / 10;
+        const commands = (await calls(mode)) - before;
+        assert.equal(new Set(results.map((r) => r.resetAt)).size, 1);
+        assert.deepEqual(
+          results
+            .filter((t) => t.success)
+            .map((t) => t.remaining)
+            .sort((a, b) => a - b),
+          Array.from({ length: total }, (_, i) => i),
+        );
+        assert.equal(results.filter((t) => !t.success && t.remaining === 0).length, 512 - total);
+        if (mode === "single") assert.equal(commands, 512);
+        assert.ok(commands >= replicas && commands <= 512);
+        return { commands, ms };
+      }
+      // Warm both paths. Alternate which path goes first in each pair.
+      await trial("single");
+      await trial("coalesced");
+      for (let i = 0; i < pairs; i++) {
+        const pair = {};
+        for (const mode of i % 2 ? ["single", "coalesced"] : ["coalesced", "single"])
+          pair[mode] = await trial(mode);
+        windows.push(pair);
+      }
+    }
     await client.query(
       'INSERT INTO users(id,"clerkId",email,"updatedAt") VALUES($1,$1,$2,CURRENT_TIMESTAMP)',
       [userId, userId + "@example.invalid"],
@@ -262,6 +357,8 @@ if (process.send) {
         replicas,
         projects,
         accountsPerProject: count,
+        windowRace,
+        ...(windows.length ? { windows } : {}),
         service,
         elapsedMs,
         tasksPerSecond: Math.round((1000 * check.total) / elapsedMs),

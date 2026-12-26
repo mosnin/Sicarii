@@ -1498,6 +1498,16 @@ CREATE TABLE IF NOT EXISTS "scalar_research_imports" (
     CONSTRAINT "scalar_research_imports_pkey" PRIMARY KEY ("requestId","position")
 );
 
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_rate_windows" (
+    "bucket" TEXT NOT NULL,
+    "untilMs" BIGINT NOT NULL,
+    "used" INTEGER NOT NULL,
+    "granted" INTEGER NOT NULL DEFAULT 0,
+
+    CONSTRAINT "scalar_rate_windows_pkey" PRIMARY KEY ("bucket")
+);
+
 -- Columns added to tables after they were first created: a no-op on a fresh
 -- database, the catch-up on an older one.
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "firstName" TEXT;
@@ -1987,6 +1997,7 @@ ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "operation" TEX
 ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "evidence" TEXT;
 ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_research_imports" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_rate_windows" ADD COLUMN IF NOT EXISTS "granted" INTEGER NOT NULL DEFAULT 0;
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "users_clerkId_key" ON "users"("clerkId");
@@ -2489,6 +2500,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_requests_userId_startReceiptI
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_research_decisions_userId_createdAt_idx" ON "scalar_research_decisions"("userId", "createdAt");
 
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_rate_windows_untilMs_idx" ON "scalar_rate_windows"("untilMs");
+
 -- AddForeignKey
 DO $$ BEGIN
   ALTER TABLE "team_members" ADD CONSTRAINT "team_members_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -2973,6 +2987,7 @@ ALTER TABLE "scalar_research_policies" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_research_requests" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_research_decisions" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_research_imports" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_rate_windows" ENABLE ROW LEVEL SECURITY;
 
 -- Any other table this role owns in public, so none is ever left open.
 DO $$
