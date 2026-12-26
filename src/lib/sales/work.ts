@@ -57,22 +57,40 @@ export async function createProject(c: Caller, input: z.infer<typeof create>) {
   return row;
 }
 
-// Serialize admission inside one project. Network calls run outside this lock.
-function locked<T>(
+// Do not occupy a database connection per worker waiting on the same project.
+// This queue only manages local pressure. Postgres still arbitrates across replicas.
+const waiting = new Map<string, { tail: Promise<void>; depth: number }>();
+async function locked<T>(
   c: Caller,
   projectId: string,
   fn: (tx: Tx, p: { slots: number; paused: boolean }) => Promise<T>,
 ) {
-  return prisma.$transaction(async (tx) => {
-    const [p] = await tx.$queryRaw<
-      { slots: number; paused: boolean }[]
-    >`SELECT slots, paused FROM scalar_sales_projects WHERE id=${projectId} AND "userId"=${c.userId} FOR UPDATE`;
-    if (!p) throw new OpError("Project not found.", 404);
-    const output = await fn(tx, p);
-    if (process.env.SCALAR_LIVE_POSTGRES_URL)
-      await tx.$executeRaw`SELECT pg_notify('scalar_sales_changed',${audience(c.userId)})`;
-    return output;
-  });
+  const key = JSON.stringify([c.userId, projectId]);
+  const queue = waiting.get(key) ?? { tail: Promise.resolve(), depth: 0 };
+  if (queue.depth >= 128) throw new OpError("Project busy. Back off before retrying.", 429);
+  const ahead = queue.tail;
+  let done!: () => void;
+  queue.tail = new Promise<void>((resolve) => { done = resolve; });
+  queue.depth++;
+  waiting.set(key, queue);
+  const deadline = Date.now() + 12000;
+  try {
+    await ahead;
+    if (Date.now() > deadline) throw new OpError("Project busy. Back off before retrying.", 429);
+    return await prisma.$transaction(async (tx) => {
+      const [p] = await tx.$queryRaw<
+        { slots: number; paused: boolean }[]
+      >`SELECT slots, paused FROM scalar_sales_projects WHERE id=${projectId} AND "userId"=${c.userId} FOR UPDATE`;
+      if (!p) throw new OpError("Project not found.", 404);
+      const output = await fn(tx, p);
+      if (process.env.SCALAR_LIVE_POSTGRES_URL)
+        await tx.$executeRaw`SELECT pg_notify('scalar_sales_changed',${audience(c.userId)})`;
+      return output;
+    }, { maxWait: 5000, timeout: 10000 });
+  } finally {
+    done();
+    if (--queue.depth === 0) waiting.delete(key);
+  }
 }
 export function addTasks(c: Caller, { projectId, tasks }: z.infer<typeof batch>) {
   return locked(c, projectId, async (tx) => {
@@ -111,6 +129,8 @@ async function move(tx: Tx, c: Caller, t: SalesTask, state: string, patch: Prism
   return row;
 }
 
+const expiredReason = "Lease expired. Reconcile effects before returning to the queue.";
+
 export function claimTasks(c: Caller, { projectId, count }: z.infer<typeof claim>) {
   return locked(c, projectId, async (tx, p) => {
     if (p.paused) throw new OpError("Project paused.", 409);
@@ -123,7 +143,7 @@ export function claimTasks(c: Caller, { projectId, count }: z.infer<typeof claim
     for (const t of expired)
       await move(tx, c, t, "held", {
         leaseUntil: null,
-        result: "Lease expired. Reconcile effects before returning to the queue.",
+        result: expiredReason,
       });
     const active = await tx.salesTask.count({ where: { projectId, state: "leased" } });
     const room = Math.min(count, Math.max(0, p.slots - active));
@@ -185,19 +205,40 @@ export async function readWork(c: Caller, { projectId, cursor, state }: z.infer<
     select: fields,
   });
   if (!project) throw new OpError("Project not found.", 404);
-  const [counts, rows] = await Promise.all([
-    prisma.salesTask.groupBy({ by: ["state"], where: { projectId }, _count: { _all: true } }),
+  // An expired lease needs review immediately, even on paused projects and
+  // before another claim persists the hold. Reads must never change the ledger.
+  const now = new Date();
+  const expired = { state: "leased", leaseUntil: { lte: now } };
+  const filter: Prisma.SalesTaskWhereInput =
+    state === "held"
+      ? { OR: [{ state }, expired] }
+      : state === "leased"
+        ? { state, leaseUntil: { gt: now } }
+        : { state };
+  const countStates = prisma.salesTask.groupBy({ by: ["state"], where: { projectId }, _count: { _all: true } });
+  const [counts, overdue, rows] = await prisma.$transaction([
+    countStates,
+    prisma.salesTask.count({ where: { projectId, ...expired } }),
     prisma.salesTask.findMany({
-      where: { projectId, state, ...(cursor ? { id: { gt: cursor } } : {}) },
+      where: { projectId, ...filter, ...(cursor ? { id: { gt: cursor } } : {}) },
       orderBy: { id: "asc" },
       select: { ...compact, owner: true },
       take: 31,
     }),
-  ]);
+  ], { isolationLevel: "RepeatableRead" });
+  const totals = Object.fromEntries(counts.map((x) => [x.state, x._count._all]));
+  if (overdue) {
+    totals.leased -= overdue;
+    totals.held = (totals.held ?? 0) + overdue;
+  }
   return {
     project,
-    counts: Object.fromEntries(counts.map((x) => [x.state, x._count._all])),
-    tasks: rows.slice(0, 30).map(({ owner, ...t }) => ({ ...t, mine: owner === c.actor })),
+    counts: totals,
+    tasks: rows.slice(0, 30).map(({ owner, ...t }) =>
+      t.state === "leased" && t.leaseUntil && t.leaseUntil <= now
+        ? { ...t, state: "held", leaseUntil: null, result: expiredReason, mine: false }
+        : { ...t, mine: owner === c.actor },
+    ),
     next: rows.length > 30 ? rows[29].id : null,
   };
 }

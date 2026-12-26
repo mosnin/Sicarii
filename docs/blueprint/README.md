@@ -40,7 +40,7 @@ flowchart TD
 |---|---|---|---|
 | Who can act? | Sign in, switch workspace, Settings, Agent | Admetos bearer, Scalar OAuth or scoped key | [Auth](../admetos.md). Validate a real organization switch, role downgrade, uninstall, key rotation and sign-out before launch. |
 | What is the objective? | Sales desk, Projects | sales_project, sales_enqueue, sales_work | [Work](../../src/lib/sales/work.ts). Stable keys, bounded slots, state counts and cursors. Operators pause or resize projects. |
-| Who owns the next step? | Claim next, Report, Requeue | sales_claim, sales_finish | A claim is an expiring lease. A worker supplies the revision and a concise result. An expired lease is held on the next claim. Reconcile side effects before release. |
+| Who owns the next step? | Claim next, Report, Requeue | sales_claim, sales_finish | A claim is an expiring lease. A worker supplies the revision and a concise result. Expired leases appear under review immediately. The next claim persists the hold. Reconcile side effects before release. |
 | Which people match? | Sales desk, Research | sales_prospects | [Treg](../../src/lib/sales/treg.ts) through Admetos Research. Exact employer domain and full name on enrichment. Display only matching work email. Review the receipt and identity before a separate CRM write. |
 | Which facts are reliable? | CRM, Knowledge, Offer and product | sales_sources, get_provenance | [Approved sources](../../src/lib/sales/knowledge.ts) expire or can be revoked. Re-review older drafts when facts change. |
 | Which mailbox can act? | Domains, Inboxes, Sending | sales_request_mailbox, sales_mailboxes, sales_provision_mailbox | [Mailbox workflow](../../src/lib/sales/domains.ts). Admin authorization, DNS verification and exact address required. Newly provisioned inboxes start paused. |
@@ -66,7 +66,7 @@ The [installation manifest](../../public/.well-known/admetos-app.json) is author
 ## Fleet contract
 
 1. Discover tool names from the active installation. Load only the skill needed for [work](../../plugins/scalar/skills/scalar-fleet/SKILL.md), [research](../../plugins/scalar/skills/scalar-prospect/SKILL.md) or [outreach](../../plugins/scalar/skills/scalar-outbound/SKILL.md). The local MCP route is /api/mcp/mcp.
-2. Use a stable project key and one durable source key per task. Batch up to 100 rows. A project admits 1 to 64 active slots. Claim up to 20 tasks for 15 minutes. Choose fewer when provider latency is high.
+2. Use a stable project key and one durable source key per task. Batch up to 100 rows. A project admits 1 to 64 active slots. Claim up to 20 tasks for 15 minutes. Choose fewer when provider latency is high. One process queues up to 128 mutations per workspace and project before returning 429. Use jittered backoff. Postgres still checks shared capacity across processes.
 3. Read only the required CRM record, recent conversation, permission status and approved facts. A claim assigns responsibility. Separate grants control costs, product writes and external effects.
 4. Record a short result and the current revision. Keep ambiguous charges, uncertain email and conflicting identities on hold. Resuming work must start from receipts, never a blind retry.
 5. Watch the state counts. The project feed sends an invalidation to the matching workspace. The browser refetches authorized data. A missing dedicated connection leaves polling available. Browser sound is opt-in.

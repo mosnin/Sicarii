@@ -224,7 +224,11 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
       await expect(work.finishTask(admin, done)).rejects.toThrow("Lease");
       await expect(work.claimTasks({ ...c, userId: key }, { projectId, count: 2 })).rejects.toThrow("not found");
       await work.configure(admin, { projectId, slots: 12, paused: true });
-      await expect(work.claimTasks(admin, { projectId, count: 1 })).rejects.toThrow("paused");
+      const blocked = await Promise.allSettled(
+        Array.from({ length: 129 }, () => work.claimTasks(admin, { projectId, count: 1 })),
+      );
+      expect(blocked.filter((v) => v.status === "rejected" && v.reason.message === "Project paused.")).toHaveLength(128);
+      expect(blocked.at(-1)).toMatchObject({ status: "rejected", reason: { status: 429 } });
       await work.finishTask(c, done);
       await work.finishTask(c, done);
       await work.configure(admin, { projectId, slots: 12, paused: false });
@@ -232,6 +236,11 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
         where: { projectId, state: "leased" },
         data: { leaseUntil: new Date(0) },
       });
+      const held = await work.readWork(admin, { projectId, state: "held" });
+      expect(held.counts).toMatchObject({ leased: 0, held: 11 });
+      expect(held.tasks).toHaveLength(11);
+      expect(held.tasks?.every((row) => row.state === "held" && !row.mine && !row.leaseUntil)).toBe(true);
+      expect((await work.readWork(admin, { projectId, state: "leased" })).tasks).toHaveLength(0);
       const next = await work.claimTasks(admin, { projectId, count: 20 });
       expect(next.expired).toBe(11);
       expect(next.tasks).toHaveLength(12);

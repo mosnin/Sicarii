@@ -118,7 +118,6 @@ function Desk({
   const [alerts, setAlerts] = useState(true);
   const [mode, setMode] = useState("source");
   const [last, setLast] = useState("");
-  const [now, setNow] = useState(0);
   const requestKey = useRef("");
   const previous = useRef<number | undefined>(undefined);
   const lock = useRef(false);
@@ -165,7 +164,6 @@ function Desk({
           setNotice("New work needs review.");
         previous.current = count;
         setSnap(value);
-        setNow(Date.now());
         setLast(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
         setProblem((p) => (p.startsWith("Refresh failed") ? "" : p));
       } catch (e) {
@@ -366,12 +364,7 @@ function Desk({
                   variant="outline"
                   size="sm"
                   onClick={() => void act("claim", { projectId, count: 1 }, "Task assigned to you.")}
-                  disabled={
-                    p.paused ||
-                    !snap.counts?.ready ||
-                    ((snap.counts.leased ?? 0) >= p.slots &&
-                      !snap.tasks?.some((t) => t.leaseUntil && Date.parse(t.leaseUntil) < now))
-                  }
+                  disabled={p.paused || !snap.counts?.ready || (snap.counts.leased ?? 0) >= p.slots}
                 >
                   Claim next
                 </Button>
@@ -602,7 +595,7 @@ function Desk({
                           Report
                         </Button>
                       )}
-                      {snap.admin && (t.state === "held" || (t.leaseUntil && Date.parse(t.leaseUntil) < now)) && (
+                      {snap.admin && t.state === "held" && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -623,7 +616,7 @@ function Desk({
                         </Button>
                       )}
                     </div>
-                    {edit === t.id && (
+                    {edit === t.id && t.mine && t.state === "leased" && (
                       <form
                         className={styles.form}
                         onSubmit={(e) => {
