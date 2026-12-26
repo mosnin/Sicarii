@@ -30,7 +30,7 @@
   overflow-wrap: anywhere;
 }
 .desk [role="alert"] {
-  color: var(--danger, var(--foreground));
+  color: var(--destructive);
   padding-block: 10px;
 }
 .desk :is(button:not([role="switch"]), input, select, textarea, summary) {
@@ -62,8 +62,13 @@
   color: var(--background);
   border-color: transparent;
 }
-.desk button.primary:hover {
-  opacity: 0.85;
+.desk button.primary:not([role="switch"]):hover {
+  background: var(--foreground);
+  color: var(--background);
+  opacity: 0.89;
+}
+.desk button.primary:disabled:hover {
+  opacity: 0.5;
 }
 .desk a:hover {
   text-decoration: underline;
@@ -210,7 +215,7 @@
   font-size: 12px;
 }
 .status[data-state="held"] {
-  color: var(--danger, var(--foreground));
+  color: var(--destructive);
 }
 .status[data-state="leased"] {
   color: var(--primary-ink);

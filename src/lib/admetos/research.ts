@@ -64,7 +64,7 @@ function refusal(status: number, json: Record<string, unknown>): ResearchAnswer 
       : status === 429
         ? "Research is busy for this workspace. Try again in a minute."
         : status === 403
-          ? "Scalar is not allowed to use research in this workspace. Reinstall Scalar in Admetos to grant it."
+          ? code==="budget_exceeded" ? "Admetos declined the research hold. Review the agent and organization budgets." : "Scalar is not allowed to use research in this workspace. Reinstall Scalar in Admetos to grant it."
           : said || `Research answered ${status}.`;
   return { ok: false, status, code, message };
 }

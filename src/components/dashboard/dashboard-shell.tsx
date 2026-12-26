@@ -35,7 +35,7 @@ import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { AccountControl, AccountControlsProvider, WorkspaceControl } from "@/components/dashboard/account-controls";
+import { type AdmetosAccount, AccountControl, AccountControlsProvider, WorkspaceControl } from "@/components/dashboard/account-controls";
 import { Receipt, Folder, Glasses, PuzzlePiece, Book, ChevronRight, Dismiss, Bot, Briefcase, Home, Calendar, Calculator, Message, Megaphone, Mail, PanelLeft, PanelLeftContract, Building, Bell, Send, ToggleLeft, Handshake } from "@/components/jiggicons";
 import type { JiggiconAnimate, JiggiconVariant } from "jiggicons-react";
 
@@ -354,29 +354,28 @@ function Sidebar({
           </div>
         ))}
 
-        {/* ── Footer ── */}
-        <div className="side-foot relative flex flex-col gap-px">
-          <button
-            type="button"
-            onClick={onOpenLaunchpad}
-            aria-label="Open apps menu"
-            title="Apps"
-            aria-haspopup="dialog"
-            aria-expanded={launchpadOpen}
-            className="nav-row"
-          >
-            <Folder className="size-4 shrink-0" />
-            <span className="nav-label">Apps</span>
-          </button>
-          {settings && (
-            <NavRow item={settings} active={isActivePath(pathname, settings.href)} />
-          )}
-          <div className="side-me">
-            <AccountControl />
-            <ThemeToggle />
-          </div>
-        </div>
       </nav>
+      <div className="side-foot relative flex shrink-0 flex-col gap-px">
+        <button
+          type="button"
+          onClick={onOpenLaunchpad}
+          aria-label="Open apps menu"
+          title="Apps"
+          aria-haspopup="dialog"
+          aria-expanded={launchpadOpen}
+          className="nav-row"
+        >
+          <Folder className="size-4 shrink-0" />
+          <span className="nav-label">Apps</span>
+        </button>
+        {settings && (
+          <NavRow item={settings} active={isActivePath(pathname, settings.href)} />
+        )}
+        <div className="side-me">
+          <AccountControl />
+          <ThemeToggle />
+        </div>
+      </div>
     </>
   );
 }
@@ -620,6 +619,9 @@ function ViewHeader({
         </nav>
       )}
 
+      <div className="view-workspace">
+        <WorkspaceControl compact/>
+      </div>
       {status && <div className="ml-auto hidden md:flex">{status}</div>}
 
       {/* Phone keeps the account controls in the view header (no sidebar). */}
@@ -644,7 +646,7 @@ export function DashboardShell({
   /** Ambient status drawn at the right of the view header (from 768px). */
   status?: React.ReactNode;
   /** Set when the session came from Sign in with Admetos. */
-  admetos?: { workspaceName: string } | null;
+  admetos?: AdmetosAccount | null;
   children: React.ReactNode;
 }) {
   void isStaff;

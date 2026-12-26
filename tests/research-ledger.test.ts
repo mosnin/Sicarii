@@ -1,0 +1,343 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { prisma } from "@/lib/prisma";
+import { candidates } from "@/lib/sales/candidates";
+import { accept, review } from "@/lib/sales/research-review";
+import {
+  configureResearch,
+  fingerprint,
+  history,
+  reconcileResearch,
+  researchSummary,
+  reserve,
+  settle,
+  withResearchCaller,
+} from "@/lib/sales/research-ledger";
+import { sweepResearch } from "@/lib/sales/research-sweep";
+import { finishResearch, purgeResearchResults, readMatches, runPaid } from "@/lib/sales/research-execution";
+import type { ResearchAnswer, ResearchRequest } from "@/lib/admetos/research";
+
+const ref = () => "rsr_" + randomUUID().replaceAll("-", "");
+const issuer = "https://accounts.example.test";
+const match = {
+  full_name: "Alex Green",
+  work_email: "alex@acme.test",
+  company_domain: "acme.test",
+  job_title: "Editor",
+};
+const payload = (rows: unknown[] = [match], costMicros = 800, id = ref()) => ({
+  result: { tool: "treg.people.enrich", output: { people: rows, private: "must never cache raw fields" } },
+  receipt: { id, costMicros },
+});
+const req: ResearchRequest = {
+  method: "POST",
+  path: "/v1/catalog/call",
+  body: {
+    tool: "treg.people.enrich",
+    arguments: { domain: "acme.test", full_name: "Alex Green" },
+    maxCostMicros: 2000,
+  },
+};
+const incoming = async (): Promise<ResearchAnswer> => ({ ok: true, value: payload() });
+const unique = () => randomUUID().replaceAll("-", "");
+const org = () => "org_" + unique();
+const policy = { revision: 0, dailyMicros: 6000, agentDailyMicros: 4000, maxCallMicros: 2000 };
+const query = { mode: "source" as const, domain: "acme.test", maxCostMicros: 2000 };
+
+describe("research identity and replay", () => {
+  it("drops both sides of ambiguous matches and unverifiable addresses", () => {
+    const other = { ...match, full_name: "Morgan Green" };
+    expect(candidates(payload([match, other]), query).people).toEqual([]);
+    expect(
+      candidates(payload([match, ...Array(22).fill({}), other]), {
+        ...query,
+        mode: "enrich",
+        fullName: "Alex Green",
+      }).people,
+    ).toEqual([]);
+    expect(candidates(payload([match, { ...match, work_email: "a.green@acme.test" }]), query).people).toEqual(
+      [],
+    );
+    expect(
+      candidates(payload([match, { ...match, company_domain: "other.test" }]), query).people,
+    ).toHaveLength(1);
+    expect(candidates(payload([match, match]), query).people).toHaveLength(1);
+    expect(
+      candidates(payload([{ ...match, work_email: "a@other.test" }]), query).people[0].email,
+    ).toBeUndefined();
+    expect(candidates(payload([other]), { ...query, mode: "enrich", fullName: "Alex Green" }).people).toEqual(
+      [],
+    );
+  });
+  it("canonicalizes object order while binding array order, price and actor", () => {
+    expect(fingerprint({ b: 1, a: { x: 1, y: 2 } })).toEqual(fingerprint({ a: { y: 2, x: 1 }, b: 1 }));
+    expect(fingerprint([1, 2])).not.toBe(fingerprint([2, 1]));
+    expect(fingerprint({ cap: 200 })).not.toBe(fingerprint({ cap: 100 }));
+    expect(() => fingerprint({ s: "z".repeat(1300000) })).toThrow(/Narrow/);
+  });
+  it("does not reach the paid provider without the verified actor", async () => {
+    const call = vi.fn(incoming);
+    await expect(runPaid("w", "o", req, undefined, call)).rejects.toMatchObject({ status: 403 });
+    await expect(
+      withResearchCaller({ userId: "wrong", actor: "human:h" }, () =>
+        runPaid("w", "o", req, undefined, call),
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(call).not.toHaveBeenCalled();
+  });
+});
+
+describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("research against disposable PostgreSQL", () => {
+  let userId: string, orgId: string;
+  const admin = () => ({ userId, actor: "human:" + userId });
+  const machine = () => ({ userId, actor: "mcp:admetos:agt_" + unique() });
+  const input = (requestKey = unique()) => ({
+    orgId,
+    requestKey,
+    operation: "research_web",
+    ceilingMicros: 2000,
+    fingerprint: fingerprint(req),
+  });
+  const paid = (
+    key?: string,
+    dispatch: (r: ResearchRequest) => Promise<ResearchAnswer> = incoming,
+    q = req,
+  ) => withResearchCaller(admin(), () => runPaid(userId, orgId, q, key, dispatch));
+  const get = async (id: string) => prisma.salesResearchRequest.findUniqueOrThrow({ where: { id } });
+  beforeEach(async () => {
+    vi.stubEnv("ADMETOS_ISSUER", issuer);
+    vi.stubEnv("ADMETOS_EVENTS_URL", "https://events.example.test");
+    vi.stubEnv("ADMETOS_CLIENT_ID", "scalar");
+    vi.stubEnv("ADMETOS_CLIENT_SECRET", "fixture");
+    vi.stubEnv("SCALAR_RESEARCH_CACHE_KEY", randomBytes(32).toString("base64"));
+    orgId = org();
+    userId = (
+      await prisma.user.create({ data: { clerkId: "sim-" + unique(), email: unique() + "@fixture.test" } })
+    ).id;
+    await prisma.admetosWorkspace.create({ data: { workspaceId: userId, issuer, orgId } });
+    await prisma.teamMember.create({ data: { workspaceId: userId, userId, role: "admin" } });
+  });
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await prisma.admetosOutbox.deleteMany({ where: { orgId } });
+    await prisma.suppression.deleteMany({ where: { userId } });
+    const saved = await prisma.contact.findMany({ where: { userId }, select: { id: true } });
+    await prisma.fieldProvenance.deleteMany({
+      where: { recordType: "contact", recordId: { in: saved.map((c) => c.id) } },
+    });
+    await prisma.user.delete({ where: { id: userId } });
+  });
+  it("serializes 48 parallel reservations, carries outstanding holds across midnight, and caps humans too", async () => {
+    await expect(reserve(machine(), input())).rejects.toMatchObject({ status: 403 });
+    const policies = await Promise.allSettled([
+      configureResearch(admin(), policy),
+      configureResearch(admin(), policy),
+    ]);
+    expect(policies.filter((p) => p.status === "fulfilled")).toHaveLength(1);
+    const settled = await Promise.allSettled(Array.from({ length: 48 }, () => reserve(machine(), input())));
+    const held = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value.row] : []));
+    expect(held).toHaveLength(2);
+    for (const status of settled)
+      if (status.status === "rejected") expect(status.reason).toMatchObject({ status: 409 });
+    await prisma.salesResearchRequest.updateMany({
+      where: { userId },
+      data: { createdAt: new Date(Date.now() - 86400000) },
+    });
+    const ticket = await reserve(admin(), input());
+    await expect(reserve(admin(), input())).rejects.toMatchObject({ status: 409 });
+    expect(await researchSummary(admin(), true)).toMatchObject({
+      remaining: 0,
+      agentRemaining: 0,
+      held: 6000,
+      spent: 0,
+      unresolved: 3,
+    });
+    await settle(held[0], { state: "settled", costMicros: 200, receiptId: ref() });
+    await settle(ticket.row, { state: "settled", costMicros: 800, receiptId: ref() });
+    expect(await researchSummary(admin(), true)).toMatchObject({
+      remaining: 3200,
+      agentRemaining: 2000,
+      held: 2000,
+      spent: 800,
+      unresolved: 1,
+    });
+    expect(await researchSummary(machine())).toEqual({
+      from: expect.any(Date),
+      maxCallMicros: 2000,
+      agentRemaining: 2000,
+    });
+    expect(await prisma.salesResearchDecision.count({ where: { userId, action: "limits" } })).toBe(1);
+  });
+  it("authorizes once per key across replicas, including a lost reply", async () => {
+    const call = vi.fn(async () => {
+      throw Error("disconnected");
+    });
+    const key = unique();
+    await Promise.allSettled(Array.from({ length: 16 }, () => paid(key, call)));
+    expect(call).toHaveBeenCalledTimes(1);
+    const row = await prisma.salesResearchRequest.findFirstOrThrow({ where: { userId } });
+    expect(row).toMatchObject({ state: "uncertain", reason: "connection_lost", costMicros: null });
+    expect(JSON.stringify(row)).not.toContain(key);
+    await expect(reserve(machine(), { ...input(key), operation: row.operation })).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(
+      paid(key, call, { ...req, body: { tool: "different", maxCostMicros: 2000 } }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(await researchSummary(admin(), true)).toMatchObject({ held: 2000, spent: 0 });
+    const q = { id: row.id, evidence: "billing.case-981", costMicros: 800, confirmed: true as const };
+    await expect(reconcileResearch(admin(), { ...q, costMicros: 2100 })).rejects.toMatchObject({
+      status: 409,
+    });
+    const attempts = await Promise.allSettled([reconcileResearch(admin(), q), reconcileResearch(admin(), q)]);
+    expect(attempts.filter((a) => a.status === "fulfilled")).toHaveLength(1);
+    expect(await researchSummary(admin(), true)).toMatchObject({ held: 0, spent: 800 });
+    expect(await prisma.salesResearchDecision.count({ where: { userId, operation: q.id } })).toBe(1);
+    await expect(paid(key, call)).rejects.toMatchObject({ status: 409 });
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+  it("uses only verified cached fields, imports once and never grants consent to send", async () => {
+    const call = vi.fn(incoming);
+    const first = await paid(undefined, call);
+    const repeat = await paid(undefined, call);
+    expect(repeat).toMatchObject({ replayed: true, operationId: first.operationId });
+    expect(call).toHaveBeenCalledTimes(1);
+    const row = await get(first.operationId);
+    expect(row.sealedResult).toBeTruthy();
+    expect(JSON.stringify([row, await history(admin(), { state: "all" })])).not.toMatch(
+      /Alex|Green|acme|private/,
+    );
+    expect(JSON.stringify(repeat)).not.toContain("must never");
+    expect(readMatches({ ...row, id: randomUUID() })).toBeNull();
+    const proof = await review(admin(), row.id);
+    expect(proof.people).toEqual([
+      { name: "Alex Green", domain: "acme.test", title: "Editor", email: "alex@acme.test" },
+    ]);
+    expect(await prisma.contact.count({ where: { userId } })).toBe(0);
+    const q = { id: row.id, position: 0, confirmed: true as const };
+    await expect(accept(machine(), q)).rejects.toMatchObject({ status: 403 });
+    await prisma.suppression.create({
+      data: { userId, kind: "DOMAIN", value: "acme.test", reason: "manual" },
+    });
+    await expect(accept(admin(), q)).rejects.toMatchObject({ status: 409 });
+    await prisma.suppression.deleteMany({ where: { userId } });
+    const added = await Promise.all(Array.from({ length: 6 }, () => accept(admin(), q)));
+    expect(new Set(added.map((r) => r.contactId)).size).toBe(1);
+    expect(added.filter((r) => !r.replayed)).toHaveLength(1);
+    expect(await prisma.contact.count({ where: { userId, source: "treg" } })).toBe(1);
+    const details = await prisma.fieldProvenance.findMany({
+      where: { recordType: "contact", recordId: added[0].contactId, source: "treg" },
+    });
+    expect(details).toHaveLength(4);
+    expect(details.find((d) => d.field === "email")?.verifiedAt).toBeNull();
+    expect(await prisma.activity.count({ where: { contactId: added[0].contactId, kind: "note" } })).toBe(1);
+    expect(await prisma.campaignEnrollment.count({ where: { contactId: added[0].contactId } })).toBe(0);
+    expect(await prisma.admetosOutbox.count({ where: { orgId } })).toBe(1);
+    expect(await prisma.salesResearchImport.count({ where: { requestId: q.id } })).toBe(1);
+    const other = await paid("new-check");
+    expect((await review(admin(), other.operationId)).imports).toMatchObject([
+      { contactId: added[0].contactId, position: 0 },
+    ]);
+    await prisma.contact.update({ where: { id: added[0].contactId }, data: { name: "Different Person" } });
+    expect((await review(admin(), other.operationId)).imports).toHaveLength(0);
+    expect((await review(admin(), other.operationId)).unavailable).toMatchObject([{ position: 0 }]);
+    await expect(accept(admin(), { ...q, id: other.operationId })).rejects.toMatchObject({ status: 409 });
+    await prisma.salesResearchRequest.update({ where: { id: row.id }, data: { purgeAt: new Date(0) } });
+    await expect(review(admin(), row.id)).rejects.toMatchObject({ status: 404 });
+    await purgeResearchResults();
+    expect((await get(row.id)).sealedResult).toBeNull();
+    expect(await paid(undefined, call)).toMatchObject({ replayed: true, outputUnavailable: true });
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+  it("requires a valid terminal receipt for the same org and task", async () => {
+    const id = "rtk_" + unique();
+    const q: ResearchRequest = {
+      method: "POST",
+      path: "/v1/tasks",
+      body: { processor: "base", input: "synthetic research" },
+    };
+    const start = { id, state: "running", receipt: { id: ref(), costMicros: 0 } };
+    const created = await paid("task", async () => ({ ok: true, value: start }), q);
+    expect(await researchSummary(admin(), true)).toMatchObject({ held: 10000, spent: 0 });
+    const done = { id, state: "completed", receipt: { id: ref(), costMicros: 9100 } };
+    await finishResearch(userId, org(), id, done);
+    await finishResearch(userId, orgId, id, { ...done, id: "other" });
+    expect((await get(created.operationId)).state).toBe("running");
+    await prisma.salesResearchRequest.update({
+      where: { id: created.operationId },
+      data: { pollAfter: new Date(0) },
+    });
+    const check = vi.fn(async (uid: string, task: string) => {
+      await Promise.all([finishResearch(uid, orgId, task, done), finishResearch(uid, orgId, task, done)]);
+      return done;
+    });
+    await Promise.all([sweepResearch(check), sweepResearch(check)]);
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(await get(created.operationId)).toMatchObject({
+      polls: 1,
+      pollAfter: null,
+      startReceiptId: start.receipt.id,
+    });
+    expect(await researchSummary(admin(), true)).toMatchObject({ held: 0, spent: 9100 });
+    expect((await get(created.operationId)).receiptId).toBe(done.receipt.id);
+  });
+  it("releases explicit refusals and keeps anomalous receipts reserved", async () => {
+    const first = payload();
+    await paid("first", async () => ({ ok: true, value: first }));
+    await expect(paid("second", async () => ({ ok: true, value: first }))).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(paid("excess", async () => ({ ok: true, value: payload([], 2001) }))).rejects.toMatchObject({
+      status: 502,
+    });
+    await expect(
+      paid("empty", async () => ({
+        ok: false,
+        status: 402,
+        code: "insufficient_funds",
+        message: "Insufficient funds.",
+      })),
+    ).rejects.toMatchObject({ status: 402, wallet: "admetos" });
+    expect(await researchSummary(admin(), true)).toMatchObject({ held: 4000, spent: 800, unresolved: 2 });
+    expect((await history(admin(), { state: "pending" })).items).toHaveLength(2);
+  });
+  it("rejects stale authorization and never spends in the wrong organization", async () => {
+    await expect(reserve(admin(), { ...input(), orgId: org() })).rejects.toMatchObject({ status: 403 });
+    await prisma.teamMember.updateMany({ where: { userId }, data: { role: "member" } });
+    await expect(configureResearch(admin(), policy)).rejects.toMatchObject({ status: 403 });
+    const call = vi.fn(incoming);
+    await expect(paid("denied", call)).rejects.toMatchObject({ status: 403 });
+    expect(call).not.toHaveBeenCalled();
+    await expect(history(admin(), { state: "all" })).rejects.toMatchObject({ status: 403 });
+  });
+  it("pages a busy ledger without gaps even when timestamps tie", async () => {
+    const stamp = new Date();
+    await prisma.salesResearchRequest.createMany({
+      data: Array.from({ length: 61 }, (_, i) => ({
+        userId,
+        orgId,
+        actorHash: unique(),
+        keyHash: unique(),
+        operation: "research_web",
+        fingerprint: unique(),
+        policyVersion: 1,
+        ceilingMicros: 10,
+        delegated: true,
+        state: i === 0 ? "uncertain" : "settled",
+        createdAt: stamp,
+      })),
+    });
+    const ids = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      const page = await history(admin(), { state: "all", cursor });
+      page.items.forEach((i) => ids.add(i.id));
+      cursor = page.next ?? undefined;
+    } while (cursor);
+    expect(ids.size).toBe(61);
+    expect((await history(admin(), { state: "pending" })).items).toHaveLength(1);
+    await expect(history(admin(), { state: "all", cursor: randomUUID() })).rejects.toMatchObject({
+      status: 400,
+    });
+  });
+});

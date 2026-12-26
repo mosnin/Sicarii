@@ -2,6 +2,8 @@
 
 [Sales platform map, journeys, branch inventory and release gates](blueprint/README.md)
 
+[Research operations and signed integration checks](operations/research.md)
+
 > The map of all deep context. `CLAUDE.md` (Tier 1) is always loaded; this index
 > (Tier 2) is the single entry point to everything below, loaded on demand. For
 > any task: *where does the knowledge live, and do I need it right now?*

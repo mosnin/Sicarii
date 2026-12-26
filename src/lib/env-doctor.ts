@@ -127,6 +127,13 @@ export function runEnvDoctor(env: Env = process.env): DoctorReport {
           "Requires an installed workspace with subscriptions and a reachable callback."),
         optionalKey("Treg via Research", "RESEARCH_URL", env,
           "Check the org grant, wallet and actual catalog receipt separately."),
+        {
+          name:"Encrypted lead review",
+          vars:["SCALAR_RESEARCH_CACHE_KEY"],
+          status:!env.SCALAR_RESEARCH_CACHE_KEY?.trim()?"missing":
+            /^[A-Za-z0-9+/]{43}=$/.test(env.SCALAR_RESEARCH_CACHE_KEY.trim())?"pass":"partial",
+          detail:"Optional. Use a dedicated base64 key of 32 random bytes. Run the research expiration job and check its backlog.",
+        },
         allOrNothing("Outreach", ["MAILBOX_SECRET_KEY", "MAIL_OAUTH_STATE_SECRET"], env,
           "Requires verified senders and approved policy. Never switch these keys during an active send."),
         allOrNothing("Registrar", ["SCALAR_REGISTRAR_ACCOUNT", "SCALAR_REGISTRAR_TOKEN", "SCALAR_REGISTRAR_WORKSPACE"], env,

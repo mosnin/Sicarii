@@ -1377,6 +1377,72 @@ CREATE TABLE IF NOT EXISTS "scalar_sales_domains" (
     CONSTRAINT "scalar_sales_domains_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_research_policies" (
+    "userId" TEXT NOT NULL,
+    "dailyMicros" INTEGER,
+    "agentDailyMicros" INTEGER NOT NULL DEFAULT 0,
+    "maxCallMicros" INTEGER NOT NULL DEFAULT 250000,
+    "revision" INTEGER NOT NULL DEFAULT 0,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_research_policies_pkey" PRIMARY KEY ("userId")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_research_requests" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "keyHash" TEXT NOT NULL,
+    "fingerprint" TEXT NOT NULL,
+    "actorHash" TEXT NOT NULL,
+    "delegated" BOOLEAN NOT NULL,
+    "operation" TEXT NOT NULL,
+    "policyVersion" INTEGER NOT NULL,
+    "ceilingMicros" INTEGER NOT NULL,
+    "costMicros" INTEGER,
+    "state" TEXT NOT NULL,
+    "receiptId" TEXT,
+    "remoteTaskId" TEXT,
+    "startReceiptId" TEXT,
+    "pollAfter" TIMESTAMP(3),
+    "polls" INTEGER NOT NULL DEFAULT 0,
+    "reason" TEXT,
+    "sealedResult" TEXT,
+    "purgeAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_research_requests_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_research_decisions" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "actorId" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "revision" INTEGER,
+    "operation" TEXT,
+    "evidence" TEXT,
+    "changes" JSONB NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_research_decisions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_research_imports" (
+    "requestId" TEXT NOT NULL,
+    "position" INTEGER NOT NULL,
+    "actorId" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_research_imports_pkey" PRIMARY KEY ("requestId","position")
+);
+
 -- Columns added to tables after they were first created: a no-op on a fresh
 -- database, the catch-up on an older one.
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "firstName" TEXT;
@@ -1828,6 +1894,25 @@ ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "approvedBy" TEXT;
 ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "receipt" TEXT;
 ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "maxCents" INTEGER;
 ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_research_policies" ADD COLUMN IF NOT EXISTS "dailyMicros" INTEGER;
+ALTER TABLE "scalar_research_policies" ADD COLUMN IF NOT EXISTS "agentDailyMicros" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_research_policies" ADD COLUMN IF NOT EXISTS "maxCallMicros" INTEGER NOT NULL DEFAULT 250000;
+ALTER TABLE "scalar_research_policies" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "costMicros" INTEGER;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "receiptId" TEXT;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "remoteTaskId" TEXT;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "startReceiptId" TEXT;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "pollAfter" TIMESTAMP(3);
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "polls" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "reason" TEXT;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "sealedResult" TEXT;
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "purgeAt" TIMESTAMP(3);
+ALTER TABLE "scalar_research_requests" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "revision" INTEGER;
+ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "operation" TEXT;
+ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "evidence" TEXT;
+ALTER TABLE "scalar_research_decisions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_research_imports" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "users_clerkId_key" ON "users"("clerkId");
@@ -2282,6 +2367,33 @@ CREATE INDEX IF NOT EXISTS "scalar_sales_domains_userId_state_idx" ON "scalar_sa
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_domains_userId_address_key" ON "scalar_sales_domains"("userId", "address");
 
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_research_requests_userId_createdAt_idx" ON "scalar_research_requests"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_research_requests_userId_state_idx" ON "scalar_research_requests"("userId", "state");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_research_requests_purgeAt_idx" ON "scalar_research_requests"("purgeAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_research_requests_pollAfter_idx" ON "scalar_research_requests"("pollAfter");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_requests_userId_keyHash_key" ON "scalar_research_requests"("userId", "keyHash");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_requests_userId_receiptId_key" ON "scalar_research_requests"("userId", "receiptId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_requests_userId_remoteTaskId_key" ON "scalar_research_requests"("userId", "remoteTaskId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_requests_userId_startReceiptId_key" ON "scalar_research_requests"("userId", "startReceiptId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_research_decisions_userId_createdAt_idx" ON "scalar_research_decisions"("userId", "createdAt");
+
 -- AddForeignKey
 DO $$ BEGIN
   ALTER TABLE "team_members" ADD CONSTRAINT "team_members_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -2627,6 +2739,26 @@ DO $$ BEGIN
   ALTER TABLE "scalar_sales_domains" ADD CONSTRAINT "scalar_sales_domains_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_research_policies" ADD CONSTRAINT "scalar_research_policies_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_research_requests" ADD CONSTRAINT "scalar_research_requests_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_research_decisions" ADD CONSTRAINT "scalar_research_decisions_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_research_imports" ADD CONSTRAINT "scalar_research_imports_requestId_fkey" FOREIGN KEY ("requestId") REFERENCES "scalar_research_requests"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
 -- The replacement unique index above keeps imported entries idempotent.
 -- Drop the old pair restriction only after the replacement has been installed.
 DROP INDEX IF EXISTS "pipeline_entries_pipelineId_contactId_key";
@@ -2718,6 +2850,10 @@ ALTER TABLE "scalar_sales_tasks" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_receipts" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_sources" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_domains" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_research_policies" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_research_requests" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_research_decisions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_research_imports" ENABLE ROW LEVEL SECURITY;
 
 -- Any other table this role owns in public, so none is ever left open.
 DO $$

@@ -5,6 +5,7 @@ import { actorFrom, gated, type McpExtra } from "@/lib/mcp/helpers";
 import * as work from "@/lib/sales/work";
 import * as mail from "@/lib/sales/domains";
 import { approved } from "@/lib/sales/knowledge";
+import { researchSummary } from "@/lib/sales/research-ledger";
 import { lookup, prospects } from "@/lib/sales/treg";
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -57,8 +58,15 @@ export function registerSalesTools(server: McpServer) {
     (_, e) => call(e, "sales_sources", (c) => approved(c.userId)),
   );
   server.tool(
+    "sales_budget",
+    "Check shared agent research headroom and per-call cap in micro-USD. Admetos enforces the wallet separately.",
+    {},
+    READ,
+    (_, e) => call(e, "sales_budget", (c) => researchSummary(c)),
+  );
+  server.tool(
     "sales_prospects",
-    "Treg via Admetos wallet. Supply domain, title for sourcing or fullName for enrichment, and a micro-USD ceiling. Review only, never auto-saves.",
+    "Treg via Admetos wallet. Supply domain, title for sourcing or fullName for enrichment, and a micro-USD ceiling. Use a stable requestKey. Review only.",
     lookup.shape,
     EXTERNAL,
     (q, e) => call(e, "sales_prospects", (c) => prospects(c.userId, q), 10),
@@ -93,6 +101,7 @@ export const SALES_TOOL_DECLARATIONS: ToolDeclaration[] = [
   { name: "sales_claim", effect: "write", compensation: "manual" },
   { name: "sales_finish", effect: "write", compensation: "manual" },
   { name: "sales_sources", effect: "read" },
+  { name: "sales_budget", effect: "read" },
   { name: "sales_prospects", effect: "external", areas: ["billing"] },
   { name: "sales_mailboxes", effect: "read" },
   { name: "sales_request_mailbox", effect: "write", compensation: "manual" },

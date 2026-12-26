@@ -1,5 +1,6 @@
 "use client";
 
+import { useWorkspaceMarker } from "@/components/dashboard/account-controls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,6 +10,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import { playIconSound } from "@/lib/sounds";
 import { Briefcase } from "@/components/jiggicons";
+import { ResearchControls, type Balance, type Reply } from "./research-controls";
 import styles from "./sales.module.css";
 
 type Project = { id: string; name: string; paused: boolean; slots: number; _count: { tasks: number } };
@@ -31,15 +33,16 @@ type Snapshot = {
   tasks?: Task[];
   next?: string;
   domains?: Entry[];
+  research?: Balance;
+  cache?: boolean;
+  available?: boolean;
   sources?: { id: string; statement: string; url: string; expiresAt: string }[];
 };
 type Quote = { domain: string; cents: number };
-type Result = {
+type Result = Reply & {
   error?: string;
   state?: string;
   id?: string;
-  people?: { name: string; email?: string; title: string; domain: string }[];
-  receipt?: { id?: string };
   records?: { type: string; name: string; value: string }[];
   tasks?: Task[];
   cents?: number;
@@ -81,7 +84,7 @@ export function SalesDesk({ preferenceKey, stream }: { preferenceKey: string; st
       : { ...(projectId ? { projectId } : {}), ...(state ? { state } : {}), ...(cursor ? { cursor } : {}) };
   return (
     <Desk
-      key={JSON.stringify(query)}
+      key={JSON.stringify([query, preferenceKey])}
       {...{ projectId, state, view, cursor, preferenceKey, stream }}
       query={new URLSearchParams(query).toString()}
     />
@@ -105,6 +108,7 @@ function Desk({
   preferenceKey: string;
   stream: boolean;
 }) {
+  const marker = useWorkspaceMarker();
   const [snap, setSnap] = useState<Snapshot>();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -116,7 +120,6 @@ function Desk({
   const [version, setVersion] = useState(0);
   const [dense, setDense] = useState(false);
   const [alerts, setAlerts] = useState(true);
-  const [mode, setMode] = useState("source");
   const [last, setLast] = useState("");
   const requestKey = useRef("");
   const previous = useRef<number | undefined>(undefined);
@@ -127,15 +130,26 @@ function Desk({
     let pending = false;
     const controller = new AbortController();
     let feed: EventSource | undefined;
+    let queued: ReturnType<typeof setTimeout> | undefined;
+    function invalidate() {
+      if (document.hidden || queued || !alive) return;
+      queued = setTimeout(
+        () => {
+          queued = undefined;
+          void refresh();
+        },
+        view === "research" ? 2400 : 1000,
+      );
+    }
     function visibility() {
       if (document.hidden) {
         feed?.close();
         feed = undefined;
         return;
       }
-      if (stream && view === "projects" && !feed) {
+      if (stream && (view === "projects" || view === "research") && !feed) {
         feed = new EventSource("/api/sales/stream");
-        feed.onmessage = () => void refresh();
+        feed.onmessage = invalidate;
       }
       void refresh();
     }
@@ -149,22 +163,32 @@ function Desk({
     const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel(preferenceKey) : null;
     if (channel)
       channel.onmessage = () => {
-        if (!document.hidden) void refresh();
+        invalidate();
       };
     async function refresh() {
-      if (pending || lock.current || !alive) return;
+      if (pending || lock.current || !alive) {
+        if (pending) invalidate();
+        return;
+      }
       pending = true;
       try {
-        const res = await fetch("/api/sales?" + query, { cache: "no-store", signal: controller.signal });
+        const res = await fetch("/api/sales?" + query, {
+          headers: marker ? { "x-scalar-view": marker } : {},
+          cache: "no-store",
+          signal: controller.signal,
+        });
         const value = await res.json();
-        if (!res.ok) throw new Error(value.error ?? "Sign in again to refresh.");
+        if (!res.ok) {
+          if (alive && [401, 403].includes(res.status)) setSnap(undefined);
+          throw new Error(value.error ?? "Sign in again to refresh.");
+        }
         if (!alive) return;
         const count = value.counts?.held ?? 0;
         if (previous.current !== undefined && count > previous.current && alerts)
           setNotice("New work needs review.");
         previous.current = count;
         setSnap(value);
-        setLast(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+        setLast(new Date().toISOString());
         setProblem((p) => (p.startsWith("Refresh failed") ? "" : p));
       } catch (e) {
         if (alive) setProblem("Refresh failed. " + (e as Error).message);
@@ -179,10 +203,11 @@ function Desk({
       feed?.close();
       channel?.close();
       clearInterval(timer);
+      clearTimeout(queued);
       controller.abort();
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [query, projectId, version, alerts, preferenceKey, stream, view]);
+  }, [query, projectId, version, alerts, preferenceKey, stream, view, marker]);
   useEffect(() => {
     const timer = setTimeout(() => {
       setDense(localStorage.getItem(preferenceKey + ":density") === "compact");
@@ -201,7 +226,7 @@ function Desk({
     try {
       const res = await fetch("/api/sales", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(marker ? { "x-scalar-view": marker } : {}) },
         body: JSON.stringify({ action, data }),
       });
       const result: Result = await res.json();
@@ -209,14 +234,18 @@ function Desk({
       if (action === "quote" && result.domain && result.cents)
         setQuote({ id: (data as { id: string }).id, domain: result.domain, cents: result.cents });
       else setQuote(undefined);
-      setReply(result);
+      if (action !== "prospects") setReply(result);
       setNotice(
-        action === "claim" && !result.tasks?.length ? "No work available. Check the slot limit." : message,
+        action === "claim" && !result.tasks?.length
+          ? "No work available. Check the slot limit."
+          : action === "prospects" && result.replayed
+            ? "Existing receipt reused. No new charge."
+            : message,
       );
       setEdit("");
       setOpen(false);
       requestKey.current = "";
-      if (action !== "quote" && action !== "prospects") {
+      if (action !== "quote") {
         if (typeof BroadcastChannel === "function") {
           const channel = new BroadcastChannel(preferenceKey);
           channel.postMessage("changed");
@@ -239,18 +268,7 @@ function Desk({
     const value = (k: string) => field(f, k);
     if (!requestKey.current) requestKey.current = key();
     const request = requestKey.current;
-    if (view === "research") {
-      void act(
-        "prospects",
-        {
-          mode,
-          domain: value("domain"),
-          ...(mode === "source" ? { title: value("title") } : { fullName: value("fullName") }),
-          maxCostMicros: Number(value("ceiling")),
-        },
-        "Research complete. No contacts saved.",
-      );
-    } else if (view === "sources")
+    if (view === "sources")
       void act(
         "publish",
         { url: value("url"), statement: value("statement"), days: Number(value("days")) },
@@ -263,7 +281,11 @@ function Desk({
         "Address submitted for review.",
       );
     else if (!projectId)
-      void act("create", { key: request, name: value("name"), slots: Number(value("slots")) }, "Project created.");
+      void act(
+        "create",
+        { key: request, name: value("name"), slots: Number(value("slots")) },
+        "Project created.",
+      );
     else
       void act(
         "batch",
@@ -284,14 +306,29 @@ function Desk({
   const next = snap?.next;
   const base = { ...(projectId ? { projectId } : {}), ...(state ? { state } : {}) };
   const label =
-    view === "sources" ? "Approve fact" : view === "domains" ? "Request address" : p ? "Add tasks" : "New project";
+    view === "sources"
+      ? "Approve fact"
+      : view === "domains"
+        ? "Request address"
+        : p
+          ? "Add tasks"
+          : "New project";
   return (
     <div className={styles.desk} data-density={dense ? "compact" : "standard"}>
       <div className={styles.row}>
         <h1>
-          {view === "projects" ? (projectId ? "Project tasks" : "Projects") : tabs.find((t) => t[0] === view)?.[1]}
+          {view === "projects"
+            ? projectId
+              ? "Project tasks"
+              : "Projects"
+            : tabs.find((t) => t[0] === view)?.[1]}
         </h1>
-        <span className={styles.meta}>{last ? "Updated " + last : "Connecting"}</span>
+        <span className={styles.meta}>
+          {last
+            ? "Updated " +
+              new Date(last).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+            : "Connecting"}
+        </span>
         <Button variant="outline" size="sm" onClick={() => setVersion((v) => v + 1)}>
           Refresh
         </Button>
@@ -341,7 +378,12 @@ function Desk({
         {notice && (
           <div className={styles.notice}>
             {notice}
-            <Button variant="outline" size="sm" aria-label="Dismiss notification" onClick={() => setNotice("")}>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label="Dismiss notification"
+              onClick={() => setNotice("")}
+            >
               Dismiss
             </Button>
           </div>
@@ -370,59 +412,30 @@ function Desk({
                 </Button>
               )}
               {(view !== "sources" || snap.admin) && (
-                <Button variant="outline" size="sm" className={styles.primary} onClick={() => setOpen((o) => !o)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className={styles.primary}
+                  onClick={() => setOpen((o) => !o)}
+                >
                   {open ? "Cancel" : label}
                 </Button>
               )}
             </div>
           )}
-          {(open || view === "research") && (
+          {view === "research" && snap.research && (
+            <ResearchControls
+              admin={snap.admin}
+              balance={snap.research}
+              act={act}
+              cache={!!snap.cache}
+              available={!!snap.available}
+              updated={last}
+            />
+          )}
+          {open && view !== "research" && (
             <form className={styles.form} onSubmit={submit}>
-              {view === "research" ? (
-                <>
-                  <h2>Research with Treg</h2>
-                  <p>
-                    Review people by company domain. Admetos applies the wallet limit per request. Only exact
-                    domain matches appear here.
-                  </p>
-                  <label>
-                    Task
-                    <select
-                      value={mode}
-                      onChange={(e) => {
-                        setMode(e.target.value);
-                        setReply(undefined);
-                      }}
-                    >
-                      <option value="source">Find people</option>
-                      <option value="enrich">Enrich a person</option>
-                    </select>
-                  </label>
-                  <label>
-                    Company domain
-                    <Input required name="domain" placeholder="example.com" />
-                  </label>
-                  {mode === "source" ? (
-                    <label>
-                      Job title
-                      <Input name="title" required placeholder="Head of operations" />
-                    </label>
-                  ) : (
-                    <label>
-                      Full name
-                      <Input name="fullName" required />
-                    </label>
-                  )}
-                  <label>
-                    Limit in micro-USD
-                    <Input name="ceiling" type="number" min={1} max={250000} defaultValue={10000} />
-                  </label>
-                  <p>
-                    10,000 micro-USD equals $0.01. The maximum is $0.25. A workspace admin must authorize each
-                    lookup.
-                  </p>
-                </>
-              ) : view === "sources" ? (
+              {view === "sources" ? (
                 <>
                   <label className={styles.full}>
                     Verified claim
@@ -488,13 +501,8 @@ function Desk({
                   </label>
                 </>
               )}
-              <Button
-                variant="outline"
-                size="sm"
-                className={styles.primary}
-                disabled={view === "research" && !snap.admin}
-              >
-                {view === "research" ? "Authorize lookup" : label}
+              <Button variant="outline" size="sm" className={styles.primary}>
+                {label}
               </Button>
             </form>
           )}
@@ -553,7 +561,9 @@ function Desk({
                         void act(
                           "configure",
                           { projectId, paused: !p.paused, slots: p.slots },
-                          p.paused ? "Claims resumed." : "New claims paused. Existing leases can still report.",
+                          p.paused
+                            ? "Claims resumed."
+                            : "New claims paused. Existing leases can still report.",
                         )
                       }
                     >
@@ -585,13 +595,18 @@ function Desk({
                         {t.result && <p>{t.result}</p>}
                         {t.leaseUntil && (
                           <p>
-                            {t.mine ? "Yours" : "Assigned"} until {new Date(t.leaseUntil).toLocaleTimeString()}
+                            {t.mine ? "Yours" : "Assigned"} until{" "}
+                            {new Date(t.leaseUntil).toLocaleTimeString()}
                           </p>
                         )}
                       </div>
                       <span className={styles.meta}>{t.kind.replace("_", " ")}</span>
                       {t.mine && t.state === "leased" && (
-                        <Button variant="outline" size="sm" onClick={() => setEdit(edit === t.id ? "" : t.id)}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setEdit(edit === t.id ? "" : t.id)}
+                        >
                           Report
                         </Button>
                       )}
@@ -662,27 +677,11 @@ function Desk({
               </div>
             </>
           )}
-          {view === "research" && reply?.people && (
-            <div className={styles.list}>
-              <p>
-                Receipt {reply.receipt?.id}. Check the name and employer before adding a contact in{" "}
-                <Link href="/crm/new">CRM</Link>.
-              </p>
-              {!reply.people.length && <p>No verified matches.</p>}
-              {reply.people.map((person, i) => (
-                <div className={styles.item} key={i}>
-                  <strong>{person.name}</strong>
-                  <span>{person.title}</span>
-                  <span>{person.email ?? person.domain}</span>
-                </div>
-              ))}
-            </div>
-          )}
           {view === "sources" && (
             <>
               <p>
-                New drafts can use the five latest approved facts. Expiry or revocation removes a fact from future
-                drafts. Review existing drafts separately.
+                New drafts can use the five latest approved facts. Expiry or revocation removes a fact from
+                future drafts. Review existing drafts separately.
               </p>
               <div className={styles.list}>
                 {snap.sources?.map((s) => (
@@ -715,9 +714,9 @@ function Desk({
           {view === "domains" && (
             <>
               <p>
-                Connect <Link href="/settings?tab=connections">AgentMail</Link> first. Request an address, then use
-                a domain you own or review a Cloudflare quote. Verify DNS before provisioning. Newly created{" "}
-                <Link href="/settings?tab=inboxes">inboxes</Link> stay paused.
+                Connect <Link href="/settings?tab=connections">AgentMail</Link> first. Request an address,
+                then use a domain you own or review a Cloudflare quote. Verify DNS before provisioning. Newly
+                created <Link href="/settings?tab=inboxes">inboxes</Link> stay paused.
               </p>
               <div className={styles.list}>
                 {snap.domains?.map((d) => (
@@ -737,26 +736,31 @@ function Desk({
                         Get price
                       </Button>
                     )}
-                    {snap.admin && ["requested", "dns", "check_registration", "registering"].includes(d.state) && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          if (
-                            confirm(
-                              "Confirm ownership of " +
-                                d.domain +
-                                " and authorize " +
-                                d.address +
-                                " for AgentMail?",
+                    {snap.admin &&
+                      ["requested", "dns", "check_registration", "registering"].includes(d.state) && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            if (
+                              confirm(
+                                "Confirm ownership of " +
+                                  d.domain +
+                                  " and authorize " +
+                                  d.address +
+                                  " for AgentMail?",
+                              )
                             )
-                          )
-                            void act("approve", { id: d.id }, "Domain checked. Review the verification state.");
-                        }}
-                      >
-                        {d.state === "dns" ? "Verify DNS" : "I own this domain"}
-                      </Button>
-                    )}
+                              void act(
+                                "approve",
+                                { id: d.id },
+                                "Domain checked. Review the verification state.",
+                              );
+                          }}
+                        >
+                          {d.state === "dns" ? "Verify DNS" : "I own this domain"}
+                        </Button>
+                      )}
                     {snap.admin && d.state === "approved" && (
                       <Button
                         variant="outline"

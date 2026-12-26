@@ -184,6 +184,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <FieldRow label="Name">{personName || <span className="text-fg-tertiary">Not set</span>}</FieldRow>
               <FieldRow label="Email">{person?.email || <span className="text-fg-tertiary">Not set</span>}</FieldRow>
               <FieldRow label="Admetos workspace"><a className="text-primary-ink underline" href="/api/auth/admetos/login?switch=1&redirect_url=%2Fdashboard">Switch workspace</a></FieldRow>
+              <FieldRow label="Research limits"><Link className="underline" href="/sales?view=research&edit=limits">Spending and receipts</Link></FieldRow>
               <FieldRow label="Sales desk"><Link className="underline" href="/sales?view=domains">Domains and mailboxes</Link></FieldRow>
             </div>
           </SettingsSection>

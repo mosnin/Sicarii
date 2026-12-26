@@ -17,6 +17,9 @@ datasource db {
 }
 
 model User {
+  researchLimits     SalesResearchPolicy?
+  researchRequests   SalesResearchRequest[]
+  researchDecisions  SalesResearchDecision[]
   salesProjects      SalesProject[]
   salesSources       SalesSource[]
   salesDomains       SalesDomain[]
@@ -2119,4 +2122,84 @@ model SalesDomain {
   @@unique([userId, address])
   @@index([userId, state])
   @@map("scalar_sales_domains")
+}
+
+// Admetos owns settlement. Scalar enforces any tighter local spending limits
+// across every paid entry point before delegating to the workspace wallet.
+model SalesResearchPolicy {
+  userId           String   @id
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dailyMicros      Int?
+  agentDailyMicros Int      @default(0)
+  maxCallMicros    Int      @default(250000)
+  revision         Int      @default(0)
+  updatedAt        DateTime @updatedAt
+
+  @@map("scalar_research_policies")
+}
+
+model SalesResearchRequest {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId         String
+  keyHash       String
+  fingerprint   String
+  actorHash     String
+  delegated     Boolean
+  operation     String
+  policyVersion Int
+  ceilingMicros Int
+  costMicros    Int?
+  state         String
+  receiptId     String?
+  remoteTaskId  String?
+  startReceiptId String?
+  pollAfter     DateTime?
+  polls         Int      @default(0)
+  reason        String?
+  // An optional sealed, time-limited cache. Never expose this field via APIs.
+  sealedResult  String?
+  purgeAt       DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  imports       SalesResearchImport[]
+
+  @@unique([userId, keyHash])
+  @@unique([userId, receiptId])
+  @@unique([userId, remoteTaskId])
+  @@index([userId, createdAt])
+  @@index([userId, state])
+  @@index([purgeAt])
+  @@index([pollAfter])
+  @@unique([userId, startReceiptId])
+  @@map("scalar_research_requests")
+}
+
+model SalesResearchDecision {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  actorId    String
+  action     String
+  revision   Int?
+  operation  String?
+  evidence   String?
+  changes    Json
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("scalar_research_decisions")
+}
+
+model SalesResearchImport {
+  requestId String
+  request   SalesResearchRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  position  Int
+  actorId   String
+  contactId String
+  createdAt DateTime @default(now())
+
+  @@id([requestId, position])
+  @@map("scalar_research_imports")
 }

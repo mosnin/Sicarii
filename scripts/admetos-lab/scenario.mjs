@@ -49,6 +49,8 @@ import { importSecretKey } from "@admetos/events/src/secrets.js";
 import { testD1 } from "@admetos/events/test/d1.js";
 import { httpAccounts } from "@admetos/mcp/src/accounts.js";
 import { createGateway, gatewayTokenVerifier } from "@admetos/mcp/src/gateway.js";
+import { memoryApprovals } from "@admetos/mcp/src/govern.js";
+import { memoryWaitpoints } from "@admetos/mcp/src/waitpoint.js";
 import { memoryPolicy } from "@admetos/mcp/src/policy.js";
 
 import { createApp as createResearch } from "../../../apps/research/src/app.js";
@@ -316,6 +318,7 @@ async function launch(w) {
     ADMETOS_CLIENT_SECRET: w.scalar.clientSecret,
     ADMETOS_EVENTS_URL: eventsUrl,
     ADMETOS_WEBHOOK_SECRET_KEY: key(),
+    SCALAR_RESEARCH_CACHE_KEY: key(),
     MAILBOX_SECRET_KEY: key(),
     MAIL_OAUTH_STATE_SECRET: key(),
     RESEARCH_URL: researchUrl,
@@ -391,13 +394,17 @@ function cookies(res) {
     .map((s) => s.split(";")[0])
     .join("; ");
 }
-async function signIn(w, application, orgId, switching = false) {
+async function signIn(w, application, orgId, switching = false, pick) {
   const start = await application.call(
-    "/api/auth/admetos/login?redirect_url=%2Fsales" + (switching ? "&switch=1" : ""),
+    "/api/auth/admetos/login?redirect_url=%2Fsales" +
+      (switching ? "&switch=1" : "") +
+      (pick ? "&workspace=" + pick.id : ""),
+    pick ? { headers: { cookie: pick.session } } : {},
   );
   expect(start.status).toBe(303);
   const url = start.headers.get("location");
   expect(new URL(url).origin).toBe(ISSUER);
+  if (pick) expect(new URL(url).searchParams.get("org_hint")).toBe(orgId);
   const flow = cookies(start);
   let next = await follow(w.owner, url);
   for (let i = 0; i < 5 && new URL(next.url).origin === ISSUER; i++) {
@@ -437,7 +444,7 @@ async function signIn(w, application, orgId, switching = false) {
   return { get, session, post };
 }
 
-function gateway(w, app, policy = memoryPolicy()) {
+function gateway(w, app, policy = memoryPolicy(), approvalPort = {}) {
   const service = createGateway({
     origin: MCP_ORIGIN,
     issuer: ISSUER,
@@ -455,6 +462,7 @@ function gateway(w, app, policy = memoryPolicy()) {
     },
     resolve: async () => ["93.184.216.34"],
     policy,
+    ...approvalPort,
   });
   return async (token, method, params = {}, slug = "northwind") => {
     const res = await service.fetch(
@@ -774,7 +782,13 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     await handoff(w, app, seller, tool);
     const e = w.economy;
     expect((await e.fund(w.orgId)).ok).toBe(true);
-    const query = { mode: "enrich", domain: "acme.test", fullName: "Alex Green", maxCostMicros: 2000 };
+    const query = {
+      requestKey: "prospect:first",
+      mode: "enrich",
+      domain: "acme.test",
+      fullName: "Alex Green",
+      maxCostMicros: 2000,
+    };
     const over = await seller.post("prospects", { ...query, maxCostMicros: 500 });
     expect(over.status).toBe(409);
     expect(e.catalog.calls).toHaveLength(0);
@@ -785,11 +799,120 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect(look.body.people).toHaveLength(1);
     expect(look.body.people[0].email).toBe("alex@acme.test");
     expect(look.body.saved).toBe(false);
+    expect(look.body.reviewUntil).toBeTruthy();
+    const replay = await seller.post("prospects", query);
+    expect(replay.status).toBe(200);
+    expect(replay.body.replayed).toBe(true);
+    expect(replay.body.receipt.id).toBe(look.body.receipt.id);
+    expect(replay.body.people).toEqual(look.body.people);
+    expect(e.catalog.calls).toHaveLength(1);
+    const matches = await seller.get("/api/sales?view=matches&id=" + look.body.operationId);
+    expect(matches.people).toEqual(look.body.people);
+    const duplicate = await seller.post("accept", {
+      id: look.body.operationId,
+      position: 0,
+      confirmed: true,
+    });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.error).toMatch(/already uses/);
     const billed = look.body.receipt.costMicros;
     const wallet = await e.read(w.orgId);
     expect(wallet.balanceMicros).toBe(200000 - billed);
     expect(wallet.heldMicros).toBe(0);
     log("wallet", { funded: 200000, charged: billed, released: true, matches: 1 });
+    expect((await tool("sales_budget", {})).agentRemaining).toBe(0);
+    const limits = await seller.post("limits", {
+      revision: 0,
+      dailyMicros: 3500,
+      agentDailyMicros: 2000,
+      maxCallMicros: 2000,
+    });
+    expect(limits.status).toBe(200);
+    expect((await tool("sales_budget", {})).agentRemaining).toBe(2000);
+    const mandate = "mnd_" + "a".repeat(26);
+    const approvals = memoryApprovals({ now: Date.now });
+    const waitpoints = memoryWaitpoints();
+    let sequence = 0;
+    // ADR 0040, decision 9. Until a mandate meters credits, it cannot
+    // cover a billing tool. The current policy must still clear both floors.
+    const covered = gateway(w, app, memoryPolicy(), {
+      approvals,
+      waitpoints,
+      newHandle: () => "apr_" + String(++sequence).padStart(26, "0"),
+    });
+    const prospect = (requestKey, allowed) =>
+      covered(token, "tools/call", {
+        name: "admetos_call",
+        arguments: {
+          name: "scalar_sales_prospects",
+          arguments: { ...query, requestKey },
+          ...(allowed ? { mandate } : {}),
+        },
+      });
+    const pending = await prospect("prospect:agent", false);
+    expect(pending.result.structuredContent?.status).toBe("pending_approval");
+    expect(e.catalog.calls).toHaveLength(1);
+    const follow = (id) => covered(token, "tools/call", { name: "admetos_approval", arguments: { id } });
+    const approve = async (key) => {
+      const hold = await prospect(key, true);
+      const challenge = hold.result.structuredContent;
+      expect(challenge.obligations).toContainEqual(
+        expect.objectContaining({ reason: "floor.sensitive_human_approval" }),
+      );
+      const id = challenge.approval.id;
+      expect((await follow(id)).result.structuredContent.status).toBe("pending");
+      expect(challenge.obligations).toContainEqual(
+        expect.objectContaining({ reason: "floor.irreversible_two_agents", count: 2 }),
+      );
+      approvals.vote(id, {
+        principal: { kind: "person", id: "usr_revenue_reviewer", role: "member" },
+        decision: "approve",
+        at: new Date().toISOString(),
+      });
+      expect((await follow(id)).result.structuredContent.status).toBe("pending");
+      const vote = approvals.vote(id, {
+        principal: { kind: "person", id: "usr_account_admin1", role: "admin" },
+        decision: "approve",
+        at: new Date().toISOString(),
+      });
+      expect(vote).toBe("approved");
+      return id;
+    };
+    const handle = await approve("prospect:agent");
+    const authorized = await follow(handle);
+    if (!authorized.result?.content || authorized.result.isError)
+      log("paid-refusal", {
+        status: authorized.status,
+        error: (authorized.error?.message ?? authorized.result?.content?.[0]?.text)?.slice(0, 160),
+      });
+    expect(authorized.result.isError).not.toBe(true);
+    expect(e.catalog.calls).toHaveLength(2);
+    expect(e.catalog.calls[1].meta.agentId).toBe(agent.id);
+    expect(e.catalog.calls[0].meta.agentId).toBeNull();
+    const repeated = await follow(handle);
+    expect((await follow(await approve("prospect:agent"))).result.isError).not.toBe(true);
+    expect(repeated.result.isError).not.toBe(true);
+    const beyond = await follow(await approve("prospect:beyond"));
+    expect(beyond.result.isError).toBe(true);
+    expect(e.catalog.calls).toHaveLength(2);
+    const summary = (await seller.get("/api/sales?view=research")).research;
+    expect(summary).toMatchObject({
+      agentRemaining: 1200,
+      spent: 1600,
+      held: 0,
+      remaining: 1900,
+      agentSpent: 800,
+    });
+    expect((await e.read(w.orgId)).balanceMicros).toBe(200000 - 1600);
+    expect((await seller.get("/api/sales?view=history")).items).toHaveLength(2);
+    log("research-policy", {
+      holds: 2,
+      debited: 1600,
+      callerAttributed: true,
+      preventedOverdraft: true,
+      replays: 2,
+      preventedDuplicateContact: true,
+    });
     const stopped = {
       projectId,
       tasks: [{ key: "revocable", kind: "qualify", title: "Hold this if permission changes" }],
@@ -816,13 +939,57 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect(late.status).toBe(401);
     expect((await seller.get("/api/sales?projectId=" + projectId)).counts.done).toBe(1);
     log("revocation", { leased: 1, held: 1, lateCompletionRefused: true });
+    if (process.env.SCALAR_LAB_CHROMIUM) {
+      const ui = spawn(process.execPath, [join(root, "scripts/admetos-lab/browser.mjs")], {
+        env: {
+          PATH: process.env.PATH,
+          HOME: fixture,
+          TMPDIR: fixture,
+          SCALAR_LAB_CHROMIUM: process.env.SCALAR_LAB_CHROMIUM,
+          SCALAR_LAB_PLAYWRIGHT: process.env.SCALAR_LAB_PLAYWRIGHT,
+          SCALAR_LAB_SCREENS: process.env.SCALAR_LAB_SCREENS,
+        },
+        stdio: ["pipe", "inherit", "inherit"],
+      });
+      const end = once(ui, "exit");
+      ui.stdin.end(JSON.stringify({ origin: app.app, session: seller.session }));
+      const [code] = await end;
+      expect(code).toBe(0);
+      expect(e.catalog.calls).toHaveLength(3);
+      log("browser", { desktop: true, mobile: true, dark: true, lookup: true, saved: true, budget: true });
+    }
     const other = await signIn(w, app, w.second, true);
     expect((await other.get()).projects).toHaveLength(0);
     const empty = await other.post("prospects", query);
     expect(empty.status).toBe(402);
-    expect(e.catalog.calls).toHaveLength(1);
+    expect(e.catalog.calls).toHaveLength(process.env.SCALAR_LAB_CHROMIUM ? 3 : 2);
     expect((await e.read(w.second)).heldMicros).toBe(0);
     expect((await rpc(token, "tools/list", {}, "saltwater")).status).toBe(403);
+    const available = await other.get("/api/auth/admetos/workspaces");
+    expect(available.items).toHaveLength(1);
+    expect(available.items[0].role).toBe("Admin");
+    const marker = (
+      await app.call("/api/auth/admetos/status", { headers: { cookie: seller.session } })
+    ).headers.get("x-scalar-view");
+    expect(marker).toBeTruthy();
+    const stale = await app.call("/api/sales", {
+      method: "POST",
+      headers: {
+        cookie: other.session,
+        "x-scalar-view": marker,
+        origin: config.homepage,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        action: "create",
+        data: { key: "wrong-workspace", name: "Incorrect workspace", slots: 1 },
+      }),
+    });
+    expect(stale.status).toBe(403);
+    expect((await other.get()).projects).toHaveLength(0);
+    const back = await signIn(w, app, w.orgId, true, { session: other.session, id: available.items[0].id });
+    expect((await back.get()).projects[0].id).toBe(projectId);
+    log("workspaces", { available: available.items.length, confirmedByIssuer: true, staleTabRejected: true });
     log("journey", { replay: true, done: 1, switch: true, deniedOtherOrg: true, spans: app.spans.length });
   } catch (error) {
     console.error("Application", app.errors.slice(-6));

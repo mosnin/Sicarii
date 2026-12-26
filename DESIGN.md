@@ -292,7 +292,9 @@ drawer and page panel). Geometry is the `.shell-*` block in globals.css. Root
   12px/500 tertiary, padded `20px 8px 6px`. Nav rows (`.nav-row`) 30px, 4px
   radius, 10px gap, `0 8px` padding, 13px/500 `fg-secondary`, 16px icons;
   hover `bg-hover`, current `bg-pressed` + `text-foreground` + the solid icon.
-  Footer: Apps (launchpad), Settings, then the 44px account row (`.side-me`,
+  The Admetos picker moves to the header in rail mode or with the sidebar hidden.
+  Keep the footer outside the scrolling navigation. Reduce section gaps on short screens.
+  The footer holds Apps (launchpad), Settings, then the 44px account row (`.side-me`,
   8px radius: account control + `ThemeToggle`).
 - **Hiding the sidebar** slides it out (`margin-left: -width`) over 0.25s on
   Scalar's curve and the card takes its width; the choice persists in
@@ -329,11 +331,14 @@ drawer and page panel). Geometry is the `.shell-*` block in globals.css. Root
   custom `DATABASE_URL`. The build no longer pushes schema - run `pnpm db:deploy`
   deliberately before releasing a schema-dependent feature; prefer
   additive/idempotent schema changes.
-- **Auth:** Clerk via `proxy.ts`; the DB `User` row **auto-provisions** on first
-  authenticated request (`getDbUser` / `getAuthenticatedUser`) - no hard webhook
-  dependency. Roles `member` / `team` / `admin`; `isStaff = admin || team`.
-- **CSP** (`next.config.ts`) must whitelist the production Clerk Frontend API
-  (`*.tryscalar.xyz`) + Cloudflare Turnstile, or the sign-in/up widget renders blank.
+- **Auth** uses Admetos Accounts. The callback verifies membership claims before
+  opening a Scalar session. A switch always goes through the issuer. Preserve the
+  link to the full Accounts chooser even when local membership suggestions fail.
+  Never copy sales record identifiers into another workspace.
+- **Sales records** use flat grouped lists and tables, opaque sticky headers,
+  right-aligned tabular decimal values, user-selectable density, and expanded
+  rows for the complete evidence. On phones keep the amount intact and move
+  secondary fields into the expanded row.
 - **Degrade gracefully:** optional integrations (Synthoz, Tavily, OpenAI, AgentMail)
   must no-op cleanly when their env keys are unset.
 - **Per-user settings** on `User`: `productContext` (injected into the agent's system

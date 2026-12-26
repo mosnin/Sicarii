@@ -443,8 +443,18 @@ export class FakeDb {
       })),
       // This in-memory conformance fixture has no leases. Real lock contention
       // and receipt insertion are exercised against Postgres in sales-fleet.
-      $executeRaw: async (sql: TemplateStringsArray) => {
-        if (sql[0].includes("FROM admetos_workspaces") || sql[0].includes("WITH revoked AS")) return 0;
+      salesResearchRequest: { groupBy: async () => [] },
+      salesResearchPolicy: { findUnique: async () => null },
+      pipeline: { findFirst: async () => null, findMany: async () => [], findUnique: async () => null },
+      $queryRaw: async (sql: TemplateStringsArray | { strings:string[] }, id: string) => {
+        if ("strings" in sql) return []; // Aggregate reports over the empty workspace.
+        if (sql[0].includes("FROM admetos_workspaces"))
+          return this.t.workspaces.filter(w => w.workspaceId === id);
+        throw new Error("Unexpected query in conformance fixture");
+      },
+      $executeRaw: async (sql: TemplateStringsArray | { strings: string[] }) => {
+        const first = ("strings" in sql ? sql.strings : sql)[0];
+        if (first.includes("FROM admetos_workspaces") || first.includes("WITH revoked AS") || first.includes("UPDATE users")) return 0;
         throw new Error("Unexpected SQL in conformance fixture");
       },
       $transaction: async (fn: (tx: unknown) => Promise<unknown>) => {

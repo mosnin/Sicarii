@@ -3,6 +3,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, existsSync, rmSync, copyFileSync, readFileSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
 import { Client } from "pg";
@@ -66,11 +67,16 @@ try {
   } finally {
     await client.end();
   }
+  if (process.env.SCALAR_LAB_CHROMIUM) {
+    handoff.SCALAR_LAB_CHROMIUM = resolve(process.env.SCALAR_LAB_CHROMIUM);
+    handoff.SCALAR_LAB_PLAYWRIGHT = createRequire(import.meta.url).resolve("playwright");
+    if (process.env.SCALAR_LAB_SCREENS) handoff.SCALAR_LAB_SCREENS = resolve(process.env.SCALAR_LAB_SCREENS);
+  }
   const dest = join(fixture, "scalar.test.ts");
   copyFileSync(join(here, "scenario.mjs"), dest);
   const test = spawnSync(
     vitest,
-    ["run", dest, "--testTimeout=120000", "--hookTimeout=30000", "--reporter=verbose"],
+    ["run", dest, "--testTimeout=210000", "--hookTimeout=30000", "--reporter=verbose"],
     {
       cwd: e2e,
       env: {

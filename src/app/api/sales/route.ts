@@ -1,18 +1,43 @@
 import { z } from "zod";
 import { observed } from "@/lib/admetos/observability";
+import { isResearchConfigured } from "@/lib/research-operations";
+import { requireSameView } from "@/lib/admetos/scope";
 import { OpError } from "@/lib/op-error";
 import { humanRoute, parseBody } from "@/lib/outreach/send-routes";
 import * as work from "@/lib/sales/work";
 import * as mail from "@/lib/sales/domains";
 import * as kb from "@/lib/sales/knowledge";
+import * as budget from "@/lib/sales/research-ledger";
+import * as review from "@/lib/sales/research-review";
+import { cacheEnabled } from "@/lib/sales/research-execution";
 import { lookup, prospects } from "@/lib/sales/treg";
 
 export function GET(req: Request) {
   return humanRoute("GET sales", "sales-read", 90, async ({ userId, actorId, admin }) => {
+    requireSameView(req, userId, actorId);
     const c = { userId, actor: "human:" + actorId };
     const params = new URL(req.url).searchParams;
     if (params.get("view") === "sources") return { admin, sources: await kb.approved(userId) };
     if (params.get("view") === "domains") return { admin, domains: await mail.domains(c) };
+    if (params.get("view") === "research")
+      return {
+        admin,
+        research: await budget.researchSummary(c, admin),
+        cache: cacheEnabled(),
+        available: isResearchConfigured(),
+      };
+    if (params.get("view") === "history") {
+      if (!admin) throw new OpError("Workspace admin required.", 403);
+      const parsed = budget.historyFilter.safeParse(Object.fromEntries(params));
+      if (!parsed.success) throw new OpError("Invalid history filter.");
+      return budget.history(c, parsed.data);
+    }
+    if (params.get("view") === "matches") {
+      if (!admin) throw new OpError("Workspace admin required.", 403);
+      const parsed = budget.ticket.safeParse({ id: params.get("id") });
+      if (!parsed.success) throw new OpError("Invalid research request.");
+      return review.review(c, parsed.data.id);
+    }
     const q = work.query.safeParse(Object.fromEntries(params));
     if (!q.success) throw new OpError("Invalid project filter");
     return { admin, ...(await work.readWork(c, q.data)) };
@@ -21,7 +46,9 @@ export function GET(req: Request) {
 const byId = z.object({ id: z.string().uuid() });
 export function POST(req: Request) {
   return humanRoute("POST sales", "sales-write", 40, async ({ userId, actorId, admin }) => {
-    if (req.headers.get("content-type")?.split(";")[0] !== "application/json") throw new OpError("JSON required.");
+    if (req.headers.get("content-type")?.split(";")[0] !== "application/json")
+      throw new OpError("JSON required.");
+    requireSameView(req, userId, actorId);
     const c = { userId, actor: "human:" + actorId };
     const { action, data } = await parseBody(
       req,
@@ -41,6 +68,9 @@ export function POST(req: Request) {
           "approve",
           "provision",
           "prospects",
+          "limits",
+          "reconcile",
+          "accept",
         ]),
         data: z.unknown(),
       }),
@@ -48,7 +78,9 @@ export function POST(req: Request) {
     const parse = <T extends z.ZodType>(schema: T): z.infer<T> => {
       const value = schema.safeParse(data);
       if (!value.success)
-        throw new OpError("Check " + value.error.issues[0].path.join(".") + ". " + value.error.issues[0].message);
+        throw new OpError(
+          "Check " + value.error.issues[0].path.join(".") + ". " + value.error.issues[0].message,
+        );
       return value.data;
     };
     return observed(
@@ -85,7 +117,16 @@ export function POST(req: Request) {
           case "provision":
             return mail.provision(c, parse(byId).id);
           case "prospects":
-            return prospects(userId, parse(lookup));
+            return review.annotate(
+              c,
+              await budget.withResearchCaller(c, () => prospects(userId, parse(lookup))),
+            );
+          case "limits":
+            return budget.configureResearch(c, parse(budget.limits));
+          case "reconcile":
+            return budget.reconcileResearch(c, parse(budget.reconcile));
+          case "accept":
+            return review.accept(c, parse(review.acceptMatch));
         }
       },
       req.headers.get("traceparent"),

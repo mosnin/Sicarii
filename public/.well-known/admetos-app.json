@@ -642,6 +642,10 @@
         "effect": "read"
       },
       {
+        "name": "sales_budget",
+        "effect": "read"
+      },
+      {
         "name": "sales_prospects",
         "effect": "external",
         "areas": [

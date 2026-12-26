@@ -39,8 +39,9 @@ flowchart TD
 | Decision | Human path | Agent or service path | Evidence and limits |
 |---|---|---|---|
 | Who can act? | Sign in, switch workspace, Settings, Agent | Admetos bearer, Scalar OAuth or scoped key | [Auth](../admetos.md). Validate a real organization switch, role downgrade, uninstall, key rotation and sign-out before launch. |
-| What is the objective? | Sales desk, Projects | sales_project, sales_enqueue, sales_work | [Work](../../src/lib/sales/work.ts). Stable keys, bounded slots, state counts and cursors. Operators pause or resize projects. |
+| What is the objective? | Sales desk, Projects | sales_project, sales_enqueue, sales_work | [Work](../../src/lib/sales/work.ts). Stable keys, bounded slots, state counts and cursors. See the [paired scheduling study](queue-experiment.md). Operators pause or resize projects. |
 | Who owns the next step? | Claim next, Report, Requeue | sales_claim, sales_finish | A claim is an expiring lease. A worker supplies the revision and a concise result. Expired leases appear under review immediately. The next claim persists the hold. Reconcile side effects before release. |
+| What can we spend? | Research, Edit limits, Request history | sales_budget and Admetos approval | [Research policy](../operations/research.md). Shared daily cap, agent share, per-request ceiling and unreconciled holds. Admetos owns the wallet. |
 | Which people match? | Sales desk, Research | sales_prospects | [Treg](../../src/lib/sales/treg.ts) through Admetos Research. Exact employer domain and full name on enrichment. Display only matching work email. Review the receipt and identity before a separate CRM write. |
 | Which facts are reliable? | CRM, Knowledge, Offer and product | sales_sources, get_provenance | [Approved sources](../../src/lib/sales/knowledge.ts) expire or can be revoked. Re-review older drafts when facts change. |
 | Which mailbox can act? | Domains, Inboxes, Sending | sales_request_mailbox, sales_mailboxes, sales_provision_mailbox | [Mailbox workflow](../../src/lib/sales/domains.ts). Admin authorization, DNS verification and exact address required. Newly provisioned inboxes start paused. |
@@ -51,7 +52,7 @@ flowchart TD
 
 ## Admetos integration
 
-The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 147 tools, 12 published event types, ten subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
+The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 148 tools, 12 published event types, ten subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
 
 | Product or service | Implemented boundary | What must still be proven |
 |---|---|---|
@@ -88,6 +89,10 @@ Individual operators can begin with one slot and manual approval. For a team, se
 3. **Configure staging.** Run pnpm doctor. Supply a dedicated Admetos client and registered callback, database, job signing, shared rate limiter, encryption, provider and event credentials. Configure research and tracing. Review the optional graph, stream and registrar variables in [.env.local.example](../../.env.local.example). Presence checks alone do not verify access.
 4. **Run a contained pilot.** Use an isolated workspace, synthetic contacts and a controlled inbox. Keep automatic approval off. Demonstrate approval, refusal, one delivery, bounce, unsubscribe, reply, a corrected sale and consumer acknowledgment. Confirm the collector sees the same trace. Exercise stop and replay while another worker is active.
 5. **Promote gradually.** Keep the previous deployment and database recovery point available. Start with one organization and low volume. On duplicate effects, wrong identity, unaccounted spend, lost revocation or data drift, pause jobs, disable sending, roll traffic back and reconcile external receipts before resuming. Never restore blindly over newer writes.
+
+## Signed sales journey
+
+The [isolated lab](../operations/research.md#run-the-isolated-journey) exercises Accounts, the gateway, Research, Billing, the event bus and an optional Marketer database. A synthetic seller approves a match, a signed agent claims work, and a replayed form creates one sales record. A correction and a reopening change the outcome. Reversed, repeated deliveries leave Marketer with the latest revision. Revocation holds unfinished tasks and stops new calls. The test provider returns a fixture. The ledger is local. A production installation still needs its own client, grants, funded wallet, collector and provider receipts.
 
 ## Reproduce the checks
 

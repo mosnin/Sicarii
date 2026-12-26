@@ -62,6 +62,8 @@ function IslandBody({
       tabIndex={0}
       onClick={toggle}
       onKeyDown={(e) => {
+        if(e.currentTarget!==e.target)return;
+        if(e.key==="Escape"&&open){toggle();return;}
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           toggle();
@@ -69,7 +71,7 @@ function IslandBody({
       }}
       aria-label={open ? "Collapse status" : "Expand status"}
       aria-expanded={open}
-      className="block size-full cursor-pointer select-none focus-visible:outline-none"
+      className="block size-full cursor-pointer select-none rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
     >
       {state.size === "compact" ? (
         <DynamicContainer className="flex size-full items-center justify-center gap-2 px-3">
@@ -116,14 +118,14 @@ export function AgentIsland({
 }) {
   return (
     // Sits at the right of the 52px view header (from 768px), so it never
-    // floats over the card's content. The compact chip holds a fixed 200x32
+    // floats over the card's content. The compact chip holds a fixed 148x32
     // slot; opened, it grows down and to the left from that corner.
-    <div className="relative hidden h-8 w-50 shrink-0 md:block">
+    <div className="relative hidden h-8 w-37 shrink-0 md:block">
       <div className="absolute right-0 top-0 z-40">
         <DynamicIslandProvider initialSize="compact">
           <DynamicIsland
             id="agent-island"
-            className="rounded-[8px] border-border bg-background text-foreground shadow-lg"
+            className="rounded-lg border-border bg-background text-foreground shadow-none"
           >
             <IslandBody credits={credits} plan={plan} radarActive={radarActive} />
           </DynamicIsland>

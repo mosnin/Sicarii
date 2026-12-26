@@ -34,6 +34,7 @@ interface FlowState {
   nonce: string;
   verifier: string;
   redirectTo: string;
+  targetOrg?:string;
 }
 
 export async function startSignIn(opts: {
@@ -42,12 +43,14 @@ export async function startSignIn(opts: {
   key: Uint8Array;
   /** Already reduced to a same-site path by safeRedirectPath. */
   redirectTo: string;
+  targetOrg?:string;
 }): Promise<{ url: string; flowToken: string }> {
   const flow: FlowState = {
     state: randomToken(),
     nonce: randomToken(),
     verifier: randomToken(),
     redirectTo: opts.redirectTo,
+    ...(opts.targetOrg?{targetOrg:opts.targetOrg}:{}),
   };
   const flowToken = await new SignJWT({ ...flow })
     .setProtectedHeader({ alg: "HS256" })
@@ -65,6 +68,12 @@ export async function startSignIn(opts: {
     codeChallenge: await pkceChallenge(flow.verifier),
     resource: opts.config.audience,
   });
+  if(flow.targetOrg){
+    const selected=new URL(url);
+    selected.searchParams.set("org_hint",flow.targetOrg);
+    selected.searchParams.set("prompt","select_account");
+    return {url:selected.toString(),flowToken};
+  }
   return { url, flowToken };
 }
 
@@ -75,16 +84,17 @@ async function readFlow(token: string | undefined, key: Uint8Array): Promise<Flo
       algorithms: ["HS256"],
       audience: FLOW_AUDIENCE,
     });
-    const { state, nonce, verifier, redirectTo } = payload as Record<string, unknown>;
+    const { state, nonce, verifier, redirectTo, targetOrg } = payload as Record<string, unknown>;
     if (
       typeof state !== "string" ||
       typeof nonce !== "string" ||
       typeof verifier !== "string" ||
+      (targetOrg!==undefined&&typeof targetOrg!=="string")||
       typeof redirectTo !== "string"
     ) {
       throw new Error("shape");
     }
-    return { state, nonce, verifier, redirectTo };
+    return { state, nonce, verifier, redirectTo,...(targetOrg?{targetOrg}:{}) };
   } catch {
     throw new AdmetosError("flow_invalid");
   }
@@ -137,6 +147,7 @@ export async function completeSignIn(opts: {
       audience: opts.config.audience,
     });
     if (access.subject !== identity.subject) throw new AdmetosError("subject_mismatch");
+    if(flow.targetOrg&&access.org.id!==flow.targetOrg)throw new AdmetosError("workspace_mismatch");
 
     const now = (opts.now ?? (() => new Date()))();
     const expiresAt = new Date(now.getTime() + SESSION_TTL_SECONDS * 1000);

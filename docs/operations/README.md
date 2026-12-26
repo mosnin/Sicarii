@@ -1,3 +1,4 @@
 # Operations
 
-_Empty - grows as the product does. Index entries live in `docs/README.md`._
+- [Admetos research, review and reconciliation](research.md)
+- [Platform release gates](../blueprint/README.md#release-gates)

@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { getAuthContextOrNull } from "@/lib/auth-utils";
+import { requestedOrganization } from "@/lib/admetos/workspaces";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { isAdmetosEnabled, safeRedirectPath, siteOrigin } from "@/lib/admetos/config";
@@ -19,11 +22,25 @@ export async function GET(request: NextRequest) {
   let redirectTo = safeRedirectPath(requested, origin, "");
   if (!redirectTo) redirectTo = safeRedirectPath(requested, siteOrigin());
 
+  let targetOrg: string | undefined;
+  if (searchParams.get("switch") === "1" && searchParams.has("workspace")) {
+    const id = z.string().uuid().safeParse(searchParams.get("workspace"));
+    const ctx = await getAuthContextOrNull();
+    if (ctx && id.success)
+      targetOrg = (await requestedOrganization(ctx.actor.id, id.data, runtime.config.issuer)) ?? undefined;
+    if (!targetOrg) {
+      const choose = new URL("/api/auth/admetos/login", origin);
+      choose.searchParams.set("switch", "1");
+      choose.searchParams.set("redirect_url", redirectTo);
+      return NextResponse.redirect(choose, { status: 303, headers: { "Cache-Control": "no-store" } });
+    }
+  }
   const { url, flowToken } = await startSignIn({
     config: runtime.config,
     discovery: runtime.discovery,
     key: runtime.flowKey,
     redirectTo,
+    ...(targetOrg ? { targetOrg } : {}),
   });
   const target = new URL(url);
   if (searchParams.get("switch") === "1") target.searchParams.set("prompt", "select_account");

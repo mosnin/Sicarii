@@ -714,6 +714,12 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "sales_budget": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "sales_claim": {
       "destructiveHint": false,
       "idempotentHint": false,
@@ -911,8 +917,8 @@
     "transport": "streamable-http"
   },
   "instructions": {
-    "length": 1119,
-    "sha256": "81130ac8b4edea92303f7a3379a81550c2c1d1c3cb51dbcdc4a4d0c96dcd9e26"
+    "length": 1283,
+    "sha256": "cc657a3bf13aab54dac5d0f0a40a0277192bbad0734dac4803f6a7852305b041"
   },
   "kind": "server-snapshot",
   "prompts": [],
@@ -1216,6 +1222,13 @@
             "maximum": 250000,
             "minimum": 1,
             "type": "integer"
+          },
+          "requestKey": {
+            "description": "Stable operation key. Reuse on retry.",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$",
+            "type": "string"
           },
           "tool": {
             "maxLength": 600,
@@ -3802,6 +3815,11 @@
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
+          "maxCostMicros": {
+            "maximum": 250000,
+            "minimum": 1,
+            "type": "integer"
+          },
           "outputSchema": {
             "additionalProperties": {},
             "propertyNames": {
@@ -3821,6 +3839,13 @@
             "maxLength": 10000,
             "minLength": 1,
             "type": "string"
+          },
+          "requestKey": {
+            "description": "Stable operation key. Reuse on retry.",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$",
+            "type": "string"
           }
         },
         "required": [
@@ -3835,6 +3860,11 @@
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
+          "maxCostMicros": {
+            "maximum": 250000,
+            "minimum": 1,
+            "type": "integer"
+          },
           "maxResults": {
             "maximum": 20,
             "minimum": 1,
@@ -3861,6 +3891,13 @@
             "maxItems": 5,
             "minItems": 1,
             "type": "array"
+          },
+          "requestKey": {
+            "description": "Stable operation key. Reuse on retry.",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$",
+            "type": "string"
           }
         },
         "required": [
@@ -3908,6 +3945,15 @@
         "type": "object"
       },
       "name": "review_email"
+    },
+    {
+      "description": "Check shared agent research headroom and per-call cap in micro-USD. Admetos enforces the wallet separately.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {},
+        "type": "object"
+      },
+      "name": "sales_budget"
     },
     {
       "description": "Claim up to 20 tasks for 15 minutes. No authority to send or spend. Check leases before acting.",
@@ -4071,7 +4117,7 @@
       "name": "sales_project"
     },
     {
-      "description": "Treg via Admetos wallet. Supply domain, title for sourcing or fullName for enrichment, and a micro-USD ceiling. Review only, never auto-saves.",
+      "description": "Treg via Admetos wallet. Supply domain, title for sourcing or fullName for enrichment, and a micro-USD ceiling. Use a stable requestKey. Review only.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
@@ -4095,6 +4141,12 @@
               "enrich",
               "source"
             ],
+            "type": "string"
+          },
+          "requestKey": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$",
             "type": "string"
           },
           "title": {

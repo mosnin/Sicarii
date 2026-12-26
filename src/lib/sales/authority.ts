@@ -8,11 +8,13 @@ type Caller = { userId: string; actor: string };
 // The shared lock covers the interval from the last authorization read to
 // commit. Revocation takes the exclusive lock on this same mapping. An agent
 // already queued on a project must pass this check after it gets its turn.
-export async function authorizeWork(tx: Tx, c: Caller) {
-  const [binding] = await tx.$queryRaw<{ endedAt: Date | null }[]>`
-    SELECT "endedAt" FROM admetos_workspaces WHERE "workspaceId" = ${c.userId} FOR SHARE`;
+export async function authorizeWork(tx: Tx, c: Caller, admin = false) {
+  const [binding] = await tx.$queryRaw<{ endedAt: Date | null; issuer: string; orgId: string }[]>`
+    SELECT "endedAt", issuer, "orgId" FROM admetos_workspaces WHERE "workspaceId" = ${c.userId} FOR SHARE`;
   const agent = /^mcp:admetos:(agt_[A-Za-z0-9_]{8,64})$/.exec(c.actor)?.[1];
   if (binding?.endedAt || (agent && !binding)) throw new OpError("Admetos connection ended.", 403);
+  if (admin && (!binding || !c.actor.startsWith("human:")))
+    throw new OpError("Workspace admin required.", 403);
   if (!binding) return;
   if (agent) {
     const blocked = await tx.admetosAgentBlock.findUnique({
@@ -28,7 +30,9 @@ export async function authorizeWork(tx: Tx, c: Caller) {
       select: { role: true },
     });
     if (!active) throw new OpError("Workspace membership ended.", 403);
+    if (admin && active.role !== "admin") throw new OpError("Workspace admin required.", 403);
   }
+  if (admin && !person) throw new OpError("Workspace admin required.", 403);
   if (c.actor.startsWith("mcp:grant:")) {
     const active = await tx.oauthGrant.findFirst({
       where: { id: c.actor.slice("mcp:grant:".length), accountId: c.userId, revokedAt: null },
@@ -36,6 +40,7 @@ export async function authorizeWork(tx: Tx, c: Caller) {
     });
     if (!active) throw new OpError("Delegation ended.", 403);
   }
+  return binding;
 }
 
 export async function lockMembership(tx: Tx, workspaceId: string) {

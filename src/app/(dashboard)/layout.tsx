@@ -5,6 +5,7 @@ import { planFor } from "@/lib/credits";
 import { redirect } from "next/navigation";
 import { getAuthContextOrNull } from "@/lib/auth-utils";
 import { isAdmetosEnabled } from "@/lib/admetos/config";
+import {workspaceMarker} from "@/lib/admetos/scope";
 import { workspaceDisplayName } from "@/lib/workspace";
 import { prisma } from "@/lib/prisma";
 
@@ -19,7 +20,7 @@ export default async function DashboardLayout({
   if (!ctx) redirect("/sign-in");
   const user = ctx.account;
   const admetos =
-    ctx && isAdmetosEnabled() ? { workspaceName: workspaceDisplayName(ctx.account) } : null;
+    ctx && isAdmetosEnabled() ? { workspaceName: workspaceDisplayName(ctx.account),role:ctx.workspaceRole==="admin"?"Admin":"Member",marker:workspaceMarker(ctx.account.id,ctx.actor.id) } : null;
   const isStaff = user?.role === "admin" || user?.role === "team";
 
   // Live radar count for the AgentIsland HUD; non-critical chrome, never fail

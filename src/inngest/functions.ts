@@ -12,6 +12,8 @@ import { rolloverAutopilotWindow, cadenceMs } from "@/lib/autopilot-operations";
 import { checkCreationBudget } from "@/lib/creation-guard";
 import { spendCredits } from "@/lib/credits";
 import { consumerConfig } from "@/lib/admetos/bus";
+import { sweepResearch } from "@/lib/sales/research-sweep";
+import { purgeResearchResults } from "@/lib/sales/research-execution";
 import { drainOutbox } from "@/lib/admetos/outbox";
 import { ensureSubscriptions, mappedOrgs } from "@/lib/admetos/subscriptions";
 
@@ -306,7 +308,12 @@ export const drainAdmetosOutbox = inngest.createFunction(
     name: "Publish Admetos events",
     triggers: [{ cron: "* * * * *" }], // every minute
   },
-  async () => drainOutbox(prisma)
+  async ({step}) => {
+    const sent=await step.run("deliver",()=>drainOutbox(prisma));
+    await step.run("expire-research",()=>purgeResearchResults());
+    await step.run("research-receipts",()=>sweepResearch());
+    return sent;
+  }
 );
 
 // Keeps one subscription per consumed event type for every mapped org, so a

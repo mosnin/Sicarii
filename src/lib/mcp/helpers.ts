@@ -5,6 +5,7 @@
 
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { withResearchCaller } from "@/lib/sales/research-ledger";
 import { withActingAgent } from "@/lib/admetos/corrections";
 import { isX402Configured, topUpHint } from "@/lib/x402";
 import { OpError } from "@/lib/op-error";
@@ -101,7 +102,10 @@ export async function gated(
     const rate = await checkRateLimit(`mcp:${bucket}:${userId}`, limit, 60_000);
     if (!rate.success) return fail("Rate limit reached for this tool. Please wait a moment and try again.");
     // An Admetos agent's call: the provenance it writes names the agent (ADR 0056).
-    return ok(await withActingAgent(actorFrom(extra)?.id, () => fn(userId)));
+    const actor = actorFrom(extra);
+    return ok(await withActingAgent(actor?.id, () => actor
+      ? withResearchCaller({userId,actor:"mcp:"+actor.id},()=>fn(userId))
+      : fn(userId)));
   } catch (e) {
     if (e instanceof OpError) return fail(opErrorMessage(e));
     console.error("MCP tool error", e);

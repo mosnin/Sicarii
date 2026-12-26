@@ -1,3 +1,4 @@
+import { researchSummary,withResearchCaller, requestKey as researchKey } from "@/lib/sales/research-ledger";
 import * as sales from "@/lib/sales/work";
 import {lookup,prospects} from "@/lib/sales/treg";
 import {approved} from "@/lib/sales/knowledge";
@@ -62,7 +63,7 @@ and manage entities (businesses) and contacts (people) on behalf of the operator
 
 How you work:
 - Prefer sales_prospects for a company domain and buyer role or full name. This
-  uses Treg under the Admetos wallet ceiling. Confirm the budget first. Return
+  uses Treg under the Admetos wallet ceiling. Check sales_budget and approval first. Reuse the same requestKey on retries. Return
   candidates with evidence. Never attach by name alone or switch paid providers
   after a refusal. Broader company discovery below is separate.
 - Coordinate via sales_work, sales_project, sales_enqueue, sales_claim and sales_finish.
@@ -216,10 +217,11 @@ export async function POST(req: Request) {
   async function wallet<T>(name:string,fn:()=>Promise<T>){
     const reason=await checkAgentAccess(userId,name,{id:actor,label:"Scalar"});
     if(!admin || reason) throw new OpError(reason??"Admin required",403);
-    return fn();
+    return withResearchCaller({userId,actor},fn);
   }
 
   const tools = {
+    sales_budget: tool({description:"Check daily agent research headroom in micro-USD before work.",inputSchema:z.object({}),execute:()=>exec(()=>researchSummary({userId,actor}))}),
     sales_work: tool({description:"Read sales projects or a page of tasks by projectId.",inputSchema:sales.query,execute:q=>exec(()=>sales.readWork({userId,actor},q))}),
     sales_project: tool({description:"Create a project using a stable key.",inputSchema:sales.create,execute:q=>exec(()=>sales.createProject({userId,actor},q))}),
     sales_enqueue: tool({description:"Queue up to 100 tasks with stable keys.",inputSchema:sales.batch,execute:q=>exec(()=>sales.addTasks({userId,actor},q))}),
@@ -229,7 +231,7 @@ export async function POST(req: Request) {
     sales_prospects: tool({description:"Preferred sourcing and enrichment via Treg. Requires explicit per-call authorization, company domain and micro-USD ceiling. Never auto-save.",inputSchema:lookup,execute:q=>exec(async()=>{
       const reason=await checkAgentAccess(userId,"sales_prospects",{id:actor,label:"Scalar"});
       if(!admin || reason) throw new OpError(reason??"Admin required",403);
-      return prospects(userId,q);
+      return withResearchCaller({userId,actor},()=>prospects(userId,q));
     })}),
     recall: tool({
       description:
@@ -263,6 +265,8 @@ export async function POST(req: Request) {
       description:
         "Research a question on the web with sources (Admetos research). Returns ranked pages with excerpts and a receipt. For reading, never for finding companies to add. Paid from the workspace's Admetos wallet.",
       inputSchema: z.object({
+        requestKey: researchKey.optional().describe("Stable operation key. Reuse on retry."),
+        maxCostMicros: z.number().int().min(1).max(250_000).optional(),
         objective: z.string().min(1).max(2000).describe("What you want to find out, in a sentence or two."),
         queries: z.array(z.string().min(1).max(200)).min(1).max(5).describe("One to five short keyword queries."),
         mode: z.enum(["fast", "advanced"]).optional().describe("fast is cheaper; advanced (default) reads more."),
@@ -274,6 +278,8 @@ export async function POST(req: Request) {
       description:
         "Start a research task that answers a question with citations, reasoning and confidence per field. Returns a task id (rtk_...); read it with research_get. lite takes seconds, core a few minutes. Paid from the workspace's Admetos wallet.",
       inputSchema: z.object({
+        requestKey: researchKey.optional().describe("Stable operation key. Reuse on retry."),
+        maxCostMicros: z.number().int().min(1).max(250_000).optional(),
         question: z.string().min(1).max(10000),
         processor: z.enum(SCALAR_PROCESSORS).optional(),
         outputSchema: z.record(z.string(), z.unknown()).optional().describe("A JSON Schema object for the answer, at most 30 properties."),
@@ -300,6 +306,7 @@ export async function POST(req: Request) {
       description:
         "Call a read-only catalog tool with its inputs, as catalog_describe lists them. Paid from the workspace's Admetos wallet at the tool's cost. maxCostMicros (1,000,000 is one dollar, at most 250,000) raises the ceiling for a dearer tool.",
       inputSchema: z.object({
+        requestKey: researchKey.optional().describe("Stable operation key. Reuse on retry."),
         tool: z.string(),
         arguments: z.record(z.string(), z.unknown()).optional(),
         maxCostMicros: z.number().int().min(1).max(250_000).optional(),

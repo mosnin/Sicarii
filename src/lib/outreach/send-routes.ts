@@ -24,7 +24,10 @@ export async function humanRoute(
 ): Promise<Response> {
   try {
     const ctx = await getAuthContext();
-    const rate = await checkRateLimit(`outreach-${bucket}:${ctx.account.id}`, limit, 60_000);
+    // Concurrent viewers should not exhaust one another's read allowance.
+    // Send and billing mutations keep their shared workspace limit.
+    const subject=bucket==="sales-read"?ctx.account.id+":"+ctx.actor.id:ctx.account.id;
+    const rate = await checkRateLimit(`outreach-${bucket}:${subject}`, limit, 60_000);
     if (!rate.success) return refusal(rate, { message: "Too many requests" });
     const out = await fn({ userId: ctx.account.id, actorId: ctx.actor.id, admin: ctx.workspaceRole === "admin" });
     return out instanceof Response ? out : NextResponse.json(out);

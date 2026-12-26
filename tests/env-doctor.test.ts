@@ -77,6 +77,16 @@ describe("runEnvDoctor", () => {
     expect(JSON.stringify(report)).not.toContain("hidden");
   });
 
+  it("reports the review key format without revealing it",()=>{
+    const name="Encrypted lead review";
+    const value=Buffer.alloc(32,1).toString("base64");
+    expect(findCheck(runEnvDoctor({}),name).status).toBe("missing");
+    expect(findCheck(runEnvDoctor({SCALAR_RESEARCH_CACHE_KEY:"bad"}),name).status).toBe("partial");
+    const good=runEnvDoctor({SCALAR_RESEARCH_CACHE_KEY:value});
+    expect(findCheck(good,name).status).toBe("pass");
+    expect(JSON.stringify(good)).not.toContain(value);
+  });
+
   it("formats a human-readable report without throwing", () => {
     const text = formatDoctorReport(runEnvDoctor({}));
     expect(text).toContain("Scalar environment doctor");
