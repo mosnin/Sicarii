@@ -101,10 +101,21 @@ export function listEntities(userId: string, q?: string, limit?: number) {
   });
 }
 
+// A supervisor comparing two conditions needs no contact list or sales notes.
+// Bind to the owner in SQL, even for an ID found through another product.
+export async function getEntitySummary(userId: string, id: string) {
+  const entity = await prisma.entity.findFirst({
+    where: { id, userId },
+    select: { id: true, status: true, updatedAt: true },
+  });
+  if (!entity) throw new OpError("Entity not found", 404);
+  return entity;
+}
+
 export async function getEntity(userId: string, id: string) {
   const entity = await prisma.entity.findUnique({
-    where: { id },
-    include: { contacts: { orderBy: { updatedAt: "desc" }, take: 100 } },
+    where: { id, userId },
+    include: { contacts: { where: { userId }, orderBy: { updatedAt: "desc" }, take: 100 } },
   });
   if (!entity || entity.userId !== userId) throw new OpError("Entity not found", 404);
   return entity;

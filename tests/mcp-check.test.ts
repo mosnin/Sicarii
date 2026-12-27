@@ -91,6 +91,7 @@ const handler: typeof fetch = async (input, init) => mcpPost(new Request(input, 
 const projectId = randomUUID();
 const taskId = randomUUID();
 const crmField = randomUUID();
+const workbookId = randomUUID();
 const parentId = randomUUID();
 async function seed() {
   resetKeyCaches();
@@ -118,6 +119,15 @@ async function seed() {
   Object.assign(client, {
     $queryRaw: async (...args: Parameters<typeof raw>) => {
       const [sql, source] = args;
+      if ("strings" in sql) {
+        const statement = sql.strings.join("?");
+        const parameters = (sql as {strings:string[], values?:unknown[]}).values ?? [];
+        const targets = db.t.contacts.filter(c => c.userId===userId && parameters.includes(c.id));
+        if (parameters.includes(userId) && statement.includes("identity FROM contacts"))
+          return targets.map(c => ({id:c.id, name:c.name, updatedAt:now,identity:c.email}));
+        if (parameters.includes(userId) && statement.includes("jsonb_build_object(") && statement.includes("FROM contacts r"))
+          return targets.map(c => ({id:c.id, data:{name:c.name,status:"NEW",email:c.email},entityId:c.entityId}));
+      }
       if ("strings" in sql || !sql[0].includes('"registeredUntil", "autoRenew", inbox')) return raw(...args);
       // The live query joins only AgentMail addresses owned by this workspace.
       const block = source as {strings:string[]; values:unknown[]};
@@ -132,6 +142,20 @@ async function seed() {
     },
     salesCrmValueChange: {findMany:async()=>[]},
     salesCrmView: {findMany:async()=>[]},
+    salesCrmValue: {findMany:async()=>[]},
+    salesWorkbook: {
+      findMany:async()=>[],
+      findFirst:async({where}:{where:{id:string;userId:string}}) =>
+        where.id===workbookId && where.userId===userId?{id:workbookId,revision:1,visibility:"WORKSPACE",recordKind:"contact",queuedMicros:0}:null,
+    },
+    salesWorkbookVersion:{findUnique:async()=>({archived:false,definition:{
+      kind:"contact",schemaVersion:1,maxCostMicros:1000,columns:[
+        {id:"work",label:"Title",kind:"enrichment",attribute:"jobTitle",freshForMinutes:20},
+      ]
+    }})},
+    salesWorkbookRun:{findMany:async()=>[]},
+    salesWorkbookRow:{findMany:async()=>[]},
+    salesResearchRequest:{...client.salesResearchRequest,findMany:async()=>[]},
     salesProject: {
       findFirst: async ({where}:{where:{id:string;userId:string}}) => where.id===projectId && where.userId===userId ? project:null,
       findMany: async ({where}:{where:{userId:string}}) => where.userId===userId ? [{...project,_count:{tasks:2}}] : [],
@@ -179,6 +203,14 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
       target: { url: MCP_URL, fetch: handler, token },
       readTools: readToolsFromManifest(manifest),
       fixtures: {
+        sales_workbook_plan:{projectId,workbook:{id:workbookId,revision:1},maxCallMicros:500,rows:[{id:contactId}]},
+        sales_workbooks:{kind:"contact"},
+        sales_workbook_runs:{id:workbookId},
+        sales_evaluate_workbook:{
+          definition:{kind:"contact",schemaVersion:1,maxCostMicros:0,columns:[
+            {id:"person",label:"Name",kind:"crm",field:{kind:"core",field:"name"}},
+          ]},rows:[{id:contactId}]
+        },
         sales_fields: {kind:"contact"},
         sales_records: {query:{schemaVersion:2,kind:"contact"},columns:["name","company"]},
         sales_field_history: {fieldId:crmField,record:{kind:"contact",id:contactId}},

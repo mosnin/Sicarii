@@ -734,6 +734,7 @@ export function ResearchControls({
           An admin can authorize research and review results. Agents share {usd(balance.agentRemaining)} of
           remaining research allowance for today.
         </p>
+        <Link href="/crm/research">Research workbooks</Link>
         <Link href="/sales">Open project tasks</Link>
       </div>
     );

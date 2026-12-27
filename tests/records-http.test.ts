@@ -1,15 +1,31 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { workspaceMarker } from "@/lib/admetos/scope";
 import { body, params, crm } from "@/lib/sales/records/http";
+import * as books from "@/app/api/crm/workbooks/[action]/route";
 import * as metadata from "@/app/api/crm/fields/[id]/route";
 
-const state = vi.hoisted(() => ({ auth: vi.fn(), rate: vi.fn(), edit: vi.fn() }));
+const state = vi.hoisted(() => ({
+  auth: vi.fn(),
+  rate: vi.fn(),
+  edit: vi.fn(),
+  list: vi.fn(),
+  run: vi.fn(),
+}));
 vi.mock("@/lib/auth-utils", () => ({ getAuthContext: state.auth }));
 vi.mock("@/lib/rate-limit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/rate-limit")>()),
   checkRateLimit: state.rate,
 }));
 vi.mock("@/lib/sales/records/fields", () => ({ editField: state.edit, fieldHistory: vi.fn() }));
+vi.mock("@/lib/sales/workbook/books", () => ({
+  listBooks: state.list,
+  bookHistory: vi.fn(),
+  runHistory: vi.fn(),
+  saveBook: vi.fn(),
+  archiveBook: vi.fn(),
+}));
+vi.mock("@/lib/sales/workbook/evaluate", () => ({ preview: vi.fn(), recordRun: state.run }));
+vi.mock("@/lib/sales/workbook/planning", () => ({ planLookups: vi.fn(), queueLookups: vi.fn() }));
 const marker = workspaceMarker("team", "alice");
 const user = (admin = true) => ({
   account: { id: "team" },
@@ -47,6 +63,34 @@ describe("CRM REST boundary", () => {
       { userId: "team", actorId: "alice", admin: true },
     );
     expect(state.rate).toHaveBeenCalledWith("outreach-crm-read:team:alice", 120, 60000);
+  });
+  it("checks the workbook action, view and authority before dispatch and keeps responses private", async () => {
+    const call = (action: string, q = "{}", extra: Record<string, string> = {}) =>
+      books.POST(json(q, "workbooks/" + action, extra), { params: Promise.resolve({ action }) });
+    for (const action of ["__proto__", "constructor", "unknown"]) {
+      const result = await call(action);
+      expect(result.status).toBe(404);
+      expect(result.headers.get("cache-control")).toContain("no-store");
+    }
+    expect(state.auth).not.toHaveBeenCalled();
+    state.auth.mockResolvedValue(user(false));
+    for (const action of ["apply", "queue", "plan"]) expect((await call(action)).status).toBe(403);
+    expect((await call("capture", "{}", { "x-scalar-view": workspaceMarker("team", "bob") })).status).toBe(
+      403,
+    );
+    expect(state.run).not.toHaveBeenCalled();
+    state.run.mockResolvedValue({ id: "run" });
+    state.list.mockResolvedValue({ items: [] });
+    const booksPage = await call("list", '{"kind":"company"}');
+    expect(booksPage.status).toBe(200);
+    expect(booksPage.headers.get("cache-control")).toBe("private, no-store");
+    expect(state.rate).toHaveBeenCalledWith("outreach-crm-read:team:alice", 120, 60000);
+    expect((await call("capture")).status).toBe(200);
+    expect(state.run).toHaveBeenCalledWith({ userId: "team", actor: "human:alice" }, {});
+    state.auth.mockResolvedValue(user(true));
+    expect((await call("apply")).status).toBe(200);
+    expect(state.run).toHaveBeenCalledWith({ userId: "team", actor: "human:alice" }, {}, true);
+    expect(state.rate).toHaveBeenCalledWith("outreach-crm-edit:team:alice", 40, 60000);
   });
   it("requires the displayed context and rejects disagreement before calling the handler", async () => {
     const fn = vi.fn();

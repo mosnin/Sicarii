@@ -3,6 +3,7 @@
 // over a private pipe, never through process arguments, logs or a cookie file.
 import { once } from "node:events";
 import { checkRecords } from "./records-browser.mjs";
+import { checkBooks } from "./workbook-browser.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync,writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,6 +26,9 @@ const browser = await chromium.launch({ executablePath: process.env.SCALAR_LAB_C
 let stage = "opening";
 let page;
 const failures = [];
+const crmReadTimes = [];
+let crmPeak = 0;
+let crmReadTotal = 0;
 async function capture(name) {
   assert.ok(allowCapture, "Sensitive operation in progress");
   stage = name;
@@ -53,6 +57,17 @@ try {
   page = await context.newPage();
   page.setDefaultTimeout(24000);
   page.on("pageerror", (e) => failures.push(e.name));
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (!path.startsWith("/api/crm/") || !(
+      request.method() === "GET" || /\/(query\/v2|workbooks\/(list|versions|runs|plan|preview))$/.test(path)
+    )) return;
+    const now = Date.now();
+    while (crmReadTimes[0] <= now - 60000) crmReadTimes.shift();
+    crmReadTimes.push(now);
+    crmPeak = Math.max(crmReadTimes.length, crmPeak);
+    crmReadTotal++;
+  });
   page.on("response", (r) => {
     const u = new URL(r.url());
     if (u.origin === origin && r.status() >= 400) {
@@ -102,6 +117,10 @@ try {
   }
   stage="CRM views";
   await checkRecords({page,origin,capture});
+  stage="Workbooks";
+  await checkBooks({page,origin,capture});
+  console.log("LAB crm-refresh", JSON.stringify({reads:crmReadTotal,peakMinute:crmPeak}));
+  assert.ok(crmPeak<=120, "The signed operator must fit the CRM read budget");
   assert.deepEqual(failures,[]);
   await page.setViewportSize({ width: 1280, height: 860 });
   stage="Research";
@@ -389,6 +408,10 @@ try {
   assert.ok(deskSize[0] <= deskSize[1] + 1, "All sales views must be visible");
   await page.setViewportSize({ width: 390, height: 844 });
   await text("Clear filters").click();
+  // Next replaces the project view on a query change. Wait for the new
+  // counts before opening a control on the replacement view.
+  await text("Clear filters").waitFor({state:"hidden"});
+  await page.getByRole("link", { name: "All 8", exact: true }).waitFor();
   await button("Capacity").click();
   await text("Critical path").waitFor();
   await capture("Task-plan-mobile");
@@ -897,6 +920,8 @@ try {
   assert.equal(await planPanel.getByRole("link",{name:"Review",exact:true}).count(),0);
   await capture("Plan-paused-member");
   await checkRecords({page,origin,capture,member:true});
+  stage="Workbooks member";
+  await checkBooks({page,origin,capture,member:true});
   await page.goto(origin+"/sales?view=domains",{waitUntil:"domcontentloaded"});
   await button("Review "+address).click();
   await text("View the inbox in settings.").waitFor();
@@ -995,7 +1020,7 @@ try {
   await text("No skills match these filters.").waitFor();
   await button("Clear filters").click();
   await page.getByLabel("Filter skills").selectOption("Outreach");
-  await text("3 of 15").waitFor();
+  await text("3 of 16").waitFor();
   await page.setViewportSize({ width: 320, height: 740 });
   await capture("Skills-phone");
   await button("Handle replies and opt-outs").click();
@@ -1032,6 +1057,7 @@ try {
     await page
       .screenshot({ path: join(directory, "Browser-failure.png"), animations: "disabled" })
       .catch(() => {});
+  if(stage.startsWith("Workbook")) console.error("Workbook frame",String(e.stack).split("\n").find(s=>s.includes("workbook-browser.mjs"))?.trim().slice(0,138));
   if (stage.startsWith("Records")) console.error("CRM test frame", String(e.stack).split("\n").find(s => s.includes("records-browser.mjs"))?.trim().slice(0, 138));
   console.error(
     "Browser failure",

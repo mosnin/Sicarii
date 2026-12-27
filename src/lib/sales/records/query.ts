@@ -16,7 +16,7 @@ import { resolveQuery, typeFor } from "./rules";
 
 // SQL identifiers and operators come from the server. Values, search
 // strings, IDs, option order, dates and cursors are bound parameters.
-const coreSql: Record<Core, Prisma.Sql> = {
+export const coreSql: Record<Core, Prisma.Sql> = {
   name: Prisma.sql`r.name`,
   email: Prisma.sql`r.email`,
   company: Prisma.sql`r.company`,

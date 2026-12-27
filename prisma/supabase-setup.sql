@@ -1758,6 +1758,71 @@ CREATE TABLE IF NOT EXISTS "scalar_crm_requests" (
     CONSTRAINT "scalar_crm_requests_pkey" PRIMARY KEY ("userId","batch")
 );
 
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_workbooks" (
+    "queuedMicros" INTEGER NOT NULL DEFAULT 0,
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "recordKind" TEXT NOT NULL,
+    "owner" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "visibility" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL DEFAULT 1,
+    "archivedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_workbooks_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_workbook_versions" (
+    "bookId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "name" TEXT NOT NULL,
+    "actor" TEXT NOT NULL,
+    "definition" JSONB NOT NULL,
+    "archived" BOOLEAN NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_workbook_versions_pkey" PRIMARY KEY ("bookId","revision")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_workbook_runs" (
+    "id" TEXT NOT NULL,
+    "bookId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "actor" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "batch" TEXT NOT NULL,
+    "review" TEXT NOT NULL,
+    "summary" JSONB NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_workbook_runs_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_workbook_rows" (
+    "runId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "recordId" TEXT NOT NULL,
+    "recordKind" TEXT NOT NULL,
+    "contactId" TEXT,
+    "entityId" TEXT,
+    "sequence" INTEGER NOT NULL,
+    "trail" JSONB NOT NULL,
+    "projectId" TEXT,
+    "taskId" TEXT,
+    "assignment" TEXT,
+    "subject" TEXT,
+
+    CONSTRAINT "scalar_workbook_rows_pkey" PRIMARY KEY ("runId","recordId")
+);
+
 -- Columns added to tables after they were first created: a no-op on a fresh
 -- database, the catch-up on an older one.
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "firstName" TEXT;
@@ -2332,6 +2397,18 @@ ALTER TABLE "scalar_crm_changes" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(
 ALTER TABLE "scalar_crm_views" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE "scalar_crm_views" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_crm_requests" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_workbooks" ADD COLUMN IF NOT EXISTS "queuedMicros" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_workbooks" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE "scalar_workbooks" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_workbooks" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_workbook_versions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_workbook_runs" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_workbook_rows" ADD COLUMN IF NOT EXISTS "contactId" TEXT;
+ALTER TABLE "scalar_workbook_rows" ADD COLUMN IF NOT EXISTS "entityId" TEXT;
+ALTER TABLE "scalar_workbook_rows" ADD COLUMN IF NOT EXISTS "projectId" TEXT;
+ALTER TABLE "scalar_workbook_rows" ADD COLUMN IF NOT EXISTS "taskId" TEXT;
+ALTER TABLE "scalar_workbook_rows" ADD COLUMN IF NOT EXISTS "assignment" TEXT;
+ALTER TABLE "scalar_workbook_rows" ADD COLUMN IF NOT EXISTS "subject" TEXT;
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "users_clerkId_key" ON "users"("clerkId");
@@ -2775,6 +2852,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "compliance_checks_userId_recipient_senderCoun
 CREATE INDEX IF NOT EXISTS "scalar_sales_projects_userId_updatedAt_idx" ON "scalar_sales_projects"("userId", "updatedAt");
 
 -- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_projects_id_userId_key" ON "scalar_sales_projects"("id", "userId");
+
+-- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_projects_userId_requestKey_key" ON "scalar_sales_projects"("userId", "requestKey");
 
 -- CreateIndex
@@ -2947,6 +3027,45 @@ CREATE INDEX IF NOT EXISTS "scalar_crm_views_userId_recordKind_visibility_id_idx
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_crm_requests_userId_createdAt_idx" ON "scalar_crm_requests"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_workbooks_userId_recordKind_owner_id_idx" ON "scalar_workbooks"("userId", "recordKind", "owner", "id");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_workbooks_userId_recordKind_visibility_id_idx" ON "scalar_workbooks"("userId", "recordKind", "visibility", "id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_workbooks_id_userId_key" ON "scalar_workbooks"("id", "userId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_workbook_versions_bookId_userId_revision_key" ON "scalar_workbook_versions"("bookId", "userId", "revision");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_workbook_runs_bookId_revision_action_idx" ON "scalar_workbook_runs"("bookId", "revision", "action");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_workbook_runs_bookId_createdAt_id_idx" ON "scalar_workbook_runs"("bookId", "createdAt", "id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_workbook_runs_userId_batch_key" ON "scalar_workbook_runs"("userId", "batch");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_workbook_runs_id_userId_key" ON "scalar_workbook_runs"("id", "userId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_workbook_rows_taskId_key" ON "scalar_workbook_rows"("taskId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_workbook_rows_assignment_key" ON "scalar_workbook_rows"("assignment");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_workbook_rows_projectId_userId_idx" ON "scalar_workbook_rows"("projectId", "userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_workbook_rows_contactId_userId_idx" ON "scalar_workbook_rows"("contactId", "userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_workbook_rows_entityId_userId_idx" ON "scalar_workbook_rows"("entityId", "userId");
 
 -- AddForeignKey
 DO $$ BEGIN
@@ -3433,6 +3552,46 @@ DO $$ BEGIN
   ALTER TABLE "scalar_crm_requests" ADD CONSTRAINT "scalar_crm_requests_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_workbooks" ADD CONSTRAINT "scalar_workbooks_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_workbook_versions" ADD CONSTRAINT "scalar_workbook_versions_bookId_userId_fkey" FOREIGN KEY ("bookId", "userId") REFERENCES "scalar_workbooks"("id", "userId") ON DELETE CASCADE ON UPDATE RESTRICT;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_workbook_runs" ADD CONSTRAINT "scalar_workbook_runs_bookId_userId_revision_fkey" FOREIGN KEY ("bookId", "userId", "revision") REFERENCES "scalar_workbook_versions"("bookId", "userId", "revision") ON DELETE CASCADE ON UPDATE RESTRICT;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_workbook_rows" ADD CONSTRAINT "scalar_workbook_rows_runId_userId_fkey" FOREIGN KEY ("runId", "userId") REFERENCES "scalar_workbook_runs"("id", "userId") ON DELETE CASCADE ON UPDATE RESTRICT;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_workbook_rows" ADD CONSTRAINT "scalar_workbook_rows_contactId_userId_fkey" FOREIGN KEY ("contactId", "userId") REFERENCES "contacts"("id", "userId") ON DELETE CASCADE ON UPDATE RESTRICT;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_workbook_rows" ADD CONSTRAINT "scalar_workbook_rows_entityId_userId_fkey" FOREIGN KEY ("entityId", "userId") REFERENCES "entities"("id", "userId") ON DELETE CASCADE ON UPDATE RESTRICT;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_workbook_rows" ADD CONSTRAINT "scalar_workbook_rows_projectId_userId_fkey" FOREIGN KEY ("projectId", "userId") REFERENCES "scalar_sales_projects"("id", "userId") ON DELETE CASCADE ON UPDATE RESTRICT;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_workbook_rows" ADD CONSTRAINT "scalar_workbook_rows_projectId_taskId_fkey" FOREIGN KEY ("projectId", "taskId") REFERENCES "scalar_sales_tasks"("projectId", "id") ON DELETE CASCADE ON UPDATE RESTRICT;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
 -- The replacement unique index above keeps imported entries idempotent.
 -- Drop the old pair restriction only after the replacement has been installed.
 DROP INDEX IF EXISTS "pipeline_entries_pipelineId_contactId_key";
@@ -3445,6 +3604,16 @@ DROP INDEX IF EXISTS "pipeline_entries_pipelineId_contactId_key";
 CREATE INDEX IF NOT EXISTS "memory_chunks_embedding_hnsw_idx"
   ON "memory_chunks" USING hnsw ("embedding" vector_cosine_ops);
 
+DO $$ BEGIN
+  ALTER TABLE "scalar_workbook_rows" ADD CONSTRAINT "scalar_workbook_assignment_v1" CHECK (num_nonnulls("taskId","projectId",assignment,subject) IN (0,4));
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN
+  ALTER TABLE "scalar_workbook_rows" ADD CONSTRAINT "scalar_workbook_row_target_v1" CHECK (("recordKind" = 'contact' AND "contactId" IS NOT NULL AND "contactId" = "recordId" AND "entityId" IS NULL)
+         OR ("recordKind" = 'company' AND "entityId" IS NOT NULL AND "entityId" = "recordId" AND "contactId" IS NULL));
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN
+  ALTER TABLE "scalar_workbooks" ADD CONSTRAINT "scalar_workbook_visibility_v1" CHECK (visibility IN ('PRIVATE', 'WORKSPACE'));
+EXCEPTION WHEN duplicate_object THEN null; END $$;
 DO $$ BEGIN
   ALTER TABLE "scalar_crm_values" ADD CONSTRAINT "scalar_crm_value_target_v1" CHECK (("recordKind" = 'contact' AND "contactId" IS NOT NULL AND "contactId" = "recordId" AND "entityId" IS NULL)
         OR ("recordKind" = 'company' AND "entityId" IS NOT NULL AND "entityId" = "recordId" AND "contactId" IS NULL));
@@ -3555,6 +3724,10 @@ ALTER TABLE "scalar_crm_values" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_crm_changes" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_crm_views" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_crm_requests" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_workbooks" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_workbook_versions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_workbook_runs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_workbook_rows" ENABLE ROW LEVEL SECURITY;
 
 -- Any other table this role owns in public, so none is ever left open.
 DO $$

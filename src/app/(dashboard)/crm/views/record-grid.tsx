@@ -48,11 +48,13 @@ type GridProps = {
   disabled: boolean;
   offset: number;
 };
-function Resizer({
+export function Resizer({
+  className,
   width,
   name,
   change,
 }: {
+  className?: string;
   width: number;
   name: string;
   change: (w: number, save: boolean) => void;
@@ -72,7 +74,7 @@ function Resizer({
       aria-valuemax={max}
       aria-valuenow={width}
       tabIndex={0}
-      className={ui.resizer}
+      className={className ?? ui.resizer}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.preventDefault();

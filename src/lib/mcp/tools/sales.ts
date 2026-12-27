@@ -1,3 +1,4 @@
+import * as workbooks from "@/lib/sales/workbook/tools";
 import * as crmRecords from "@/lib/sales/records/tools";
 import { operations, operatingWindow, operationsDescription } from "@/lib/sales/operations";
 import { guide, guideDescription, salesGuide } from "@/lib/sales/guide";
@@ -25,6 +26,55 @@ const call = (extra: McpExtra, name: string, fn: (c: work.Caller) => Promise<unk
   gated(extra, name, limit, (userId) => fn({ userId, actor: "mcp:" + actorFrom(extra)!.id }));
 
 export function registerSalesTools(server: McpServer) {
+  server.tool(
+    "sales_workbook_plan",
+    workbooks.descriptions.sales_workbook_plan,
+    workbooks.planLookupsInput.shape,
+    READ,
+    (q, e) => call(e, "sales_workbook_plan", (c) => workbooks.planLookups(c, q), 40),
+  );
+  server.tool(
+    "sales_queue_workbook",
+    workbooks.descriptions.sales_queue_workbook,
+    workbooks.queueInput.shape,
+    WRITE,
+    (q, e) => call(e, "sales_queue_workbook", (c) => workbooks.queueLookups(c, q), 15),
+  );
+  server.tool(
+    "sales_workbooks",
+    workbooks.descriptions.sales_workbooks,
+    workbooks.list.shape,
+    READ,
+    (q, e) => call(e, "sales_workbooks", (c) => workbooks.listBooks(c, q), 90),
+  );
+  server.tool(
+    "sales_workbook_runs",
+    workbooks.descriptions.sales_workbook_runs,
+    workbooks.runs.shape,
+    READ,
+    (q, e) => call(e, "sales_workbook_runs", (c) => workbooks.runHistory(c, q), 60),
+  );
+  server.tool(
+    "sales_evaluate_workbook",
+    workbooks.descriptions.sales_evaluate_workbook,
+    workbooks.evaluate.shape,
+    READ,
+    (q, e) => call(e, "sales_evaluate_workbook", (c) => workbooks.preview(c, q), 60),
+  );
+  server.tool(
+    "sales_save_workbook",
+    workbooks.descriptions.sales_save_workbook,
+    workbooks.save.shape,
+    WRITE,
+    (q, e) => call(e, "sales_save_workbook", (c) => workbooks.saveBook(c, q), 25),
+  );
+  server.tool(
+    "sales_capture_workbook",
+    workbooks.descriptions.sales_capture_workbook,
+    workbooks.capture.shape,
+    WRITE,
+    (q, e) => call(e, "sales_capture_workbook", (c) => workbooks.recordRun(c, q), 25),
+  );
   server.tool(
     "sales_fields",
     crmRecords.descriptions.sales_fields,
@@ -198,6 +248,13 @@ export function registerSalesTools(server: McpServer) {
 }
 
 export const SALES_TOOL_DECLARATIONS: ToolDeclaration[] = [
+  { name: "sales_workbook_plan", effect: "read" },
+  { name: "sales_queue_workbook", effect: "write", compensation: "manual" },
+  { name: "sales_workbooks", effect: "read" },
+  { name: "sales_workbook_runs", effect: "read" },
+  { name: "sales_evaluate_workbook", effect: "read" },
+  { name: "sales_save_workbook", effect: "write", compensation: "manual" },
+  { name: "sales_capture_workbook", effect: "write", compensation: "manual" },
   { name: "sales_fields", effect: "read" },
   { name: "sales_records", effect: "read" },
   { name: "sales_field_history", effect: "read" },

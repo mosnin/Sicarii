@@ -6,6 +6,7 @@
   { "slug": "scalar-discover", "group": "Research", "terms": "icp segment company organization find leads fit" },
   { "slug": "scalar-prospect", "group": "Research", "terms": "sourcing contacts people data lookup enrichment domain role" },
   { "slug": "scalar-schedules", "group": "Research", "terms": "autopilot recurring scheduled routine approval budget ceiling pause plan" },
+  { "slug": "scalar-workbooks", "group": "Research", "terms": "workbooks formula spreadsheet DAG calculation lookup Wilson Jeffreys scoring provenance review" },
   { "slug": "scalar-enrich", "group": "Research", "terms": "match accuracy email provenance identity contact" },
   { "slug": "scalar-link-contacts", "group": "Research", "terms": "merge dedupe hygiene duplicates entity crm" },
   { "slug": "scalar-intent-monitors", "group": "Research", "terms": "monitoring intent monitor signals webhook events alert" },

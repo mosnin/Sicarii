@@ -4,6 +4,7 @@ import { handleQueue } from "@admetos/events/src/queue.js";
 import { promisify } from "node:util";
 import { createRequire } from "node:module";
 import { it, expect } from "vitest";
+import { workbookJourney, poggleJourney } from "./workbook.mjs";
 import { scalarReads } from "./conditional-reads.mjs";
 import { createLocalJWKSet } from "jose";
 import { createServer } from "node:http";
@@ -504,7 +505,7 @@ function gateway(w, app, policy = memoryPolicy(), approvalPort = {}) {
     policy,
     ...approvalPort,
   });
-  return async (token, method, params = {}, slug = "northwind") => {
+  const rpc = async (token, method, params = {}, slug = "northwind") => {
     const res = await service.fetch(
       new Request(gatewayBase + "/" + slug, {
         method: "POST",
@@ -520,6 +521,8 @@ function gateway(w, app, policy = memoryPolicy(), approvalPort = {}) {
     const result = await res.json();
     return { status: res.status, ...result };
   };
+  rpc.local = (init) => service.fetch(new Request(gatewayBase + "/northwind",init));
+  return rpc;
 }
 const shared = [
   "deal.won",
@@ -1320,13 +1323,15 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect((await follow(removal)).result.isError).not.toBe(true);
     expect((await tool("sales_views",{kind:"contact"})).items).toHaveLength(0);
     expect((await tool("sales_field_history",{record:target,fieldId:fieldRef.fieldId})).items).toHaveLength(1);
+    await poggleJourney({w,tool,token,rpc,log,encoding,projectId});
     const sample=Array.from({length:54},(_,i)=>{
       const index=String(i+1).padStart(2,"0");
       const company=["Vela","Kestrel","Colton"][i%3];
-      return {name:"Pilot "+index,company,email:"pilot"+index+"@"+company.toLowerCase()+".test",
+      return {name:i===0?"Pilot Bell":"Pilot "+index,company,email:"pilot"+index+"@"+company.toLowerCase()+".test",
         title:["Head of sales","Planning lead","Revenue operations","Director"][i%4]};
     });
     expect(await tool("import_contacts",{rows:sample})).toMatchObject({created:sample.length,errors:[]});
+    await workbookJourney({app,crmHeaders,tool,target,fieldRef,exact,log,projectId:flow});
     log("crm-records",{sample:sample.length,exact:true,actorPrivate:true,replay:true,deletedView:1,deletedRecords:0});
     const stopped = {
       projectId,
@@ -1621,6 +1626,11 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       "scalar.mcp.sales_operations",
       "scalar.mcp.sales_fields",
       "scalar.mcp.sales_records",
+      "scalar.mcp.sales_evaluate_workbook",
+      "scalar.mcp.sales_capture_workbook",
+      "scalar.mcp.sales_workbook_plan",
+      "scalar.mcp.sales_queue_workbook",
+      "scalar.crm.workbook_preview",
       "scalar.mcp.sales_field_history",
       "scalar.mcp.sales_set_fields",
       "scalar.mcp.sales_views",

@@ -1,0 +1,72 @@
+/* Theme boundary includes portalled menus, sheets and dialogs. The Admetos
+   mode follows the workspace switch in next-themes. Marketing retains the
+   original Scalar palette. */
+:root {
+  --scalar-action: var(--primary);
+  --scalar-action-text: var(--primary-foreground);
+  --scalar-action-hover: color-mix(in oklab, var(--primary) 90%, black);
+  --scalar-control-radius: var(--radius);
+}
+:root:has(.app-shell) {
+  --scalar-action: var(--ads-action-background);
+  --scalar-action-text: var(--ads-action-foreground);
+  --scalar-action-hover: var(--ads-action-hover);
+  --scalar-control-radius: var(--ads-radius-kit-inner);
+  --background: var(--ads-surface-panel);
+  --card: var(--ads-surface-panel);
+  --popover: var(--ads-surface-overlay);
+  --surface: var(--ads-surface-canvas);
+  --secondary: var(--ads-surface-raised);
+  --muted: var(--ads-surface-raised);
+  --surface-2: var(--ads-surface-raised);
+  --surface-3: var(--ads-border-divider);
+  --hover: var(--ads-surface-raised);
+  --pressed: var(--ads-color-selection-selected);
+  --foreground: var(--ads-content-primary);
+  --card-foreground: var(--ads-content-primary);
+  --popover-foreground: var(--ads-content-primary);
+  --secondary-foreground: var(--ads-content-primary);
+  --accent: var(--ads-color-selection-selected);
+  --accent-foreground: var(--ads-content-selected);
+  --fg-secondary: var(--ads-content-muted);
+  --fg-tertiary: var(--ads-content-supporting);
+  --fg-light: var(--ads-content-supporting);
+  --muted-foreground: var(--ads-content-muted);
+  --border: var(--ads-border-divider);
+  --border-light: var(--ads-border-subtle);
+  --border-strong: var(--ads-border-default);
+  --input: var(--ads-border-default);
+  --ring: var(--ads-focus-color);
+  --success: var(--ads-status-positive-ink);
+  --success-foreground: var(--ads-status-positive-ink);
+  --warning-foreground: var(--ads-color-activity-attention);
+  --info-foreground: var(--ads-color-activity-information);
+  --shadow-strong: var(--ads-shadow-overlay);
+  --shadow-heavy: var(--ads-shadow-overlay);
+  --font-sans: "Inter Variable", var(--ads-font-body);
+  --font-brand: "Inter Variable", var(--ads-font-heading);
+  --font-mono: var(--ads-font-mono);
+  --text-xs: var(--ads-type-xs);
+  --text-sm: var(--ads-type-sm);
+  --text-base: var(--ads-type-md);
+  --text-lg: var(--ads-type-lg);
+  --text-xl: var(--ads-type-xl);
+  --text-3xl: var(--ads-type-display);
+}
+:root:has(.app-shell)
+  :where(a, button, summary, input, select, textarea, [tabindex], [contenteditable]):focus-visible {
+  outline: var(--ads-focus-width) solid var(--ads-focus-color);
+  outline-offset: var(--ads-border-width);
+}
+:root:has(.app-shell) :where(input, textarea)::placeholder {
+  color: var(--ads-content-muted);
+  opacity: 1;
+}
+:root:has(.app-shell) :where(button, a) {
+  touch-action: manipulation;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:has(.app-shell) :where(button, a, input, textarea, summary) {
+    transition-duration: 0s;
+  }
+}

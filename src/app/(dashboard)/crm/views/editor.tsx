@@ -212,8 +212,15 @@ function History({
               {h.label} · Value {h.revision} · Field {h.definitionRevision}
             </div>
             <small>
-              {h.actor} · {h.source === "csv" ? "CSV" : h.source === "agent" ? "Agent edit" : "Manual edit"} ·{" "}
-              {new Date(h.createdAt).toLocaleString()}
+              {h.actor} ·{" "}
+              {h.source === "workbook"
+                ? "Workbook"
+                : h.source === "csv"
+                  ? "CSV"
+                  : h.source === "agent"
+                    ? "Agent edit"
+                    : "Manual edit"}{" "}
+              · {new Date(h.createdAt).toLocaleString()}
             </small>
             <div className={ui.inline}>
               <Button

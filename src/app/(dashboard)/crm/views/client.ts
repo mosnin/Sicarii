@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { workspaceFetch } from "@/lib/workspace-fetch";
+import { ApiError, readWithBackoff } from "@/lib/sales/records/refresh";
 import {
   defaultColumns,
   type Kind,
@@ -57,14 +58,6 @@ export function local(key: string, change?: string) {
   }
 }
 
-class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-  }
-}
 export async function api<T>(
   s: Session,
   path: string,
@@ -72,7 +65,8 @@ export async function api<T>(
   data?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  const response = await workspaceFetch("/api/crm/" + path, {
+  const route = method === "GET" && path.startsWith("sales?") ? "/api/" + path : "/api/crm/" + path;
+  const response = await workspaceFetch(route, {
     method,
     signal,
     cache: "no-store",
@@ -86,6 +80,7 @@ export async function api<T>(
         ? "Try again in " + json.retryAfter + " seconds."
         : (json?.error ?? "Check your workspace and try again."),
       response.status,
+      Number(response.headers.get("Retry-After") ?? json?.retryAfter),
     );
   if (!json) throw new ApiError("Refresh and check the last change before trying again.", 502);
   return json;
@@ -111,17 +106,29 @@ export function useData<T>(
     value?: T;
     error?: string;
     status?: number;
+    waiting?: boolean;
   }>();
   useEffect(() => {
     if (!path) return;
     const a = new AbortController();
-    void api<T>(
-      { marker, admin: false, stream: false },
-      path,
-      encoded ? "POST" : "GET",
-      encoded ? JSON.parse(encoded) : undefined,
-      a.signal,
-    )
+    const load = () =>
+      api<T>(
+        { marker, admin: false, stream: false },
+        path,
+        encoded ? "POST" : "GET",
+        encoded ? JSON.parse(encoded) : undefined,
+        a.signal,
+      );
+    void readWithBackoff(load, a.signal, () => {
+      set((prev) => ({
+        key,
+        marker,
+        request,
+        version,
+        waiting: true,
+        ...(prev?.marker === marker && prev.request === request && { value: prev.value }),
+      }));
+    })
       .then((value) => {
         if (!a.signal.aborted) set({ marker, key, request, version, value });
       })
@@ -138,6 +145,7 @@ export function useData<T>(
           ...(status !== 401 &&
             status !== 403 &&
             status !== 404 &&
+            status !== 428 &&
             prev?.marker === marker &&
             prev.request === request && { value: prev.value }),
         }));
@@ -148,10 +156,10 @@ export function useData<T>(
   return {
     // Refresh dependent reads only once this response is available.
     version: state?.request === request ? state.version : "",
-    busy: !!path && !same,
+    busy: !!path && (!same || !!state?.waiting),
     error: same ? state?.error : undefined,
     status: same ? state?.status : undefined,
-    current: !!path && state?.request === request,
+    current: !!path && state?.request === request && !state.waiting,
     value:
       path && state?.marker === marker && (retain || state.request === request) ? state.value : undefined,
   };

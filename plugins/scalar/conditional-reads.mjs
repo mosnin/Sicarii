@@ -2,6 +2,10 @@
 // One reader per connection. Close before reconnect, account or team change.
 const supported = new Set([
   "sales_fields",
+  "sales_workbooks",
+  "sales_workbook_runs",
+  "sales_workbook_plan",
+  "sales_evaluate_workbook",
   "sales_records",
   "sales_field_history",
   "sales_views",

@@ -76,7 +76,7 @@ export async function commitCells(
   batch: string,
   kind: Kind,
   rows: Prepared[],
-  source: "manual" | "agent" | "csv",
+  source: "manual" | "agent" | "csv" | "workbook",
 ) {
   if (!rows.length) return 0;
   if (rows.length > maxChanges) throw new OpError("Limit the batch to 500 cells.", 413);

@@ -50,6 +50,13 @@
       ]
     },
     {
+      "name": "scalar-workbooks",
+      "description": "Calculate typed sales metrics and queue bounded research by exact CRM record.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
       "name": "scalar-enrich",
       "description": "Check a person against their current employer, preserve provenance and resolve uncertain matches.",
       "files": [

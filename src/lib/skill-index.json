@@ -111,6 +111,23 @@
     ]
   },
   {
+    "slug": "scalar-workbooks",
+    "name": "Run a workbook",
+    "group": "Research",
+    "terms": "workbooks formula spreadsheet DAG calculation lookup Wilson Jeffreys scoring provenance review",
+    "tools": [
+      "sales_records",
+      "sales_workbooks",
+      "sales_evaluate_workbook",
+      "sales_save_workbook",
+      "sales_workbook_plan",
+      "sales_queue_workbook",
+      "sales_run_research",
+      "sales_capture_workbook",
+      "sales_workbook_runs"
+    ]
+  },
+  {
     "slug": "scalar-enrich",
     "name": "Verify a contact",
     "group": "Research",

@@ -186,22 +186,36 @@ export async function history(c: ResearchCaller, filter: z.infer<typeof historyF
 const policyOf = async (tx: Tx, userId: string) =>
   (await tx.salesResearchPolicy.findUnique({ where: { userId }, select: policyFields })) ?? initial;
 
+async function snapshot(tx: Tx, userId: string) {
+  const from = dayStart();
+  const u = await usage(tx, userId, from);
+  const policy = await policyOf(tx, userId);
+  const remaining = policy.dailyMicros == null ? null : Math.max(0, policy.dailyMicros - u.spent - u.held);
+  const agentRemaining = Math.min(
+    remaining ?? Number.MAX_SAFE_INTEGER,
+    Math.max(0, policy.agentDailyMicros - u.agentSpent - u.agentHeld),
+  );
+  return { from, policy, ...u, remaining, agentRemaining };
+}
+
 export async function researchSummary(c: ResearchCaller, admin = false) {
   return readSnapshot(async (tx) => {
-    const userId = c.userId;
     await authorizedOrg(tx, c, admin);
-    const from = dayStart();
-    const u = await usage(tx, userId, from);
-    const policy = await policyOf(tx, userId);
-    const remaining = policy.dailyMicros == null ? null : Math.max(0, policy.dailyMicros - u.spent - u.held);
-    const agentRemaining = Math.min(
-      remaining ?? Number.MAX_SAFE_INTEGER,
-      Math.max(0, policy.agentDailyMicros - u.agentSpent - u.agentHeld),
-    );
-    const summary = { from, policy, ...u, remaining, agentRemaining };
-    if (!admin) return { agentRemaining, maxCallMicros: policy.maxCallMicros, from };
-    return summary;
+    const summary = await snapshot(tx, c.userId);
+    if (admin) return summary;
+    const { agentRemaining, policy, from } = summary;
+    return { agentRemaining, maxCallMicros: policy.maxCallMicros, from };
   });
+}
+
+// Reveal only what fits the shared agent allowance. This estimate is never
+// sufficient authority to reserve funds or evidence of wallet availability.
+export async function agentCapacity(tx: Tx, c: ResearchCaller, ceiling: number, requested: number) {
+  await authorizedOrg(tx, c, c.actor.startsWith("human:"));
+  const { agentRemaining, policy } = await snapshot(tx, c.userId);
+  const perCallAllowed = ceiling <= policy.maxCallMicros;
+  const fits = perCallAllowed ? Math.min(requested, Math.floor(agentRemaining / ceiling)) : 0;
+  return { perCallAllowed, maxCallMicros: policy.maxCallMicros, fits, waiting: requested - fits };
 }
 
 async function invalidate(tx: Tx, userId: string) {

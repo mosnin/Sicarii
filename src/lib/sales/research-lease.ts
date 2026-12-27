@@ -1,6 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
-import { type ResearchJob, sameCheck, routeFor } from "./research-spec";
+import { type ResearchJob, sameCheck, routeFor, workbookCheck } from "./research-spec";
 
 type Tx = Prisma.TransactionClient;
 type Caller = { userId: string; actor: string };
@@ -55,10 +55,11 @@ export async function validateReservation(
   tx: Tx,
   c: Caller,
   job: ResearchJob,
-  q: { operation: string; ceilingMicros: number },
+  q: import("./research-ledger").Reservation,
 ) {
   if (routeFor(job.check) !== q.operation || job.check.maxCostMicros !== q.ceilingMicros) throw stale();
   await requireResearchLease(tx, c, job);
+  if (workbookCheck(job.check)) await (await import("./workbook/subject")).validateSubject(tx, c, job, q);
   const previous = await tx.salesResearchRequest.findFirst({
     where: {
       userId: c.userId,

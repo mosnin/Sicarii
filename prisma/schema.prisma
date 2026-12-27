@@ -17,6 +17,7 @@ datasource db {
 }
 
 model User {
+  workbooks SalesWorkbook[]
   crmFields          SalesCrmField[]
   crmViews           SalesCrmView[]
   crmRequests        SalesCrmRequest[]
@@ -247,6 +248,7 @@ model ApiKey {
 // A business in the CRM. Discovered (e.g. via Tavily), enriched (via Explorium
 // by domain), and operated on by agents. Has many contacts.
 model Entity {
+  workbookRows SalesWorkbookRow[]
   customValues SalesCrmValue[]
   id     String @id @default(uuid())
   userId String // owner (the Scalar account)
@@ -329,6 +331,7 @@ model GeocodeCache {
 
 // A person/company in the CRM. Agents discover, enrich, and operate on these.
 model Contact {
+  workbookRows SalesWorkbookRow[]
   customValues SalesCrmValue[]
   campaignResponses CampaignResponse[]
   id                String             @id @default(uuid())
@@ -2067,6 +2070,8 @@ model ComplianceCheck {
 
 // Workspace is the user account, never a tenant id supplied by a client.
 model SalesProject {
+  workbookRows SalesWorkbookRow[]
+  @@unique([id, userId])
   researchPlan SalesResearchPlan?
   id         String          @id @default(uuid())
   userId     String
@@ -2088,6 +2093,7 @@ model SalesProject {
 }
 
 model SalesTask {
+  workbookRows SalesWorkbookRow[]
   planStep SalesResearchStep?
   id              String                @id @default(uuid())
   projectId       String
@@ -2631,4 +2637,95 @@ model SalesCrmRequest {
   @@id([userId, batch])
   @@index([userId, createdAt])
   @@map("scalar_crm_requests")
+}
+
+// A workbook is a versioned calculation over current CRM records. Revisions
+// keep the schema. The run log keeps provenance and counts without creating
+// another copy of provider payloads, uploaded rows or customer field values.
+model SalesWorkbook {
+  queuedMicros Int @default(0)
+  id           String @id @default(uuid())
+  userId       String
+  user         User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recordKind   String
+  owner        String
+  name         String
+  visibility   String
+  revision     Int @default(1)
+  archivedAt   DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  versions     SalesWorkbookVersion[]
+
+  @@unique([id, userId])
+  @@index([userId, recordKind, owner, id])
+  @@index([userId, recordKind, visibility, id])
+  @@map("scalar_workbooks")
+}
+
+model SalesWorkbookVersion {
+  bookId    String
+  userId    String
+  workbook  SalesWorkbook @relation(fields: [bookId, userId], references: [id, userId], onDelete: Cascade, onUpdate: Restrict)
+  revision  Int
+  name      String
+  actor     String
+  definition Json
+  archived  Boolean
+  createdAt DateTime @default(now())
+  runs      SalesWorkbookRun[]
+
+  @@id([bookId, revision])
+  @@unique([bookId, userId, revision])
+  @@map("scalar_workbook_versions")
+}
+
+model SalesWorkbookRun {
+  id        String @id @default(uuid())
+  bookId    String
+  userId    String
+  revision  Int
+  version   SalesWorkbookVersion @relation(fields: [bookId, userId, revision], references: [bookId, userId, revision], onDelete: Cascade, onUpdate: Restrict)
+  actor     String
+  action    String
+  batch     String
+  review    String
+  summary   Json
+  createdAt DateTime @default(now())
+  rows      SalesWorkbookRow[]
+
+  @@unique([userId, batch])
+  @@unique([id, userId])
+  @@index([bookId, revision, action])
+  @@index([bookId, createdAt, id])
+  @@map("scalar_workbook_runs")
+}
+
+// The target owns this row's provenance. Deleting a contact or company
+// removes it, including the pointers to its historical evidence.
+model SalesWorkbookRow {
+  runId      String
+  userId     String
+  run        SalesWorkbookRun @relation(fields: [runId, userId], references: [id, userId], onDelete: Cascade, onUpdate: Restrict)
+  recordId   String
+  recordKind String
+  contactId  String?
+  contact    Contact? @relation(fields: [contactId, userId], references: [id, userId], onDelete: Cascade, onUpdate: Restrict)
+  entityId   String?
+  entity     Entity? @relation(fields: [entityId, userId], references: [id, userId], onDelete: Cascade, onUpdate: Restrict)
+  sequence   Int
+  trail      Json
+  projectId  String?
+  project    SalesProject? @relation(fields: [projectId, userId], references: [id, userId], onDelete: Cascade, onUpdate: Restrict)
+  taskId     String? @unique
+  task       SalesTask? @relation(fields: [projectId, taskId], references: [projectId, id], onDelete: Cascade, onUpdate: Restrict)
+  assignment String? @unique
+  subject    String?
+
+  @@index([projectId, userId])
+
+  @@id([runId, recordId])
+  @@index([contactId, userId])
+  @@index([entityId, userId])
+  @@map("scalar_workbook_rows")
 }

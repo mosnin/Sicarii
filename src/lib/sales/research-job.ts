@@ -1,11 +1,11 @@
 import type { Prisma, SalesResearchRequest } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
-import { runResearch, checkSpec, routeFor, type ResearchJob } from "./research-spec";
+import { runResearch, checkSpec, routeFor, workbookCheck, type ResearchJob } from "./research-spec";
 import { authorizedOrg, hash, withResearchCaller, type ResearchCaller } from "./research-ledger";
 import { requireResearchLease, lockResearchProject, readResearchJob } from "./research-lease";
 import { cacheEnabled, readMatches } from "./research-execution";
-import { accounts, prospects } from "./treg";
+import { accounts, prospects, addresses } from "./treg";
 import { blockedFields } from "./research-access";
 import { fullIdentity, normalize } from "./candidates";
 import { unlock } from "./work-intake";
@@ -28,6 +28,7 @@ type Outcome = {
 type Control = { finished: Outcome } | { pending: boolean };
 
 async function verifiedMatches(tx: Tx, c: Caller, job: ResearchJob, row: SalesResearchRequest) {
+  if (workbookCheck(job.check)) return (await import("./workbook/subject")).verifiedSubject(tx, c, job, row);
   const value = readMatches(row);
   if (!value) return 0;
   const host = job.check.domain;
@@ -128,7 +129,11 @@ async function advance(c: Caller, job: ResearchJob, recovery?: number): Promise<
       const summary = done
         ? "Treg confirmed " +
           count +
-          (job.check.mode === "company" ? " company." : count === 1 ? " named person." : " named people.") +
+          (job.check.mode === "company" || job.check.mode === "workbookCompany"
+            ? " company."
+            : count === 1
+              ? " named person."
+              : " named people.") +
           " Review before saving."
         : row.state === "released"
           ? "Research refused. Check the provider and budget before requeue."
@@ -181,26 +186,45 @@ export async function executeResearch(c: Caller, input: ResearchJob, port?: Port
   if (prior.pending) throw new OpError("Research in progress. Check the same lease again.", 409);
   if (!cacheEnabled())
     throw new OpError("Verified research tasks require encrypted review to be available.", 409);
+  const fullName = workbookCheck(check)
+    ? await prisma.$transaction(async (tx) => {
+        await authorizedOrg(tx, c, c.actor.startsWith("human:"));
+        await requireResearchLease(tx, c, job);
+        return (await import("./workbook/subject")).lookupName(tx, c, job);
+      })
+    : undefined;
   let failure: unknown;
   try {
     await withResearchCaller({ ...c, job }, () =>
-      check.mode === "company"
-        ? accounts(
+      check.mode === "workbookProfile"
+        ? prospects(
             c.userId,
-            { mode: "enrich", domain: check.domain, maxCostMicros: check.maxCostMicros },
+            { mode: "enrich", fullName, domain: check.domain, maxCostMicros: check.maxCostMicros },
             port,
           )
-        : prospects(
-            c.userId,
-            {
-              mode: "source",
-              domain: check.domain,
-              title: check.title,
-              limit: check.limit,
-              maxCostMicros: check.maxCostMicros,
-            },
-            port,
-          ),
+        : check.mode === "workbookEmail"
+          ? addresses(
+              c.userId,
+              { mode: "find", fullName, domain: check.domain, maxCostMicros: check.maxCostMicros },
+              port,
+            )
+          : check.mode === "company" || check.mode === "workbookCompany"
+            ? accounts(
+                c.userId,
+                { mode: "enrich", domain: check.domain, maxCostMicros: check.maxCostMicros },
+                port,
+              )
+            : prospects(
+                c.userId,
+                {
+                  mode: "source",
+                  domain: check.domain,
+                  title: check.title,
+                  limit: check.limit,
+                  maxCostMicros: check.maxCostMicros,
+                },
+                port,
+              ),
     );
   } catch (error) {
     failure = error;

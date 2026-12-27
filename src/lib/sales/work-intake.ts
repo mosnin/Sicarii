@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
-import { checkSpec, researchSpec, sameCheck } from "./research-spec";
+import { checkSpec, researchSpec, sameCheck, workbookCheck } from "./research-spec";
 import { topology } from "./topology";
 
 type Tx = Prisma.TransactionClient;
@@ -26,7 +26,12 @@ const entry = z
   .strict();
 export const batch = z.object({ projectId: z.string().uuid(), tasks: z.array(entry).min(1).max(100) });
 
-export async function insertTasks(tx: Tx, actor: string, { projectId, tasks }: z.infer<typeof batch>) {
+export async function insertTasks(
+  tx: Tx,
+  actor: string,
+  { projectId, tasks }: z.infer<typeof batch>,
+  origin: "manual" | "workbook" = "manual",
+) {
   const wanted = new Set(tasks.flatMap((t) => [t.key, ...(t.dependsOn ?? [])]));
   const existing = await tx.salesTask.findMany({
     where: { projectId, requestKey: { in: [...wanted] } },
@@ -60,6 +65,8 @@ export async function insertTasks(tx: Tx, actor: string, { projectId, tasks }: z
   for (const t of tasks) {
     const prev = known.get(t.key);
     const check = t.check ? checkSpec(t.check) : undefined;
+    if (check && workbookCheck(check) && origin !== "workbook")
+      throw new OpError("Use the workbook planner to bind a CRM record to this research task.");
     if (check && t.kind !== "research") throw new OpError("Only a research task can require a Treg check.");
     const parents = t.dependsOn ?? [];
     const dueAt = t.dueAt ? new Date(t.dueAt) : null;

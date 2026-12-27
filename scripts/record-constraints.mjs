@@ -3,6 +3,22 @@
 // that deleting the actual target also erases its historical values.
 export const recordChecks = [
   {
+    table: "scalar_workbook_rows",
+    name: "scalar_workbook_assignment_v1",
+    body: `num_nonnulls("taskId","projectId",assignment,subject) IN (0,4)`,
+  },
+  {
+    table: "scalar_workbook_rows",
+    name: "scalar_workbook_row_target_v1",
+    body: `("recordKind" = 'contact' AND "contactId" IS NOT NULL AND "contactId" = "recordId" AND "entityId" IS NULL)
+         OR ("recordKind" = 'company' AND "entityId" IS NOT NULL AND "entityId" = "recordId" AND "contactId" IS NULL)`,
+  },
+  {
+    table: "scalar_workbooks",
+    name: "scalar_workbook_visibility_v1",
+    body: `visibility IN ('PRIVATE', 'WORKSPACE')`,
+  },
+  {
     table: "scalar_crm_values",
     name: "scalar_crm_value_target_v1",
     body: `("recordKind" = 'contact' AND "contactId" IS NOT NULL AND "contactId" = "recordId" AND "entityId" IS NULL)

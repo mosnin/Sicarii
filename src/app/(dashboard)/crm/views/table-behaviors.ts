@@ -44,7 +44,13 @@ export function useColumnWidths(key: string) {
       const values = JSON.parse(local(key) ?? "{}");
       const stored: Widths = {};
       for (const [k, n] of Object.entries(values)) {
-        if (/^[a-zA-Z0-9-]{1,48}$/.test(k) && typeof n === "number" && Number.isFinite(n))
+        if (
+          /^[a-zA-Z0-9_-]{1,48}$/.test(k) &&
+          !Object.hasOwn(Object.prototype, k) &&
+          k !== "prototype" &&
+          typeof n === "number" &&
+          Number.isFinite(n)
+        )
           stored[k] = clamp(n, min, max);
       }
       return stored;
@@ -114,10 +120,11 @@ export function useTableMotion(ref: RefObject<HTMLTableElement | null>, order: s
   }, [ref, order]);
 }
 
-export function move(e: KeyboardEvent<HTMLTableElement>, announce: (s: string) => void) {
+export function move(e: KeyboardEvent<HTMLTableElement>, announce: (s: string) => void, first = 1) {
   const target = e.target as HTMLElement;
   const cell = target.closest<HTMLTableCellElement>("td");
-  if (!cell || !cell.hasAttribute("data-grid") || target.closest("input,select,textarea")) return;
+  if (!cell || !cell.hasAttribute("data-grid") || target.closest("input,select,textarea,[role=combobox]"))
+    return;
   const row = cell.parentElement as HTMLTableRowElement;
   const body = e.currentTarget.tBodies[0];
   if (!body?.rows.length) return;
@@ -142,7 +149,7 @@ export function move(e: KeyboardEvent<HTMLTableElement>, announce: (s: string) =
       y++;
       break;
     case "Home":
-      x = 1;
+      x = first;
       if (meta) y = 0;
       break;
     case "End":
@@ -158,7 +165,9 @@ export function move(e: KeyboardEvent<HTMLTableElement>, announce: (s: string) =
     case "Enter":
       if (target === cell) {
         e.preventDefault();
-        cell.querySelector<HTMLElement>("a,button")?.click();
+        const field = cell.querySelector<HTMLElement>("input:not([type=hidden]),textarea");
+        if (field) field.focus();
+        else cell.querySelector<HTMLElement>("a,button")?.click();
       }
       return;
     case "c":
@@ -180,7 +189,7 @@ export function move(e: KeyboardEvent<HTMLTableElement>, announce: (s: string) =
   }
   e.preventDefault();
   const next = body.rows[clamp(y, 0, body.rows.length - 1)];
-  const el = next.cells[clamp(x, 1, next.cells.length - 1)];
+  const el = next.cells[clamp(x, first, next.cells.length - 1)];
   el?.focus({ preventScroll: true });
   el?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }

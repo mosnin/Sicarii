@@ -10,8 +10,26 @@ import { readSnapshot, readConflict } from "../snapshot";
 
 export type Tx = Prisma.TransactionClient;
 export type { Caller };
-type Read = "sales_fields" | "sales_records" | "sales_views" | "sales_field_history";
-type Write = "sales_set_fields" | "sales_save_view" | "field_admin" | "import" | "sales_remove_view";
+type Read =
+  | "sales_workbook_plan"
+  | "sales_workbooks"
+  | "sales_workbook_runs"
+  | "sales_evaluate_workbook"
+  | "sales_fields"
+  | "sales_records"
+  | "sales_views"
+  | "sales_field_history";
+type Write =
+  | "sales_queue_workbook"
+  | "sales_save_workbook"
+  | "sales_capture_workbook"
+  | "workbook_archive"
+  | "workbook_apply"
+  | "sales_set_fields"
+  | "sales_save_view"
+  | "field_admin"
+  | "import"
+  | "sales_remove_view";
 export function parse<T extends z.ZodType>(schema: T, raw: unknown): z.infer<T> {
   const p = schema.safeParse(raw);
   if (!p.success) {
@@ -36,7 +54,13 @@ export function by(c: Caller, id: string) {
 export const author = (c: Caller) => (c.actor.startsWith("human:") ? "human" : "agent") + "/" + owner(c);
 
 async function access(tx: Tx, c: Caller, action: Read | Write, admin = false) {
-  const tool = action === "field_admin" || action === "import" ? undefined : action;
+  const tool =
+    action === "field_admin" ||
+    action === "import" ||
+    action === "workbook_archive" ||
+    action === "workbook_apply"
+      ? undefined
+      : action;
   const a = await workAccess(tx, c, { tool, admin });
   if (!a.binding) throw new OpError("An active Admetos workspace is required.", 403);
 }
@@ -57,6 +81,9 @@ export type Receipt = {
   unchanged?: number;
   archived?: boolean;
   removed?: boolean;
+  queued?: number;
+  reviews?: number;
+  maximumMicros?: number;
 };
 export async function write(
   c: Caller,
@@ -64,6 +91,7 @@ export async function write(
   q: { requestKey: string },
   admin: boolean,
   fn: (tx: Tx, batch: string) => Promise<Receipt>,
+  beforeAccess?: (tx: Tx) => Promise<void>,
 ) {
   const { userId } = c;
   const batch = digest([owner(c), q.requestKey]);
@@ -74,6 +102,7 @@ export async function write(
         // Every identical request, including the first attempt, competes for one
         // short-lived lock. Never return a replay to a withdrawn principal.
         await lock(tx, batch);
+        await beforeAccess?.(tx);
         await access(tx, c, action, admin);
         const seen = await tx.salesCrmRequest.findUnique({ where: { userId_batch: { userId, batch } } });
         if (seen) {

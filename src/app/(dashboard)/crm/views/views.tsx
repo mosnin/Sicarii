@@ -48,7 +48,7 @@ export function Views({ session }: { session: Session }) {
   const kind = params.get("kind") === "company" ? "company" : "contact";
   const record = params.get("record") ?? undefined;
   const id = record ? undefined : (params.get("view") ?? undefined);
-  const { version, refresh } = useLiveVersion(session.stream);
+  const { version, refresh } = useLiveVersion(session.stream, 6000);
   const [reload, reset] = useState(0);
   const [notice, say] = useState("");
   const catalog = useData<{ admin: boolean; items: CatalogItem[] }>(
@@ -70,8 +70,9 @@ export function Views({ session }: { session: Session }) {
     say(message);
     const path = viewLink(kind, id);
     if (path !== location.pathname + location.search) window.history.pushState(null, "", path);
+    // Changing the workspace key already remounts the table and saved
+    // views. Its field catalog is unchanged when switching between views.
     reset((n) => n + 1);
-    refresh();
   }
   const blocked = catalog.error || info.error;
   const destination = kind === "contact" ? "/crm" : "/crm?tab=entities";
@@ -82,6 +83,9 @@ export function Views({ session }: { session: Session }) {
           <h1>CRM views</h1>
           <Link href={destination} className={ui.under}>
             Grouped list
+          </Link>
+          <Link href={"/crm/research?kind=" + kind} className={ui.under}>
+            Workbooks
           </Link>
           <span role="status" className={ui.notice}>
             {notice}
@@ -199,10 +203,11 @@ function Workspace({ session, kind, record, catalog: remote, view, version, refr
   const active = [...catalog.values()].filter((f) => !f.archived);
   const changed = view?.revision !== saved?.revision;
   const locked = changed || !!stale.length;
+  const [rowVersion, reloadRows] = useState(0);
   const result = useData<Page>(
     session,
     locked ? undefined : "query/v2",
-    version,
+    version + "/" + rowVersion,
     { query: definition, columns, take, cursor: current?.cursor, ...(record && { ids: [record] }) },
     true,
   );
@@ -239,14 +244,19 @@ function Workspace({ session, kind, record, catalog: remote, view, version, refr
     open(null);
     select([]);
     notify(message);
-    refresh();
+    reloadRows((n) => n + 1);
   }
   function fieldChanged(message: string, f?: CatalogItem) {
     if (f && !f.archived && !catalog.has(f.fieldId) && columns.length < 12 && refs.size < maxRefs) {
       remember((list) => [...list, f]);
       apply({ ...draft, presentation: { ...presentation, columns: [...columns, columnFor(f)] } }, message);
       refresh();
-    } else savedChange(message);
+    } else {
+      open(null);
+      select([]);
+      notify(message);
+      refresh();
+    }
   }
   function searchFor(e: FormEvent) {
     e.preventDefault();
@@ -438,6 +448,16 @@ function Workspace({ session, kind, record, catalog: remote, view, version, refr
           {chosen.length > 0 && (
             <div className={ui.bulk}>
               <strong>{chosen.length} selected on this page</strong>
+              <Button size="sm" variant="outline" asChild>
+                <Link
+                  href={
+                    "/crm/research?" +
+                    new URLSearchParams({ kind, records: chosen.map((r) => r.id).join(",") })
+                  }
+                >
+                  Use in workbook
+                </Link>
+              </Button>
               {custom.length > 0 ? (
                 <select
                   disabled={disabled}

@@ -19,6 +19,12 @@ flowchart TD
   M --> O
   D --> O
   O --> W[(Postgres records, leases and receipts)]
+  O --> WB[Versioned research workbooks]
+  WB -->|existing records and evidence| W
+  WB -->|reviewed lookup plan| WP[Leased project checks]
+  WP -->|recheck authority and limits| R
+  WB -->|review diff| U{Admin confirms current inputs}
+  U -->|atomic change and history| W
   O --> AP[Research proposals]
   AP --> AG{Human grant, expiry, budget}
   AG -->|eligible| S[Bounded Treg schedule]
@@ -64,6 +70,7 @@ flowchart TD
 | How can research continue unattended? | Autopilot, Research plans, review project | sales_propose_research_plan, sales_research_plans, sales_pause_research_plan | [Schedules](../operations/schedules.md). An admin confirms the exact target, count and maximum in USD. The worker creates review tasks. |
 | Which people match? | Sales desk, Research | sales_prospects | [Treg](../../src/lib/sales/treg.ts) through Admetos Research. Exact employer domain and full name on enrichment. Display only matching work email. Review the receipt and identity before a separate CRM write. |
 | Which account facts changed? | CRM > Views, fields, history, CSV review | sales_fields, sales_records, sales_field_history, sales_set_fields, sales_views, sales_save_view, sales_remove_view | [Typed records](../operations/records.md) pin definitions, cells and saved views. [Table behavior and timing](record-table.md) cover sparse values, keyboard control and exact numeric order. |
+| What should be researched or updated? | CRM > Workbooks | sales_workbooks, sales_evaluate_workbook, sales_workbook_plan, sales_queue_workbook, sales_capture_workbook, sales_workbook_runs, sales_save_workbook | [Workbook contract](../operations/workbooks.md). Reuse matching receipts, price the gaps, queue bounded tasks, review calculated values and keep CRM writes human controlled. |
 | Which facts are reliable? | CRM, Knowledge, Offer and product | sales_sources, get_provenance | [Approved sources](../../src/lib/sales/knowledge.ts) expire or can be revoked. Re-review older drafts when facts change. |
 | Which mailbox can act? | Domains, Inboxes, Sending | sales_request_mailbox, sales_mailboxes, sales_provision_mailbox | [Mailbox workflow](../operations/mailboxes.md). Human purchase and DNS approval, single-use creation, receipt recovery and activation. AgentMail handles verified replies within limits. |
 | What should a message say? | Campaigns, Outbox | lint_email, review_email, queue_email | [Playbooks](../../src/lib/outreach/playbooks.ts) and [writer](../../src/lib/outreach/writer.ts). Use verifiable relevance, accurate identity and a single low-pressure question. No invented familiarity. |
@@ -75,7 +82,7 @@ flowchart TD
 
 The [portfolio map](portfolio.md) lists who owns each decision, the producer and consumer code at reviewed revisions, overlapping sales stores and the checks required for a live connection.
 
-The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 167 tools, 12 published event types, eleven subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
+The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 174 tools, 12 published event types, eleven subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
 
 | Product or service | Implemented boundary | What must still be proven |
 |---|---|---|
@@ -86,6 +93,7 @@ The [installation manifest](../../public/.well-known/admetos-app.json) is author
 | Podium | [Advisory evaluator](../../src/lib/commercial/podium.ts) binds a commercial review to a turn, revision, grant and account. | Confirm a real authorized resolver and delivery path. A call ending grants no authority to email. |
 | Marketer, reporting and other consumers | Signed opportunity and deal events, including won, lost, corrected and reopened | Replay under the same deal identity with a newer revision. Require the consumer to replace the previous amount and acknowledge the correction. |
 | Glove | [CRM handoff](../../src/lib/admetos/glove.ts). A verified person with explicit company evidence can link to a demo. Newer revisions supersede older activity. | Refresh the subscription, confirm the two-way link and replay a cancellation before a late reschedule. Keep demo activity separate from marketing permission. |
+| Poggle | The [comparison host](https://github.com/mosnin/markdown/blob/codex/scalar-company-comparisons/workers/platform/shared/product-reads.ts) groups checks by record. Scalar's explicit `get_entity` summary returns only ID, status and update time. | Install the summary schema and conditional reads together. Verify the target workspace before requesting any record. An old schema must stop comparison. |
 | Operate, Stored and shared context | Optional destinations for related work and explicitly permitted context | Demonstrate consent, stable links, revocation and deletion before treating a handoff as connected. |
 | Neo4j Aura | [Projection](../../src/lib/sales/graph.ts) contains hashed workspace, project and task identifiers plus prerequisite links, revision, generation and state. Postgres owns all decisions. | Enable only with retention and deletion rules, uniqueness constraints, backlog monitoring and a rebuild procedure. There is no general graph query tool for agents. |
 
@@ -98,6 +106,8 @@ The [installation manifest](../../public/.well-known/admetos-app.json) is author
 5. Watch the state counts. The project feed sends an invalidation to the matching workspace. The browser refetches authorized data. A missing dedicated connection leaves polling available. Browser sound is opt-in.
 
 Individual operators can begin with one slot and manual approval. For a team, separate review from research and use a small spending ceiling. For a fleet, limit simultaneous work by mailbox headroom, budget and observed provider latency. A project slot limit is not a measured throughput guarantee. The queue coordinates workers. External agents or the built-in assistant still need to perform the assigned work.
+
+For a workbook calculation, [the agent skill](../../plugins/scalar/skills/scalar-workbooks/SKILL.md) describes a sparse read, a receipt pin, a priced task plan and an audit-only capture. An agent must not equate allocation with a wallet debit. The [workspace design reference](../design/design.md) maps these decisions to the surfaces used by a reviewer.
 
 ## Operator evidence and economics
 

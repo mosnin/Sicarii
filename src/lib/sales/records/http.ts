@@ -5,12 +5,55 @@ import { humanRoute, type HumanCtx } from "@/lib/outreach/send-routes";
 import { cappedRequest } from "@/lib/rate-limit";
 import type { Caller } from "./access";
 
-type Read = "fields" | "definition" | "values" | "history" | "query" | "views";
-type Change = "create_field" | "revise_field" | "archive_field" | "set" | "save_view" | "remove_view";
+type Read =
+  | "workbook_plan"
+  | "workbook_list"
+  | "workbook_versions"
+  | "workbook_runs"
+  | "workbook_preview"
+  | "fields"
+  | "definition"
+  | "values"
+  | "history"
+  | "query"
+  | "views";
+type Change =
+  | "workbook_queue"
+  | "workbook_save"
+  | "workbook_archive"
+  | "workbook_capture"
+  | "workbook_apply"
+  | "create_field"
+  | "revise_field"
+  | "archive_field"
+  | "set"
+  | "save_view"
+  | "remove_view";
 type File = "preview" | "import";
-const reads = new Set<string>(["fields", "definition", "values", "history", "query", "views"]);
+const reads = new Set<string>([
+  "workbook_plan",
+  "workbook_list",
+  "workbook_versions",
+  "workbook_runs",
+  "workbook_preview",
+  "fields",
+  "definition",
+  "values",
+  "history",
+  "query",
+  "views",
+]);
 const files = new Set<string>(["preview", "import"]);
-const admin = new Set<string>(["preview", "import", "create_field", "revise_field", "archive_field"]);
+const admin = new Set<string>([
+  "workbook_plan",
+  "workbook_queue",
+  "workbook_apply",
+  "preview",
+  "import",
+  "create_field",
+  "revise_field",
+  "archive_field",
+]);
 
 export async function body(req: Request): Promise<Record<string, unknown>> {
   if (req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json")

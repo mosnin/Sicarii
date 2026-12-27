@@ -9,7 +9,7 @@ import type { Check } from "@/lib/sales/research-spec";
 import type { Task } from "./project-forms";
 import ui from "./projects.module.css";
 
-export type Requirement = "manual" | Check["mode"];
+export type Requirement = "manual" | "company" | "people";
 export type Evidence = {
   revision: number;
   state: string;
@@ -101,7 +101,13 @@ export function ResearchStep({
 }) {
   const [confirm, ask] = useState(false);
   const { check, id: taskId, revision } = task;
-  const title = check.mode === "company" ? "Company check" : "People search";
+  const title = {
+    company: "Company check",
+    people: "People search",
+    workbookCompany: "Workbook company check",
+    workbookEmail: "Workbook email lookup",
+    workbookProfile: "Workbook contact check",
+  }[check.mode];
   const latest = evidence?.revision === revision;
   const paid = evidence?.state === "settled";
   const running = latest && evidence?.state === "reserved";

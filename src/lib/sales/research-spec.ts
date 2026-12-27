@@ -5,7 +5,7 @@ import { OpError } from "@/lib/op-error";
 // Keep the priced target explicit in both enqueue and tool approval.
 export const researchSpec = z
   .object({
-    mode: z.enum(["company", "people"]),
+    mode: z.enum(["company", "people", "workbookCompany", "workbookProfile", "workbookEmail"]),
     domain: z
       .string()
       .trim()
@@ -38,7 +38,7 @@ export function checkSpec(raw: unknown): Check {
   const r = researchSpec.safeParse(raw);
   if (
     !r.success ||
-    (r.data.mode === "company" && (r.data.limit !== undefined || r.data.title !== undefined)) ||
+    (r.data.mode !== "people" && (r.data.limit !== undefined || r.data.title !== undefined)) ||
     (r.data.mode === "people" && !r.data.limit)
   )
     throw new OpError(
@@ -59,7 +59,19 @@ export function sameCheck(current: unknown, wanted: Check | undefined) {
     saved.maxCostMicros === wanted.maxCostMicros
   );
 }
-export const routeFor = (check: Check) =>
-  check.mode === "company" ? "treg.companies.enrich" : "treg.people.search";
+export const workbookCheck = (check: Check) => check.mode.startsWith("workbook");
+export const routeFor = (check: Check) => {
+  switch (check.mode) {
+    case "company":
+    case "workbookCompany":
+      return "treg.companies.enrich";
+    case "workbookProfile":
+      return "treg.people.enrich";
+    case "workbookEmail":
+      return "treg.people.email.find";
+    case "people":
+      return "treg.people.search";
+  }
+};
 export const description =
   "Run one paid Treg research lease, up to check.maxCostMicros. Copy check exactly from the task. Verified matches release dependents. Holds require review. Never sends or saves contacts.";

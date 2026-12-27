@@ -4,15 +4,15 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  // Twenty button: 4px radius, 13px medium label, hairline border, quick
-  // background-only transitions, a soft blue focus halo.
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[4px] border border-transparent text-sm font-medium transition-[background-color,border-color,color] duration-100 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/20 focus-visible:border-primary disabled:pointer-events-none disabled:opacity-50 cursor-pointer select-none",
+  // The signed shell and marketing site share geometry and resolve actions
+  // through their active theme. Keep the keyboard outline visible.
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--scalar-control-radius)] border border-transparent text-sm font-medium transition-[background-color,border-color,color] duration-(--ads-motion-fast) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-50 cursor-pointer select-none",
   {
     variants: {
       variant: {
-        // Accent (blue) - the one primary action on a surface.
+        // One primary action on a surface.
         default:
-          "bg-primary text-primary-foreground border-[color-mix(in_oklab,var(--primary)_82%,black)] hover:bg-[color-mix(in_oklab,var(--primary)_90%,black)]",
+          "bg-(--scalar-action) text-(color:--scalar-action-text) hover:bg-(--scalar-action-hover)",
         destructive:
           "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         // Twenty "secondary": the everyday bordered button.

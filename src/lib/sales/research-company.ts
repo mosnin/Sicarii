@@ -12,7 +12,7 @@ type Tx = Prisma.TransactionClient;
 type Preview = ReturnType<typeof companies>;
 export const acceptCompany = ticket.extend({ position: z.literal(0), confirmed: z.literal(true) }).strict();
 
-async function known(tx: Tx, userId: string, domains: string[]) {
+export async function known(tx: Tx, userId: string, domains: string[]) {
   if (!domains.length) return [];
   // Older manual records can have only a website. Check for collisions even
   // when the domain column is missing. Never link a conflicting record.
@@ -28,7 +28,7 @@ async function known(tx: Tx, userId: string, domains: string[]) {
     take: 101,
   });
 }
-function aligned(records: Awaited<ReturnType<typeof known>>, match: Preview["companies"][number]) {
+export function aligned(records: Awaited<ReturnType<typeof known>>, match: Preview["companies"][number]) {
   const found = records.filter(
     (r) => r.domain?.trim().toLowerCase() === match.domain || websiteHost(r.website) === match.domain,
   );

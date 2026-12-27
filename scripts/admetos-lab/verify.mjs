@@ -77,6 +77,8 @@ try {
     );
   if (process.env.SCALAR_LAB_MOUNT === "1") handoff.SCALAR_LAB_MOUNT = "1";
   if(process.env.SCALAR_LAB_REQUIRE_READS==="1")handoff.SCALAR_LAB_REQUIRE_READS="1";
+  if(process.env.SCALAR_LAB_POGGLE)
+    handoff.SCALAR_LAB_POGGLE=resolve(process.env.SCALAR_LAB_POGGLE,"sdk/products.mjs");
   if (process.env.SCALAR_LAB_CHROMIUM) {
     handoff.SCALAR_LAB_CHROMIUM = resolve(process.env.SCALAR_LAB_CHROMIUM);
     handoff.SCALAR_LAB_PLAYWRIGHT = createRequire(import.meta.url).resolve("playwright");
@@ -92,12 +94,13 @@ try {
   }
   const dest = join(fixture, "scalar.test.ts");
   copyFileSync(join(here, "scenario.mjs"), dest);
+  copyFileSync(join(here, "workbook.mjs"), join(fixture,"workbook.mjs"));
   copyFileSync(join(here, "treg.mjs"), join(fixture, "treg.mjs"));
   copyFileSync(join(source,"plugins/scalar/conditional-reads.mjs"),join(fixture,"conditional-reads.mjs"));
   copyFileSync(join(here, "mail.mjs"), join(fixture, "mail.mjs"));
   const test = spawnSync(
     vitest,
-    ["run", dest, "--testTimeout=300000", "--hookTimeout=30000", "--reporter=verbose"],
+    ["run", dest, "--testTimeout=600000", "--hookTimeout=30000", "--reporter=verbose"],
     {
       cwd: e2e,
       env: {

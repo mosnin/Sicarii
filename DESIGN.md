@@ -17,6 +17,15 @@ pattern here, change it everywhere it's used, and update this file.
 
 ---
 
+## Workspace precedence
+
+Use the [Admetos workspace guide](docs/design/design.md) for any page mounting
+`.app-shell`, including dialogs rendered outside the shell. The neutral Admetos
+action, local Inter headings, compact sizes, focus outline and input radius
+take precedence there. The Scalar mark, blue accents for links and selection,
+Jiggicons and the navigation hierarchy remain. Keep the public wordmark,
+typography, page imagery, marketing effects and brand palette independent.
+
 ## 1. Voice & posture
 
 **The CRM your agents run.** Calm, dense, tool-like. The UI should feel like a
@@ -28,7 +37,10 @@ Never "vibe-coded": no glows, gradients, hover lifts, or decorative icons.
 
 ## 2. Color - baby blue is the only accent
 
-Tokens live in `src/app/globals.css` (`:root` light / `.dark` dark, exposed via `@theme`).
+The table below records the brand palette in `src/app/globals.css`. The signed
+app maps the shared roles in `src/app/workspace-theme.css` to a checked subset
+of `@admetos/tokens` in `vendor/admetos/tokens.css`. Check the
+[workspace role table](docs/design/colors.md) before adding a surface.
 
 | Token (Tailwind) | Light | Dark | Use |
 | --- | --- | --- | --- |
@@ -77,12 +89,13 @@ Rules:
 
 ## 3. Type
 
-- **Headings / wordmark / big numerals:** `.font-brand` = Space Grotesk. Body:
-  Inter. Mono: DM Mono. Load the local Fontsource packages in `globals.css` to keep text metrics stable offline.
+- Public pages use Space Grotesk for the wordmark and headings, Inter for body
+  and DM Mono for code. The workspace uses local Inter Variable for both headings
+  and body and the Admetos system monospace role for code.
 - **Accent word:** `.text-gradient-orange` (baby-blue gradient, bg-clip-text).
 - **App scale:** any page that mounts `.app-shell` (dashboard shell, auth, OAuth
-  consent) re-tunes the Tailwind ramp to Twenty's 13px body via `:root:has(.app-shell)`:
-  `text-xs` 11 · `text-sm` 13 · `text-base` 14 · `text-lg` 16 · `text-xl` 18 ·
+  consent) uses a 13px body via `:root:has(.app-shell)`. The app scale is
+  `text-xs` 12 · `text-sm` 13 · `text-base` 14 · `text-lg` 16 · `text-xl` 18 ·
   `text-2xl` 20 · `text-3xl` 24. `text-sm` is the default body size in the app.
   Marketing pages keep the stock ramp.
 - Weights: 400 body, 500 labels/nav/buttons, 600 headings. No 700+ in the app.
@@ -95,7 +108,7 @@ Rules:
 
 ## 4. Reusable patterns
 
-**Radius:** `rounded-[4px]` for controls, chips, rows, buttons, inputs;
+**Radius.** Use `--scalar-control-radius` for shared controls. Legacy chips and rows use `rounded-[4px]`,
 `rounded-[8px]` for panels, cards, popovers, modals. `rounded-full` only for
 avatars (people), spinners, progress, switches. (The global radius scale is
 also shrunk, so legacy `rounded-2xl` lands near 8px.)
@@ -147,13 +160,15 @@ px-1.5 text-sm`, with a 14px avatar (companies square, people round).
 **Tags:** `Badge` (`ui/badge.tsx`) is the Twenty tag: 20px, 4px radius, medium
 weight, tinted by meaning (`primary`, `success`, `warning`, `destructive`, `secondary`).
 
-**Buttons** (`ui/button.tsx`): 4px radius, 13px medium. `default` = blue accent
-(one per surface), `outline` = Twenty "secondary" (the everyday bordered button),
-`ghost` = Twenty "tertiary", `secondary` = gray fill. Sizes `sm` 28px, `default` 32px.
-Focus = blue border + 3px soft blue halo.
+**Buttons.** Use `ui/button.tsx` at 13px medium. The default action resolves
+to the neutral Admetos action in a workspace and the Scalar accent on public
+pages. Use `outline` for a secondary action, `ghost` for utility actions and
+`destructive` for real consequences. Sizes `sm` 28px and `default` 32px.
 
-**Inputs** (`ui/input.tsx`, `ui/textarea.tsx`): 32px, 4px radius, hairline that
-darkens on hover, blue border + halo on focus.
+**Inputs.** Shared controls use a compact 6px inner radius in the workspace.
+Use `ui/input.tsx` or `ui/textarea.tsx` for text and `ui/choice.tsx` for a
+keyboard-operated choice list in sheets. Preserve the focus outline, visible
+labels, explicit units and the unambiguous empty option.
 
 **Tabs:** underline tabs, `border-b-2 border-foreground` when active, counts in
 `text-fg-light`.

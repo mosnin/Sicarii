@@ -8,7 +8,7 @@ import { accountLookup, accountQuery, companies } from "./account-matches";
 import { emailLookup, emailQuery, workEmails, emailOutput } from "./work-email";
 import { candidates, fullIdentity, lookup, object } from "./candidates";
 import { fingerprint, researchCaller, reserve, settle } from "./research-ledger";
-import { routeFor } from "./research-spec";
+import { routeFor, workbookCheck } from "./research-spec";
 
 const route = z.enum([
   "treg.people.search",
@@ -185,7 +185,9 @@ export async function runPaid(
   const ceilingMicros = Number(body.maxCostMicros ?? baseline);
   const call = { ...req, body: { ...body, maxCostMicros: ceilingMicros } };
   const requestFingerprint = fingerprint(call);
-  if (c.job) {
+  // Workbook calls also check the exact wire request, using the pinned
+  // CRM identity inside the reservation transaction (validateSubject).
+  if (c.job && !workbookCheck(c.job.check)) {
     // Check what will actually go on the wire before reserving any money.
     // A new adapter must not broaden an approved search or omit its principal.
     const { check } = c.job;
