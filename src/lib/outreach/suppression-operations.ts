@@ -8,7 +8,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
-import type { OutboundKind, OutboundStatus, SuppressionKind } from "@/generated/prisma/client";
+import type { Prisma, OutboundKind, OutboundStatus, SuppressionKind } from "@/generated/prisma/client";
 import { suppress, normalizeEmail } from "@/lib/outreach/suppression";
 import { emitEvent } from "@/lib/outreach/events";
 
@@ -17,7 +17,16 @@ import { emitEvent } from "@/lib/outreach/events";
 export const QUEUED_STATUSES: OutboundStatus[] = ["PENDING_APPROVAL", "APPROVED", "HELD"];
 export const SEQUENCE_KINDS: OutboundKind[] = ["COLD", "FOLLOW_UP", "BREAKUP"];
 
-/** Cancel queued (not yet sending) outbound for these contacts. */
+// A claim is still reversible until the provider reservation is recorded.
+export const reversible={
+  OR:[{status:{in:QUEUED_STATUSES}},{status:"SENDING",sentAt:null}],
+} satisfies Prisma.OutboundEmailWhereInput;
+export const cancellation=(reason:string)=>({
+  status:"CANCELLED" as const,error:reason.slice(0,500),claimedAt:null,approvedBy:null,approvedAt:null,approvalStamp:null,
+  reviewRevision:{increment:1},
+});
+
+/** Cancel queued outbound for these contacts. */
 export async function cancelQueuedOutbound(
   userId: string,
   contactIds: string[],
@@ -28,10 +37,10 @@ export async function cancelQueuedOutbound(
     where: {
       userId,
       contactId: { in: contactIds },
-      status: { in: QUEUED_STATUSES },
+      ...reversible,
       ...(opts.kinds ? { kind: { in: opts.kinds } } : {}),
     },
-    data: { status: "CANCELLED", error: opts.reason.slice(0, 500) },
+    data: cancellation(opts.reason),
   });
   return count;
 }
@@ -152,23 +161,18 @@ export async function addSuppression(
   const value = normalizeSuppressionValue(kind, input.value);
   const reason = input.reason && ["manual", "complaint", "import"].includes(input.reason) ? input.reason : "manual";
   const row = await suppress(userId, { kind, value, reason, rule: reason, matched: input.note?.slice(0, 300) ?? null });
-  // Stop anything already queued to this address (or domain).
-  const contacts = await prisma.contact.findMany({
-    where: {
-      userId,
-      ...(kind === "EMAIL"
-        ? { email: { equals: value, mode: "insensitive" as const } }
-        : kind === "DOMAIN"
-          ? { email: { endsWith: `@${value}`, mode: "insensitive" as const } }
-          : { phone: value }),
-    },
-    select: { id: true },
-    take: 5000,
-  });
-  if (kind !== "PHONE") {
-    const ids = contacts.map((c) => c.id);
-    await stopEnrollments(userId, ids, "manual");
-    await cancelQueuedOutbound(userId, ids, { reason: "Cancelled: added to the never-email list" });
+  // Match in PostgreSQL. Do not build an array of ids or drop the tail
+  // of a large company. Also cancel the old address after a CRM edit.
+  if(kind!=="PHONE"){
+    const email=kind==="EMAIL"?{equals:value,mode:"insensitive" as const}:{endsWith:"@"+value,mode:"insensitive" as const};
+    const contact={is:{userId,email}};
+    await prisma.campaignEnrollment.updateMany({
+      where:{userId,status:"ACTIVE",contact},data:{status:"STOPPED",stopReason:"manual",nextDueAt:null},
+    });
+    await prisma.outboundEmail.updateMany({
+      where:{userId,AND:[reversible,{OR:[{contact},{toAddr:email}]}]},
+      data:cancellation("Cancelled because the recipient is on the never-email list."),
+    });
   }
   return row;
 }

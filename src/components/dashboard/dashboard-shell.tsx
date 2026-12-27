@@ -154,7 +154,7 @@ const LAUNCHPAD_TILES: Tile[] = [
     label: "Outbox",
     href: "/outbox",
     description:
-      "Every email Scalar would send, waiting for your call. Approve, edit, or reject.",
+      "Review drafts, check scheduled messages and reconcile delivery.",
   },
   {
     label: "Conversations",
@@ -218,7 +218,7 @@ const VIEW_SUBTITLES: Record<string, string> = {
   "/field": "Segments from a prompt, worked as pipelines",
   "/autopilot": "A budget you approve once, run on a schedule",
   "/insights": "Pipeline, revenue and signals over time",
-  "/outbox": "Every email Scalar would send, waiting for your call",
+  "/outbox": "Review drafts and track delivery",
   "/inbox": "Replies, what Scalar read in them, and what needs you",
   "/campaigns": "Short sequences Scalar writes for the people you pick",
   "/inbound": "Form leads, texts, mentions and social drafts waiting on you",

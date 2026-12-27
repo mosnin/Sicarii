@@ -5,6 +5,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const send = vi.fn();
+const {attempt,mirror,mandate}=vi.hoisted(()=>({attempt:vi.fn(),mirror:vi.fn(),mandate:vi.fn()}));
+vi.mock("@/lib/outreach/reservation",()=>({attemptReservation:attempt,reserveSend:vi.fn()}));
+vi.mock("@/lib/outreach/review-policy",()=>({changeAutopilot:mandate}));
+vi.mock("@/lib/outreach/send-history",async orig=>({...await orig<typeof import("@/lib/outreach/send-history")>(),mirrorSent:mirror}));
+vi.mock("@/lib/sales/live",()=>({announceMail:vi.fn()}));
 const compliance = vi.hoisted(()=>vi.fn(async()=>({verdict:"ok_to_email"})));
 vi.mock("@/lib/prospecting/compliance",()=>({complianceVerdict:compliance}));
 
@@ -97,7 +102,7 @@ function row(over: Record<string, unknown> = {}) {
     toAddr: "jordan@acme.com",
     subject: "Onboarding at Acme",
     body: "Hi Jordan, worth a short call next week? Sam",
-    approvedBy: "human-1",
+    approvedBy: "human-1",reviewRevision:1,
     threadId: null,
     inReplyTo: null,
     notBefore: null,
@@ -126,13 +131,8 @@ beforeEach(() => {
   p.mailbox.findFirst.mockResolvedValue(null);
   p.mailbox.findMany.mockResolvedValue([mailbox]);
   p.mailbox.findUnique.mockResolvedValue(mailbox);
-  p.$transaction.mockImplementation(async action=>typeof action==="function"?action({
-    $queryRaw:async()=>[{id:USER}],
-    outreachSettings:{findUnique:async()=>settings},
-    mailbox:{findFirst:async({where}:{where:{id?:string}})=>where.id===mailbox.id?mailbox:null},
-    mailMessage:{findFirst:async()=>null},
-    outboundEmail:p.outboundEmail,
-  }):[]);
+  attempt.mockResolvedValue({state:"reserved",mailbox,settings});
+  mirror.mockResolvedValue(true);
   send.mockResolvedValue({ providerMessageId: "<m1@scalar.dev>", threadId: "t1" });
 });
 
@@ -140,7 +140,7 @@ describe("claimRow", () => {
   it("claims only an APPROVED, unclaimed row and reports whether this worker won", async () => {
     expect(await claimRow(USER, "e1", NOW)).toBe(true);
     expect(p.outboundEmail.updateMany).toHaveBeenCalledWith({
-      where: { id: "e1", userId: USER, status: "APPROVED", claimedAt: null },
+      where: { id: "e1", userId: USER, status: "APPROVED", claimedAt: null,sentAt:null },
       data: { status: "SENDING", claimedAt: NOW },
     });
     p.outboundEmail.updateMany.mockResolvedValueOnce({ count: 0 });
@@ -161,11 +161,11 @@ describe("sendOne", () => {
   });
 
   it("never retries an accepted provider effect after a database error",async()=>{
-    p.outboundEmail.update.mockRejectedValueOnce(new Error("write lost"));
+    p.outboundEmail.updateMany.mockResolvedValueOnce({count:1}).mockRejectedValueOnce(new Error("write lost"));
     const outcome=await sendOne(USER,"e1",settings as never,NOW);
     expect(outcome.outcome).toBe("maybe_sent");
     expect(send).toHaveBeenCalledTimes(1);
-    expect(p.outboundEmail.update.mock.calls.map(([x])=>x.data.status)).toEqual(["SENT","MAYBE_SENT"]);
+    expect(p.outboundEmail.updateMany.mock.calls.map(([x])=>x.data.status)).toEqual(["SENDING","SENT","MAYBE_SENT"]);
   });
 
   it("holds a late withdrawal before the provider call",async()=>{
@@ -194,21 +194,18 @@ describe("sendOne", () => {
     expect(msg.text).toContain("Reply stop.");
     expect(msg.text).toContain("1 Main St");
     expect(msg.headers["List-Unsubscribe"]).toContain("mailto:sam@scalar.dev");
-    expect(p.outboundEmail.update).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: "e1" }, data: expect.objectContaining({ status: "SENT", providerMessageId: "<m1@scalar.dev>", threadId: "t1", mailboxId: "mb1" }) }),
+    expect(p.outboundEmail.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({id:"e1",userId:USER,status:"SENDING",reviewRevision:1}), data: expect.objectContaining({ status: "SENT", providerMessageId: "<m1@scalar.dev>", threadId: "t1", mirrorPending:true }) }),
     );
-    expect(p.$transaction).toHaveBeenCalledTimes(2);
-    expect((p.contact as Record<string, ReturnType<typeof vi.fn>>).update).toHaveBeenCalledWith({
-      where: { id: "c1" },
-      data: expect.objectContaining({ status: "CONTACTED" }),
-    });
+    expect(attempt).toHaveBeenCalledExactlyOnceWith(USER,expect.objectContaining({id:"e1",reviewRevision:1}),mailbox.id,NOW);
+    expect(mirror).toHaveBeenCalledExactlyOnceWith(USER,"e1");
   });
 
   it("an unknown outcome becomes MAYBE_SENT and is never put back to APPROVED", async () => {
     send.mockRejectedValueOnce(new MaybeSentError("timeout"));
     const r = await sendOne(USER, "e1", settings as never, NOW);
     expect(r.outcome).toBe("maybe_sent");
-    const statuses = p.outboundEmail.update.mock.calls.map((c) => (c[0] as { data: { status?: string } }).data.status);
+    const statuses = p.outboundEmail.updateMany.mock.calls.map((c) => (c[0] as { data: { status?: string } }).data.status);
     expect(statuses).toContain("MAYBE_SENT");
     expect(statuses).not.toContain("APPROVED");
   });
@@ -217,7 +214,7 @@ describe("sendOne", () => {
     send.mockRejectedValueOnce(new Error("550 mailbox unavailable"));
     const r = await sendOne(USER, "e1", settings as never, NOW);
     expect(r.outcome).toBe("failed");
-    expect(p.outboundEmail.update).toHaveBeenCalledWith({ where: { id: "e1" }, data: expect.objectContaining({ status: "FAILED", error: "550 mailbox unavailable" }) });
+    expect(p.outboundEmail.updateMany).toHaveBeenCalledWith({ where: expect.objectContaining({id:"e1",userId:USER,status:"SENDING",reviewRevision:1}), data: expect.objectContaining({ status: "FAILED", error: "550 mailbox unavailable" }) });
   });
 
   it("a follow-up waits until the previous step of its enrollment is SENT", async () => {
@@ -226,7 +223,7 @@ describe("sendOne", () => {
     const r = await sendOne(USER, "e1", settings as never, NOW);
     expect(r.outcome).toBe("waiting");
     expect(send).not.toHaveBeenCalled();
-    expect(p.outboundEmail.update).toHaveBeenCalledWith({ where: { id: "e1" }, data: expect.objectContaining({ status: "APPROVED", claimedAt: null }) });
+    expect(p.outboundEmail.updateMany).toHaveBeenCalledWith({ where: expect.objectContaining({id:"e1",userId:USER,status:"SENDING",reviewRevision:1}), data: expect.objectContaining({ status: "APPROVED", claimedAt: null }) });
   });
 
   it("re-runs the gate at send time and holds a failing email", async () => {
@@ -234,7 +231,7 @@ describe("sendOne", () => {
     const r = await sendOne(USER, "e1", settings as never, NOW);
     expect(r.outcome).toBe("held");
     expect(send).not.toHaveBeenCalled();
-    expect(p.outboundEmail.update).toHaveBeenCalledWith({ where: { id: "e1" }, data: expect.objectContaining({ status: "HELD", claimedAt: null }) });
+    expect(p.outboundEmail.updateMany).toHaveBeenCalledWith({ where: expect.objectContaining({id:"e1",userId:USER,status:"SENDING",reviewRevision:1}), data: expect.objectContaining({ status: "HELD", claimedAt: null }) });
   });
 
   it("outside office hours releases the claim and defers to the next opening", async () => {
@@ -242,8 +239,8 @@ describe("sendOne", () => {
     const r = await sendOne(USER, "e1", settings as never, saturday);
     expect(r.outcome).toBe("waiting");
     expect(send).not.toHaveBeenCalled();
-    expect(p.outboundEmail.update).toHaveBeenCalledWith({
-      where: { id: "e1" },
+    expect(p.outboundEmail.updateMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({id:"e1",userId:USER,status:"SENDING",reviewRevision:1}),
       data: expect.objectContaining({ status: "APPROVED", claimedAt: null, notBefore: new Date(Date.UTC(2026, 11, 14, 13)) }),
     });
   });
@@ -289,20 +286,16 @@ describe("sequence hook", () => {
 
 describe("autopilot switch", () => {
   it("turning on needs the literal confirm word", async () => {
-    await expect(setAutopilot(USER, { on: true })).rejects.toMatchObject({ status: 400 });
-    await expect(setAutopilot(USER, { on: true, confirm: "yes" })).rejects.toMatchObject({ status: 400 });
+    await expect(setAutopilot(USER, { on: true },"admin")).rejects.toMatchObject({ status: 400 });
+    await expect(setAutopilot(USER, { on: true, confirm: "yes" },"admin")).rejects.toMatchObject({ status: 400 });
     expect(updateOutreachSettings).not.toHaveBeenCalled();
-    await setAutopilot(USER, { on: true, confirm: "autopilot" });
-    expect(updateOutreachSettings).toHaveBeenCalledWith(USER, expect.objectContaining({ autopilot: true }));
+    await setAutopilot(USER, { on: true, confirm: "autopilot" },"admin");
+    expect(mandate).toHaveBeenCalledExactlyOnceWith(USER,"admin",true,false);
   });
 
   it("turning off pulls unsent autopilot approvals back to waiting", async () => {
-    p.outboundEmail.updateMany.mockResolvedValueOnce({ count: 4 });
-    const r = await setAutopilot(USER, { on: false });
-    expect(r.pulledBack).toBe(4);
-    expect(p.outboundEmail.updateMany).toHaveBeenCalledWith({
-      where: { userId: USER, status: "APPROVED", approvedBy: "autopilot", claimedAt: null, sentAt: null },
-      data: { status: "PENDING_APPROVAL", approvedBy: null, approvedAt: null },
-    });
+    mandate.mockResolvedValueOnce({pulledBack:4});
+    expect((await setAutopilot(USER,{on:false},"operator")).pulledBack).toBe(4);
+    expect(mandate).toHaveBeenCalledExactlyOnceWith(USER,"operator",false,false);
   });
 });

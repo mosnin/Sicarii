@@ -92,6 +92,13 @@
       ]
     },
     {
+      "name": "scalar-outbox",
+      "description": "Triage pending drafts, held messages and uncertain delivery without sending or retrying.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
       "name": "scalar-inbox",
       "description": "Triage inbound mail, record objections, stop sequences and route a draft for review.",
       "files": [

@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
+import {withdrawMail} from "@/lib/outreach/withdraw-mail";
 import { audience } from "./live";
 import { keyAllows, keyScope, type KeyScope } from "@/lib/mcp/key-profiles";
 
@@ -21,6 +22,7 @@ export async function authorizeWork(tx: Tx, c: Caller, admin = false) {
 type Target = {
   admin?: boolean;
   tool?:
+    | "sales_outbox"
     | "sales_campaign_outcomes"
     | "sales_workbook_plan"
     | "sales_queue_workbook"
@@ -92,6 +94,7 @@ export async function workAccess(tx: Tx, c: Caller, { admin, tool, projectId }: 
       key = keyScope(stored, +stored.now);
       if (!key || stored.revokedAt) throw new OpError("Key expired or revoked.", 403);
       const read =
+        tool === "sales_outbox" ||
         tool === "sales_campaign_outcomes" ||
         tool === "sales_workbook_plan" ||
         tool === "sales_workbooks" ||
@@ -159,8 +162,11 @@ export async function withdrawWork(
   const person = typeof subject !== "string" && "person" in subject ? subject.person : null;
   const agent = typeof subject !== "string" && "agent" in subject ? subject.agent : null;
   const delegate = typeof subject !== "string" && "delegate" in subject ? subject.delegate : null;
-  if (subject === "workspace" || subject === "agents" || person)
-    await withdrawSchedules(tx, workspaceId, person);
+  let mail=0;
+  if (subject === "workspace" || subject === "agents" || person){
+    await withdrawSchedules(tx,workspaceId,person);
+    mail=await withdrawMail(tx,workspaceId,typeof subject==="string"?subject:"person",person);
+  }
   const count = await tx.$executeRaw`
     WITH revoked AS (
       UPDATE scalar_sales_tasks AS t
@@ -185,10 +191,19 @@ export async function withdrawWork(
   if (subject === "workspace")
     await tx.$executeRaw`UPDATE scalar_sales_graph_spaces SET "purgeAt" = CURRENT_TIMESTAMP,
       revision = revision + 1 WHERE "userId" = ${workspaceId}`;
-  if (count && process.env.SCALAR_LIVE_POSTGRES_URL) {
+  if ((count||mail) && process.env.SCALAR_LIVE_POSTGRES_URL) {
     await tx.$executeRaw`SELECT pg_notify('scalar_sales_changed',${audience(workspaceId)})`;
   }
   return count;
+}
+
+// Demotion ends the admin mandate only. An active member may still
+// authorize individual messages. Re-promotion cannot renew old approvals.
+export async function withdrawAdmin(tx:Tx,workspaceId:string,userId:string){
+  await withdrawSchedules(tx,workspaceId,userId);
+  const changed=await withdrawMail(tx,workspaceId,"admin",userId);
+  if(changed&&process.env.SCALAR_LIVE_POSTGRES_URL)
+    await tx.$executeRaw`SELECT pg_notify('scalar_sales_changed',${audience(workspaceId)})`;
 }
 
 // Hold the workspace lock before calling. A later reinstallation, promotion

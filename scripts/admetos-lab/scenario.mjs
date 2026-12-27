@@ -4,6 +4,7 @@ import { handleQueue } from "@admetos/events/src/queue.js";
 import { promisify } from "node:util";
 import { createRequire } from "node:module";
 import { it, expect } from "vitest";
+import {reviewJourney} from "./review.mjs";
 import { outcomeJourney } from "./outcomes.mjs";
 import { workbookJourney, poggleJourney } from "./workbook.mjs";
 import { scalarReads } from "./conditional-reads.mjs";
@@ -802,17 +803,23 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     }
     const seller = await signIn(w, app, w.orgId, false, undefined, true, launchPath.start);
     log("human", { login: true, admin: true });
-    const token = (
-      await mintAgentToken({
+    const issueGrant = (principal=agent) => mintAgentToken({
         issuer: ISSUER,
         clientId: w.govern.clientId,
         clientSecret: w.govern.clientSecret,
         org: "northwind",
-        agent,
+        agent: principal,
         resource: MCP_AUDIENCE,
         fetch: w.accountsFetch,
-      })
-    ).access_token;
+      });
+    const grant=await issueGrant();
+    const token=grant.access_token;
+    // The sales agent is deliberately revoked midway through the run.
+    // An independent reader tests expiry and workspace binding.
+    const reader={id:"agt_scalar_0002",name:"Sales observer"};
+    const observer=await issueGrant(reader);
+    const expires=Date.now()+observer.expires_in*1000;
+    expect(grant.expires_in).toBeGreaterThan(0);
     const rpc = gateway(w, app);
     const init=await rpc(token,"initialize",{protocolVersion:"2025-11-25",capabilities:{},clientInfo:{name:"scalar-lab",version:"1"}});
     const supportsReads=Boolean(init.result?._meta?.["com.admetos/workspace"]);
@@ -1257,6 +1264,7 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     const adminView=(await app.call("/api/auth/admetos/status",{headers:{cookie:seller.session}})).headers.get("x-scalar-view");
     expect(adminView).toBeTruthy();
     const crmHeaders={cookie:seller.session,"content-type":"application/json",origin:config.homepage,"x-scalar-view":adminView};
+    await reviewJourney({root,fixture,orgId:w.orgId,app,crmHeaders,tool,log});
     await outcomeJourney({root,fixture,orgId:w.orgId,app,crmHeaders,tool,log});
     const fieldBody={schemaVersion:1,requestKey:"crm:score",label:"Contract ceiling",key:"contract_ceiling",
       description:"Exact amount in USD",valueType:"NUMBER",recordKind:"contact",options:[]};
@@ -1343,6 +1351,7 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     const outstanding = (await tool("sales_claim", { projectId, count: 1 })).tasks[0];
     const revoked = await w.operator.post("/operator/agents", { agentId: agent.id, status: "revoked" });
     expect(revoked.status).toBe(303);
+    await expect(issueGrant()).rejects.toMatchObject({code:"invalid_grant"});
     const publisher = httpBusPublisher({
       eventsUrl,
       token: async (org) => (await w.env.auth.api.platformBusToken({ body: { org } })).token,
@@ -1553,7 +1562,14 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect(empty.status).toBe(402);
     expect(e.catalog.calls).toHaveLength(process.env.SCALAR_LAB_CHROMIUM ? 15 : 8);
     expect((await e.read(w.second)).heldMicros).toBe(0);
-    expect((await rpc(token, "tools/list", {}, "saltwater")).status).toBe(403);
+    // The full browser run can outlast the ordinary short-lived test
+    // grant. Keep expiry and authorization as distinct assertions.
+    const elapsed=Date.now()-expires;
+    if(elapsed>30000)expect((await rpc(observer.access_token,"tools/list")).status).toBe(401);
+    const renewed=await issueGrant(reader);
+    expect((await rpc(renewed.access_token,"tools/list")).status).toBe(200);
+    expect((await rpc(renewed.access_token,"tools/list",{},"saltwater")).status).toBe(403);
+    log("grant-lifetime",{ttl:observer.expires_in,revokedReissueDenied:true,expiredChecked:elapsed>30000,freshAllowed:true,otherOrgRefused:true});
     const available = await other.get("/api/auth/admetos/workspaces");
     expect(available.items).toHaveLength(1);
     expect(available.items[0].role).toBe("Admin");
@@ -1633,6 +1649,15 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       "scalar.mcp.sales_records",
       "scalar.mcp.sales_evaluate_workbook",
       "scalar.mcp.sales_capture_workbook",
+      "scalar.mcp.sales_outbox",
+      "scalar.outreach.review",
+      ...(process.env.SCALAR_LAB_CHROMIUM ? [
+        "scalar.outreach.edit",
+        "scalar.outreach.approve_batch",
+        "scalar.outreach.decide",
+      ] : []),
+      "scalar.outreach.switch",
+      "scalar.outreach.autopilot",
       "scalar.mcp.sales_campaign_outcomes",
       "scalar.sales.campaign_outcomes",
       "scalar.sales.report_options",

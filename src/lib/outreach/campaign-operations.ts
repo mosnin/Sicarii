@@ -8,6 +8,7 @@
 // and only the human-session REST route passes that.
 
 import { z } from "zod";
+import {cancellation,reversible} from "./suppression-operations";
 import { prisma } from "@/lib/prisma";
 import type { CampaignStatus } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
@@ -129,8 +130,8 @@ export async function setCampaignStatus(userId: string, id: string, status: Camp
   const updated = await prisma.campaign.update({ where: { id }, data: { status } });
   if (status === "ARCHIVED") {
     await prisma.outboundEmail.updateMany({
-      where: { userId, campaignId: id, status: { in: ["PENDING_APPROVAL", "HELD", "APPROVED"] } },
-      data: { status: "CANCELLED" },
+      where: { userId, campaignId: id, ...reversible },
+      data: cancellation("Campaign archived."),
     });
     await prisma.campaignEnrollment.updateMany({
       where: { userId, campaignId: id, status: "ACTIVE" },
@@ -282,8 +283,8 @@ export async function unenrollContact(userId: string, campaignId: string, contac
     data: { status: "STOPPED", stopReason: "manual", nextDueAt: null },
   });
   const cancelled = await prisma.outboundEmail.updateMany({
-    where: { userId, enrollmentId: enrollment.id, status: { in: ["PENDING_APPROVAL", "HELD", "APPROVED"] } },
-    data: { status: "CANCELLED" },
+    where: { userId, enrollmentId: enrollment.id, ...reversible },
+    data: cancellation("Contact removed from this campaign."),
   });
   return { unenrolled: true, cancelledDrafts: cancelled.count };
 }

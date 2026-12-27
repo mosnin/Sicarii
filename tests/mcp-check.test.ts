@@ -144,6 +144,8 @@ async function seed() {
       count: async () => 0,
       groupBy: async () => [],
     },
+    outreachSettings:{findUnique:async()=>null,upsert:async({create}:{create:object})=>create},
+    outboundEmail:{findMany:async()=>[],findFirst:async()=>null,count:async()=>0,groupBy:async()=>[]},
     salesCrmField: {
       findMany: async ({where}:{where:{userId:string;recordKind:string}}) => where.userId===userId && where.recordKind==="contact" ?
         [{ id:crmField,recordKind:"contact",label:"Tier",valueType:"TEXT",key:"tier",revision:1,options:[],description:null,archivedAt:null }] : [],
@@ -212,6 +214,7 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
       target: { url: MCP_URL, fetch: handler, token },
       readTools: readToolsFromManifest(manifest),
       fixtures: {
+        sales_outbox:{view:"open",limit:3},
         sales_campaign_outcomes:{campaignId:"camp_none",from:"2026-01-01",through:"2026-01-31"},
         sales_workbook_plan:{projectId,workbook:{id:workbookId,revision:1},maxCallMicros:500,rows:[{id:contactId}]},
         sales_workbooks:{kind:"contact"},

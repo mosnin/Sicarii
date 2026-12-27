@@ -31,6 +31,12 @@ describe("detectFormTool", () => {
 });
 
 describe("parseFormLead", () => {
+  it("refuses conflicting addresses without falling back to an unrelated header", () => {
+    const one="lee@company.example", two="other@company.example";
+    for (const raw of [one+", "+two, one+"\nEmail: "+two,one+"\nYour email: "+two,"notice@typeform.com","invalid"])
+      expect(parseFormLead("Email: "+raw,"fallback@company.example").email).toBeNull();
+    expect(parseFormLead("Email: "+one+"\nEmail: "+one.toUpperCase()).email).toBe(one);
+  });
   it("parses Label: value lines (Webflow / Formspree style)", () => {
     const lead = parseFormLead(
       "You have a new form submission on your Webflow site.\n\nName: Dana Cohen\nEmail: Dana@Example.com\nCompany: Example Ltd\nPhone: +1 415 555 0100\nMessage: We need help with outbound for 3 reps.\n\nView in Webflow",

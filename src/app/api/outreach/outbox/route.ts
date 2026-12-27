@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
-import { humanRoute } from "@/lib/outreach/send-routes";
-import { listOutbox } from "@/lib/outreach/outbox-operations";
+import { mailRoute } from "@/lib/outreach/send-routes";
+import {listForReview} from "@/lib/outreach/review-queue";
+import {requireSameView} from "@/lib/admetos/scope";
 import { OpError } from "@/lib/op-error";
 import type { OutboundStatus } from "@/generated/prisma/client";
 
@@ -8,11 +9,12 @@ const STATUSES: OutboundStatus[] = ["PENDING_APPROVAL", "APPROVED", "HELD", "SEN
 
 // GET /api/outreach/outbox?status=PENDING_APPROVAL,HELD&limit=50
 export async function GET(req: NextRequest) {
-  return humanRoute("GET /api/outreach/outbox", "outbox-read", 120, async ({ userId }) => {
+  return mailRoute(req,"review","GET /api/outreach/outbox", "outbox-read", 120, async (ctx) => {
+    requireSameView(req,ctx.userId,ctx.actorId);
     const raw = req.nextUrl.searchParams.get("status");
     const status = raw ? (raw.split(",").map((s) => s.trim().toUpperCase()) as OutboundStatus[]) : undefined;
     if (status?.some((s) => !STATUSES.includes(s))) throw new OpError(`status must be one of ${STATUSES.join(", ")}`, 400);
     const limit = Number(req.nextUrl.searchParams.get("limit") ?? "") || undefined;
-    return { emails: await listOutbox(userId, { status, limit }) };
+    return { emails: await listForReview(ctx, { status, limit }) };
   });
 }

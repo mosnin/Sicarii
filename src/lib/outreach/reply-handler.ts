@@ -69,19 +69,28 @@ export async function stopCompanyOnReply(
   if (scope.domain) or.push({ email: { endsWith: `@${scope.domain}`, mode: "insensitive" } });
   if (or.length === 0) return { contactIds: [], stopped: 0, cancelled: 0 };
 
-  const people = await prisma.contact.findMany({ where: { userId, OR: or }, select: { id: true }, take: 2000 });
-  let ids = people.map((p) => p.id);
-  if (!input.contact && ids.length > 0) {
-    const emailed = await prisma.outboundEmail.count({ where: { userId, contactId: { in: ids }, status: "SENT" } });
-    if (emailed === 0) ids = [];
+  if(!input.contact){
+    const emailed=await prisma.outboundEmail.count({where:{userId,status:"SENT",contact:{is:{userId,OR:or}}}});
+    if(!emailed)return {contactIds:[],stopped:0,cancelled:0};
   }
-  if (ids.length === 0) return { contactIds: [], stopped: 0, cancelled: 0 };
-
-  const self = input.contact ? [input.contact.id] : [];
-  const others = ids.filter((id) => id !== input.contact?.id);
-  const stopped = (await stopEnrollments(userId, self, "reply")) + (await stopEnrollments(userId, others, "reply_from_company"));
-  const cancelled = await cancelQueuedOutbound(userId, ids, { kinds: SEQUENCE_KINDS, reason: "Cancelled: someone at this company replied" });
-  return { contactIds: ids, stopped, cancelled };
+  // Read a bounded page of stable ids at a time so the stop also covers
+  // corporate accounts larger than a single SQL parameter list.
+  const contactIds:string[]=[];
+  let stopped=0,cancelled=0;
+  const take=1000;
+  for(;;){
+    const after=contactIds.at(-1);
+    const people=await prisma.contact.findMany({where:{userId,OR:or,...(after?{id:{gt:after}}:{})},select:{id:true},orderBy:{id:"asc"},take});
+    const ids=people.map(p=>p.id);
+    if(!ids.length)break;
+    contactIds.push(...ids);
+    const self=input.contact?.id;
+    if(self&&ids.includes(self))stopped+=await stopEnrollments(userId,[self],"reply");
+    stopped+=await stopEnrollments(userId,ids.filter(id=>id!==self),"reply_from_company");
+    cancelled+=await cancelQueuedOutbound(userId,ids,{kinds:SEQUENCE_KINDS,reason:"Cancelled because someone at this company replied."});
+    if(ids.length<take)break;
+  }
+  return {contactIds,stopped,cancelled};
 }
 
 /* ------------------------------ Thread text ------------------------------ */
@@ -186,7 +195,8 @@ export async function draftReplyForMessage(
       where:{ id:existing.id,userId,updatedAt:existing.updatedAt,claimedAt:null,
         status:{in:["PENDING_APPROVAL","APPROVED","HELD"]} },
       data:{ body, ...(opts.subject ? { subject: opts.subject.slice(0, 300) } : {}),
-        status:"PENDING_APPROVAL",approvedAt:null,approvedBy:null },
+        status:"PENDING_APPROVAL",approvedAt:null,approvedBy:null,approvalStamp:null,
+        reviewRevision:{increment:1},holdReasons:[],error:null },
     });
     if(patched.count!==1)throw new OpError("Reply changed. Review the current thread.",409);
     return { id: existing.id, alreadyExisted: true };

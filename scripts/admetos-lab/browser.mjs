@@ -27,6 +27,7 @@ let stage = "opening";
 let page;
 const failures = [];
 const crmReadTimes = [];
+const salesTraffic = new Map();
 let crmPeak = 0;
 let crmReadTotal = 0;
 async function capture(name) {
@@ -59,6 +60,17 @@ try {
   page.on("pageerror", (e) => failures.push(e.name));
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
+    if (path === "/api/sales" && request.method() === "GET") {
+      const view = new URL(request.url()).searchParams.get("view");
+      const name = /^[a-z_]+$/.test(view ?? "") ? view : "work";
+      const item = salesTraffic.get(name) ?? { recent: [], peak: 0, total: 0 };
+      const now = Date.now();
+      while (item.recent[0] <= now - 60000) item.recent.shift();
+      item.recent.push(now);
+      item.peak = Math.max(item.recent.length, item.peak);
+      item.total++;
+      salesTraffic.set(name,item);
+    }
     if (!path.startsWith("/api/crm/") || !(
       request.method() === "GET" || /\/(query\/v2|workbooks\/(list|versions|runs|plan|preview))$/.test(path)
     )) return;
@@ -1069,5 +1081,6 @@ try {
   );
   process.exitCode = 1;
 } finally {
+  console.log("LAB sales-refresh",JSON.stringify([...salesTraffic].map(([view,{peak,total}])=>[view,peak,total])));
   await browser.close();
 }

@@ -1,3 +1,4 @@
+import {observed} from "@/lib/admetos/observability";
 import {announceMail} from "@/lib/sales/live";
 import {canStartOutreach,waitingForReplies} from "./inbox-readiness";
 import { checkOutreach } from "@/lib/outreach-permissions";
@@ -7,21 +8,21 @@ import { OpError } from "@/lib/op-error";
 // respects office hours, caps and warmup, picks the inbox, adds the footer and
 // List-Unsubscribe, sends, and mirrors the result into the CRM.
 //
-// Exactly once: a row moves APPROVED -> SENDING only through a conditional
+// A row moves APPROVED -> SENDING only through a conditional
 // update that must hit exactly one row. A send whose outcome is unknown
 // (timeout after the request left) becomes MAYBE_SENT and is never retried.
 
 import { prisma } from "@/lib/prisma";
-import type { Contact, Mailbox, OutboundEmail, OutreachSettings } from "@/generated/prisma/client";
+import type { Prisma,Contact, Mailbox, OutboundEmail, OutreachSettings } from "@/generated/prisma/client";
 import { getOutreachSettings, updateOutreachSettings } from "@/lib/outreach/settings";
 import { runGate } from "@/lib/outreach/gate";
 import { isInsideWindow, isWindowExempt, nextOpening, resolveZone } from "@/lib/outreach/send-window";
-import {startOfLocalDay} from "./send-window";
-import { capacityFilter,countsTowardCap, globalRoomToday, inboxRoomToday, pickInbox } from "@/lib/outreach/warmup";
+import {mirrorSent,reconcileSent} from "./send-history";
+import { countsTowardCap, globalRoomToday, inboxRoomToday, pickInbox } from "@/lib/outreach/warmup";
 import { needsFooter, buildFooter, unsubscribeHeaders } from "@/lib/outreach/footer";
 import { providerFor, MaybeSentError, MailAuthError } from "@/lib/outreach/providers";
 import { recordAuthFailure, sentTodayByMailbox } from "@/lib/outreach/mailbox-operations";
-import { emitEvent } from "@/lib/outreach/events";
+import {attemptReservation} from "./reservation";
 import {requestedReply, restricted} from "./providers/agentmail-policy";
 
 const STUCK_AFTER_MS = 15 * 60_000;
@@ -48,21 +49,16 @@ const CONTACT_SELECT = {
 /** APPROVED + unclaimed -> SENDING. True only for the one worker that won. */
 export async function claimRow(userId: string, id: string, now = new Date()): Promise<boolean> {
   const res = await prisma.outboundEmail.updateMany({
-    where: { id, userId, status: "APPROVED", claimedAt: null },
+    where: { id, userId, status: "APPROVED", claimedAt: null, sentAt:null },
     data: { status: "SENDING", claimedAt: now },
   });
   return res.count === 1;
 }
 
-/** Give the row back untouched (still APPROVED), optionally deferring it. */
-export async function releaseRow(id: string, data: { notBefore?: Date | null; error?: string | null } = {}): Promise<void> {
-  await prisma.outboundEmail.update({ where: { id }, data: { status: "APPROVED", claimedAt: null, sentAt:null, ...data } });
-}
-
 /** A worker that died mid-send leaves SENDING behind: that outcome is unknown. */
-export async function recoverStuckSends(now = new Date()): Promise<number> {
+export async function recoverStuckSends(now = new Date(),userId?:string): Promise<number> {
   const res = await prisma.outboundEmail.updateMany({
-    where: { status: "SENDING", claimedAt: { lt: new Date(now.getTime() - STUCK_AFTER_MS) } },
+    where: { ...(userId?{userId}:{}), status: "SENDING", claimedAt: { lt: new Date(now.getTime() - STUCK_AFTER_MS) } },
     data: { status: "MAYBE_SENT", sentAt: now, error: "The send stalled and its outcome is unknown. Check the Sent folder, then mark it sent or cancel." },
   });
   return res.count;
@@ -92,86 +88,7 @@ export async function checkBounceRate(userId: string, settings: OutreachSettings
   return true;
 }
 
-/* ----------------------------- mirror a sent email ----------------------------- */
-
-export interface SentInfo {
-  sentAt: Date;
-  fromAddr: string;
-  text: string;
-  providerMessageId?: string | null;
-  threadId?: string | null;
-  mailboxId?: string | null;
-}
-
-/** Everything a sent email changes in the CRM: the email on the contact, an
- *  outreach activity, lastContactedAt (+ CONTACTED from NEW/ENRICHED), the
- *  sequence's next due date, and the email.sent webhook. Used by the engine
- *  and by "mark as sent" for a send made outside Scalar. */
-export async function recordSent(
-  userId: string,
-  row: Pick<OutboundEmail, "id" | "contactId" | "campaignId" | "enrollmentId" | "kind" | "step" | "toAddr" | "subject" | "approvedBy">,
-  contactStatus: string,
-  info: SentInfo,
-): Promise<void> {
-  const advance = contactStatus === "NEW" || contactStatus === "ENRICHED";
-  await prisma.$transaction([
-    prisma.contactEmail.create({
-      data: { contactId: row.contactId, direction: "OUTBOUND", fromAddr: info.fromAddr, toAddr: row.toAddr, subject: row.subject, body: info.text, sentAt: info.sentAt },
-    }),
-    prisma.activity.create({
-      data: {
-        userId,
-        contactId: row.contactId,
-        kind: "outreach",
-        channel: "email",
-        body: `Email sent: "${row.subject}"`,
-        actorId: row.approvedBy ?? null,
-        actorLabel: row.approvedBy === "autopilot" ? "autopilot" : row.approvedBy ? "approved in Outbox" : null,
-      },
-    }),
-    prisma.contact.update({
-      where: { id: row.contactId },
-      data: { lastContactedAt: info.sentAt, ...(advance ? { status: "CONTACTED" as const } : {}) },
-    }),
-  ]);
-
-  if (row.enrollmentId) await advanceEnrollment(userId, row.enrollmentId, row.step, info.sentAt);
-
-  await emitEvent(userId, "email.sent", {
-    outboundEmailId: row.id,
-    contactId: row.contactId,
-    campaignId: row.campaignId,
-    kind: row.kind,
-    step: row.step,
-    to: row.toAddr,
-    subject: row.subject,
-    sentAt: info.sentAt.toISOString(),
-    from: info.fromAddr,
-  });
-}
-
-/** The sequence hook: after step N goes out, step N+1 is due followUpDays[N] days later. */
-export function nextDueAfter(sentAt: Date, step: number, followUpDays: number[]): Date {
-  const days = followUpDays[step] ?? followUpDays[followUpDays.length - 1] ?? 3;
-  return new Date(sentAt.getTime() + Math.max(0, days) * 86_400_000);
-}
-
-async function advanceEnrollment(userId: string, enrollmentId: string, step: number, sentAt: Date): Promise<void> {
-  const e = await prisma.campaignEnrollment.findUnique({
-    where: { id: enrollmentId },
-    include: { campaign: { select: { sequenceLength: true, followUpDays: true } } },
-  });
-  if (!e || e.userId !== userId || e.status !== "ACTIVE" || e.nextStep > step + 1) return;
-  const settings = await getOutreachSettings(userId);
-  const nextStep = step + 1;
-  const done = nextStep >= e.campaign.sequenceLength || !settings.followUps;
-  await prisma.campaignEnrollment.update({
-    where: { id: enrollmentId },
-    data: done
-      ? { nextStep, nextDueAt: null, status: "COMPLETED" }
-      : { nextStep, nextDueAt: nextDueAfter(sentAt, step, e.campaign.followUpDays.length ? e.campaign.followUpDays : settings.followUpDays) },
-  });
-}
+export {nextDueAfter} from "./send-history";
 
 /* --------------------------------- inbox choice --------------------------------- */
 
@@ -250,34 +167,29 @@ async function chooseInbox(userId: string, row: OutboundEmail, settings: Outreac
   return { mailbox: boxes.find((b) => b.id === pick.id)!, thread };
 }
 
-// Different messages can win independent claims simultaneously. Reserve a slot
-// under the workspace lock, then drop the lock before calling the provider.
-export async function reserveSend(userId:string,row:Pick<RowForSend,"id"|"kind">,mailboxId:string,now:Date){
-  return prisma.$transaction(async tx=>{
-    const lock=await tx.$queryRaw<{id:string}[]>`SELECT id FROM outreach_settings WHERE "userId"=${userId} FOR UPDATE`;
-    if(!lock.length) return false;
-    const settings=await tx.outreachSettings.findUnique({where:{userId}});
-    const box=await tx.mailbox.findFirst({where:{id:mailboxId,userId,status:"ACTIVE"}});
-    if(!settings || settings.sendingPaused || !box || box.syncPendingSince || box.readFailures) return false;
-    if(countsTowardCap(row.kind) && (!canStartOutreach(box,now) || await waitingForReplies(tx,userId)))return false;
-    if(box.provider==="AGENTMAIL"){
-      const send=await tx.outboundEmail.findFirst({where:{id:row.id,userId,kind:row.kind,claimedAt:now,status:"SENDING"}});
-      if (!send || !(await requestedReply(tx,box,send))) return false;
-    }
-    if(box.provider==="AGENTMAIL" || countsTowardCap(row.kind)){
-      const rows=await tx.outboundEmail.groupBy({by:["mailboxId"],where:{userId,...capacityFilter(),status:{in:["SENDING","SENT","MAYBE_SENT"]},sentAt:{gte:startOfLocalDay(now,settings.defaultTimezone)},id:{not:row.id}},_count:{_all:true}});
-      const total=rows.reduce((n,t)=>n+t._count._all,0);
-      const used=rows.find(r=>r.mailboxId===box.id)?._count._all??0;
-      if(total>=settings.maxDailySends || inboxRoomToday(box,used,now)<=0) return false;
-    }
-    const res=await tx.outboundEmail.updateMany({where:{userId,id:row.id,status:"SENDING",claimedAt:now},data:{mailboxId,sentAt:now}});
-    return res.count===1;
-  });
-}
+export {reserveSend} from "./reservation";
 
 /* ---------------------------------- one row ---------------------------------- */
 
 export type RowOutcome = "sent" | "maybe_sent" | "failed" | "held" | "waiting" | "skipped";
+
+function holdMessage(code:string){
+  const reasons:Record<string,string>={
+    approval:"The approval or sending policy changed. Review this message again.",
+    workspace:"The Admetos connection has changed. Check workspace access.",
+    sender:"The selected sender changed. Review the inbox.",
+    mailbox_scope:"This inbox cannot send for the current campaign.",
+    response:"No eligible unanswered request matches this message.",
+    sequence:"The enrollment stopped or moved to another step.",
+    follow_ups:"Check the follow-up policy and enrollment.",
+    suppressed:"The recipient or domain is suppressed.",
+    campaign:"The campaign is unavailable or archived.",
+    contact:"The recipient is no longer available in this workspace.",
+    compliance:"Current eligibility could not be confirmed.",
+    footer:"Configure a postal address and opt-out line.",
+  };
+  return reasons[code]??"Sending conditions changed. Review the draft and recipient.";
+}
 
 /** Process one APPROVED row end to end. Safe to call concurrently: the claim decides. */
 export async function sendOne(userId: string, rowId: string, settings: OutreachSettings, now = new Date()): Promise<{ outcome: RowOutcome; detail?: string }> {
@@ -286,6 +198,17 @@ export async function sendOne(userId: string, rowId: string, settings: OutreachS
   const row = (await prisma.outboundEmail.findUnique({ where: { id: rowId }, include: { contact: { select: CONTACT_SELECT } } })) as RowForSend | null;
   if (!row || row.userId !== userId) return { outcome: "skipped", detail: "missing" };
 
+  let reserved=false;
+  async function set(data:Prisma.OutboundEmailUncheckedUpdateManyInput){
+    const updated=await prisma.outboundEmail.updateMany({
+      where:{id:rowId,userId,status:"SENDING",claimedAt:now,reviewRevision:row!.reviewRevision,sentAt:reserved?now:null},
+      data,
+    });
+    if(updated.count&&data.status!=="APPROVED")await announceMail(userId);
+    return updated.count===1;
+  }
+  const release=(data:{error?:string|null;notBefore?:Date|null})=>set({status:"APPROVED",claimedAt:null,sentAt:null,
+    ...(reserved?{mailboxId:row.mailboxId,deliveryFrom:null,deliveryFooter:null}:{}),...data});
   let attempted = false;
   let accepted = false;
   let recorded = false;
@@ -294,7 +217,7 @@ export async function sendOne(userId: string, rowId: string, settings: OutreachS
     if (row.enrollmentId && row.step > 0) {
       const prev = await prisma.outboundEmail.findFirst({ where: { userId, enrollmentId: row.enrollmentId, step: row.step - 1, status: "SENT" }, select: { id: true } });
       if (!prev) {
-        await releaseRow(row.id, { error: "Waiting for the previous step to be sent." });
+        await release({ error: "Waiting for the previous step to be sent." });
         return { outcome: "waiting", detail: "previous step not sent" };
       }
     }
@@ -304,7 +227,7 @@ export async function sendOne(userId: string, rowId: string, settings: OutreachS
       issues.push({code:"sender_details",message:"Configure a postal address and plain opt-out before sending."});
     }
     if (issues.length) {
-      await prisma.outboundEmail.update({ where: { id: row.id }, data: { status: "HELD", claimedAt: null, holdReasons: issues as unknown as object } });
+      await set({status:"HELD",claimedAt:null,holdReasons:issues as unknown as object});
       return { outcome: "held", detail: issues.map((i) => i.code).join(",") };
     }
 
@@ -318,88 +241,80 @@ export async function sendOne(userId: string, rowId: string, settings: OutreachS
       });
       if (!isInsideWindow(now, zone, settings)) {
         const opens = nextOpening(now, zone, settings);
-        await releaseRow(row.id, { notBefore: opens ?? row.notBefore, error: opens ? null : "The send window never opens. Check office hours in settings." });
+        await release({ notBefore: opens ?? row.notBefore, error: opens ? null : "The send window never opens. Check office hours in settings." });
         return { outcome: "waiting", detail: `outside office hours in ${zone}` };
       }
     }
 
     const choice = await chooseInbox(userId, row, settings, now);
     if("policy" in choice){
-      await prisma.outboundEmail.updateMany({
-        where:{id:row.id,userId,status:"SENDING",claimedAt:now},
-        data:{status:"HELD",claimedAt:null,holdReasons:[{code:"provider_policy",message:choice.policy}]},
-      });
+      await set({status:"HELD",claimedAt:null,holdReasons:[{code:"provider_policy",message:choice.policy}]});
       return {outcome:"held",detail:choice.policy};
     }
     if ("wait" in choice) {
-      await releaseRow(row.id, { error: choice.wait });
+      await release({ error: choice.wait });
       return { outcome: "waiting", detail: choice.wait };
     }
-    const { mailbox, thread } = choice;
-
-    try {
+    const {thread}=choice;
+    try{
       await checkOutreach(row.contactId);
-    } catch (error) {
-      if (!(error instanceof OpError)) throw error;
-      await prisma.outboundEmail.update({ where: { id: row.id }, data: { status: "HELD", claimedAt: null, error: error.message } });
-      return { outcome: "held", detail: error.message };
+    }catch(e){
+      if(!(e instanceof OpError))throw e;
+      await set({status:"HELD",claimedAt:null,error:e.message});
+      return {outcome:"held",detail:e.message};
     }
-    if(!await reserveSend(userId,row,mailbox.id,now)){
-      await prisma.outboundEmail.updateMany({where:{id:row.id,userId,status:"SENDING",claimedAt:now},data:{status:"APPROVED",claimedAt:null,sentAt:null}});
-      return {outcome:"waiting",detail:"Inbox readiness, sending limits or permissions changed."};
+    const reservation=await attemptReservation(userId,row,choice.mailbox.id,now);
+    if(reservation.state==="hold"){
+      const message=holdMessage(reservation.code);
+      await set({status:"HELD",claimedAt:null,holdReasons:[{code:reservation.code,message}],error:message});
+      return {outcome:"held",detail:message};
     }
-    const text = row.body + buildFooter(row.kind, settings);
-    try {
-      attempted = true;
-      const res = await providerFor(mailbox).send(mailbox, {
-        outboundId: row.id,
-        from: { email: mailbox.email, name: mailbox.displayName },
-        to: row.toAddr,
-        subject: row.subject,
-        text,
-        signatureHtml: settings.signatureHtml,
-        inReplyTo: thread.inReplyTo,
-        threadId: thread.threadId,
-        headers: unsubscribeHeaders(row.kind, userId, row.toAddr, mailbox.email),
+    if(reservation.state==="wait"){
+      await release({error:"Waiting for updated conditions: "+reservation.code});
+      return {outcome:"waiting",detail:reservation.code};
+    }
+    reserved=true;
+    const {mailbox,settings:current}=reservation;
+    const text=row.body+buildFooter(row.kind,current);
+    const provider=providerFor(mailbox);
+    const headers=unsubscribeHeaders(row.kind,userId,row.toAddr,mailbox.email);
+    try{
+      attempted=true;
+      const res=await provider.send(mailbox,{
+        outboundId:row.id,from:{email:mailbox.email,name:mailbox.displayName},
+        to:row.toAddr,subject:row.subject,text,signatureHtml:current.signatureHtml,
+        inReplyTo:thread.inReplyTo,threadId:thread.threadId,headers,
       });
-      accepted = true;
-      const sentAt = new Date();
-      await prisma.outboundEmail.update({
-        where: { id: row.id },
-        data: { status: "SENT", sentAt, providerMessageId: res.providerMessageId, threadId: res.threadId ?? thread.threadId, mailboxId: mailbox.id, inReplyTo: thread.inReplyTo, error: null },
-      });
-      recorded = true;
-      await announceMail(userId);
-      await recordSent(userId, row, row.contact.status, { sentAt, fromAddr: mailbox.email, text, providerMessageId: res.providerMessageId, threadId: res.threadId, mailboxId: mailbox.id });
-      return { outcome: "sent" };
-    } catch (e) {
-      if (recorded) {
-        console.error("Scalar sent message needs CRM reconciliation", row.id);
-        return { outcome: "sent", detail: "CRM reconciliation needed" };
+      accepted=true;
+      const written=await set({status:"SENT",sentAt:new Date(),mirrorPending:true,providerMessageId:res.providerMessageId,
+        threadId:res.threadId??thread.threadId,inReplyTo:thread.inReplyTo,error:null});
+      if(!written)throw new MaybeSentError("The send already went to review.");
+      recorded=true;
+      if(!await mirrorSent(userId,row.id))throw new Error("Delivery needs reconciliation.");
+      return {outcome:"sent"};
+    }catch(error){
+      if(recorded){
+        console.error("[outreach] Sent email needs CRM reconciliation");
+        return {outcome:"sent",detail:"CRM reconciliation needed"};
       }
-      if (accepted) e = new MaybeSentError("Provider accepted the message. Reconcile the receipt before any retry.");
-      if (e instanceof MaybeSentError) {
-        await prisma.outboundEmail.update({ where: { id: row.id }, data: { status: "MAYBE_SENT", sentAt: new Date(), mailboxId: mailbox.id, error: e.message } });
-        await announceMail(userId);
-        return { outcome: "maybe_sent", detail: e.message };
+      if(accepted||error instanceof MaybeSentError){
+        const message=accepted?"Provider accepted the message. Reconcile the receipt before any retry.":(error as MaybeSentError).message;
+        await set({status:"MAYBE_SENT",sentAt:new Date(),error:message});
+        return {outcome:"maybe_sent",detail:message};
       }
-      if (e instanceof OpError && mailbox.provider==="AGENTMAIL") {
-        await prisma.outboundEmail.updateMany({
-          where:{id:row.id,userId,status:"SENDING",claimedAt:now},
-          data:{status:"HELD",claimedAt:null,sentAt:null,holdReasons:[{code:"provider_policy",message:e.message}]},
-        });
-        return {outcome:"held",detail:e.message};
+      if(error instanceof OpError&&mailbox.provider==="AGENTMAIL"){
+        await set({status:"HELD",claimedAt:null,sentAt:null,holdReasons:[{code:"provider_policy",message:error.message}]});
+        return {outcome:"held",detail:error.message};
       }
-      if (e instanceof MailAuthError) await recordAuthFailure(mailbox.id, e.message);
-      const message = (e as Error).message?.slice(0, 1000) ?? "Send failed";
-      await prisma.outboundEmail.update({ where: { id: row.id }, data: { status: "FAILED", sentAt:null, mailboxId: mailbox.id, error: message } });
-      return { outcome: "failed", detail: message };
+      if(error instanceof MailAuthError)await recordAuthFailure(mailbox.id,error.message);
+      const message=(error as Error)?.message?.slice(0,1000)??"Send failed";
+      await set({status:"FAILED",sentAt:null,error:message});
+      return {outcome:"failed",detail:message};
     }
-  } catch (e) {
-    if (attempted) return { outcome: "maybe_sent", detail: "Recovery required" };
-    // Anything before the provider call: nothing left, so hand the row back.
-    await releaseRow(row.id, { error: `Not sent yet: ${(e as Error).message}`.slice(0, 1000) }).catch(() => null);
-    return { outcome: "waiting", detail: (e as Error).message };
+  }catch{
+    if(attempted)return {outcome:"maybe_sent",detail:"Recovery required"};
+    await release({error:"Checks could not finish. No provider request was made."}).catch(()=>null);
+    return {outcome:"waiting",detail:"Review deferred"};
   }
 }
 
@@ -409,6 +324,7 @@ export interface DrainSummary {
   tenants: number;
   pausedTenants: number;
   recovered: number;
+  history:{checked:number;written:number};
   outcomes: Record<RowOutcome, number>;
 }
 
@@ -416,8 +332,9 @@ export interface DrainSummary {
 export async function sendDue(opts: { now?: Date; tenantLimit?: number; perTenant?: number; userId?: string } = {}): Promise<DrainSummary> {
   const now = opts.now ?? new Date();
   const outcomes: Record<RowOutcome, number> = { sent: 0, maybe_sent: 0, failed: 0, held: 0, waiting: 0, skipped: 0 };
-  const recovered = await recoverStuckSends(now);
-  const due = { status: "APPROVED" as const, claimedAt: null, OR: [{ notBefore: null }, { notBefore: { lte: now } }] };
+  const history=await observed("scalar.outreach.history",()=>reconcileSent(opts.userId));
+  const recovered = await recoverStuckSends(now,opts.userId);
+  const due = { status: "APPROVED" as const, claimedAt: null, sentAt:null, OR: [{ notBefore: null }, { notBefore: { lte: now } }] };
 
   const tenants = await prisma.outboundEmail.findMany({
     where: { ...due, ...(opts.userId ? { userId: opts.userId } : {}) },
@@ -444,5 +361,5 @@ export async function sendDue(opts: { now?: Date; tenantLimit?: number; perTenan
       outcomes[res.outcome]++;
     }
   }
-  return { tenants: tenants.length, pausedTenants, recovered, outcomes };
+  return { tenants: tenants.length, pausedTenants, recovered, history,outcomes };
 }

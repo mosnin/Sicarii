@@ -221,6 +221,7 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
     }
   });
   it("shares the last sending slot across concurrent claims and holds ambiguous sends", async () => {
+    const {stamp}=await import("@/lib/outreach/review-proof");
     const { claimRow, reserveSend } = await import("@/lib/outreach/sender");
     const key = crypto.randomUUID();
     const { id: userId } = await prisma.user.create({
@@ -228,7 +229,11 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
     });
     try {
       const now = new Date();
-      await prisma.outreachSettings.create({ data: { userId, maxDailySends: 1 } });
+      const issuer="https://accounts.example.test";
+      vi.stubEnv("ADMETOS_ISSUER",issuer);
+      await prisma.admetosWorkspace.create({data:{issuer,workspaceId:userId,orgId:"org_"+key}});
+      await prisma.teamMember.create({data:{workspaceId:userId,userId,role:"admin"}});
+      const settings=await prisma.outreachSettings.create({ data: { userId, maxDailySends: 1,postalAddress:"1 Test Street",sendWindowStart:0,sendWindowEnd:24,sendWindowDays:[0,1,2,3,4,5,6] } });
       const box = await prisma.mailbox.create({
         data: {
           userId,
@@ -238,21 +243,23 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
           dailyCap: 2,
         },
       });
-      const { id: contactId } = await prisma.contact.create({ data: { userId } });
+      const toAddr="recipient@example.invalid";
+      const { id: contactId } = await prisma.contact.create({ data: { userId,email:toAddr,emailStatus:"verified",location:"New York, United States" } });
       const rows = await Promise.all(
-        Array.from({ length: 20 }, () =>
-          prisma.outboundEmail.create({
+        Array.from({ length: 20 }, async () =>{
+          const draft=await prisma.outboundEmail.create({
             data: {
               userId,
               contactId,
               kind: "COLD",
-              toAddr: "test@example.invalid",
+              toAddr,approvedAt:now,approvedBy:userId,reviewRevision:1,
               subject: key,
               body: "Test",
               status: "APPROVED",
             },
-          }),
-        ),
+          });
+          return prisma.outboundEmail.update({where:{id:draft.id},data:{approvalStamp:stamp(draft,settings,userId,now,1)}});
+        }),
       );
       const claims = await Promise.all(rows.map((row) => claimRow(userId, row.id, now)));
       expect(claims.every(Boolean)).toBe(true);
@@ -275,6 +282,7 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
       await prisma.outreachSettings.update({ where: { userId }, data: { sendingPaused: true } });
       expect(await reserveSend(userId, rest[0], box.id, now)).toBe(false);
     } finally {
+      vi.unstubAllEnvs();
       await prisma.user.delete({ where: { id: userId } });
     }
   }, 30000);

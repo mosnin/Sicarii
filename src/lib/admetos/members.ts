@@ -67,7 +67,7 @@
 
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
-import { lockMembership, withdrawWork, withdrawSchedules } from "../sales/authority";
+import { lockMembership, withdrawWork, withdrawAdmin } from "../sales/authority";
 import type { InboundEnvelope } from "./bus";
 import { admitMembershipChange, readMembershipVersion } from "./membership";
 import { mapOrgRole } from "./store";
@@ -257,7 +257,7 @@ export async function applyMemberEvent(
           return { status: "ignored" } as const;
         }
         const role = mapOrgRole(action.role);
-        if (current.role === "admin" && role !== "admin") await withdrawSchedules(tx,workspaceId,userId);
+        if (current.role === "admin" && role !== "admin") await withdrawAdmin(tx,workspaceId,userId);
         if (current.role !== role) await tx.teamMember.update({ where: membership, data: { role } });
         await record({ applied: true, workspaceId, userId, previousRole: current.role, role, changed: current.role !== role });
         return { status: "applied" } as const;

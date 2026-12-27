@@ -679,6 +679,10 @@
         "effect": "read"
       },
       {
+        "name": "sales_outbox",
+        "effect": "read"
+      },
+      {
         "name": "sales_campaign_outcomes",
         "effect": "read"
       },

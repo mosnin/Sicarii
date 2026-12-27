@@ -798,6 +798,12 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "sales_outbox": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "sales_pause_research_plan": {
       "destructiveHint": false,
       "idempotentHint": false,
@@ -1079,8 +1085,8 @@
     "transport": "streamable-http"
   },
   "instructions": {
-    "length": 2280,
-    "sha256": "473bb40bf6eb97664706c58f4d9386f5422280f7c6c3304afe6145abcfef4a4e"
+    "length": 2408,
+    "sha256": "bc7e078080bba74ebaaaa55c462977ec2ed05ebd5f9def99a6a444b78b4383fb"
   },
   "kind": "server-snapshot",
   "prompts": [],
@@ -1124,7 +1130,7 @@
       "name": "add_activity"
     },
     {
-      "description": "Add an inbound lead by hand: creates (or reuses, by email) the contact. With draft: true, Scalar drafts a first answer into the Outbox, waiting for human approval (uses credits).",
+      "description": "Enter one lead. Conflicting contacts stay unlinked. Optional draft uses credits for first outreach awaiting human approval. Manual entry never proves an inquiry or consent.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
@@ -5495,6 +5501,51 @@
         "type": "object"
       },
       "name": "sales_operations"
+    },
+    {
+      "description": "Page the Outbox by view, search or one focus ID. Compact status, revision and last decision. No message body, reviewer proof or permission to send. Use get_outbound_email only when copy is needed.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "cursor": {
+            "maxLength": 512,
+            "minLength": 8,
+            "pattern": "^[a-zA-Z0-9_-]+$",
+            "type": "string"
+          },
+          "focus": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_-]+$",
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "search": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "view": {
+            "enum": [
+              "closed",
+              "failed",
+              "held",
+              "history",
+              "open",
+              "scheduled",
+              "sent",
+              "today",
+              "waiting"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "sales_outbox"
     },
     {
       "description": "Pause a Treg plan by current id and revision. Prevents new reservations. Already committed requests still need reconciliation. An admin must approve a restart.",

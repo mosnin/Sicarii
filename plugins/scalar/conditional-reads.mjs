@@ -1,6 +1,7 @@
 // Host only. The caller owns the already authenticated MCP transport.
 // One reader per connection. Close before reconnect, account or team change.
 const supported = new Set([
+  "sales_outbox",
   "sales_campaign_outcomes",
   "sales_fields",
   "sales_workbooks",

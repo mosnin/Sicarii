@@ -1,3 +1,5 @@
+import * as outbox from "@/lib/outreach/review-queue";
+import {pageQuery} from "@/lib/outreach/review-query";
 import * as outcomes from "@/lib/sales/outcomes/report";
 import * as workbooks from "@/lib/sales/workbook/tools";
 import * as crmRecords from "@/lib/sales/records/tools";
@@ -136,6 +138,7 @@ How you work:
   on the winner as replies come in, no A/B test to set up. Use the text it
   returns, then pass its id as variantId on log_social_message so a later
   reply is attributed back to it. Check list_variant_stats to see reply rates.
+- Triage mail with sales_outbox. Leave approval and ambiguous delivery decisions to an operator. Never retry a possibly sent message.
 - Use sales_campaign_outcomes for direct first-send evidence. Report maturity and
   unknowns. Ask for a projection only on confirmed comparable, eligible traffic.
   It never approves a send. numbers_summary reports activity across cohorts.
@@ -285,6 +288,11 @@ async function turn(req: Request) {
       description: operationsDescription,
       inputSchema: operatingWindow,
       execute: (q) => exec(() => operations({userId,actor},q)),
+    }),
+    sales_outbox: tool({
+      description: outbox.description,
+      inputSchema: pageQuery,
+      execute: (q) => exec(() => outbox.compactOutbox({userId,actor},q)),
     }),
     sales_campaign_outcomes: tool({
       description: outcomes.description,

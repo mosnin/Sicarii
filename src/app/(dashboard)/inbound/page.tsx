@@ -68,19 +68,17 @@ export default async function InboundPage({ searchParams }: { searchParams: Prom
 async function Section({ tab, userId }: { tab: Tab; userId: string }) {
   if (tab === "leads") {
     const leads = await listLeads(userId, { limit: 200 });
-    const contactIds = [...new Set(leads.map((l) => l.contactId).filter((x): x is string => !!x))];
-    const drafts = contactIds.length
-      ? await prisma.outboundEmail.findMany({
-          where: { userId, kind: "LEAD_ANSWER", contactId: { in: contactIds } },
-          select: { id: true, contactId: true, createdAt: true },
-          orderBy: { createdAt: "desc" },
-          take: 500,
-        })
-      : [];
-    // The draft written for a lead is the newest LEAD_ANSWER to its contact made after the lead arrived.
-    const items: LeadItem[] = leads.map((l) => {
-      const d = l.contactId ? drafts.find((x) => x.contactId === l.contactId && x.createdAt.getTime() >= l.createdAt.getTime() - 60_000) : undefined;
-      return plain<LeadItem>({ ...l, fields: undefined, sourceMessageId: undefined, userId: undefined, draftId: d?.id ?? null });
+    // Never infer an answer from a contact and timestamp. One person
+    // can submit several different forms before the first answer lands.
+    const drafts=leads.length?await prisma.outboundEmail.findMany({
+      where:{userId,leadId:{in:leads.map(l=>l.id)},contact:{is:{userId}}},
+      select:{leadId:true,id:true,contactId:true},orderBy:[{createdAt:"desc"},{id:"desc"}],distinct:["leadId"],
+    }):[];
+    const linked=new Map(drafts.map(d=>[d.leadId,d]));
+    const items:LeadItem[]=leads.map(l=>{
+      const d=linked.get(l.id);
+      return plain<LeadItem>({...l,fields:undefined,sourceMessageId:undefined,draftRequestedAt:undefined,userId:undefined,
+        draftId:d && d.contactId===l.contactId?d.id:null});
     });
     return <InboundLeads initialLeads={items} />;
   }

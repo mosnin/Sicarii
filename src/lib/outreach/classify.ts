@@ -208,7 +208,7 @@ const answerSchema = z.object({
 });
 
 export interface WriteAnswerInput {
-  kind: "reply" | "lead";
+  kind: "reply" | "lead" | "manual";
   intent?: string | null;
   contact: { name: string | null; company: string | null; title?: string | null };
   /** Newest message from them (or the form message), already cleaned. */
@@ -232,7 +232,9 @@ export async function writeAnswer(userId: string, input: WriteAnswerInput): Prom
   if (!process.env.OPENAI_API_KEY) return null;
   const now = input.now ?? new Date();
   const task =
-    input.kind === "lead"
+    input.kind==="manual"
+      ? "Write a first outreach email in at most 60 words. The seller entered the recipient manually. No prior contact is established. Never suggest that the recipient reached out, showed interest, submitted a form, consented, met us or asked a question. Do not thank them for anything. Include one honest reason for writing and one simple question."
+      : input.kind === "lead"
       ? "Write a first answer to someone who filled in a contact form. Thank them briefly, answer what they asked if the context allows, and move to the next step."
       : `Write the answer to their newest reply. Their intent looks like: ${input.intent ?? "unknown"}. For wrong_person, thank them and ask who the right person is. For an objection, acknowledge it honestly and answer it in one or two sentences. For a question, answer it only from the context given; if the answer is not in the context, say you will check rather than invent.`;
   try {
@@ -256,8 +258,8 @@ ${input.productContext ? `What the founder sells:\n${input.productContext.slice(
 Recipient: ${input.contact.name ?? "unknown name"}${input.contact.title ? `, ${input.contact.title}` : ""}${input.contact.company ? ` at ${input.contact.company}` : ""}
 
 ${input.thread ? `Earlier conversation, oldest first:\n${wrapUntrusted("thread", input.thread)}\n` : ""}
-Their newest message:
-${wrapUntrusted(input.kind === "lead" ? "form submission" : "reply", input.latest.slice(0, 8000))}`,
+${input.kind==="manual"?"Seller notes, no statement from the recipient":"Their newest message"}
+${wrapUntrusted(input.kind === "manual"?"seller notes":input.kind === "lead" ? "form submission" : "reply", input.latest.slice(0, 8000))}`,
     });
     await pay({ref:`draft:${input.kind}`});
     return { body: capWords(noDashes(object.body)), reasoning: noDashes(object.reasoning).slice(0, 300) };

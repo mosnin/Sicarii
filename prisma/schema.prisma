@@ -1611,6 +1611,8 @@ model OutreachSettings {
   // Autopilot: emails go out without a human click (still gated + reviewed).
   autopilot           Boolean   @default(false)
   autopilotSince      DateTime?
+  autopilotBy         String?
+  autopilotIncludeWaiting Boolean @default(false)
   // Global ceiling across all inboxes per day.
   maxDailySends       Int       @default(50)
   // Office hours in the RECIPIENT's time zone. Days: 0=Sun..6=Sat.
@@ -1786,7 +1788,22 @@ model OutboundEmail {
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
 
+  // The reviewer sees a particular revision. A new decision invalidates it.
+  reviewRevision Int          @default(0)
+  approvalStamp  String?
+  leadId         String?
+  lead           InboundLead? @relation(fields: [leadId],references:[id],onDelete:SetNull)
+  deliveryFrom   String?
+  deliveryFooter String? @db.Text
+  mirrorPending  Boolean @default(false)
+  mirroredAt     DateTime?
+  decisions      SalesMailDecision[]
+
   @@index([userId, status, createdAt])
+  @@index([userId, status, createdAt, id], map: "outbound_review_queue")
+  @@index([userId, status, sentAt, id], map: "outbound_sent_queue")
+  @@index([leadId])
+  @@index([mirrorPending, updatedAt, id], map: "outbound_history_queue")
   @@index([status, notBefore])
   @@index([contactId])
   @@index([mailboxId, sentAt])
@@ -1794,6 +1811,23 @@ model OutboundEmail {
   @@index([campaignId, contactId, sentAt])
   @@index([providerMessageId], type: Hash)
   @@map("outbound_emails")
+}
+
+// A decision records the actor and reason codes, never a second message body.
+// The workspace is inherited from the immutable parent and checked at read.
+model SalesMailDecision {
+  id           String         @id @default(uuid())
+  emailId      String
+  email        OutboundEmail  @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  revision     Int
+  actor        String
+  action       String
+  status       OutboundStatus
+  reasonCodes  String[]       @default([])
+  createdAt    DateTime       @default(now())
+
+  @@unique([emailId, revision])
+  @@map("scalar_mail_decisions")
 }
 
 enum MailDirection {
@@ -1937,11 +1971,16 @@ model InboundLead {
   message         String?  @db.Text
   fields          Json?
   sourceMessageId String?
+  // Reserve the first paid drafting attempt before calling the writer.
+  draftRequestedAt DateTime?
   // new | answered | dismissed
   status          String   @default("new")
   createdAt       DateTime @default(now())
 
   @@index([userId, createdAt])
+  answers OutboundEmail[]
+  @@index([userId, draftRequestedAt])
+  @@index([userId, sourceMessageId])
   @@map("inbound_leads")
 }
 

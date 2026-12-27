@@ -1,0 +1,115 @@
+.desk {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  font-size: 13px;
+  color: var(--foreground);
+  min-width: 0;
+}
+.tools,
+.bottom,
+.nav,
+.update,
+.views,
+.search {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+.tools,
+.bottom {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.views {
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-right: auto;
+}
+.views button {
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  padding-inline: 8px;
+  color: var(--fg-secondary);
+  font-weight: 500;
+  font-size: 13px;
+}
+.views button[aria-pressed="true"] {
+  border-bottom-color: var(--foreground);
+  color: var(--foreground);
+}
+.search input {
+  height: 30px;
+  padding-inline: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+  width: 100%;
+  font-size: 13px;
+}
+.update {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.bottom {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.status {
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+.desk :is(p, dd, li, pre) {
+  overflow-wrap: anywhere;
+}
+.tools:has(.views) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(174px, 245px) auto;
+}
+@container (min-width: 860px) and (max-width: 988px) {
+  .tools:has(.views) {
+    grid-template-columns: minmax(0, 1fr) 206px auto;
+  }
+  .views button {
+    padding-inline: 4px;
+  }
+}
+@container (max-width: 859px) {
+  .tools:has(.views) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .views {
+    grid-column: 1 / -1;
+    margin-inline: 0;
+    justify-content: space-between;
+  }
+}
+@container (max-width: 704px) {
+  .views {
+    flex: 1 0 100%;
+    row-gap: 4px;
+  }
+  .views button {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+  .nav {
+    margin-left: auto;
+  }
+}
+@container (max-width: 636px) {
+  .views {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .views button {
+    padding-inline: 2px;
+  }
+}

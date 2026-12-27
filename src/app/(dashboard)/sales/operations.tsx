@@ -24,8 +24,22 @@ function Review({ report: r }: Props) {
     [
       m.maybeSent,
       m.maybeSent === 1 ? "Unconfirmed send" : "Unconfirmed sends",
-      "Check provider history before retrying.",
-      "/outbox",
+      "Verify the outcome with the provider. Do not retry the message.",
+      "/outbox?view=failed",
+      "Check delivery",
+    ],
+    [
+      m.historyOverdue,
+      m.historyOverdue===1?"CRM entry pending":"CRM entries pending",
+      "Delivery recorded over 15 minutes ago. Check the CRM repair queue without resending.",
+      "/outbox?view=history",
+      "Review history",
+    ],
+    [
+      m.failedMail,
+      m.failedMail===1?"Failed delivery":"Failed deliveries",
+      "Check the mailbox error and close after verification.",
+      "/outbox?view=failed",
       "Open Outbox",
     ],
     [
@@ -107,14 +121,14 @@ function Review({ report: r }: Props) {
       m.approvals,
       m.approvals === 1 ? "Pending approval" : "Pending approvals",
       "Read each email and verify the recipient.",
-      "/outbox",
+      "/outbox?view=waiting",
       "Review drafts",
     ],
     [
       m.heldMail,
       m.heldMail === 1 ? "Email on hold" : "Emails on hold",
       "Check the reason before resuming.",
-      "/outbox",
+      "/outbox?view=held",
       "View holds",
     ],
     [

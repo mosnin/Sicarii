@@ -15,12 +15,21 @@ export type Context = {
   today: string;
 };
 type Read<T> = { key: string; version: string; value?: T; error?: string; retry?: number };
-export function useReport<T>(marker: string, version: string, path: string | null, body?: object) {
+export function useReport<T>(
+  marker: string,
+  version: string,
+  path: string | null,
+  body?: object,
+  initial?: T,
+) {
   const encoded = body ? JSON.stringify(body) : undefined;
   const key = JSON.stringify([marker, path, encoded]);
-  const [result, set] = useState<Read<T>>();
+  const [result, set] = useState<Read<T> | undefined>(() =>
+    initial !== undefined ? { key, version: "0", value: initial } : undefined,
+  );
+  const seeded = initial !== undefined && version === "0" && result?.key === key;
   useEffect(() => {
-    if (!path) return;
+    if (!path || seeded) return;
     const controller = new AbortController();
     const { signal } = controller;
     const route = path;
@@ -35,7 +44,7 @@ export function useReport<T>(marker: string, version: string, path: string | nul
       const json = await response.json().catch(() => null);
       if (!response.ok || !json)
         throw new ApiError(
-          json?.error ?? "The report could not load. Refresh and try again.",
+          json?.error ?? "The workspace could not load. Refresh and try again.",
           response.status,
           Number(response.headers.get("Retry-After") ?? json?.retryAfter),
         );
@@ -54,7 +63,7 @@ export function useReport<T>(marker: string, version: string, path: string | nul
               set({
                 key,
                 version,
-                error: e instanceof ApiError ? e.message : "The connection failed. Refresh this report.",
+                error: e instanceof ApiError ? e.message : "The connection failed. Refresh and try again.",
               });
           });
       },
@@ -64,7 +73,7 @@ export function useReport<T>(marker: string, version: string, path: string | nul
       clearTimeout(timer);
       controller.abort();
     };
-  }, [key, version, path, marker, encoded]);
+  }, [key, version, path, marker, encoded, seeded]);
   const match = result?.key === key ? result : undefined;
   return {
     value: match?.value,

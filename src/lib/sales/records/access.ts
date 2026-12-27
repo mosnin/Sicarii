@@ -11,7 +11,8 @@ import { readSnapshot, readConflict } from "../snapshot";
 export type Tx = Prisma.TransactionClient;
 export type { Caller };
 type Read =
-  | "sales_campaign_outcomes"
+  | "sales_outbox"
+    | "sales_campaign_outcomes"
   | "sales_workbook_plan"
   | "sales_workbooks"
   | "sales_workbook_runs"

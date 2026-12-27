@@ -95,7 +95,7 @@ export function registerRepliesTools(server: McpServer): void {
 
   server.tool(
     "add_lead",
-    "Add an inbound lead by hand: creates (or reuses, by email) the contact. With draft: true, Scalar drafts a first answer into the Outbox, waiting for human approval (uses credits).",
+    "Enter one lead. Conflicting contacts stay unlinked. Optional draft uses credits for first outreach awaiting human approval. Manual entry never proves an inquiry or consent.",
     {
       name: z.string().trim().max(200).optional(),
       email: z.string().trim().max(320).optional(),

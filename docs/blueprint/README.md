@@ -78,6 +78,7 @@ flowchart TD
 | Which facts are reliable? | CRM, Knowledge, Offer and product | sales_sources, get_provenance | [Approved sources](../../src/lib/sales/knowledge.ts) expire or can be revoked. Re-review older drafts when facts change. |
 | Which mailbox can act? | Domains, Inboxes, Sending | sales_request_mailbox, sales_mailboxes, sales_provision_mailbox | [Mailbox workflow](../operations/mailboxes.md). Human purchase and DNS approval, single-use creation, receipt recovery and activation. AgentMail handles verified replies within limits. |
 | What should a message say? | Campaigns, Outbox | lint_email, review_email, queue_email | [Playbooks](../../src/lib/outreach/playbooks.ts) and [writer](../../src/lib/outreach/writer.ts). Use verifiable relevance, accurate identity and a single low-pressure question. No invented familiarity. |
+| Which version did we approve? | Outbox, [Review and reconcile](../operations/delivery.md) | sales_outbox, get_outbound_email | [Delivery design](dispatch.md). Tie actor, mailbox and copy to a revision. Hold disputed sends. Repair recorded history without another provider call. |
 | May it leave now? | Review, opt-outs, pause, time windows, volume and warmup | compliance_check, sending_status, never_email_list, pause_sending | [Gate](../../src/lib/outreach/gate.ts) and [sender](../../src/lib/outreach/sender.ts). SENDING reserves capacity before provider I/O. MAYBE_SENT needs reconciliation. |
 | What happened? | Conversations, Calendar, Numbers, CRM | list_needs_you, add_suppression, record_meeting, numbers_summary | Classify replies, stop on objection, record commitments and correct the outcome. Keep booked, attended, won and collected amounts distinct. |
 | Which campaign results have full evidence? | Numbers, [Campaign outcomes](../operations/outcomes.md) | sales_campaign_outcomes | [Check](campaign-measurement.md) exact direct replies, interest and opt-outs. Distinguish pending from unknown. Run a scenario only with a comparable eligible audience. |
@@ -87,7 +88,7 @@ flowchart TD
 
 The [portfolio map](portfolio.md) lists who owns each decision, the producer and consumer code at reviewed revisions, overlapping sales stores and the checks required for a live connection.
 
-The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 175 tools, 12 published event types, eleven subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
+The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 176 tools, 12 published event types, eleven subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
 
 | Product or service | Implemented boundary | What must still be proven |
 |---|---|---|

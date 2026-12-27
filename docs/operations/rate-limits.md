@@ -13,6 +13,10 @@ Use one shared counter service for every Scalar process that handles a given wor
 
 Development and unit tests without a selected backend or Redis settings use local counters. The environment doctor checks production readiness even on a developer machine. A configured store must still pass an actual read and write from each deployment.
 
+## Interactive sales reads
+
+Within a workspace each signed operator has separate one-minute read budgets. Work lists and general reads allow 90 requests. Task details and plans share 60. Research, plans for recurring research, matches and history share 60. Operations allows 30 and graph settings allow 12. Unknown view strings stay in the general budget. The browser honors a valid Retry-After of 1 to 60 seconds once for a GET, and aborts the wait on a workspace or query change. These budgets never increase the workspace's sending or spending authority.
+
 ## Release and verify
 
 1. Apply the reviewed database migration before deploying the application. Run `pnpm db:verify` with the application role. This read-only check compares catalog metadata with the generated layout. It reads no customer records. Confirm the primary application role can read and write `scalar_rate_windows`. Keep public Data API roles out. Use a single primary for all regions.

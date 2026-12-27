@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
+import {stamp} from "@/lib/outreach/review-proof";
 import { sendOne, claimRow, reserveSend } from "@/lib/outreach/sender";
 import { draftReplyForMessage } from "@/lib/outreach/reply-handler";
 import {
@@ -38,8 +39,8 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")(
     let intercept: (path: string) => Promise<Response | undefined>;
     const admin = () => ({ actor: { id: userId }, account: { id: userId }, workspaceRole: "admin" });
     const mailbox = () => prisma.mailbox.findUniqueOrThrow({ where: { id: mailboxId } });
-    const start = async (kind: OutboundKind = "REPLY") =>
-      prisma.outboundEmail.create({
+    const start = async (kind: OutboundKind = "REPLY", message=inReplyTo) => {
+      const draft=await prisma.outboundEmail.create({
         data: {
           userId,
           contactId,
@@ -52,9 +53,11 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")(
           approvedBy: userId,
           approvedAt: new Date(),
           threadId,
-          inReplyTo,
+          inReplyTo:message,reviewRevision:1,
         },
       });
+      return prisma.outboundEmail.update({where:{id:draft.id},data:{approvalStamp:stamp(draft,settings,userId,draft.approvedAt!,1,await mailbox())}});
+    };
     beforeEach(async () => {
       vi.stubEnv("MAILBOX_SECRET_KEY", randomBytes(32).toString("hex"));
       vi.stubEnv("ADMETOS_ISSUER", issuer);
@@ -313,11 +316,7 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")(
               receivedAt: new Date(now.getTime() - 1000),
             },
           });
-          const row = await start();
-          await prisma.outboundEmail.update({
-            where: { id: row.id },
-            data: { inReplyTo: providerMessageId },
-          });
+          const row = await start("REPLY",providerMessageId);
           await claimRow(userId, row.id, now);
           return row;
         }),

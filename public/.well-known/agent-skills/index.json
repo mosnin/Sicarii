@@ -93,6 +93,13 @@
       "digest": "sha256:560431aa29ee20c54d48f5b963762c6d03d458377a174df1e301d2529fb55109"
     },
     {
+      "name": "scalar-outbox",
+      "description": "Triage pending drafts, held messages and uncertain delivery without sending or retrying.",
+      "type": "skill-md",
+      "url": "./scalar-outbox/SKILL.md",
+      "digest": "sha256:5a8c3b15a3c6a3df814cd3a092807d62a7065283db7b74f0489ff4bb45981aac"
+    },
+    {
       "name": "scalar-inbox",
       "description": "Triage inbound mail, record objections, stop sequences and route a draft for review.",
       "type": "skill-md",

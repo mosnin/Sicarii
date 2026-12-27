@@ -18,6 +18,8 @@ export const OUTREACH_DEFAULTS: Omit<OutreachSettings, "id" | "userId" | "create
   maxBounceRate: 0.05,
   autopilot: false,
   autopilotSince: null,
+  autopilotBy: null,
+  autopilotIncludeWaiting: false,
   maxDailySends: 50,
   sendWindowStart: 8,
   sendWindowEnd: 17,

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
-import { withdrawSchedules } from "../sales/authority";
+import { withdrawAdmin } from "../sales/authority";
 import { admitMembershipChange } from "./membership";
 import { AdmetosError, type LogoutTarget, type OrgClaim } from "./tokens";
 
@@ -263,7 +263,7 @@ export function prismaAdmetosStore(
       const userId = await resolveUser(tx, input, link, now);
       const workspaceId = await resolveWorkspace(tx, input);
       const role = mapOrgRole(input.org.role);
-      if (role === "member") await withdrawSchedules(tx, workspaceId, userId);
+      if (role === "member") await withdrawAdmin(tx, workspaceId, userId);
       await tx.teamMember.upsert({
         where: { workspaceId_userId: { workspaceId, userId } },
         update: { role },

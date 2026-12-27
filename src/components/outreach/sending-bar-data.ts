@@ -9,6 +9,7 @@ export interface SendingSnapshot {
   paused: boolean;
   pausedReason: string | null;
   autopilot: boolean;
+  autopilotIncludeWaiting: boolean;
   sentToday: number;
   maxDailySends: number;
   roomToday: number;
@@ -39,6 +40,7 @@ export async function loadSendingSnapshot(userId: string, now = new Date()): Pro
     paused: s.paused,
     pausedReason: s.pausedReason,
     autopilot: s.autopilot,
+    autopilotIncludeWaiting:s.autopilotIncludeWaiting,
     sentToday: s.sentToday,
     maxDailySends: s.maxDailySends,
     roomToday: s.roomToday,

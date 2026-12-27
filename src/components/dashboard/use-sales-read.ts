@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { salesRead } from "@/lib/sales/read";
 import { useWorkspaceMarker } from "./account-controls";
 
 export function useSalesRead<T>(query: string, version: string) {
@@ -12,13 +13,7 @@ export function useSalesRead<T>(query: string, version: string) {
     const abort = new AbortController();
     async function read() {
       try {
-        const r = await fetch("/api/sales?" + query, {
-          cache: "no-store",
-          signal: abort.signal,
-          headers: marker ? { "x-scalar-view": marker } : {},
-        });
-        const body = await r.json();
-        if (!r.ok) throw new Error(body.error ?? "Could not load current work.");
+        const body = await salesRead<T>(query, marker, abort.signal, fail);
         if (!abort.signal.aborted) {
           setSnapshot({ query, marker, row: body });
           fail("");

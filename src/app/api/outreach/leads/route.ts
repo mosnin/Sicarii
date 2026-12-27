@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getAuthenticatedUser } from "@/lib/auth-utils";
+import { getAuthContext, getAuthenticatedUser } from "@/lib/auth-utils";
 import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { OpError } from "@/lib/op-error";
 import { createLead, listLeads, type LeadStatus } from "@/lib/outreach/form-leads";
@@ -10,7 +10,7 @@ const STATUSES = ["new", "answered", "dismissed"] as const;
 function errorResponse(e: unknown, where: string) {
   if (e instanceof NextResponse) return e;
   if (e instanceof OpError) return NextResponse.json({ error: e.message }, { status: e.status });
-  console.error(where, e);
+  console.error(where, "request failed");
   return NextResponse.json({ error: "Request failed" }, { status: 500 });
 }
 
@@ -42,15 +42,15 @@ const createSchema = z.object({
 });
 
 // POST /api/outreach/leads { name?, email?, phone?, company?, message?, draft? }
-// -> 201 { lead, draftId } (draftId is a LEAD_ANSWER Outbox row waiting for approval, or null)
+// -> 201 { lead, draftId } (draftId is a MANUAL Outbox row waiting for approval, or null)
 export async function POST(req: NextRequest) {
   try {
-    const user = await getAuthenticatedUser();
+    const {account:user,actor} = await getAuthContext();
     const rate = await checkRateLimit(`outreach-leads-add:${user.id}`, 30, 60_000);
     if (!rate.success) return refusal(rate, { message: "Too many requests" });
     const parsed = createSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "Invalid lead", details: parsed.error.flatten() }, { status: 400 });
-    const result = await createLead(user.id, { ...parsed.data, createdBy: user.id });
+    const result = await createLead(user.id, { ...parsed.data, createdBy: actor.id });
     return NextResponse.json(result, { status: 201 });
   } catch (e) {
     return errorResponse(e, "POST /api/outreach/leads");

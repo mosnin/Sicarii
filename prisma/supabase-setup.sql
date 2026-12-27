@@ -988,6 +988,8 @@ CREATE TABLE IF NOT EXISTS "outreach_settings" (
     "maxBounceRate" DOUBLE PRECISION NOT NULL DEFAULT 0.05,
     "autopilot" BOOLEAN NOT NULL DEFAULT false,
     "autopilotSince" TIMESTAMP(3),
+    "autopilotBy" TEXT,
+    "autopilotIncludeWaiting" BOOLEAN NOT NULL DEFAULT false,
     "maxDailySends" INTEGER NOT NULL DEFAULT 50,
     "sendWindowStart" INTEGER NOT NULL DEFAULT 8,
     "sendWindowEnd" INTEGER NOT NULL DEFAULT 17,
@@ -1086,8 +1088,29 @@ CREATE TABLE IF NOT EXISTS "outbound_emails" (
     "createdBy" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
+    "reviewRevision" INTEGER NOT NULL DEFAULT 0,
+    "approvalStamp" TEXT,
+    "leadId" TEXT,
+    "deliveryFrom" TEXT,
+    "deliveryFooter" TEXT,
+    "mirrorPending" BOOLEAN NOT NULL DEFAULT false,
+    "mirroredAt" TIMESTAMP(3),
 
     CONSTRAINT "outbound_emails_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_mail_decisions" (
+    "id" TEXT NOT NULL,
+    "emailId" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "actor" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "status" "OutboundStatus" NOT NULL,
+    "reasonCodes" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_mail_decisions_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1192,6 +1215,7 @@ CREATE TABLE IF NOT EXISTS "inbound_leads" (
     "message" TEXT,
     "fields" JSONB,
     "sourceMessageId" TEXT,
+    "draftRequestedAt" TIMESTAMP(3),
     "status" TEXT NOT NULL DEFAULT 'new',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -2133,6 +2157,8 @@ ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "sendingPausedAt" TIMES
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "maxBounceRate" DOUBLE PRECISION NOT NULL DEFAULT 0.05;
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "autopilot" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "autopilotSince" TIMESTAMP(3);
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "autopilotBy" TEXT;
+ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "autopilotIncludeWaiting" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "maxDailySends" INTEGER NOT NULL DEFAULT 50;
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "sendWindowStart" INTEGER NOT NULL DEFAULT 8;
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "sendWindowEnd" INTEGER NOT NULL DEFAULT 17;
@@ -2195,6 +2221,15 @@ ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "inReplyTo" TEXT;
 ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "error" TEXT;
 ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "createdBy" TEXT;
 ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "reviewRevision" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "approvalStamp" TEXT;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "leadId" TEXT;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "deliveryFrom" TEXT;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "deliveryFooter" TEXT;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "mirrorPending" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "mirroredAt" TIMESTAMP(3);
+ALTER TABLE "scalar_mail_decisions" ADD COLUMN IF NOT EXISTS "reasonCodes" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "scalar_mail_decisions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "contactId" TEXT;
 ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "threadId" TEXT;
 ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "inReplyTo" TEXT;
@@ -2238,6 +2273,7 @@ ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "company" TEXT;
 ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "message" TEXT;
 ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "fields" JSONB;
 ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "sourceMessageId" TEXT;
+ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "draftRequestedAt" TIMESTAMP(3);
 ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'new';
 ALTER TABLE "inbound_leads" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "mention_watches" ADD COLUMN IF NOT EXISTS "kind" TEXT NOT NULL DEFAULT 'brand';
@@ -2789,6 +2825,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS "campaign_enrollments_campaignId_contactId_key
 CREATE INDEX IF NOT EXISTS "outbound_emails_userId_status_createdAt_idx" ON "outbound_emails"("userId", "status", "createdAt");
 
 -- CreateIndex
+CREATE INDEX IF NOT EXISTS "outbound_review_queue" ON "outbound_emails"("userId", "status", "createdAt", "id");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "outbound_sent_queue" ON "outbound_emails"("userId", "status", "sentAt", "id");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "outbound_emails_leadId_idx" ON "outbound_emails"("leadId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "outbound_history_queue" ON "outbound_emails"("mirrorPending", "updatedAt", "id");
+
+-- CreateIndex
 CREATE INDEX IF NOT EXISTS "outbound_emails_status_notBefore_idx" ON "outbound_emails"("status", "notBefore");
 
 -- CreateIndex
@@ -2805,6 +2853,9 @@ CREATE INDEX IF NOT EXISTS "outbound_emails_campaignId_contactId_sentAt_idx" ON 
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "outbound_emails_providerMessageId_idx" ON "outbound_emails" USING HASH ("providerMessageId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_mail_decisions_emailId_revision_key" ON "scalar_mail_decisions"("emailId", "revision");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_outreach_messages_userId_direction_receivedAt_idx" ON "scalar_outreach_messages"("userId", "direction", "receivedAt");
@@ -2850,6 +2901,12 @@ CREATE INDEX IF NOT EXISTS "webhook_deliveries_endpointId_createdAt_idx" ON "web
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "inbound_leads_userId_createdAt_idx" ON "inbound_leads"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "inbound_leads_userId_draftRequestedAt_idx" ON "inbound_leads"("userId", "draftRequestedAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "inbound_leads_userId_sourceMessageId_idx" ON "inbound_leads"("userId", "sourceMessageId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "mention_watches_userId_term_key" ON "mention_watches"("userId", "term");
@@ -3418,6 +3475,16 @@ EXCEPTION WHEN duplicate_object THEN null; END $$;
 
 -- AddForeignKey
 DO $$ BEGIN
+  ALTER TABLE "outbound_emails" ADD CONSTRAINT "outbound_emails_leadId_fkey" FOREIGN KEY ("leadId") REFERENCES "inbound_leads"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_mail_decisions" ADD CONSTRAINT "scalar_mail_decisions_emailId_fkey" FOREIGN KEY ("emailId") REFERENCES "outbound_emails"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
   ALTER TABLE "scalar_outreach_messages" ADD CONSTRAINT "scalar_outreach_messages_mailboxId_fkey" FOREIGN KEY ("mailboxId") REFERENCES "scalar_outreach_mailboxes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
@@ -3727,6 +3794,7 @@ ALTER TABLE "outreach_settings" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "campaigns" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "campaign_enrollments" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "outbound_emails" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_mail_decisions" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_outreach_messages" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "suppressions" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "meetings" ENABLE ROW LEVEL SECURITY;

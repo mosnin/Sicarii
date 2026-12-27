@@ -217,6 +217,18 @@
     ]
   },
   {
+    "slug": "scalar-outbox",
+    "name": "Review delivery",
+    "group": "Outreach",
+    "terms": "dispatch outbox delivery uncertain held replay approve sender decision stale page",
+    "tools": [
+      "sales_outbox",
+      "get_outbound_email",
+      "sending_status",
+      "pause_sending"
+    ]
+  },
+  {
     "slug": "scalar-inbox",
     "name": "Handle replies and opt-outs",
     "group": "Outreach",

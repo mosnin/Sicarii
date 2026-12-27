@@ -20,7 +20,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   } catch (e) {
     if (e instanceof NextResponse) return e;
     if (e instanceof OpError) return NextResponse.json({ error: e.message }, { status: e.status });
-    console.error("PATCH /api/outreach/leads/[id]", e);
+    console.error("PATCH /api/outreach/leads/[id]", "request failed");
     return NextResponse.json({ error: "Request failed" }, { status: 500 });
   }
 }

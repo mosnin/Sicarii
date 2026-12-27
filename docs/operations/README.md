@@ -4,6 +4,7 @@
 - [Workspace controls and incident response](workspace-access.md)
 - [CRM views, custom fields and CSV review](records.md)
 - [Research workbooks, evaluation and reviewed changes](workbooks.md)
+- [Review sales mail, check failed delivery and repair CRM history](delivery.md)
 - [Campaign outcomes and planning](outcomes.md)
 - [Sales projects, dispatch and receipts](projects.md)
 - [Service connections and readiness](connections.md)

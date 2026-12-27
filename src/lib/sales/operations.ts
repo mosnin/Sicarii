@@ -190,6 +190,9 @@ type Review = {
   unresolved: number;
   approvals: number;
   maybeSent: number;
+  historyPending:number;
+  failedMail:number;
+  historyOverdue:number;
   heldMail: number;
   mailErrors: number;
   readingFailed: number;
@@ -211,6 +214,8 @@ async function review(tx: Tx, userId: string, until: Date) {
   const remote = new Date(+until - 86400_000);
   const [queues] = await tx.$queryRaw<Review[]>`
     SELECT r.*,p.*,e.*,m.*,d.*,
+      (SELECT count(*)::int FROM outbound_emails WHERE "userId"=${userId} AND "mirrorPending" AND status='SENT') AS "historyPending",
+      (SELECT count(*)::int FROM outbound_emails WHERE "userId"=${userId} AND "mirrorPending" AND status='SENT' AND "sentAt"<${new Date(+until-15*60000)}) AS "historyOverdue",
       (SELECT count(*)::int FROM scalar_outreach_messages WHERE "userId"=${userId} AND direction='INBOUND' AND intent IS NULL) AS "checkingReplies",
       coalesce(s."agentAccessEnabled",true) AS "agentAccess",
       coalesce(s."sendingPaused",false) AS "sendingPaused"
@@ -228,8 +233,9 @@ async function review(tx: Tx, userId: string, until: Date) {
     ) p CROSS JOIN (
       SELECT count(*) FILTER (WHERE status='PENDING_APPROVAL')::int AS approvals,
         count(*) FILTER (WHERE status='MAYBE_SENT')::int AS "maybeSent",
+        count(*) FILTER (WHERE status='FAILED')::int AS "failedMail",
         count(*) FILTER (WHERE status='HELD')::int AS "heldMail"
-      FROM outbound_emails WHERE "userId"=${userId} AND status IN ('PENDING_APPROVAL','MAYBE_SENT','HELD')
+      FROM outbound_emails WHERE "userId"=${userId} AND status IN ('PENDING_APPROVAL','MAYBE_SENT','HELD','FAILED')
     ) e CROSS JOIN (
       SELECT count(*) FILTER (WHERE status='ERROR')::int AS "mailErrors",
         count(*) FILTER (WHERE status='ACTIVE' AND "readFailures">0)::int AS "readingFailed",

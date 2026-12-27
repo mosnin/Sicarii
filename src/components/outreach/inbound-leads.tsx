@@ -153,13 +153,14 @@ function LeadRow({ lead, onChanged }: { lead: LeadItem; onChanged: (l: { id: str
           <p className="mt-0.5 truncate text-xs text-fg-tertiary">
             {[lead.email, lead.company, lead.phone].filter(Boolean).join(" · ") || "No contact details"} · {timeAgo(lead.createdAt)}
           </p>
+          {lead.email && !lead.contactId && <p className="mt-1 text-xs text-fg-secondary">Check the name, company and address. No contact was linked.</p>}
           {lead.message ? <p className="mt-1 line-clamp-2 text-sm text-fg-secondary">{lead.message}</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
           {lead.draftId ? (
             <Button size="sm" variant="outline" asChild>
               <Link href={`/outbox?focus=${lead.draftId}`}>
-                Drafted answer <ArrowUpRight className="size-4" />
+                View message <ArrowUpRight className="size-4" />
               </Link>
             </Button>
           ) : null}
@@ -230,7 +231,7 @@ function AddLeadDialog({
     <Dialog open={open} onOpenChange={(d) => onOpenChange(d.open)}>
       <DialogContent size="sm">
         <form onSubmit={submit} className="flex min-h-0 flex-col">
-          <DialogHeader title="Add a lead" description="Scalar saves them as a contact. A name, email or phone is enough." />
+          <DialogHeader title="Add a lead" description="Enter a name, email or phone. Scalar links a contact only when the email identifies one person." />
           <DialogBody className="space-y-3">
             <Field label="Name">
               <Input value={form.name} onChange={set("name")} maxLength={200} autoFocus />
@@ -251,10 +252,10 @@ function AddLeadDialog({
             </Field>
             <div className="flex items-start justify-between gap-3 rounded-lg border border-border px-3 py-2">
               <div>
-                <p className="text-sm font-medium text-foreground">Draft a first answer</p>
-                <p className="text-xs text-fg-tertiary">Needs an email. The draft waits in the Outbox; nothing sends until you approve it.</p>
+                <p className="text-sm font-medium text-foreground">Draft a first email</p>
+                <p className="text-xs text-fg-tertiary">Uses credits. First outreach waits for review in the Outbox. You need an email and a valid reason to contact them.</p>
               </div>
-              <Switch checked={draft} onCheckedChange={setDraft} aria-label="Draft a first answer" />
+              <Switch checked={draft} onCheckedChange={setDraft} aria-label="Draft a first email" />
             </div>
             <ErrorLine message={error} />
           </DialogBody>

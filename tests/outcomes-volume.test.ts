@@ -120,9 +120,9 @@ it.skipIf(!local || !Number.isFinite(limit))(
           }
           throw done;
         },
-        { timeout: 180000, isolationLevel: "RepeatableRead" },
+        { maxWait: 15000, timeout: 180000, isolationLevel: "RepeatableRead" },
       ),
     ).rejects.toBe(done);
   },
-  190000,
+  205000,
 );

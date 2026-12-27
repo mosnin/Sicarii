@@ -52,7 +52,7 @@ describe("stopCompanyOnReply", () => {
     expect(enrollCalls[1]).toMatchObject({ where: { userId: USER, contactId: { in: ["c2", "c3"] } }, data: { stopReason: "reply_from_company" } });
 
     const cancel = db.outboundEmail.updateMany.mock.calls[0][0];
-    expect(cancel.where).toMatchObject({ userId: USER, contactId: { in: ["c1", "c2", "c3"] }, status: { in: ["PENDING_APPROVAL", "APPROVED", "HELD"] }, kind: { in: ["COLD", "FOLLOW_UP", "BREAKUP"] } });
+    expect(cancel.where).toMatchObject({ userId: USER, contactId: { in: ["c1", "c2", "c3"] }, OR:[{status:{in:["PENDING_APPROVAL","APPROVED","HELD"]}},{status:"SENDING",sentAt:null}], kind: { in: ["COLD", "FOLLOW_UP", "BREAKUP"] } });
     expect(cancel.data.status).toBe("CANCELLED");
     expect(res.contactIds).toEqual(["c1", "c2", "c3"]);
   });

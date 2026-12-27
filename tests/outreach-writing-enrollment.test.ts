@@ -139,8 +139,11 @@ describe("campaign status and retries", () => {
     vi.mocked(prisma.campaign.update).mockResolvedValue({ id: "camp", status: "ARCHIVED" } as never);
     await setCampaignStatus("u1", "camp", "ARCHIVED", "human");
     expect(vi.mocked(prisma.outboundEmail.updateMany).mock.calls[0][0]).toMatchObject({
-      where: { userId: "u1", campaignId: "camp", status: { in: ["PENDING_APPROVAL", "HELD", "APPROVED"] } },
-      data: { status: "CANCELLED" },
+      where: { userId: "u1", campaignId: "camp", OR: [
+        { status: { in: ["PENDING_APPROVAL", "APPROVED", "HELD"] } },
+        { status: "SENDING", sentAt: null },
+      ] },
+      data: { status: "CANCELLED", approvalStamp: null, reviewRevision: { increment: 1 } },
     });
   });
 

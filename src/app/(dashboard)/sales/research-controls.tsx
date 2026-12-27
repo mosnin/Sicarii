@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { salesRead } from "@/lib/sales/read";
 import { useSalesRead } from "@/components/dashboard/use-sales-read";
 import { useSearchParams } from "next/navigation";
 import { Lookup, type Prepare, type ResearchSeed } from "./research-lookup";
@@ -423,14 +424,8 @@ function History({
   useEffect(() => {
     const controller = new AbortController();
     const query = new URLSearchParams({ view: "history", state: filter, ...(cursor ? { cursor } : {}) });
-    fetch("/api/sales?" + query, {
-      headers: marker ? { "x-scalar-view": marker } : {},
-      signal: controller.signal,
-      cache: "no-store",
-    })
-      .then(async (res) => {
-        const value = await res.json();
-        if (!res.ok) throw new Error(value.error ?? "History unavailable.");
+    salesRead<HistoryPage>(query.toString(), marker, controller.signal, (v) => report("History. " + v))
+      .then((value) => {
         if (!controller.signal.aborted) {
           show({ key, page: value });
           report((old) => (old.startsWith("History") ? "" : old));
@@ -449,13 +444,8 @@ function History({
     start(id);
     report("");
     try {
-      const res = await fetch("/api/sales?view=matches&id=" + encodeURIComponent(id), {
-        headers: marker ? { "x-scalar-view": marker } : {},
-        signal: controller.signal,
-        cache: "no-store",
-      });
-      const result = await res.json();
-      if (!res.ok) throw new Error(result.error ?? "Review unavailable.");
+      const result = await salesRead<Reply>("view=matches&id=" + encodeURIComponent(id), marker, controller.signal, report);
+      if (!controller.signal.aborted) report("");
       if (!controller.signal.aborted) openResult(result);
     } catch (e) {
       if (!controller.signal.aborted) report((e as Error).message);

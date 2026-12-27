@@ -290,6 +290,7 @@ export async function removeMailbox(actor: AdminIdentity, id: string) {
         status: "HELD",
         approvedBy: null,
         approvedAt: null,
+        approvalStamp:null,reviewRevision:{increment:1},
         claimedAt: null,
         holdReasons: [
           {
@@ -328,6 +329,7 @@ export async function sendingStatus(userId: string, now = new Date()) {
     paused: settings.sendingPaused,
     pausedReason: settings.sendingPausedReason,
     autopilot: settings.autopilot,
+    autopilotIncludeWaiting:settings.autopilot && settings.autopilotIncludeWaiting,
     sentToday,
     maxDailySends: settings.maxDailySends,
     repliesPending,

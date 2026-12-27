@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { cappedRequest } from "@/lib/rate-limit";
-import { salesLimit } from "@/lib/sales/human-limit";
+import { salesLimit, salesReadLimit } from "@/lib/sales/human-limit";
 import { runResearch } from "@/lib/sales/research-spec";
 import { executeResearch, recoverResearch, applyResearch } from "@/lib/sales/research-job";
 import { operations, operatingWindow } from "@/lib/sales/operations";
@@ -40,10 +40,11 @@ const readViews = new Set([
 export function GET(req: Request) {
   const view = new URL(req.url).searchParams.get("view");
   const name = view && readViews.has(view) ? view : "read";
-  return observed("scalar.sales." + name, () => readSales(req), req.headers.get("traceparent"), 2);
+  return observed("scalar.sales." + name, () => readSales(req, view), req.headers.get("traceparent"), 2);
 }
-function readSales(req: Request) {
-  return humanRoute("GET sales", "sales-read", 90, async ({ userId, actorId, admin }) => {
+function readSales(req: Request, view: string | null) {
+  const { bucket, limit } = salesReadLimit(view);
+  return humanRoute("GET sales", bucket, limit, async ({ userId, actorId, admin }) => {
     requireSameView(req, userId, actorId);
     const c = { userId, actor: "human:" + actorId };
     const params = new URL(req.url).searchParams;

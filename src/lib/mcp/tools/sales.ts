@@ -1,3 +1,5 @@
+import * as outbox from "@/lib/outreach/review-queue";
+import {pageQuery} from "@/lib/outreach/review-query";
 import * as outcomes from "@/lib/sales/outcomes/report";
 import * as workbooks from "@/lib/sales/workbook/tools";
 import * as crmRecords from "@/lib/sales/records/tools";
@@ -27,6 +29,8 @@ const call = (extra: McpExtra, name: string, fn: (c: work.Caller) => Promise<unk
   gated(extra, name, limit, (userId) => fn({ userId, actor: "mcp:" + actorFrom(extra)!.id }));
 
 export function registerSalesTools(server: McpServer) {
+  server.tool("sales_outbox",outbox.description,pageQuery.shape,READ,
+    (q,e)=>call(e,"sales_outbox",c=>outbox.compactOutbox(c,q)));
   server.tool(
     "sales_campaign_outcomes",
     outcomes.description,
@@ -256,6 +260,7 @@ export function registerSalesTools(server: McpServer) {
 }
 
 export const SALES_TOOL_DECLARATIONS: ToolDeclaration[] = [
+  { name: "sales_outbox", effect:"read" },
   { name: "sales_campaign_outcomes", effect: "read" },
   { name: "sales_workbook_plan", effect: "read" },
   { name: "sales_queue_workbook", effect: "write", compensation: "manual" },

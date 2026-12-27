@@ -1,5 +1,7 @@
 "use client";
 
+import { salesRead } from "@/lib/sales/read";
+import { ApiError } from "@/lib/sales/records/refresh";
 import { useWorkspaceMarker } from "@/components/dashboard/account-controls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -215,20 +217,14 @@ function Desk({
       }
       pending = true;
       try {
-        const res = await fetch("/api/sales?" + query, {
-          headers: marker ? { "x-scalar-view": marker } : {},
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        const value = await res.json();
-        if (!res.ok) {
-          if (alive && [401, 403].includes(res.status)) setSnap(undefined);
-          throw new Error(value.error ?? "Sign in again to refresh.");
-        }
+        const value = await salesRead<Snapshot>(query, marker, controller.signal,
+          (message) => setProblem("Refresh failed. " + message));
         if (!alive) return;
         const count = value.operations
           ? value.operations.fleet.held +
             value.operations.review.maybeSent +
+            value.operations.review.failedMail +
+            value.operations.review.historyOverdue +
             value.operations.review.unresolved +
             value.operations.review.registrationReview +
             value.operations.review.inboxRecovery +
@@ -244,7 +240,10 @@ function Desk({
         setLast(new Date().toISOString());
         setProblem((p) => (p.startsWith("Refresh failed") ? "" : p));
       } catch (e) {
-        if (alive) setProblem("Refresh failed. " + (e as Error).message);
+        if (alive) {
+          if (e instanceof ApiError && [401, 403, 409].includes(e.status)) setSnap(undefined);
+          setProblem("Refresh failed. " + (e as Error).message);
+        }
       } finally {
         pending = false;
       }
