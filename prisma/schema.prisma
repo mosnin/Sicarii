@@ -1565,6 +1565,11 @@ model Mailbox {
   // Incremental sync cursor: Gmail historyId, Graph deltaLink, IMAP UID.
   syncCursor          String?         @db.Text
   lastSyncedAt        DateTime?
+  // Current provider check, oldest unfinished page, current observation span.
+  readAttemptAt       DateTime?
+  syncPendingSince    DateTime?
+  syncSince           DateTime?
+  coverage            SalesInboxWindow[]
   readFailures        Int             @default(0)
 
   createdAt DateTime @default(now())
@@ -1575,7 +1580,20 @@ model Mailbox {
 
   @@unique([userId, email])
   @@index([userId, status])
+  @@index([status, readAttemptAt, id])
   @@map("scalar_outreach_mailboxes")
+}
+
+// One span per continuous inbox cursor. Keep completed history when a
+// provider discards an old cursor. Empty spans have no evidential weight.
+model SalesInboxWindow {
+  mailboxId String
+  mailbox   Mailbox @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
+  since     DateTime
+  through   DateTime
+
+  @@id([mailboxId, since])
+  @@map("scalar_inbox_windows")
 }
 
 // One row per tenant: every knob of the outbound loop. Created lazily with
@@ -1772,6 +1790,9 @@ model OutboundEmail {
   @@index([status, notBefore])
   @@index([contactId])
   @@index([mailboxId, sentAt])
+  @@index([userId, campaignId, kind, status, step, sentAt], map: "outbound_cohort_sends")
+  @@index([campaignId, contactId, sentAt])
+  @@index([providerMessageId], type: Hash)
   @@map("outbound_emails")
 }
 
@@ -1820,6 +1841,10 @@ model MailMessage {
   @@index([userId, needsHuman])
   @@index([contactId])
   @@index([threadId])
+  // Hash lookups cannot fail just because a legacy header exceeds the btree width.
+  @@index([inReplyTo], type: Hash)
+  @@index([fromAddr], type: Hash)
+  @@index([userId, direction, intent])
   @@map("scalar_outreach_messages")
 }
 
@@ -2436,6 +2461,7 @@ model SalesMeter {
   @@index([userId, state])
   @@index([state, nextCheckAt])
   @@index([state, expiresAt])
+  @@index([userId, state, updatedAt])
   @@map("scalar_sales_meters")
 }
 

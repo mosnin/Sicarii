@@ -100,11 +100,18 @@
       "digest": "sha256:c821bca9f87f4ecded44529031096e8867f2386d9bc4656ab42648c4b03b186e"
     },
     {
+      "name": "scalar-outcomes",
+      "description": "Measure campaign replies, interest and opt-outs. Forecast comparable first sends with explicit limits for incomplete evidence.",
+      "type": "skill-md",
+      "url": "./scalar-outcomes/SKILL.md",
+      "digest": "sha256:d82d603dce0dd8e0a0d3250050b775ec099080ad0eb7af2d856c9e370ff430d7"
+    },
+    {
       "name": "scalar-experiments",
       "description": "Compare subjects and openers, preserve reply attribution and avoid optimizing for noise.",
       "type": "skill-md",
       "url": "./scalar-experiments/SKILL.md",
-      "digest": "sha256:f46c249f743c8a6244f7bca75df47d9adda4616cc3881175e99b06c38cf9f769"
+      "digest": "sha256:49a1997ac7ddffabd40c23f80b6061c1c2f399af4d66e1dc70df39d93271dd78"
     },
     {
       "name": "scalar-pipeline",

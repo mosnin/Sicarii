@@ -3,7 +3,7 @@
 //   series     daily found / emailed / replied / meetings
 //   funnel     found -> verified email -> emailed -> replied -> interested -> meeting -> won
 //   byCampaign and byMailbox breakdowns
-//   usage      credits spent per day and per action (CreditLedger)
+//   usage      workspace product spend by day, by action and by wallet
 // Every query is grouped in Postgres, scoped by userId, and parameterized.
 // Days are counted in the caller's time zone (default UTC).
 //
@@ -13,10 +13,11 @@
 
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import {usageQuery,assembleUsage,type PaidUsage} from "./usage";
 import { OpError } from "@/lib/op-error";
 
 const MAX_RANGE_DAYS = 366;
-const NON_REPLY_INTENTS = ["bounce", "auto_reply", "ooo"];
+const NON_REPLY_INTENTS = ["bounce", "auto_reply", "ooo", "form_lead"];
 const INTERESTED_INTENTS = ["interested", "accepted_offer"];
 
 export const FUNNEL_STAGES = ["found", "verified_email", "emailed", "replied", "interested", "meeting", "won"] as const;
@@ -59,6 +60,12 @@ export function daysInRange(from: Date, to: Date, timeZone: string): string[] {
       seen.add(d);
       out.push(d);
     }
+  }
+  // A partial final hour can cross midnight after the last whole-hour
+  // sample. Include the final instant of this half-open interval.
+  if(to>from){
+    const last=fmt.format(new Date(+to-1));
+    if(!seen.has(last))out.push(last);
   }
   return out;
 }
@@ -128,7 +135,7 @@ export async function getNumbers(userId: string, f: NumbersFilter) {
       : Prisma.empty;
   const outboundFilter = Prisma.sql`${campaignId ? Prisma.sql`AND o."campaignId" = ${campaignId}` : Prisma.empty} ${mailboxId ? Prisma.sql`AND o."mailboxId" = ${mailboxId}` : Prisma.empty}`;
   const replyFilter = Prisma.sql`m."userId" = ${userId} AND m.direction = 'INBOUND' AND m."contactId" IS NOT NULL
-    AND COALESCE(m.intent, '') NOT IN (${Prisma.join(NON_REPLY_INTENTS)})
+    AND m.intent IS NOT NULL AND m.intent NOT IN (${Prisma.join(NON_REPLY_INTENTS)})
     AND m."receivedAt" >= ${from} AND m."receivedAt" < ${to}
     ${mailboxId ? Prisma.sql`AND m."mailboxId" = ${mailboxId}` : Prisma.empty} ${inCampaign(Prisma.sql`m."contactId"`)}`;
 
@@ -155,7 +162,7 @@ export async function getNumbers(userId: string, f: NumbersFilter) {
       WHERE mt."userId" = ${userId} AND mt."createdAt" >= ${from} AND mt."createdAt" < ${to} ${inCampaign(Prisma.sql`mt."contactId"`)} GROUP BY 2`;
 
   const foundPeople = campaignId
-    ? Prisma.sql`SELECT c.id, c."emailStatus" FROM contacts c JOIN campaign_enrollments e ON e."contactId" = c.id
+    ? Prisma.sql`SELECT c.id, c."emailStatus" FROM contacts c JOIN campaign_enrollments e ON e."contactId" = c.id AND c."userId" = ${userId}
         WHERE e."userId" = ${userId} AND e."campaignId" = ${campaignId} AND e."createdAt" >= ${from} AND e."createdAt" < ${to}`
     : Prisma.sql`SELECT c.id, c."emailStatus" FROM contacts c WHERE c."userId" = ${userId} AND c."createdAt" >= ${from} AND c."createdAt" < ${to}`;
 
@@ -178,40 +185,35 @@ export async function getNumbers(userId: string, f: NumbersFilter) {
 
   const byCampaignQuery = Prisma.sql`
     SELECT ca.id, ca.name, ca.status::text AS status,
-      (SELECT count(*) FROM campaign_enrollments e WHERE e."campaignId" = ca.id AND e."createdAt" >= ${from} AND e."createdAt" < ${to})::int AS enrolled,
+      (SELECT count(*) FROM campaign_enrollments e WHERE e."userId" = ${userId} AND e."campaignId" = ca.id AND e."createdAt" >= ${from} AND e."createdAt" < ${to})::int AS enrolled,
       (SELECT count(*) FROM outbound_emails o WHERE o."userId" = ${userId} AND o."campaignId" = ca.id AND o.status = 'SENT'
         AND o."sentAt" >= ${from} AND o."sentAt" < ${to} ${mailboxId ? Prisma.sql`AND o."mailboxId" = ${mailboxId}` : Prisma.empty})::int AS emailed,
       (SELECT count(DISTINCT m."contactId") FROM scalar_outreach_messages m
-        WHERE m."userId" = ${userId} AND m.direction = 'INBOUND' AND COALESCE(m.intent, '') NOT IN (${Prisma.join(NON_REPLY_INTENTS)})
+        WHERE m."userId" = ${userId} AND m.direction = 'INBOUND' AND m.intent IS NOT NULL AND m.intent NOT IN (${Prisma.join(NON_REPLY_INTENTS)})
         AND m."receivedAt" >= ${from} AND m."receivedAt" < ${to} ${mailboxId ? Prisma.sql`AND m."mailboxId" = ${mailboxId}` : Prisma.empty}
-        AND m."contactId" IN (SELECT "contactId" FROM campaign_enrollments WHERE "campaignId" = ca.id))::int AS replied,
-      (SELECT count(*) FROM campaign_enrollments e WHERE e."campaignId" = ca.id AND e."stopReason" = 'meeting_booked'
+        AND m."contactId" IN (SELECT "contactId" FROM campaign_enrollments WHERE "userId" = ${userId} AND "campaignId" = ca.id))::int AS replied,
+      (SELECT count(*) FROM campaign_enrollments e WHERE e."userId" = ${userId} AND e."campaignId" = ca.id AND e."stopReason" = 'meeting_booked'
         AND e."updatedAt" >= ${from} AND e."updatedAt" < ${to})::int AS meetings
     FROM campaigns ca WHERE ca."userId" = ${userId} ${campaignId ? Prisma.sql`AND ca.id = ${campaignId}` : Prisma.empty}
     ORDER BY ca."createdAt" DESC LIMIT 100`;
 
   const byMailboxQuery = Prisma.sql`
     SELECT mb.id, mb.email, mb.status::text AS status,
-      (SELECT count(*) FROM outbound_emails o WHERE o."mailboxId" = mb.id AND o.status = 'SENT' AND o."sentAt" >= ${from} AND o."sentAt" < ${to}
+      (SELECT count(*) FROM outbound_emails o WHERE o."userId" = ${userId} AND o."mailboxId" = mb.id AND o.status = 'SENT' AND o."sentAt" >= ${from} AND o."sentAt" < ${to}
         ${campaignId ? Prisma.sql`AND o."campaignId" = ${campaignId}` : Prisma.empty})::int AS emailed,
-      (SELECT count(*) FROM scalar_outreach_messages m WHERE m."mailboxId" = mb.id AND m.direction = 'INBOUND' AND m."contactId" IS NOT NULL
-        AND COALESCE(m.intent, '') NOT IN (${Prisma.join(NON_REPLY_INTENTS)}) AND m."receivedAt" >= ${from} AND m."receivedAt" < ${to}
+      (SELECT count(*) FROM scalar_outreach_messages m WHERE m."userId" = ${userId} AND m."mailboxId" = mb.id AND m.direction = 'INBOUND' AND m."contactId" IS NOT NULL
+        AND m.intent IS NOT NULL AND m.intent NOT IN (${Prisma.join(NON_REPLY_INTENTS)}) AND m."receivedAt" >= ${from} AND m."receivedAt" < ${to}
         ${inCampaign(Prisma.sql`m."contactId"`)})::int AS replied,
-      (SELECT count(*) FROM scalar_outreach_messages m WHERE m."mailboxId" = mb.id AND m.intent = 'bounce' AND m."receivedAt" >= ${from} AND m."receivedAt" < ${to})::int AS bounced
+      (SELECT count(*) FROM scalar_outreach_messages m WHERE m."userId" = ${userId} AND m."mailboxId" = mb.id AND m.direction = 'INBOUND' AND m.intent = 'bounce' AND m."receivedAt" >= ${from} AND m."receivedAt" < ${to} ${inCampaign(Prisma.sql`m."contactId"`)})::int AS bounced
     FROM scalar_outreach_mailboxes mb WHERE mb."userId" = ${userId} ${mailboxId ? Prisma.sql`AND mb.id = ${mailboxId}` : Prisma.empty}
     ORDER BY mb."createdAt" ASC LIMIT 100`;
-
-  const usageQuery = Prisma.sql`
-    SELECT ${day(Prisma.sql`"createdAt"`)} AS day, action, (-sum(delta))::int AS credits, count(*)::int AS calls
-    FROM credit_ledger WHERE "userId" = ${userId} AND delta < 0 AND "createdAt" >= ${from} AND "createdAt" < ${to}
-    GROUP BY 1, 2 ORDER BY 1, 2`;
 
   const [seriesRows, funnelRows, byCampaign, byMailbox, usageRows] = await Promise.all([
     prisma.$queryRaw<{ metric: Metric; day: string; n: number }[]>(seriesQuery),
     prisma.$queryRaw<Record<FunnelStage, number>[]>(funnelQuery),
     prisma.$queryRaw<{ id: string; name: string; status: string; enrolled: number; emailed: number; replied: number; meetings: number }[]>(byCampaignQuery),
     prisma.$queryRaw<{ id: string; email: string; status: string; emailed: number; replied: number; bounced: number }[]>(byMailboxQuery),
-    prisma.$queryRaw<{ day: string; action: string; credits: number; calls: number }[]>(usageQuery),
+    prisma.$queryRaw<PaidUsage[]>(usageQuery(userId,from,to,tz)),
   ]);
 
   const series = fillSeries(daysInRange(from, to, tz), seriesRows);
@@ -221,16 +223,9 @@ export async function getNumbers(userId: string, f: NumbersFilter) {
     replied: 0,
     meetings: 0,
   });
-  const usageByDay = new Map<string, { day: string; credits: number; byAction: Record<string, number> }>();
-  for (const r of usageRows) {
-    const u = usageByDay.get(r.day) ?? { day: r.day, credits: 0, byAction: {} };
-    u.credits += n(r.credits);
-    u.byAction[r.action] = (u.byAction[r.action] ?? 0) + n(r.credits);
-    usageByDay.set(r.day, u);
-  }
-
   return {
     range: { from: from.toISOString(), to: to.toISOString(), timeZone: tz, campaignId, mailboxId },
+    basis: "activity" as const,
     totals,
     series,
     funnel: computeFunnel(funnelRows[0] ?? {}),
@@ -240,9 +235,6 @@ export async function getNumbers(userId: string, f: NumbersFilter) {
       replyRate: m.emailed > 0 ? round(n(m.replied) / n(m.emailed)) : null,
       bounceRate: m.emailed > 0 ? round(n(m.bounced) / n(m.emailed)) : null,
     })),
-    usage: {
-      totalCredits: usageRows.reduce((a, r) => a + n(r.credits), 0),
-      byDay: [...usageByDay.values()],
-    },
+    usage: assembleUsage(usageRows),
   };
 }

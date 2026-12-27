@@ -959,11 +959,23 @@ CREATE TABLE IF NOT EXISTS "scalar_outreach_mailboxes" (
     "campaignIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "syncCursor" TEXT,
     "lastSyncedAt" TIMESTAMP(3),
+    "readAttemptAt" TIMESTAMP(3),
+    "syncPendingSince" TIMESTAMP(3),
+    "syncSince" TIMESTAMP(3),
     "readFailures" INTEGER NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "scalar_outreach_mailboxes_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_inbox_windows" (
+    "mailboxId" TEXT NOT NULL,
+    "since" TIMESTAMP(3) NOT NULL,
+    "through" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_inbox_windows_pkey" PRIMARY KEY ("mailboxId","since")
 );
 
 -- CreateTable
@@ -2110,6 +2122,9 @@ ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "warmupDailyInc
 ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "campaignIds" TEXT[] DEFAULT ARRAY[]::TEXT[];
 ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "syncCursor" TEXT;
 ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "lastSyncedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "readAttemptAt" TIMESTAMP(3);
+ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "syncPendingSince" TIMESTAMP(3);
+ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "syncSince" TIMESTAMP(3);
 ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "readFailures" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "sendingPaused" BOOLEAN NOT NULL DEFAULT false;
@@ -2747,6 +2762,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "opportunity_reviews_entryId_revision_key" ON 
 CREATE INDEX IF NOT EXISTS "scalar_outreach_mailboxes_userId_status_idx" ON "scalar_outreach_mailboxes"("userId", "status");
 
 -- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_outreach_mailboxes_status_readAttemptAt_id_idx" ON "scalar_outreach_mailboxes"("status", "readAttemptAt", "id");
+
+-- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "scalar_outreach_mailboxes_userId_email_key" ON "scalar_outreach_mailboxes"("userId", "email");
 
 -- CreateIndex
@@ -2780,6 +2798,15 @@ CREATE INDEX IF NOT EXISTS "outbound_emails_contactId_idx" ON "outbound_emails"(
 CREATE INDEX IF NOT EXISTS "outbound_emails_mailboxId_sentAt_idx" ON "outbound_emails"("mailboxId", "sentAt");
 
 -- CreateIndex
+CREATE INDEX IF NOT EXISTS "outbound_cohort_sends" ON "outbound_emails"("userId", "campaignId", "kind", "status", "step", "sentAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "outbound_emails_campaignId_contactId_sentAt_idx" ON "outbound_emails"("campaignId", "contactId", "sentAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "outbound_emails_providerMessageId_idx" ON "outbound_emails" USING HASH ("providerMessageId");
+
+-- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_outreach_messages_userId_direction_receivedAt_idx" ON "scalar_outreach_messages"("userId", "direction", "receivedAt");
 
 -- CreateIndex
@@ -2790,6 +2817,15 @@ CREATE INDEX IF NOT EXISTS "scalar_outreach_messages_contactId_idx" ON "scalar_o
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_outreach_messages_threadId_idx" ON "scalar_outreach_messages"("threadId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_outreach_messages_inReplyTo_idx" ON "scalar_outreach_messages" USING HASH ("inReplyTo");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_outreach_messages_fromAddr_idx" ON "scalar_outreach_messages" USING HASH ("fromAddr");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_outreach_messages_userId_direction_intent_idx" ON "scalar_outreach_messages"("userId", "direction", "intent");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "scalar_outreach_messages_mailboxId_providerMessageId_key" ON "scalar_outreach_messages"("mailboxId", "providerMessageId");
@@ -2970,6 +3006,9 @@ CREATE INDEX IF NOT EXISTS "scalar_sales_meters_state_nextCheckAt_idx" ON "scala
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_sales_meters_state_expiresAt_idx" ON "scalar_sales_meters"("state", "expiresAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_meters_userId_state_updatedAt_idx" ON "scalar_sales_meters"("userId", "state", "updatedAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sales_meters_userId_requestHash_key" ON "scalar_sales_meters"("userId", "requestHash");
@@ -3329,6 +3368,11 @@ EXCEPTION WHEN duplicate_object THEN null; END $$;
 
 -- AddForeignKey
 DO $$ BEGIN
+  ALTER TABLE "scalar_inbox_windows" ADD CONSTRAINT "scalar_inbox_windows_mailboxId_fkey" FOREIGN KEY ("mailboxId") REFERENCES "scalar_outreach_mailboxes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
   ALTER TABLE "outreach_settings" ADD CONSTRAINT "outreach_settings_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
@@ -3678,6 +3722,7 @@ ALTER TABLE "panels" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "campaign_responses" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "opportunity_reviews" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_outreach_mailboxes" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_inbox_windows" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "outreach_settings" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "campaigns" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "campaign_enrollments" ENABLE ROW LEVEL SECURITY;

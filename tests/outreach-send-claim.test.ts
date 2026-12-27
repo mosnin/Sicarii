@@ -14,7 +14,7 @@ vi.mock("@/lib/prisma", () => {
     prisma: {
       outboundEmail: { updateMany: fn(), findUnique: fn(), findUniqueOrThrow: fn(), findFirst: fn(), findMany: fn(), update: fn(), groupBy: fn(), count: fn() },
       suppression: { findFirst: fn(), count: fn() },
-      mailbox: { findUnique: fn(), findMany: fn(), update: fn() },
+      mailbox: { findUnique: fn(), findFirst: fn(), findMany: fn(), update: fn() },
       mailMessage: { findFirst: fn() },
       contactEmail: { create: fn(), findMany: vi.fn(async () => []) },
       contactSocialMessage: { findMany: vi.fn(async () => []) },
@@ -74,6 +74,7 @@ const mailbox = {
   email: "sam@scalar.dev",
   displayName: "Sam",
   status: "ACTIVE",
+  readFailures: 0, lastSyncedAt: NOW, syncPendingSince: null,
   dailyCap: 30,
   warmupStartedAt: null,
   warmupStartSends: 5,
@@ -122,12 +123,14 @@ beforeEach(() => {
   p.outboundEmail.update.mockResolvedValue({});
   p.outboundEmail.groupBy.mockResolvedValue([]);
   p.suppression.findFirst.mockResolvedValue(null);
+  p.mailbox.findFirst.mockResolvedValue(null);
   p.mailbox.findMany.mockResolvedValue([mailbox]);
   p.mailbox.findUnique.mockResolvedValue(mailbox);
   p.$transaction.mockImplementation(async action=>typeof action==="function"?action({
     $queryRaw:async()=>[{id:USER}],
     outreachSettings:{findUnique:async()=>settings},
-    mailbox:{findFirst:async()=>mailbox},
+    mailbox:{findFirst:async({where}:{where:{id?:string}})=>where.id===mailbox.id?mailbox:null},
+    mailMessage:{findFirst:async()=>null},
     outboundEmail:p.outboundEmail,
   }):[]);
   send.mockResolvedValue({ providerMessageId: "<m1@scalar.dev>", threadId: "t1" });
@@ -168,6 +171,13 @@ describe("sendOne", () => {
   it("holds a late withdrawal before the provider call",async()=>{
     vi.mocked(prisma.contactSocialMessage.findMany).mockResolvedValueOnce([{body:"Stop emailing me. Unsubscribe."}] as never);
     expect((await sendOne(USER,"e1",settings as never,NOW)).outcome).toBe("held");
+    expect(send).not.toHaveBeenCalled();
+  });
+  it("keeps a pending page on another inbox from leaking a send through the active one",async()=>{
+    p.mailbox.findFirst.mockResolvedValueOnce({id:"replaying"});
+    const r=await sendOne(USER,"e1",settings as never,NOW);
+    expect(r.outcome).toBe("waiting");
+    expect(r.detail).toMatch(/pending inbox pages/);
     expect(send).not.toHaveBeenCalled();
   });
   it("never sends when another worker holds the claim", async () => {

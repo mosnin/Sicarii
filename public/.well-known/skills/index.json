@@ -99,6 +99,13 @@
       ]
     },
     {
+      "name": "scalar-outcomes",
+      "description": "Measure campaign replies, interest and opt-outs. Forecast comparable first sends with explicit limits for incomplete evidence.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
       "name": "scalar-experiments",
       "description": "Compare subjects and openers, preserve reply attribution and avoid optimizing for noise.",
       "files": [

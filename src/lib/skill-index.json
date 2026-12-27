@@ -234,6 +234,18 @@
     ]
   },
   {
+    "slug": "scalar-outcomes",
+    "name": "Measure campaign outcomes",
+    "group": "Outcomes",
+    "terms": "direct campaign outcomes reply rate cohort forecast evidence predictive opt-outs attribution confidence",
+    "tools": [
+      "list_campaigns",
+      "sales_campaign_outcomes",
+      "numbers_summary",
+      "pipeline_metrics"
+    ]
+  },
+  {
     "slug": "scalar-experiments",
     "name": "Evaluate message variants",
     "group": "Outcomes",
@@ -246,6 +258,7 @@
       "create_variant",
       "select_variant",
       "log_outreach",
+      "sales_campaign_outcomes",
       "numbers_summary",
       "pipeline_metrics"
     ]

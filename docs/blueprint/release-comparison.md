@@ -2,6 +2,20 @@
 
 26 December 2026. This comparison covers the [October production deployment](https://vercel.com/mosnins-projects/sicarii/2oa3J4Q1ZrLLRPpxnE2XZa36ofoP) and the 103 remote branch tips present at the time of the review. The candidate tip was [d34f6f4](https://github.com/mosnin/Sicarii/tree/d34f6f4). The same production deployment served the two tryscalar.xyz aliases at inspection.
 
+## Public checks on 27 December 2026 at 02:03 UTC
+
+The apex domain redirected to `www.tryscalar.xyz`. Vercel still identified the October deployment above. These checks used ordinary signed-out requests. They do not establish which features work behind login.
+
+| Surface | www.tryscalar.xyz | Isolated sales preview at [10cddad](https://github.com/mosnin/Sicarii/commit/10cddad3b1f3060f704045d7f4de21615992b256) |
+| --- | --- | --- |
+| Home and sign-in | Both 200 | Both 200 |
+| Sales | 307 to sign-in | 307 to sign-in |
+| Health | 429, inconclusive | 200 with `ok: false` |
+| Admetos app manifest | 404 | 200 with 174 tools |
+| Agent skill directory | 404 | 200 with 16 skills |
+
+The production Accounts registration check found no active or disabled entry with software ID `scalar` or `scalar-preview`. Register the approved callback and grants through Accounts before enabling the installation. A listing on another branch or a deployment with a public manifest supplies neither a client nor a grant.
+
 ## What the source evidence establishes
 
 Vercel returned 485 of 1,746 entries. Of those returned, 254 were under the deployment's source prefix, including 203 tests and just one file under the application source directory. The source identifiers were compared against the raw file content identifiers at identical relative paths on every one of 487 commits reachable from the remote tips. The comparison covered 507 distinct historical contents at those paths. It excluded local scratch work and did not copy credentials or customer rows.

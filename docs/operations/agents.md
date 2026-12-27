@@ -28,6 +28,8 @@ Reuse a description within the same authorized session. Discard it on organizati
 
 Run [the signed gateway lab](../../scripts/admetos-lab/README.md) with the optional tokenizer to measure schema arrays, then search and description content arrays. These counts exclude prompt wrappers, task output, model responses, caching and provider charges. Check the current run before sizing a deployment. Prefer record IDs, stable cursors and one concise evidence reference over entire conversations.
 
+In the 175-tool candidate the signed lab discovered 184 definitions across two pages. With `o200k_base`, full tool arrays used 45,760 tokens. The compact gateway's nine definitions used 1,574. Searching `sales_work` and describing its definition took another 794. That session needed about 5.2% of full discovery for the lookup. Reuse the approved definition while the connection remains current. A [campaign report](outcomes.md) is a workspace read and can use the supervised reader. Ask for evidence detail only to diagnose a gap.
+
 ## Verified distribution
 
 The canonical files live in `plugins/scalar/skills`. The app and MCP index the same Markdown. A client can read `/.well-known/agent-skills/index.json` on a trusted HTTPS origin, follow the relative URL for the selected skill on that origin and verify its SHA-256 digest. Clients using the earlier `/.well-known/skills/index.json` format can read `/.well-known/skills/<slug>/SKILL.md`. A digest detects inconsistent files. It cannot establish trust in an unknown publisher.

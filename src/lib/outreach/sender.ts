@@ -1,3 +1,5 @@
+import {announceMail} from "@/lib/sales/live";
+import {canStartOutreach,waitingForReplies} from "./inbox-readiness";
 import { checkOutreach } from "@/lib/outreach-permissions";
 import { OpError } from "@/lib/op-error";
 // The send engine. Picks APPROVED emails that are due, claims each one
@@ -208,6 +210,7 @@ async function chooseInbox(userId: string, row: OutboundEmail, settings: Outreac
   const counted = countsTowardCap(row.kind);
   const sent = counted ? await sentTodayByMailbox(userId, now) : new Map<string, number>();
   if (counted) {
+    if(await waitingForReplies(prisma,userId))return {wait:"Wait for pending inbox pages and replies to finish processing."};
     let total = 0;
     for (const n of sent.values()) total += n;
     if (globalRoomToday(settings.maxDailySends, total) <= 0) return { wait: "Today's sending limit across all inboxes is reached." };
@@ -224,6 +227,7 @@ async function chooseInbox(userId: string, row: OutboundEmail, settings: Outreac
           globalRoomToday(settings.maxDailySends,Array.from(used.values()).reduce((a,b)=>a+b,0))<=0)
           return {wait:"The sender or workspace has reached today's limit."};
       }
+      if (counted && !canStartOutreach(box,now))return {wait:"This inbox needs a recent completed read before sending."};
       if (counted && inboxRoomToday(box, sent.get(box.id) ?? 0, now) <= 0) return { wait: `${box.email} has reached today's limit.` };
       return { mailbox: box, thread };
     }
@@ -239,7 +243,9 @@ async function chooseInbox(userId: string, row: OutboundEmail, settings: Outreac
     const box = boxes.find((b) => b.campaignIds.length === 0 || (row.campaignId && b.campaignIds.includes(row.campaignId))) ?? boxes[0];
     return { mailbox: box, thread };
   }
-  const pick = pickInbox(boxes.map((b) => ({ ...b, sentToday: sent.get(b.id) ?? 0 })), row.campaignId, now);
+  const ready = boxes.filter(b=>canStartOutreach(b,now));
+  if(!ready.length)return {wait:"Complete an inbox sync before sending."};
+  const pick = pickInbox(ready.map((b) => ({ ...b, sentToday: sent.get(b.id) ?? 0 })), row.campaignId, now);
   if (!pick) return { wait: "Every inbox allowed for this email has reached today's limit." };
   return { mailbox: boxes.find((b) => b.id === pick.id)!, thread };
 }
@@ -252,7 +258,8 @@ export async function reserveSend(userId:string,row:Pick<RowForSend,"id"|"kind">
     if(!lock.length) return false;
     const settings=await tx.outreachSettings.findUnique({where:{userId}});
     const box=await tx.mailbox.findFirst({where:{id:mailboxId,userId,status:"ACTIVE"}});
-    if(!settings || settings.sendingPaused || !box) return false;
+    if(!settings || settings.sendingPaused || !box || box.syncPendingSince || box.readFailures) return false;
+    if(countsTowardCap(row.kind) && (!canStartOutreach(box,now) || await waitingForReplies(tx,userId)))return false;
     if(box.provider==="AGENTMAIL"){
       const send=await tx.outboundEmail.findFirst({where:{id:row.id,userId,kind:row.kind,claimedAt:now,status:"SENDING"}});
       if (!send || !(await requestedReply(tx,box,send))) return false;
@@ -339,7 +346,7 @@ export async function sendOne(userId: string, rowId: string, settings: OutreachS
     }
     if(!await reserveSend(userId,row,mailbox.id,now)){
       await prisma.outboundEmail.updateMany({where:{id:row.id,userId,status:"SENDING",claimedAt:now},data:{status:"APPROVED",claimedAt:null,sentAt:null}});
-      return {outcome:"waiting",detail:"Sending paused or capacity changed."};
+      return {outcome:"waiting",detail:"Inbox readiness, sending limits or permissions changed."};
     }
     const text = row.body + buildFooter(row.kind, settings);
     try {
@@ -362,6 +369,7 @@ export async function sendOne(userId: string, rowId: string, settings: OutreachS
         data: { status: "SENT", sentAt, providerMessageId: res.providerMessageId, threadId: res.threadId ?? thread.threadId, mailboxId: mailbox.id, inReplyTo: thread.inReplyTo, error: null },
       });
       recorded = true;
+      await announceMail(userId);
       await recordSent(userId, row, row.contact.status, { sentAt, fromAddr: mailbox.email, text, providerMessageId: res.providerMessageId, threadId: res.threadId, mailboxId: mailbox.id });
       return { outcome: "sent" };
     } catch (e) {
@@ -372,6 +380,7 @@ export async function sendOne(userId: string, rowId: string, settings: OutreachS
       if (accepted) e = new MaybeSentError("Provider accepted the message. Reconcile the receipt before any retry.");
       if (e instanceof MaybeSentError) {
         await prisma.outboundEmail.update({ where: { id: row.id }, data: { status: "MAYBE_SENT", sentAt: new Date(), mailboxId: mailbox.id, error: e.message } });
+        await announceMail(userId);
         return { outcome: "maybe_sent", detail: e.message };
       }
       if (e instanceof OpError && mailbox.provider==="AGENTMAIL") {

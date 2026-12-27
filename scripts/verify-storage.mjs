@@ -48,7 +48,7 @@ export function expectedStorage() {
       columns: names(body),
       unique: !!unique,
       primary: false,
-      method: method ?? "btree",
+      method: method?.toLowerCase() ?? "btree",
     });
   }
   for (const [, table, name, left, target, right] of sql.matchAll(

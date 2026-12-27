@@ -38,6 +38,8 @@ export type MailboxView = {
   warmupDailyIncrease: number;
   campaignIds: string[];
   lastSyncedAt: string | null;
+  syncPendingSince:string|null;
+  readFailures:number;
   sentToday: number;
   capToday: number;
 };
@@ -199,8 +201,11 @@ function InboxRow({ box, campaigns, onChange }: { box: MailboxView; campaigns: C
             <span className="tabular-nums">
               {box.sentToday} of {box.capToday} sent today
             </span>
-            {box.lastSyncedAt ? ` · read ${ago(box.lastSyncedAt)}` : ""}
+            {box.lastSyncedAt ? ` · read through ${ago(box.lastSyncedAt)}` : " · No complete read yet"}
           </p>
+          {box.syncPendingSince && box.status==="ACTIVE" && <p className="mt-1 text-xs text-fg-secondary">
+            {box.readFailures?"Read interrupted. Retrying the last page.":"Catching up on messages."} Outreach waits for reply checks.
+          </p>}
           {box.provider==="AGENTMAIL" && <p className="mt-1 text-xs text-fg-secondary">Verified replies only. Excluded from campaigns.</p>}
           {box.statusReason && <p className="mt-1 text-xs text-destructive">{box.statusReason}</p>}
         </div>

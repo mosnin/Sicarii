@@ -2,6 +2,7 @@
 // dependency. Sends raw RFC 5322 (base64url) so we own Message-ID, threading
 // and List-Unsubscribe headers. Reads incrementally from a historyId cursor.
 
+import {gmailWindow} from "./gmail-window";
 import { simpleParser } from "mailparser";
 import type { Mailbox } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
@@ -28,9 +29,6 @@ export const GMAIL_SCOPES = [
   "https://www.googleapis.com/auth/gmail.send",
   "https://www.googleapis.com/auth/gmail.readonly",
 ];
-
-const FIRST_SYNC_CAP = 200;
-const INCREMENTAL_CAP = 500;
 
 export function googleConfig(): { clientId: string; clientSecret: string } | null {
   const clientId = process.env.GOOGLE_MAIL_CLIENT_ID?.trim();
@@ -133,12 +131,6 @@ async function gmail(mailbox: Mailbox, path: string, init: RequestInit = {}, sen
   return res;
 }
 
-async function gmailJson<T>(mailbox: Mailbox, path: string): Promise<T> {
-  const res = await gmail(mailbox, path);
-  if (!res.ok) throw new Error(`Gmail ${path.split("?")[0]} failed (${res.status})`);
-  return (await res.json()) as T;
-}
-
 interface RawMessage {
   id: string;
   threadId: string;
@@ -153,7 +145,8 @@ async function decode(mailbox: Mailbox, id: string): Promise<FetchedMessage | nu
   if (!res.ok) throw new Error(`Gmail message get failed (${res.status})`);
   const m = (await res.json()) as RawMessage;
   const labels = m.labelIds ?? [];
-  if (labels.includes("DRAFT") || labels.includes("SPAM") || labels.includes("TRASH") || !m.raw) return null;
+  if (labels.includes("DRAFT") || labels.includes("SPAM") || labels.includes("TRASH")) return null;
+  if(!m.raw)throw new Error("Gmail could not read this message.");
   const parsed = await simpleParser(Buffer.from(m.raw, "base64url"));
   const from = parsed.from?.value?.[0]?.address?.toLowerCase() ?? "";
   const toList = Array.isArray(parsed.to) ? parsed.to : parsed.to ? [parsed.to] : [];
@@ -182,20 +175,6 @@ async function decodeAll(mailbox: Mailbox, ids: string[]): Promise<FetchedMessag
   return out;
 }
 
-async function firstSync(mailbox: Mailbox): Promise<FetchResult> {
-  const profile = await gmailJson<{ historyId: string }>(mailbox, "/profile");
-  const ids: string[] = [];
-  let pageToken: string | undefined;
-  do {
-    const q = new URLSearchParams({ q: "newer_than:14d -in:chats", maxResults: "100" });
-    if (pageToken) q.set("pageToken", pageToken);
-    const page = await gmailJson<{ messages?: { id: string }[]; nextPageToken?: string }>(mailbox, `/messages?${q}`);
-    for (const m of page.messages ?? []) ids.push(m.id);
-    pageToken = page.nextPageToken;
-  } while (pageToken && ids.length < FIRST_SYNC_CAP);
-  return { messages: await decodeAll(mailbox, ids.slice(0, FIRST_SYNC_CAP)), cursor: profile.historyId };
-}
-
 export const gmailProvider: MailProvider = {
   async send(mailbox: Mailbox, msg: OutgoingMessage): Promise<SendResult> {
     const messageId = newMessageId(msg.from.email);
@@ -215,27 +194,8 @@ export const gmailProvider: MailProvider = {
   },
 
   async fetchSince(mailbox: Mailbox, cursor: string | null): Promise<FetchResult> {
-    if (!cursor) return firstSync(mailbox);
-    const ids = new Set<string>();
-    let pageToken: string | undefined;
-    let historyId = cursor;
-    do {
-      const q = new URLSearchParams({ startHistoryId: cursor, historyTypes: "messageAdded", maxResults: "500" });
-      if (pageToken) q.set("pageToken", pageToken);
-      const res = await gmail(mailbox, `/history?${q}`);
-      // A historyId older than about a week is gone: start over from a fresh window.
-      if (res.status === 404) return firstSync(mailbox);
-      if (!res.ok) throw new Error(`Gmail history failed (${res.status})`);
-      const page = (await res.json()) as {
-        history?: { messagesAdded?: { message: { id: string } }[] }[];
-        historyId?: string;
-        nextPageToken?: string;
-      };
-      for (const h of page.history ?? []) for (const a of h.messagesAdded ?? []) ids.add(a.message.id);
-      if (page.historyId) historyId = page.historyId;
-      pageToken = page.nextPageToken;
-    } while (pageToken && ids.size < INCREMENTAL_CAP);
-    return { messages: await decodeAll(mailbox, [...ids].slice(0, INCREMENTAL_CAP)), cursor: historyId };
+    const {ids,cursor:next,more,reset}=await gmailWindow(path=>gmail(mailbox,path),cursor);
+    return {messages:await decodeAll(mailbox,ids),cursor:next,more,reset};
   },
 
   async verify(mailbox: Mailbox) {

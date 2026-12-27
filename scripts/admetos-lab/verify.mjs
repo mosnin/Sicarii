@@ -94,6 +94,7 @@ try {
   }
   const dest = join(fixture, "scalar.test.ts");
   copyFileSync(join(here, "scenario.mjs"), dest);
+  copyFileSync(join(here, "outcomes.mjs"), join(fixture,"outcomes.mjs"));
   copyFileSync(join(here, "workbook.mjs"), join(fixture,"workbook.mjs"));
   copyFileSync(join(here, "treg.mjs"), join(fixture, "treg.mjs"));
   copyFileSync(join(source,"plugins/scalar/conditional-reads.mjs"),join(fixture,"conditional-reads.mjs"));

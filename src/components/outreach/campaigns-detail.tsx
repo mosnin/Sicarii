@@ -77,6 +77,7 @@ export function CampaignsDetail({ campaign, segments }: { campaign: CampaignDeta
           <div className="mt-1 flex min-w-0 items-center gap-2">
             <h2 className="truncate text-xl font-semibold text-foreground">{campaign.name}</h2>
             <Badge variant={status.variant}>{status.label}</Badge>
+            <Link href={"/numbers?view=outcomes&campaign="+encodeURIComponent(campaign.id)} className="shrink-0 text-xs text-fg-secondary underline underline-offset-2">Outcomes</Link>
           </div>
           <p className="mt-0.5 text-sm text-fg-tertiary">
             {plural(campaign.sequenceLength, "email")}

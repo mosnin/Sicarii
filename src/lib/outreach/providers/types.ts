@@ -47,6 +47,12 @@ export interface FetchResult {
   messages: FetchedMessage[];
   /** Opaque cursor to store on Mailbox.syncCursor for the next call. */
   cursor: string | null;
+  /** Saved an intermediate cursor. The provider still has pages to read. */
+  more?: boolean;
+  /** First window or lost continuity (for example, an expired history ID). */
+  reset?: boolean;
+  /** Optional conservative observation endpoint for an older bounded page. */
+  through?: Date;
 }
 
 /** Thrown when a send's outcome is unknown (timeout after the request left). Never retried: the row becomes MAYBE_SENT. */

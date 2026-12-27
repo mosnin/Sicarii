@@ -261,6 +261,9 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")("isolated Postgres fle
       // Even an approved cold row cannot use the AgentMail channel.
       expect((await race(rows)).some(Boolean)).toBe(false);
       await prisma.mailbox.update({ where: { id: box.id }, data: { provider: "SMTP" } });
+      // No cold delivery can run until its sender finishes a recent read.
+      expect((await race(rows)).some(Boolean)).toBe(false);
+      await prisma.mailbox.update({ where: { id: box.id }, data: { lastSyncedAt: now } });
       const wins = await race(rows);
       expect(wins.filter(Boolean)).toHaveLength(1);
       const winner = rows[wins.indexOf(true)];

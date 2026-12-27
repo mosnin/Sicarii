@@ -37,7 +37,7 @@ export async function humanRoute(
     if (requireAdmin && ctx.workspaceRole !== "admin") throw new OpError("Workspace admin required.", 403);
     // Concurrent viewers should not exhaust one another's read allowance.
     // Send and billing mutations keep their shared workspace limit.
-    const personal = bucket === "sales-read" || bucket === "wallet-read" || bucket === "sales-submit" || bucket === "crm-read" || bucket === "crm-edit";
+    const personal = bucket === "outcome-options" || bucket === "activity-read" || bucket === "outcome-read" || bucket === "sales-read" || bucket === "wallet-read" || bucket === "sales-submit" || bucket === "crm-read" || bucket === "crm-edit";
     const subject = personal ? ctx.account.id + ":" + ctx.actor.id : ctx.account.id;
     const rate = await checkRateLimit(`outreach-${bucket}:${subject}`, limit, 60_000);
     if (!rate.success) return refusal(rate, { message: "Too many requests" });

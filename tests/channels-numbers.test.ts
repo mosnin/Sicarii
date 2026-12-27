@@ -33,6 +33,10 @@ describe("series", () => {
     expect(daysInRange(new Date("2026-12-01T00:00:00Z"), new Date("2026-12-02T00:00:00Z"), "America/New_York")).toEqual(["2026-11-30", "2026-12-01"]);
   });
 
+  it("includes a midnight within the final partial hour",()=>{
+    expect(daysInRange(new Date("2026-12-02T23:58Z"),new Date("2026-12-03T00:02Z"),"UTC")).toEqual(["2026-12-02","2026-12-03"]);
+    expect(daysInRange(new Date("2026-12-02T23:58Z"),new Date("2026-12-03T00:00Z"),"UTC")).toEqual(["2026-12-02"]);
+  });
   it("zero-fills days with no activity and sums rows", () => {
     const s = fillSeries(
       ["2026-12-01", "2026-12-02"],

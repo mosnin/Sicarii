@@ -148,7 +148,7 @@ export function registerChannelsTools(server: McpServer): void {
 
   server.tool(
     "numbers_summary",
-    "Outbound numbers for a range: daily found / emailed / replied / meetings, the funnel (found, verified email, emailed, replied, interested, meeting, won), breakdowns by campaign and inbox, and credit usage. Defaults to the last 30 days.",
+    "Activity and stage counts, campaign and inbox breakdowns, and workspace credit usage. Defaults to 30 days. Replies can come from earlier sends. For first-send attribution use sales_campaign_outcomes.",
     {
       from: z.string().optional(),
       to: z.string().optional(),

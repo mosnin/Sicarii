@@ -1,8 +1,10 @@
+import { Prisma } from "@/generated/prisma/client";
+import { paidActions } from "@/lib/channels/usage";
 import { prisma } from "@/lib/prisma";
 
 // "The Pulse" - what the agent did while you were away. Computed entirely from
 // rows that already exist (no new tracking tables): agent-created entities, the
-// CreditLedger audit trail, and MonitorRun signal counts, all windowed to the
+// product spending receipts, and MonitorRun signal counts, all windowed to the
 // time since the user last opened the dashboard.
 //
 // Hard rule (the falsifier): never show an empty brag. computePulse returns
@@ -16,7 +18,7 @@ export type PulseData = {
   best: { name: string; domain: string | null } | null; // the latest find
 };
 
-// CreditLedger actions that represent an enrichment/research lookup landing real
+// Paid actions that represent an enrichment/research lookup landing real
 // data on a record (kept in lockstep with CREDIT_COSTS in credits.ts). Cheap
 // agent turns and plain searches are excluded so "enriched" means enriched.
 const ENRICH_ACTIONS = [
@@ -42,20 +44,14 @@ const NOT_MANUAL = {
  * previous lastSeenAt). Returns null when the window is empty.
  */
 export async function computePulse(userId: string, since: Date): Promise<PulseData | null> {
-  const [companies, enrichedRefs, signals, best] = await Promise.all([
+  const [companies, [paid], signals, best] = await Promise.all([
     prisma.entity.count({
       where: { userId, createdAt: { gt: since }, ...NOT_MANUAL },
     }),
-    prisma.creditLedger.findMany({
-      where: {
-        userId,
-        createdAt: { gt: since },
-        action: { in: ENRICH_ACTIONS },
-        ref: { not: null },
-      },
-      select: { ref: true },
-      distinct: ["ref"],
-    }),
+    prisma.$queryRaw<{enriched:number}[]>`
+      WITH charged AS (${paidActions(userId,since,new Date())})
+      SELECT count(DISTINCT ref)::int AS enriched FROM charged
+      WHERE at>${since} AND ref<>'' AND action IN (${Prisma.join(ENRICH_ACTIONS)})`,
     prisma.monitorRun.aggregate({
       _sum: { found: true },
       where: { userId, createdAt: { gt: since } },
@@ -67,7 +63,7 @@ export async function computePulse(userId: string, since: Date): Promise<PulseDa
     }),
   ]);
 
-  const enriched = enrichedRefs.length;
+  const enriched = paid?.enriched ?? 0;
   const inMarket = signals._sum.found ?? 0;
 
   if (companies === 0 && enriched === 0 && inMarket === 0) return null;

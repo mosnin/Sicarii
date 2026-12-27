@@ -87,7 +87,7 @@ describe("handleInboundMessage", () => {
   const settings = { userId: USER, optOutLine: "reply stop", postalAddress: null, formSenders: [], offer: null, defaultTimezone: "UTC", emailRules: null, handoffUrl: null };
   const baseMsg = {
     id: "m1", userId: USER, mailboxId: "mb1", contactId: "c1", direction: "INBOUND", providerMessageId: "p1", threadId: "t1", inReplyTo: null,
-    fromAddr: "jo@acme.com", toAddr: "me@scalar.dev", subject: "Re: hello", receivedAt: new Date("2026-12-09T10:00:00Z"), headers: {},
+    fromAddr: "jo@acme.com", toAddr: "me@scalar.dev", subject: "Re: hello", receivedAt: new Date(), createdAt: new Date(), headers: {},
     intent: null, handledAt: null, needsHuman: false, conversationState: "open",
   };
 
@@ -121,6 +121,37 @@ describe("handleInboundMessage", () => {
     db.mailMessage.findUniqueOrThrow.mockResolvedValue({ ...baseMsg, body: "Contact me again and my attorney will hear about it." });
     const res = await handleInboundMessage(USER, "m1");
     expect(res).toMatchObject({ intent: "escalate", needsHuman: true });
+    expect(db.outboundEmail.create).not.toHaveBeenCalled();
+  });
+
+  it.each(["createdAt","receivedAt"])("stops, but never creates a meeting or automatic handoff on recovery of old %s",async field=>{
+    db.mailMessage.findUniqueOrThrow.mockResolvedValue({
+      ...baseMsg, [field]:new Date(Date.now()-49*3600000), body:"Great, I booked a time for Friday at 2pm.",
+    });
+    expect(await handleInboundMessage(USER,"m1")).toEqual({intent:"other",needsHuman:true});
+    expect(db.campaignEnrollment.updateMany).toHaveBeenCalled();
+    expect(db.outboundEmail.create).not.toHaveBeenCalled();
+    expect(db.meeting.create).not.toHaveBeenCalled();
+    expect(db.webhookEndpoint.findMany).not.toHaveBeenCalled();
+    expect(db.contact.update).not.toHaveBeenCalled();
+  });
+
+  it("keeps recovered opt-outs in force after the retry window",async()=>{
+    db.mailMessage.findUniqueOrThrow.mockResolvedValue({
+      ...baseMsg, createdAt:new Date(0),body:"Please remove me from your list.",
+    });
+    expect(await handleInboundMessage(USER,"m1")).toEqual({intent:"unsubscribe",needsHuman:false});
+    expect(db.suppression.upsert.mock.calls[0][0].create).toMatchObject({value:"jo@acme.com",reason:"opt_out"});
+    expect(db.outboundEmail.create).not.toHaveBeenCalled();
+    expect(db.campaignEnrollment.updateMany).toHaveBeenCalled();
+  });
+
+  it("keeps old forms available for review without importing them",async()=>{
+    db.mailMessage.findUniqueOrThrow.mockResolvedValue({
+      ...baseMsg, fromAddr:"team@typeform.com", receivedAt:new Date(0),body:"Email: hello@example.test",
+    });
+    expect(await handleInboundMessage(USER,"m1")).toEqual({intent:"form_lead",needsHuman:true});
+    expect(db.contact.findFirst).not.toHaveBeenCalled();
     expect(db.outboundEmail.create).not.toHaveBeenCalled();
   });
 

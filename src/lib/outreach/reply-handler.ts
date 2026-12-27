@@ -280,9 +280,24 @@ export async function handleInboundMessage(userId: string, messageId: string): P
     return { intent: "other", needsHuman: false };
   }
 
-  // 0. Form notifications become leads.
+  // A catch-up pass may include a historical form, booking, or unfinished
+  // message from an earlier installation. Still enforce stops and opt-outs,
+  // but never spend, draft or act on a stale or future-dated request.
+  const now = Date.now();
+  const expired = [msg.receivedAt, msg.createdAt].some(
+    (stamp) => stamp && (now - stamp.getTime() > 2 * 86_400_000 || stamp.getTime() > now + 300_000),
+  );
+
+  // 0. Fresh form notifications become leads.
   const formTool = detectFormTool(from, settings.formSenders);
   if (formTool) {
+    if (expired) {
+      await finish(msg.id, {
+        intent: "form_lead", needsHuman: true,
+        intentReason: "Check the submission date before importing this form. No lead or answer was created.",
+      });
+      return { intent: "form_lead", needsHuman: true };
+    }
     const res = await processFormMail(userId, msg, formTool);
     await finish(msg.id, { intent: "form_lead", intentReason: `${formTool} submission`, needsHuman: true });
     return { intent: "form_lead", needsHuman: true, draftId: res.draftId };
@@ -315,6 +330,19 @@ export async function handleInboundMessage(userId: string, messageId: string): P
   // 3. Opt-out by rule (seven languages, negation aware).
   let optOut = det.optOut;
   if (optOut) await recordOptOut(userId, { email: from, contactId: contact?.id, rule: optOut.rule, matched: optOut.matched, sourceMessageId: msg.id });
+
+  if (expired) {
+    const stop = await stopCompanyOnReply(userId, {
+      contact: contact ? { id: contact.id, entityId: contact.entityId } : null, fromAddr: from, ownDomains,
+    });
+    const intent = det.escalation ? "escalate" : optOut ? "unsubscribe" : "other";
+    const needsHuman = !!det.escalation || (!optOut && (!!contact || stop.contactIds.length > 0));
+    await finish(msg.id, {
+      intent, needsHuman, optOutRule: optOut?.rule ?? null, optOutMatch: optOut?.matched ?? null,
+      intentReason: optOut ? "Opt-out recorded during inbox recovery." : "Check the message date before acting on this reply.",
+    });
+    return { intent, needsHuman };
+  }
 
   // 4-6. Escalation, booking, then the model.
   let intent: string;

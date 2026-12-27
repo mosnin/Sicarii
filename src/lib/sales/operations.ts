@@ -193,6 +193,9 @@ type Review = {
   heldMail: number;
   mailErrors: number;
   readingFailed: number;
+  catchingUp:number;
+  staleInboxes:number;
+  checkingReplies:number;
   pausedInboxes: number;
   activeInboxes: number;
   domains: number;
@@ -208,6 +211,7 @@ async function review(tx: Tx, userId: string, until: Date) {
   const remote = new Date(+until - 86400_000);
   const [queues] = await tx.$queryRaw<Review[]>`
     SELECT r.*,p.*,e.*,m.*,d.*,
+      (SELECT count(*)::int FROM scalar_outreach_messages WHERE "userId"=${userId} AND direction='INBOUND' AND intent IS NULL) AS "checkingReplies",
       coalesce(s."agentAccessEnabled",true) AS "agentAccess",
       coalesce(s."sendingPaused",false) AS "sendingPaused"
     FROM (
@@ -229,6 +233,9 @@ async function review(tx: Tx, userId: string, until: Date) {
     ) e CROSS JOIN (
       SELECT count(*) FILTER (WHERE status='ERROR')::int AS "mailErrors",
         count(*) FILTER (WHERE status='ACTIVE' AND "readFailures">0)::int AS "readingFailed",
+        count(*) FILTER (WHERE status='ACTIVE' AND "readFailures"=0 AND "syncPendingSince" IS NOT NULL)::int AS "catchingUp",
+        count(*) FILTER (WHERE status='ACTIVE' AND "readFailures"=0 AND "syncPendingSince" IS NULL
+          AND ("lastSyncedAt" IS NULL OR "lastSyncedAt"<${new Date(+until-30*60000)} OR "lastSyncedAt">${until}))::int AS "staleInboxes",
         count(*) FILTER (WHERE status='PAUSED')::int AS "pausedInboxes",
         count(*) FILTER (WHERE status='ACTIVE')::int AS "activeInboxes"
       FROM scalar_outreach_mailboxes WHERE "userId"=${userId}

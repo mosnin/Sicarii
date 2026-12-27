@@ -178,9 +178,10 @@ function firstDeltaUrl(folder: Folder): string {
   return `${GRAPH}/me/mailFolders/${folder}/messages/delta?${q.toString()}`;
 }
 
-async function inboundHeaders(mailbox: Mailbox, id: string): Promise<Record<string, string>> {
+async function inboundHeaders(mailbox: Mailbox, id: string): Promise<Record<string, string> | null> {
   const res = await graph(mailbox, `/me/messages/${encodeURIComponent(id)}?$select=internetMessageHeaders`);
-  if (!res.ok) return {};
+  if (res.status===404) return null;
+  if (!res.ok) throw new Error("Graph could not retrieve the message headers.");
   const j = (await res.json()) as { internetMessageHeaders?: { name: string; value: string }[] };
   return keepHeaders((j.internetMessageHeaders ?? []).map((h) => [h.name, h.value] as [string, string]));
 }
@@ -189,11 +190,14 @@ async function syncFolder(
   mailbox: Mailbox,
   folder: Folder,
   start: string | undefined,
-): Promise<{ messages: FetchedMessage[]; cursor: string | undefined }> {
+): Promise<{ messages: FetchedMessage[]; cursor: string | undefined; more:boolean; reset:boolean }> {
   let url: string | undefined = start ?? firstDeltaUrl(folder);
   const raw: GraphMessage[] = [];
   let cursor = start;
+  let more=false;
+  let pages=0;
   while (url) {
+    pages++;
     const res = await graph(mailbox, url, {}, { prefer: ['outlook.body-content-type="text"', "odata.maxpagesize=50"] });
     // An expired delta token: start this folder over from a fresh window.
     if (res.status === 410 && start) return syncFolder(mailbox, folder, undefined);
@@ -206,7 +210,9 @@ async function syncFolder(
     } else {
       url = page["@odata.nextLink"];
       // Stop at the cap but keep the nextLink: Graph resumes from it next time.
-      if (url && raw.length >= (start ? PAGE_CAP : FIRST_SYNC_CAP)) {
+      if(!url) throw new Error("Graph did not return an inbox cursor.");
+      if (pages>=10 || raw.length >= (start ? PAGE_CAP : FIRST_SYNC_CAP)) {
+        more=true;
         cursor = url;
         url = undefined;
       }
@@ -216,6 +222,7 @@ async function syncFolder(
   for (const m of raw) {
     const direction = folder === "sentitems" ? "OUTBOUND" : "INBOUND";
     const headers = direction === "INBOUND" ? await inboundHeaders(mailbox, m.id) : {};
+    if(headers===null)continue;
     messages.push({
       providerMessageId: m.internetMessageId ?? m.id,
       threadId: m.conversationId ?? null,
@@ -229,7 +236,7 @@ async function syncFolder(
       direction,
     });
   }
-  return { messages, cursor };
+  return { messages, cursor, more, reset: !start };
 }
 
 function parseCursor(cursor: string | null): DeltaCursor {
@@ -266,7 +273,7 @@ export const microsoftProvider: MailProvider = {
     const inbox = await syncFolder(mailbox, "inbox", c.inbox);
     const sent = await syncFolder(mailbox, "sentitems", c.sentitems);
     const next: DeltaCursor = { inbox: inbox.cursor, sentitems: sent.cursor };
-    return { messages: [...inbox.messages, ...sent.messages], cursor: JSON.stringify(next) };
+    return { messages: [...inbox.messages, ...sent.messages], cursor: JSON.stringify(next), more: inbox.more || sent.more, reset:inbox.reset };
   },
 
   async verify(mailbox: Mailbox) {

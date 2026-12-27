@@ -679,6 +679,10 @@
         "effect": "read"
       },
       {
+        "name": "sales_campaign_outcomes",
+        "effect": "read"
+      },
+      {
         "name": "sales_workbook_plan",
         "effect": "read"
       },

@@ -1,3 +1,4 @@
+import * as outcomes from "@/lib/sales/outcomes/report";
 import * as workbooks from "@/lib/sales/workbook/tools";
 import * as crmRecords from "@/lib/sales/records/tools";
 import { runResearch, description as researchJobDescription } from "@/lib/sales/research-spec";
@@ -135,6 +136,9 @@ How you work:
   on the winner as replies come in, no A/B test to set up. Use the text it
   returns, then pass its id as variantId on log_social_message so a later
   reply is attributed back to it. Check list_variant_stats to see reply rates.
+- Use sales_campaign_outcomes for direct first-send evidence. Report maturity and
+  unknowns. Ask for a projection only on confirmed comparable, eligible traffic.
+  It never approves a send. numbers_summary reports activity across cohorts.
 - Use sales_workbooks and sales_evaluate_workbook for calculations. Keep inputs
   scoped to exact IDs. Calculations are free. Save private definitions, record
   counts with sales_capture_workbook and inspect provenance with sales_workbook_runs.
@@ -281,6 +285,11 @@ async function turn(req: Request) {
       description: operationsDescription,
       inputSchema: operatingWindow,
       execute: (q) => exec(() => operations({userId,actor},q)),
+    }),
+    sales_campaign_outcomes: tool({
+      description: outcomes.description,
+      inputSchema: outcomes.input,
+      execute: (q) => exec(() => outcomes.campaignOutcomes({userId,actor},q)),
     }),
     sales_workbook_plan: tool({
       description: workbooks.descriptions.sales_workbook_plan,

@@ -9,14 +9,18 @@
  * Days are counted in the browser's time zone.
  */
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from "recharts";
-import { SpinnerArc } from "@/components/jiggicons";
+import Link from "next/link";
+import {useLiveVersion} from "@/components/dashboard/use-live-version";
+import {Filters,Switch,Status,useSelection} from "./outcomes/controls";
+import {useReport,numberLink,type Context} from "./outcomes/reads";
+import s from "./outcomes/outcomes.module.css";
 import { Badge } from "@/components/ui/badge";
 import { ChartContainer } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
-import { api, ErrorLine, FilterChips, Panel, selectClass } from "./inbound-shared";
+import { FilterChips, Panel } from "./inbound-shared";
 
 type DayPoint = { day: string; found: number; emailed: number; replied: number; meetings: number };
 type FunnelStep = { stage: string; count: number; fromPrevious: number | null; fromTop: number | null };
@@ -27,7 +31,7 @@ type Numbers = {
   funnel: FunnelStep[];
   byCampaign: { id: string; name: string; status: string; enrolled: number; emailed: number; replied: number; meetings: number; replyRate: number | null }[];
   byMailbox: { id: string; email: string; status: string; emailed: number; replied: number; bounced: number; replyRate: number | null; bounceRate: number | null }[];
-  usage: { totalCredits: number; byDay: { day: string; credits: number; byAction: Record<string, number> }[] };
+  usage: { totalCredits: number; byWallet:{local:number;admetos:number}; byDay: { day: string; credits: number; byAction: Record<string, number> }[] };
 };
 
 type Preset = "7" | "30" | "90" | "custom";
@@ -57,21 +61,25 @@ function localYmd(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export function NumbersView({ campaigns, mailboxes }: { campaigns: { id: string; name: string }[]; mailboxes: { id: string; email: string }[] }) {
+export function NumbersView({session}:{session:Context}) {
+  const selection=useSelection(session);
+  const campaignId=selection.campaign?.id;
+  const mailboxId=selection.mailbox?.id;
+  const {version,refresh}=useLiveVersion(session.stream,12000);
   const [preset, setPreset] = useState<Preset>("30");
-  const [customFrom, setCustomFrom] = useState(() => localYmd(new Date(Date.now() - 30 * 86_400_000)));
+  const [customFrom, setCustomFrom] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate()-29);
+    return localYmd(d);
+  });
   const [customTo, setCustomTo] = useState(() => localYmd(new Date()));
-  const [campaignId, setCampaignId] = useState("");
-  const [mailboxId, setMailboxId] = useState("");
-  const [data, setData] = useState<Numbers | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
+  const today=localYmd(new Date());
   const range = useMemo(() => {
     if (preset !== "custom") {
-      const to = new Date();
+      const to = new Date(today+"T00:00:00");
       // Whole local days: the preset counts today plus the N-1 days before it.
       const from = new Date(to.getFullYear(), to.getMonth(), to.getDate() - (Number(preset) - 1));
+      to.setDate(to.getDate()+1);
       return { from, to, phrase: `in the last ${preset} days` };
     }
     const [fy, fm, fd] = customFrom.split("-").map(Number);
@@ -79,36 +87,23 @@ export function NumbersView({ campaigns, mailboxes }: { campaigns: { id: string;
     const from = new Date(fy, fm - 1, fd);
     const to = new Date(ty, tm - 1, td + 1);
     return { from, to, phrase: `from ${dayLabel(customFrom)} to ${dayLabel(customTo)}` };
-  }, [preset, customFrom, customTo]);
+  }, [preset, customFrom, customTo,today]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      if (!(range.to > range.from)) throw new Error("The end date has to be after the start date.");
-      const qs = new URLSearchParams({ from: range.from.toISOString(), to: range.to.toISOString(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
-      if (campaignId) qs.set("campaignId", campaignId);
-      if (mailboxId) qs.set("mailboxId", mailboxId);
-      setData(await api<Numbers>(`/api/numbers?${qs}`));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }, [range, campaignId, mailboxId]);
-
-  useEffect(() => {
-    // Fetching the numbers for the chosen range and filters is syncing with the server.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load();
-  }, [load]);
-
-  const campaignName = campaigns.find((c) => c.id === campaignId)?.name;
-  const mailboxEmail = mailboxes.find((m) => m.id === mailboxId)?.email;
+  const path=useMemo(()=>{
+    if(!(range.to>range.from))return null;
+    const qs=new URLSearchParams({from:range.from.toISOString(),to:range.to.toISOString(),tz:Intl.DateTimeFormat().resolvedOptions().timeZone});
+    if(campaignId)qs.set("campaignId",campaignId);
+    if(mailboxId)qs.set("mailboxId",mailboxId);
+    return "/api/numbers?"+qs;
+  },[range,campaignId,mailboxId]);
+  const {value:data,error,busy:loading,wait}=useReport<Numbers>(session.marker,version,path);
 
   return (
-    <div className="space-y-4 pb-8">
-      <div className="flex flex-wrap items-end gap-2">
+    <div className={cn(s.page,"space-y-4 pb-8")}>
+      <h1 className="sr-only">Numbers</h1>
+      <Switch selection={selection} refresh={refresh} busy={loading}/>
+      <div className={s.activityFilters}>
+        <div className={s.presets}>
         <FilterChips
           label="Range"
           value={preset}
@@ -121,44 +116,23 @@ export function NumbersView({ campaigns, mailboxes }: { campaigns: { id: string;
           ]}
         />
         {preset === "custom" ? (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className={s.dateRange}>
             <Input type="date" value={customFrom} max={customTo} onChange={(e) => setCustomFrom(e.target.value)} className="w-auto" aria-label="From" />
             <span className="text-sm text-fg-tertiary">to</span>
             <Input type="date" value={customTo} min={customFrom} onChange={(e) => setCustomTo(e.target.value)} className="w-auto" aria-label="To" />
           </div>
         ) : null}
-        <div className="flex flex-wrap gap-2 sm:ml-auto">
-          <select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className={cn(selectClass, "max-w-52")} aria-label="Campaign">
-            <option value="">All campaigns</option>
-            {campaigns.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <select value={mailboxId} onChange={(e) => setMailboxId(e.target.value)} className={cn(selectClass, "max-w-52")} aria-label="Inbox">
-            <option value="">All inboxes</option>
-            {mailboxes.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.email}
-              </option>
-            ))}
-          </select>
         </div>
+        <Filters session={session} selection={selection}/>
       </div>
-
-      <ErrorLine message={error} />
-
-      {!data && loading ? (
-        <p className="flex items-center gap-2 text-sm text-fg-tertiary">
-          <SpinnerArc animate="none" className="size-4 animate-spin" /> Counting...
-        </p>
-      ) : data ? (
-        <div className={cn("space-y-4 transition-opacity", loading && "opacity-60")} aria-busy={loading}>
-          <Headline data={data} phrase={range.phrase} scope={[campaignName, mailboxEmail].filter(Boolean).join(", ")} />
+      <Status loading={loading&&!data} error={path?error:"Choose a valid start and end date."} wait={wait}/>
+      {data?(
+        <div className="min-w-0 space-y-4" aria-busy={loading}>
+          <Headline data={data} phrase={range.phrase} scope={[selection.campaign?.label, selection.mailbox?.label].filter(Boolean).join(", ")} />
           <Tiles data={data} />
-          <SeriesPanel series={data.series} />
-          <FunnelPanel funnel={data.funnel} />
+          <p className={s.note}>Replies can refer to earlier emails. Campaign totals use current enrollments. {mailboxId?"The inbox filter applies to mail only. ":""}<Link href={numberLink(true,campaignId,mailboxId)}>Match replies to first sends</Link></p>
+          <SeriesPanel series={data.series} enrolled={!!campaignId} />
+          <FunnelPanel funnel={data.funnel} enrolled={!!campaignId} />
           <div className="grid min-w-0 gap-4 xl:grid-cols-2">
             <CampaignTable rows={data.byCampaign} />
             <MailboxTable rows={data.byMailbox} />
@@ -172,18 +146,11 @@ export function NumbersView({ campaigns, mailboxes }: { campaigns: { id: string;
 
 function Headline({ data, phrase, scope }: { data: Numbers; phrase: string; scope: string }) {
   const { found, emailed, replied, meetings } = data.totals;
-  let text: string;
-  if (emailed > 0) {
-    text = `${plural(replied, "reply", "replies")} from ${plural(emailed, "email")} ${phrase}`;
-    if (meetings > 0) text += `, and ${plural(meetings, "meeting")} booked`;
-    text += ".";
-  } else if (found > 0) {
-    text = `Scalar found ${plural(found, "lead")} ${phrase}. No emails went out yet; approve drafts in the Outbox to start.`;
-  } else {
-    text = `Nothing happened ${phrase}. Find leads in Discover or start a campaign, and the numbers fill in here.`;
-  }
+  const text = (emailed || replied || meetings)
+    ? `${plural(emailed,"email")} sent, ${plural(replied,"reply","replies")} received and ${plural(meetings,"meeting")} recorded ${phrase}.`
+    : found>0 ? `${num(found)} new records ${phrase}. No sends in this period.` : `No activity ${phrase}.`;
   return (
-    <p className="text-base text-foreground">
+    <p className="text-sm font-medium text-foreground">
       {text}
       {scope ? <span className="text-fg-tertiary"> Showing {scope}.</span> : null}
     </p>
@@ -192,18 +159,17 @@ function Headline({ data, phrase, scope }: { data: Numbers; phrase: string; scop
 
 function Tiles({ data }: { data: Numbers }) {
   const { totals } = data;
-  const rate = totals.emailed > 0 ? totals.replied / totals.emailed : null;
   const tiles = [
-    { label: "Found", value: num(totals.found) },
+    { label: data.range.campaignId?"Enrolled":"Found", value: num(totals.found),sub:data.range.campaignId?"People":"Companies and people" },
     { label: "Emailed", value: num(totals.emailed) },
-    { label: "Replied", value: num(totals.replied), sub: rate === null ? undefined : `${pct(rate)} of emails` },
+    { label: "Replies", value: num(totals.replied),sub:"Messages received" },
     { label: "Meetings", value: num(totals.meetings) },
-    { label: "Credits spent", value: num(data.usage.totalCredits) },
+    { label: "Credits spent", value: num(data.usage.totalCredits),sub:"Entire workspace" },
   ];
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
       {tiles.map((t) => (
-        <div key={t.label} className="rounded-2xl border border-border bg-background px-3 py-2.5">
+        <div key={t.label} className={cn(s.tile,"last:col-span-2 lg:last:col-span-1")}>
           <p className="twenty-label">{t.label}</p>
           <p className="text-xl font-semibold tabular-nums text-foreground">{t.value}</p>
           {t.sub ? <p className="text-xs text-fg-tertiary">{t.sub}</p> : null}
@@ -232,7 +198,8 @@ function ChartTip({ active, payload, label, unit, extra }: { active?: boolean; p
   );
 }
 
-function SeriesPanel({ series }: { series: DayPoint[] }) {
+function SeriesPanel({ series,enrolled }: { series: DayPoint[];enrolled:boolean }) {
+  const metrics = enrolled ? METRICS.map(m=>m.key==="found"?{...m,label:"Enrolled"}:m):METRICS;
   const [table, setTable] = useState(false);
   return (
     <Panel
@@ -249,7 +216,7 @@ function SeriesPanel({ series }: { series: DayPoint[] }) {
             <thead>
               <tr>
                 <th>Day</th>
-                {METRICS.map((m) => (
+                {metrics.map((m) => (
                   <th key={m.key} className="text-right">
                     {m.label}
                   </th>
@@ -260,7 +227,7 @@ function SeriesPanel({ series }: { series: DayPoint[] }) {
               {series.map((p) => (
                 <tr key={p.day}>
                   <td>{dayLabel(p.day)}</td>
-                  {METRICS.map((m) => (
+                  {metrics.map((m) => (
                     <td key={m.key} className="text-right tabular-nums">
                       {num(p[m.key])}
                     </td>
@@ -272,7 +239,7 @@ function SeriesPanel({ series }: { series: DayPoint[] }) {
         </div>
       ) : (
         <div className="grid gap-px bg-border sm:grid-cols-2">
-          {METRICS.map((m) => (
+          {metrics.map((m) => (
             <div key={m.key} className="bg-background p-3">
               <div className="mb-1 flex items-baseline justify-between">
                 <h3 className="text-sm font-medium text-foreground">{m.label}</h3>
@@ -295,16 +262,17 @@ function SeriesPanel({ series }: { series: DayPoint[] }) {
   );
 }
 
-function FunnelPanel({ funnel }: { funnel: FunnelStep[] }) {
+function FunnelPanel({ funnel,enrolled }: { funnel: FunnelStep[];enrolled:boolean }) {
+  const labels:Record<string,string> = enrolled? {...STAGE_LABEL,found:"Enrolled"}:STAGE_LABEL;
   const max = Math.max(1, ...funnel.map((f) => f.count));
   return (
-    <Panel title="Found to won" meta={<span className="text-xs text-fg-tertiary">People with each step in this range</span>}>
+    <Panel title="Stage activity" meta={<span className="text-xs text-fg-tertiary">People with each step in this range</span>}>
       <ol className="space-y-2 p-3">
         {funnel.map((f, i) => (
           <li key={f.stage} className="grid grid-cols-[92px_1fr_84px] items-center gap-2 sm:grid-cols-[120px_1fr_120px]">
-            <span className="truncate text-sm text-fg-secondary">{STAGE_LABEL[f.stage] ?? f.stage}</span>
-            <span className="relative h-5 rounded-lg bg-surface-2" title={`${STAGE_LABEL[f.stage] ?? f.stage}: ${num(f.count)}`}>
-              <span className="absolute inset-y-0 left-0 rounded-lg bg-chart-1" style={{ width: f.count > 0 ? `max(${(f.count / max) * 100}%, 4px)` : 0 }} />
+            <span className="truncate text-sm text-fg-secondary">{labels[f.stage] ?? f.stage}</span>
+            <span className="relative h-5 rounded-sm bg-surface-2" title={`${labels[f.stage] ?? f.stage}: ${num(f.count)}`}>
+              <span className="absolute inset-y-0 left-0 rounded-sm bg-chart-1" style={{ width: f.count > 0 ? `max(${(f.count / max) * 100}%, 4px)` : 0 }} />
             </span>
             <span className="text-right text-sm tabular-nums">
               <span className="font-medium text-foreground">{num(f.count)}</span>
@@ -343,7 +311,7 @@ function CampaignTable({ rows }: { rows: Numbers["byCampaign"] }) {
                 <th className="text-right">Enrolled</th>
                 <th className="text-right">Emailed</th>
                 <th className="text-right">Replied</th>
-                <th className="text-right">Reply rate</th>
+                <th className="text-right">Replied / sent</th>
                 <th className="text-right">Meetings</th>
               </tr>
             </thead>
@@ -352,7 +320,7 @@ function CampaignTable({ rows }: { rows: Numbers["byCampaign"] }) {
                 <tr key={r.id}>
                   <td className="max-w-56">
                     <span className="flex items-center gap-1.5">
-                      <span className="truncate">{r.name}</span>
+                      <Link href={numberLink(true,r.id)} className="truncate hover:underline">{r.name}</Link>
                       {statusBadge(r.status)}
                     </span>
                   </td>
@@ -384,9 +352,9 @@ function MailboxTable({ rows }: { rows: Numbers["byMailbox"] }) {
                 <th>Inbox</th>
                 <th className="text-right">Emailed</th>
                 <th className="text-right">Replied</th>
-                <th className="text-right">Reply rate</th>
+                <th className="text-right">Replied / sent</th>
                 <th className="text-right">Bounced</th>
-                <th className="text-right">Bounce rate</th>
+                <th className="text-right">Bounced / sent</th>
               </tr>
             </thead>
             <tbody>
@@ -421,7 +389,12 @@ function UsagePanel({ usage, series }: { usage: Numbers["usage"]; series: DayPoi
   const top = [...actions.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
 
   return (
-    <Panel title="Credits spent" meta={<span className="text-xs tabular-nums text-fg-tertiary">{num(usage.totalCredits)} in this range</span>}>
+    <Panel title="Workspace credits" meta={<span className="text-xs tabular-nums text-fg-tertiary">{num(usage.totalCredits)} in this range</span>}>
+      <p className="border-b border-border px-3 py-2 text-xs text-fg-secondary">
+        <span className="tabular-nums">{num(usage.byWallet.admetos)} Admetos · {num(usage.byWallet.local)} local</span>
+        {" · "}Settled actions across all campaigns and inboxes. Treg research is tracked separately.{" "}
+        <Link className="underline" href="/settings?tab=wallet">Balance and receipts</Link>
+      </p>
       {usage.totalCredits === 0 ? (
         <p className="px-3 py-4 text-sm text-fg-tertiary">No credits spent in this range.</p>
       ) : (

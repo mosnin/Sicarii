@@ -115,20 +115,20 @@ export const smtpProvider: MailProvider = {
       } catch {
         prev = null;
       }
-      let uids: number[];
-      if (prev && prev.v === validity) {
-        const found = await client.search({ uid: `${prev.uid + 1}:*` }, { uid: true });
-        uids = (found || []).filter((u) => u > prev!.uid).slice(0, INCREMENTAL_CAP);
-      } else {
-        const found = await client.search({ since: new Date(Date.now() - 14 * 86_400_000) }, { uid: true });
-        uids = (found || []).slice(-FIRST_SYNC_CAP);
-      }
+      const previous = prev && prev.v === validity && Number.isSafeInteger(prev.uid) && prev.uid>=0 ? prev:null;
+      const found=previous
+        ? await client.search({uid:`${previous.uid+1}:*`},{uid:true})
+        : await client.search({since:new Date(Date.now()-14*86_400_000)},{uid:true});
+      if(!found)throw new Error("IMAP could not list messages.");
+      const ordered=[...new Set(found)].filter(uid=>uid>(previous?.uid??0)).sort((a,b)=>a-b);
+      const uids=ordered.slice(0,previous ? INCREMENTAL_CAP : FIRST_SYNC_CAP);
+      const pending=new Set(uids);
       const messages: FetchedMessage[] = [];
-      let maxUid = prev && prev.v === validity ? prev.uid : 0;
+      let maxUid = previous?.uid ?? 0;
       if (uids.length) {
         for await (const m of client.fetch(uids.join(","), { uid: true, source: true, internalDate: true }, { uid: true })) {
+          if (!m.source || !pending.delete(m.uid))throw new Error("Incomplete IMAP message batch.");
           maxUid = Math.max(maxUid, m.uid);
-          if (!m.source) continue;
           const parsed = await simpleParser(m.source);
           const from = parsed.from?.value?.[0]?.address?.toLowerCase() ?? "";
           const toList = Array.isArray(parsed.to) ? parsed.to : parsed.to ? [parsed.to] : [];
@@ -146,8 +146,9 @@ export const smtpProvider: MailProvider = {
           });
         }
       }
+      if(pending.size) throw new Error("IMAP did not return the full batch.");
       const next: UidCursor = { v: validity, uid: maxUid };
-      return { messages, cursor: JSON.stringify(next) };
+      return { messages, cursor: JSON.stringify(next), more:ordered.length>uids.length,reset:!previous };
     } finally {
       lock.release();
       await client.logout().catch(() => null);

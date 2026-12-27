@@ -41,6 +41,7 @@ describe("agent skill delivery", () => {
     expect(findSkills("sales_set_fields")[0]?.slug).toBe("scalar-records");
     expect(findSkills("sales_propose_research_plan")[0]?.slug).toBe("scalar-schedules");
     expect(findSkills("sales_queue_workbook")[0]?.slug).toBe("scalar-workbooks");
+    expect(findSkills("sales_campaign_outcomes").some(s=>s.slug==="scalar-outcomes")).toBe(true);
     expect(findSkills("wilson")[0]?.slug).toBe("scalar-workbooks");
     expect(findSkills("wallet", "Access")[0]?.slug).toBe("scalar-controls");
     expect(findSkills("sales_operations")[0]?.slug).toBe("scalar-controls");

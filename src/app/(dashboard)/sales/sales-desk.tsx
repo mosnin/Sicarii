@@ -476,7 +476,7 @@ function Desk({
             {name}
           </Link>
         ))}
-        <Link href="/numbers">Outcomes</Link>
+        <Link href="/numbers?view=outcomes">Outcomes</Link>
       </nav>
       {!!problem && <p role="alert">{problem}</p>}
       <div role="status" aria-live="polite">

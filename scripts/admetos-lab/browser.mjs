@@ -1020,7 +1020,8 @@ try {
   await text("No skills match these filters.").waitFor();
   await button("Clear filters").click();
   await page.getByLabel("Filter skills").selectOption("Outreach");
-  await text("3 of 16").waitFor();
+  const catalog=createRequire(import.meta.url)("../../plugins/scalar/catalog.json");
+  await text(catalog.filter(s=>s.group==="Outreach").length+" of "+catalog.length).waitFor();
   await page.setViewportSize({ width: 320, height: 740 });
   await capture("Skills-phone");
   await button("Handle replies and opt-outs").click();

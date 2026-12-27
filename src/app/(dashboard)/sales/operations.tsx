@@ -69,6 +69,20 @@ function Review({ report: r }: Props) {
       "Check inboxes",
     ],
     [
+      m.catchingUp + m.staleInboxes,
+      m.catchingUp + m.staleInboxes === 1 ? "Inbox awaiting sync" : "Inboxes awaiting sync",
+      "Campaigns need a completed read within the last 30 minutes. Let any pending pages finish.",
+      "/settings?tab=inboxes",
+      "Check sync",
+    ],
+    [
+      m.checkingReplies,
+      m.checkingReplies === 1 ? "Reply pending checks" : "Replies pending checks",
+      "New outreach waits until inbound messages have been checked for opt-outs.",
+      "/inbox",
+      "Open inbox",
+    ],
+    [
       f.held,
       f.held === 1 ? "Task on hold" : "Tasks on hold",
       f.expired

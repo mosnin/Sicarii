@@ -15,6 +15,8 @@ import { capacityFilter, effectiveDailyCap } from "@/lib/outreach/warmup";
 import { isInsideWindow, startOfLocalDay } from "@/lib/outreach/send-window";
 
 /** Every column except the sealed credentials. */
+import {canStartOutreach,waitingForReplies} from "./inbox-readiness";
+
 export const MAILBOX_PUBLIC_SELECT = {
   id: true,
   provider: true,
@@ -28,12 +30,13 @@ export const MAILBOX_PUBLIC_SELECT = {
   warmupDailyIncrease: true,
   campaignIds: true,
   lastSyncedAt: true,
+  syncPendingSince:true,
   readFailures: true,
   createdAt: true,
   updatedAt: true,
 } as const;
 
-export type PublicMailbox = Omit<Mailbox, "credentials" | "syncCursor" | "userId">;
+export type PublicMailbox = Omit<Mailbox, "credentials" | "syncCursor" | "userId" | "readAttemptAt" | "syncSince">;
 
 export interface MailboxView extends PublicMailbox {
   sentToday: number;
@@ -80,7 +83,7 @@ async function getOwned(userId: string, id: string): Promise<Mailbox> {
 
 function toPublic(b: Mailbox): PublicMailbox {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { credentials, syncCursor, userId, ...rest } = b;
+  const { credentials, syncCursor, userId, readAttemptAt, syncSince, ...rest } = b;
   return rest;
 }
 
@@ -305,7 +308,7 @@ export async function removeMailbox(actor: AdminIdentity, id: string) {
 
 /** One read for "can Scalar send right now, and how much more today". */
 export async function sendingStatus(userId: string, now = new Date()) {
-  const [settings, boxes, waiting] = await Promise.all([
+  const [settings, boxes, waiting, repliesPending] = await Promise.all([
     getOutreachSettings(userId),
     listMailboxes(userId),
     prisma.outboundEmail.groupBy({
@@ -313,12 +316,13 @@ export async function sendingStatus(userId: string, now = new Date()) {
       where: { userId, status: { in: ["PENDING_APPROVAL", "HELD", "APPROVED", "MAYBE_SENT"] } },
       _count: { _all: true },
     }),
+    waitingForReplies(prisma,userId),
   ]);
   const active = boxes.filter((b) => b.status === "ACTIVE");
   const sentToday = boxes.reduce((n, b) => n + b.sentToday, 0);
   const inboxRoom = active.reduce((n, b) => n + Math.max(0, b.capToday - b.sentToday), 0);
   const campaigns = active
-    .filter((b) => b.provider !== "AGENTMAIL")
+    .filter((b) => b.provider !== "AGENTMAIL" && canStartOutreach(b,now))
     .reduce((n, b) => n + Math.max(0, b.capToday - b.sentToday), 0);
   return {
     paused: settings.sendingPaused,
@@ -326,7 +330,8 @@ export async function sendingStatus(userId: string, now = new Date()) {
     autopilot: settings.autopilot,
     sentToday,
     maxDailySends: settings.maxDailySends,
-    campaignRoom: settings.sendingPaused
+    repliesPending,
+    campaignRoom: settings.sendingPaused || repliesPending
       ? 0
       : Math.max(0, Math.min(campaigns, settings.maxDailySends - sentToday)),
     roomToday: Math.max(0, Math.min(inboxRoom, settings.maxDailySends - sentToday)),
@@ -335,6 +340,8 @@ export async function sendingStatus(userId: string, now = new Date()) {
       email: b.email,
       provider: b.provider,
       requestedRepliesOnly: b.provider === "AGENTMAIL",
+      readReady:canStartOutreach(b,now),
+      catchingUp:!!b.syncPendingSince,
       status: b.status,
       statusReason: b.statusReason,
       sentToday: b.sentToday,
@@ -381,7 +388,7 @@ export async function recordReadSuccess(mailboxId: string, cursor: string | null
     where: { id: mailboxId },
     data: {
       syncCursor: cursor,
-      lastSyncedAt: new Date(),
+      syncSince:null, syncPendingSince:new Date(),
       readFailures: 0,
       ...(clearReason
         ? { statusReason: null, ...(box?.status === "ERROR" ? { status: "ACTIVE" as const } : {}) }

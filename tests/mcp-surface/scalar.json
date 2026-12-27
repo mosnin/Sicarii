@@ -726,6 +726,12 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "sales_campaign_outcomes": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "sales_capture_workbook": {
       "destructiveHint": false,
       "idempotentHint": false,
@@ -1073,8 +1079,8 @@
     "transport": "streamable-http"
   },
   "instructions": {
-    "length": 2162,
-    "sha256": "50e20ed438c70949baa37184ac560a535ac192cad049db4e1d66d06c6d763ef6"
+    "length": 2280,
+    "sha256": "473bb40bf6eb97664706c58f4d9386f5422280f7c6c3304afe6145abcfef4a4e"
   },
   "kind": "server-snapshot",
   "prompts": [],
@@ -3420,7 +3426,7 @@
       "name": "never_email_list"
     },
     {
-      "description": "Outbound numbers for a range: daily found / emailed / replied / meetings, the funnel (found, verified email, emailed, replied, interested, meeting, won), breakdowns by campaign and inbox, and credit usage. Defaults to the last 30 days.",
+      "description": "Activity and stage counts, campaign and inbox breakdowns, and workspace credit usage. Defaults to 30 days. Replies can come from earlier sends. For first-send attribution use sales_campaign_outcomes.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
@@ -4196,6 +4202,97 @@
         "type": "object"
       },
       "name": "sales_budget"
+    },
+    {
+      "description": "First campaign sends only. Count exact replies, interest or opt-outs once per recipient or company, with missing evidence bounds. A scenario projects an eligible, comparable plan only. Never sends or grants permission.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "campaignId": {
+            "maxLength": 128,
+            "pattern": "^[a-zA-Z0-9_-]+$",
+            "type": "string"
+          },
+          "detail": {
+            "default": false,
+            "description": "Include a breakdown by send week and evidence checks.",
+            "type": "boolean"
+          },
+          "endpoint": {
+            "default": "reply",
+            "enum": [
+              "interested",
+              "optOut",
+              "reply"
+            ],
+            "type": "string"
+          },
+          "from": {
+            "description": "First send date in UTC, inclusive.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d$",
+            "type": "string"
+          },
+          "horizonDays": {
+            "default": 14,
+            "maximum": 90,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "mailboxId": {
+            "maxLength": 128,
+            "pattern": "^[a-zA-Z0-9_-]+$",
+            "type": "string"
+          },
+          "scenario": {
+            "additionalProperties": false,
+            "properties": {
+              "comparable": {
+                "const": true,
+                "description": "Confirm real, comparable traffic without tests, known overlap or a change of policy.",
+                "type": "boolean"
+              },
+              "goal": {
+                "description": "Minimum outcomes wanted within the same horizon.",
+                "exclusiveMinimum": 0,
+                "maximum": 50000,
+                "type": "integer"
+              },
+              "planned": {
+                "description": "Eligible first sends with the same unit, audience, sender policy and follow-up.",
+                "maximum": 50000,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "comparable",
+              "goal",
+              "planned"
+            ],
+            "type": "object"
+          },
+          "through": {
+            "description": "Last send date in UTC, inclusive. Up to 366 days.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d$",
+            "type": "string"
+          },
+          "unit": {
+            "default": "recipient",
+            "enum": [
+              "company",
+              "recipient"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "campaignId",
+          "from",
+          "through"
+        ],
+        "type": "object"
+      },
+      "name": "sales_campaign_outcomes"
     },
     {
       "description": "Log a saved calculation with its review digest and original rows. Only lineage and counts are saved. A human admin approves CRM updates separately.",

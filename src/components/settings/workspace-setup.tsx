@@ -96,8 +96,10 @@ function activity({ signals: s, graphConfigured }: Report): Row[] {
     [
       "Inbox sync",
       [
-        !s.mail ? "No active mailbox." : s.sync ? "Synced an active mailbox." : "No recent sync.",
+        !s.mail ? "No active mailbox." : s.sync ? "Completed a read in the past 30 minutes." : "No completed read in the past 30 minutes.",
         s.mailFailure ? "Check inbox read failures." : "",
+        s.mailPending ? "A mailbox is catching up." : "",
+        s.unclassified ? "Outreach is waiting for reply checks." : "",
         s.paused ? "Sending is paused." : "",
       ]
         .filter(Boolean)

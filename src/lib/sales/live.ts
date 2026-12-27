@@ -1,6 +1,6 @@
 import { Client } from "pg";
 import { createHash } from "node:crypto";
-import { pgConnection } from "@/lib/prisma";
+import { pgConnection, prisma } from "@/lib/prisma";
 
 // Postgres delivers NOTIFY after commit. Send an opaque invalidation only.
 // All data is refetched through the authenticated workspace route.
@@ -8,6 +8,17 @@ export function audience(userId: string) {
   return createHash("sha256")
     .update("scalar:live:" + userId)
     .digest("hex");
+}
+
+// A committed mail action must never be retried because a live viewer
+// disconnected. The periodic reader covers a missed notification.
+export async function announceMail(userId:string) {
+  if(!process.env.SCALAR_LIVE_POSTGRES_URL)return;
+  try{
+    await prisma.$executeRaw`SELECT pg_notify('scalar_sales_changed',${audience(userId)})`;
+  }catch{
+    // Reporting cannot change the outcome of a delivery.
+  }
 }
 
 type Watcher = { key: string; refresh: () => void; close: () => void };

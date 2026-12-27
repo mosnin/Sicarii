@@ -4,6 +4,7 @@ import { handleQueue } from "@admetos/events/src/queue.js";
 import { promisify } from "node:util";
 import { createRequire } from "node:module";
 import { it, expect } from "vitest";
+import { outcomeJourney } from "./outcomes.mjs";
 import { workbookJourney, poggleJourney } from "./workbook.mjs";
 import { scalarReads } from "./conditional-reads.mjs";
 import { createLocalJWKSet } from "jose";
@@ -1256,6 +1257,7 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     const adminView=(await app.call("/api/auth/admetos/status",{headers:{cookie:seller.session}})).headers.get("x-scalar-view");
     expect(adminView).toBeTruthy();
     const crmHeaders={cookie:seller.session,"content-type":"application/json",origin:config.homepage,"x-scalar-view":adminView};
+    await outcomeJourney({root,fixture,orgId:w.orgId,app,crmHeaders,tool,log});
     const fieldBody={schemaVersion:1,requestKey:"crm:score",label:"Contract ceiling",key:"contract_ceiling",
       description:"Exact amount in USD",valueType:"NUMBER",recordKind:"contact",options:[]};
     const savedField=await app.call("/api/crm/fields",{method:"POST",headers:crmHeaders,body:JSON.stringify(fieldBody)});
@@ -1575,6 +1577,9 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect(stale.status).toBe(403);
     const baseline = await other.get("/api/agent-access");
     for (const [method, path, body] of [
+      ["POST","/api/numbers/outcomes",{campaignId:"no-access"}],
+      ["POST","/api/numbers/options",{kind:"campaign"}],
+      ["GET","/api/numbers"],
       ["GET", "/api/crm/fields?kind=contact"],
       ["POST", "/api/crm/query/v2", {query:{schemaVersion:2,kind:"contact"}}],
       ["POST", "/api/crm/field-values",edit],
@@ -1628,6 +1633,10 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       "scalar.mcp.sales_records",
       "scalar.mcp.sales_evaluate_workbook",
       "scalar.mcp.sales_capture_workbook",
+      "scalar.mcp.sales_campaign_outcomes",
+      "scalar.sales.campaign_outcomes",
+      "scalar.sales.report_options",
+      "scalar.sales.activity",
       "scalar.mcp.sales_workbook_plan",
       "scalar.mcp.sales_queue_workbook",
       "scalar.crm.workbook_preview",

@@ -69,3 +69,11 @@ Operations and [trace monitoring](telemetry.md) separate the action, wait and re
 Run the [signed local lab](../../scripts/admetos-lab/README.md). Its Cloudflare and AgentMail handlers use reserved domain names and never deliver real email. A passing simulation does not certify a production registrar account, sender reputation or deliverability.
 
 Compared [the inbox branch](https://github.com/mosnin/Sicarii/tree/5a5fcf71), [agent mailboxes and outreach](https://github.com/mosnin/Sicarii/tree/f1d00d42) and [outreach limits](https://github.com/mosnin/Sicarii/tree/70b5220c) against [AgentMail domain verification](https://docs.agentmail.to/api-reference/domains/verify), [domain configuration](https://docs.agentmail.to/api-reference/domains/get) and [inbox creation](https://docs.agentmail.to/api-reference/inboxes/create).
+
+## Check inbox history
+
+Use **Settings > Inboxes** to see pending pages, the last completed read and connection failures. A partial page is progress. The checkpoint advances only when all fetched messages are durable. In a paginated backlog the read time is limited to the start of the first page. A renewal after an expired cursor starts a new observation window and retains older completed spans. Do not backdate coverage to the inbox creation time.
+
+For outreach counted against a sending limit the selected inbox needs a completed read within 30 minutes. Pending pages, unreadable active inboxes and unclassified inbound messages can defer outreach across the workspace. Three unsuccessful reads place a hold. A successful read can clear its own automatic hold. Manual pauses persist. Check other inboxes before resuming, especially after an interruption.
+
+Exact address matches can associate inbound mail with a single CRM contact. A duplicate address requires review. Automatic processing preserves detected opt-outs, bounces and company stops during recovery. A form, request or booking older than two days or with a timestamp over five minutes ahead cannot create an automatic meeting, lead, answer or acceptance handoff. Check **Conversations** and verify dates before acting. Historical mail can still affect [outcome evidence](outcomes.md). A read window records successful provider synchronization. It cannot prove delivery, inclusion in the inbox or that no message was deleted upstream.

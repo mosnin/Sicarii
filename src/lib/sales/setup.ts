@@ -31,6 +31,8 @@ type Signals = {
   mail: boolean;
   sync: boolean;
   mailFailure: boolean;
+  mailPending:boolean;
+  unclassified:boolean;
   graph: boolean;
   mirrored: boolean;
 };
@@ -107,7 +109,12 @@ export function workspaceSetup(c: Admin) {
           OR (state='running' AND "createdAt"<=${ago(86_400_000)}))) AS "researchReview",
       EXISTS(SELECT 1 FROM scalar_outreach_mailboxes WHERE "userId"=${userId} AND status='ACTIVE') AS mail,
       EXISTS(SELECT 1 FROM scalar_outreach_mailboxes WHERE "userId"=${userId}
-        AND status='ACTIVE' AND "readFailures"=0 AND "lastSyncedAt" BETWEEN ${from} AND ${now}) AS sync,
+        AND status='ACTIVE' AND "readFailures"=0 AND "syncPendingSince" IS NULL
+        AND "lastSyncedAt" BETWEEN ${ago(30*60_000)} AND ${now}) AS sync,
+      EXISTS(SELECT 1 FROM scalar_outreach_mailboxes WHERE "userId"=${userId}
+        AND status='ACTIVE' AND "syncPendingSince" IS NOT NULL) AS "mailPending",
+      EXISTS(SELECT 1 FROM scalar_outreach_messages WHERE "userId"=${userId}
+        AND direction='INBOUND' AND intent IS NULL) AS unclassified,
       EXISTS(SELECT 1 FROM scalar_outreach_mailboxes WHERE "userId"=${userId}
         AND status='ACTIVE' AND "readFailures">0) AS "mailFailure",
       coalesce(g.enabled,false) AS graph, coalesce(g."lastSyncAt" BETWEEN ${from} AND ${now},false) AS mirrored

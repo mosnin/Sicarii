@@ -135,6 +135,15 @@ async function seed() {
         throw Error("Unexpected mailbox scope");
       return [{id:taskId, domain:"lab.invalid", address:"sales@lab.invalid", state:"requested",revision:0,createdAt:now,updatedAt:now,inbox:null}];
     },
+    campaign: {
+      findFirst: async ({where}:{where:{userId:string;id:string}}) => {
+        if (where.userId!==userId || where.id!=="camp_none") throw Error("Unexpected campaign scope");
+        return null;
+      },
+      findMany: async () => [],
+      count: async () => 0,
+      groupBy: async () => [],
+    },
     salesCrmField: {
       findMany: async ({where}:{where:{userId:string;recordKind:string}}) => where.userId===userId && where.recordKind==="contact" ?
         [{ id:crmField,recordKind:"contact",label:"Tier",valueType:"TEXT",key:"tier",revision:1,options:[],description:null,archivedAt:null }] : [],
@@ -203,6 +212,7 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
       target: { url: MCP_URL, fetch: handler, token },
       readTools: readToolsFromManifest(manifest),
       fixtures: {
+        sales_campaign_outcomes:{campaignId:"camp_none",from:"2026-01-01",through:"2026-01-31"},
         sales_workbook_plan:{projectId,workbook:{id:workbookId,revision:1},maxCallMicros:500,rows:[{id:contactId}]},
         sales_workbooks:{kind:"contact"},
         sales_workbook_runs:{id:workbookId},
@@ -255,6 +265,7 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
         pipeline_forecast: "the workspace has no pipelines",
         pipeline_metrics: "the workspace has no pipelines",
         get_outbound_email: "the workspace has no outbound email",
+        sales_campaign_outcomes: "the workspace has no campaigns",
         get_campaign: "the workspace has no campaigns",
       },
       snapshot: { path: SNAPSHOT },
@@ -269,6 +280,9 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
     await seed();
     const token = await readOnly();
     await expect(make(token, "create_entity", { name: "Nope Co" })).rejects.toThrow(/create_entity: .*(scope|write|not allowed|insufficient)/i);
+    await expect(make(token, "sales_campaign_outcomes", {
+      campaignId: "camp_none", from: "2026-01-01", through: "2026-01-31",
+    })).rejects.toThrow(/campaign not found/i);
     // Reads stay open to the same token.
     await expect(make(token, "list_entities", {})).resolves.toBeTruthy();
   });

@@ -1,3 +1,4 @@
+import * as outcomes from "@/lib/sales/outcomes/report";
 import * as workbooks from "@/lib/sales/workbook/tools";
 import * as crmRecords from "@/lib/sales/records/tools";
 import { operations, operatingWindow, operationsDescription } from "@/lib/sales/operations";
@@ -26,6 +27,13 @@ const call = (extra: McpExtra, name: string, fn: (c: work.Caller) => Promise<unk
   gated(extra, name, limit, (userId) => fn({ userId, actor: "mcp:" + actorFrom(extra)!.id }));
 
 export function registerSalesTools(server: McpServer) {
+  server.tool(
+    "sales_campaign_outcomes",
+    outcomes.description,
+    outcomes.input.shape,
+    READ,
+    (q, e) => call(e, "sales_campaign_outcomes", (c) => outcomes.campaignOutcomes(c, q), 20),
+  );
   server.tool(
     "sales_workbook_plan",
     workbooks.descriptions.sales_workbook_plan,
@@ -248,6 +256,7 @@ export function registerSalesTools(server: McpServer) {
 }
 
 export const SALES_TOOL_DECLARATIONS: ToolDeclaration[] = [
+  { name: "sales_campaign_outcomes", effect: "read" },
   { name: "sales_workbook_plan", effect: "read" },
   { name: "sales_queue_workbook", effect: "write", compensation: "manual" },
   { name: "sales_workbooks", effect: "read" },

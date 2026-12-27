@@ -88,6 +88,7 @@ export const agentMailProvider: MailProvider = {
     const next = result.page
       ? JSON.stringify({ ...range, page: result.page })
       : new Date(Date.parse(range.before) - 60_000).toISOString();
-    return { messages, cursor: next };
+    return { messages, cursor: next, more:!!result.page, reset:!cursor,
+      through:new Date(Date.parse(range.before)-60_000) };
   },
 };
