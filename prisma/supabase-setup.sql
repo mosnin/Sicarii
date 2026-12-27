@@ -1668,6 +1668,96 @@ CREATE TABLE IF NOT EXISTS "scalar_research_steps" (
     CONSTRAINT "scalar_research_steps_pkey" PRIMARY KEY ("runId","slot")
 );
 
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_crm_fields" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "recordKind" TEXT NOT NULL,
+    "key" TEXT NOT NULL,
+    "valueType" TEXT NOT NULL,
+    "label" TEXT NOT NULL,
+    "description" TEXT,
+    "options" JSONB NOT NULL,
+    "revision" INTEGER NOT NULL DEFAULT 1,
+    "archivedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_crm_fields_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_crm_field_revisions" (
+    "fieldId" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "snapshot" JSONB NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_crm_field_revisions_pkey" PRIMARY KEY ("fieldId","revision")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_crm_values" (
+    "fieldId" TEXT NOT NULL,
+    "recordId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "recordKind" TEXT NOT NULL,
+    "contactId" TEXT,
+    "entityId" TEXT,
+    "definitionRevision" INTEGER NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "value" TEXT,
+    "number" DECIMAL(32,12),
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_crm_values_pkey" PRIMARY KEY ("fieldId","recordId")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_crm_changes" (
+    "fieldId" TEXT NOT NULL,
+    "recordId" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "value" TEXT,
+    "definitionRevision" INTEGER NOT NULL,
+    "actorId" TEXT NOT NULL,
+    "source" TEXT NOT NULL,
+    "batch" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_crm_changes_pkey" PRIMARY KEY ("fieldId","recordId","revision")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_crm_views" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "recordKind" TEXT NOT NULL,
+    "owner" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "visibility" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL DEFAULT 1,
+    "definition" JSONB NOT NULL,
+    "presentation" JSONB NOT NULL,
+    "changedBy" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_crm_views_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_crm_requests" (
+    "userId" TEXT NOT NULL,
+    "batch" TEXT NOT NULL,
+    "digest" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "receipt" JSONB NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_crm_requests_pkey" PRIMARY KEY ("userId","batch")
+);
+
 -- Columns added to tables after they were first created: a no-op on a fresh
 -- database, the catch-up on an older one.
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "firstName" TEXT;
@@ -2228,6 +2318,20 @@ ALTER TABLE "scalar_research_runs" ADD COLUMN IF NOT EXISTS "reviews" INTEGER NO
 ALTER TABLE "scalar_research_runs" ADD COLUMN IF NOT EXISTS "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_research_runs" ADD COLUMN IF NOT EXISTS "finishedAt" TIMESTAMP(3);
 ALTER TABLE "scalar_research_steps" ADD COLUMN IF NOT EXISTS "taskId" TEXT;
+ALTER TABLE "scalar_crm_fields" ADD COLUMN IF NOT EXISTS "description" TEXT;
+ALTER TABLE "scalar_crm_fields" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE "scalar_crm_fields" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMP(3);
+ALTER TABLE "scalar_crm_fields" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_crm_field_revisions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_crm_values" ADD COLUMN IF NOT EXISTS "contactId" TEXT;
+ALTER TABLE "scalar_crm_values" ADD COLUMN IF NOT EXISTS "entityId" TEXT;
+ALTER TABLE "scalar_crm_values" ADD COLUMN IF NOT EXISTS "value" TEXT;
+ALTER TABLE "scalar_crm_values" ADD COLUMN IF NOT EXISTS "number" DECIMAL(32,12);
+ALTER TABLE "scalar_crm_changes" ADD COLUMN IF NOT EXISTS "value" TEXT;
+ALTER TABLE "scalar_crm_changes" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_crm_views" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE "scalar_crm_views" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_crm_requests" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "users_clerkId_key" ON "users"("clerkId");
@@ -2281,6 +2385,9 @@ CREATE INDEX IF NOT EXISTS "entities_userId_createdAt_idx" ON "entities"("userId
 CREATE INDEX IF NOT EXISTS "entities_userId_domain_idx" ON "entities"("userId", "domain");
 
 -- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "entities_id_userId_key" ON "entities"("id", "userId");
+
+-- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "geocode_cache_query_key" ON "geocode_cache"("query");
 
 -- CreateIndex
@@ -2300,6 +2407,9 @@ CREATE INDEX IF NOT EXISTS "contacts_userId_updatedAt_idx" ON "contacts"("userId
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "contacts_userId_createdAt_idx" ON "contacts"("userId", "createdAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "contacts_id_userId_key" ON "contacts"("id", "userId");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "activities_userId_createdAt_idx" ON "activities"("userId", "createdAt");
@@ -2811,6 +2921,33 @@ CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_steps_requestId_key" ON "scal
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_steps_taskId_key" ON "scalar_research_steps"("taskId");
 
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_crm_fields_userId_recordKind_archivedAt_idx" ON "scalar_crm_fields"("userId", "recordKind", "archivedAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_crm_fields_id_userId_recordKind_key" ON "scalar_crm_fields"("id", "userId", "recordKind");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_crm_fields_userId_recordKind_key_key" ON "scalar_crm_fields"("userId", "recordKind", "key");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_crm_values_contactId_userId_idx" ON "scalar_crm_values"("contactId", "userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_crm_values_entityId_userId_idx" ON "scalar_crm_values"("entityId", "userId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_crm_values_fieldId_number_recordId_idx" ON "scalar_crm_values"("fieldId", "number", "recordId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_crm_views_userId_recordKind_owner_id_idx" ON "scalar_crm_views"("userId", "recordKind", "owner", "id");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_crm_views_userId_recordKind_visibility_id_idx" ON "scalar_crm_views"("userId", "recordKind", "visibility", "id");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_crm_requests_userId_createdAt_idx" ON "scalar_crm_requests"("userId", "createdAt");
+
 -- AddForeignKey
 DO $$ BEGIN
   ALTER TABLE "team_members" ADD CONSTRAINT "team_members_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -3251,6 +3388,51 @@ DO $$ BEGIN
   ALTER TABLE "scalar_research_steps" ADD CONSTRAINT "scalar_research_steps_taskId_fkey" FOREIGN KEY ("taskId") REFERENCES "scalar_sales_tasks"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_crm_fields" ADD CONSTRAINT "scalar_crm_fields_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_crm_field_revisions" ADD CONSTRAINT "scalar_crm_field_revisions_fieldId_fkey" FOREIGN KEY ("fieldId") REFERENCES "scalar_crm_fields"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_crm_values" ADD CONSTRAINT "scalar_crm_values_fieldId_userId_recordKind_fkey" FOREIGN KEY ("fieldId", "userId", "recordKind") REFERENCES "scalar_crm_fields"("id", "userId", "recordKind") ON DELETE CASCADE ON UPDATE RESTRICT;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_crm_values" ADD CONSTRAINT "scalar_crm_values_contactId_userId_fkey" FOREIGN KEY ("contactId", "userId") REFERENCES "contacts"("id", "userId") ON DELETE CASCADE ON UPDATE RESTRICT;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_crm_values" ADD CONSTRAINT "scalar_crm_values_entityId_userId_fkey" FOREIGN KEY ("entityId", "userId") REFERENCES "entities"("id", "userId") ON DELETE CASCADE ON UPDATE RESTRICT;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_crm_changes" ADD CONSTRAINT "scalar_crm_changes_fieldId_recordId_fkey" FOREIGN KEY ("fieldId", "recordId") REFERENCES "scalar_crm_values"("fieldId", "recordId") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_crm_changes" ADD CONSTRAINT "scalar_crm_changes_fieldId_definitionRevision_fkey" FOREIGN KEY ("fieldId", "definitionRevision") REFERENCES "scalar_crm_field_revisions"("fieldId", "revision") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_crm_views" ADD CONSTRAINT "scalar_crm_views_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_crm_requests" ADD CONSTRAINT "scalar_crm_requests_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
 -- The replacement unique index above keeps imported entries idempotent.
 -- Drop the old pair restriction only after the replacement has been installed.
 DROP INDEX IF EXISTS "pipeline_entries_pipelineId_contactId_key";
@@ -3262,6 +3444,14 @@ DROP INDEX IF EXISTS "pipeline_entries_pipelineId_contactId_key";
 -- recallMemory() orders by the cosine operator, hence vector_cosine_ops.
 CREATE INDEX IF NOT EXISTS "memory_chunks_embedding_hnsw_idx"
   ON "memory_chunks" USING hnsw ("embedding" vector_cosine_ops);
+
+DO $$ BEGIN
+  ALTER TABLE "scalar_crm_values" ADD CONSTRAINT "scalar_crm_value_target_v1" CHECK (("recordKind" = 'contact' AND "contactId" IS NOT NULL AND "contactId" = "recordId" AND "entityId" IS NULL)
+        OR ("recordKind" = 'company' AND "entityId" IS NOT NULL AND "entityId" = "recordId" AND "contactId" IS NULL));
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN
+  ALTER TABLE "scalar_crm_views" ADD CONSTRAINT "scalar_crm_view_visibility_v1" CHECK (visibility IN ('PRIVATE', 'WORKSPACE'));
+EXCEPTION WHEN duplicate_object THEN null; END $$;
 
 -- Row level security on every table, with no policies: the Data API roles
 -- (anon, authenticated) read and write nothing. Prisma connects as the tables' owner,
@@ -3359,6 +3549,12 @@ ALTER TABLE "scalar_wallet_funding" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_research_plans" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_research_runs" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_research_steps" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_crm_fields" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_crm_field_revisions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_crm_values" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_crm_changes" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_crm_views" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_crm_requests" ENABLE ROW LEVEL SECURITY;
 
 -- Any other table this role owns in public, so none is ever left open.
 DO $$

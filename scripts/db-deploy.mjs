@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { recordSql } from "./record-constraints.mjs";
 import { lockdownSql, tablesFromSchema } from "./lockdown-sql.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -62,6 +63,7 @@ function main() {
   if (dryRun) {
     process.stdout.write(hasStatements(diff) ? diff : "-- The schema is in sync.\n");
     process.stdout.write(`${CREATE_INDEX}\n`);
+    process.stdout.write(recordSql);
     process.stdout.write(lockdown());
     return;
   }
@@ -71,6 +73,7 @@ function main() {
   } else {
     console.log("The schema is in sync.");
   }
+  prisma(["db", "execute", "--stdin"], recordSql);
   prisma(["db", "execute", "--stdin"], CREATE_INDEX);
   console.log(`Index ${INDEX} is in place.`);
   prisma(["db", "execute", "--stdin"], lockdown());

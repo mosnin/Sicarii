@@ -16,6 +16,7 @@ The Skills page also copies or downloads one Markdown file. Compatible clients c
 | Goal | Skill |
 | --- | --- |
 | Find a tool and handle authorization | [Connection](skills/scalar-mcp-agent/SKILL.md) |
+| Query records, edit fields or save a view | [CRM records](skills/scalar-records/SKILL.md) |
 | Coordinate leased work | [Projects](skills/scalar-fleet/SKILL.md) |
 | Reconcile a payment or approval | [Controls](skills/scalar-controls/SKILL.md) |
 | Find accounts and buyers | [Discovery](skills/scalar-discover/SKILL.md), [Treg](skills/scalar-prospect/SKILL.md) |
@@ -24,6 +25,39 @@ The Skills page also copies or downloads one Markdown file. Compatible clients c
 | Prepare a sender and campaign | [Mailboxes](skills/scalar-mailboxes/SKILL.md), [Outreach](skills/scalar-outbound/SKILL.md) |
 | Handle inbound messages | [Replies](skills/scalar-inbox/SKILL.md) |
 | Evaluate performance | [Experiments](skills/scalar-experiments/SKILL.md), [Pipeline](skills/scalar-pipeline/SKILL.md) |
+
+## Supervised reads
+
+Use the optional [host adapter](conditional-reads.mjs) with a gateway that supports [conditional product reads](https://github.com/mosnin/Admetos/blob/39252426c1881945c1633698cd5ed86b23a5adaa/platform/docs/specs/mcp-gateway.md#conditional-reads-for-supervised-agents). It takes an existing signed connection's initialize result. The expected workspace must come from trusted host configuration. Bind a separate instance per principal, organization and connection. A model cannot select a credential or modify the allowed tools.
+
+~~~js
+import { scalarReads } from "./conditional-reads.mjs";
+
+const reader = scalarReads({
+  workspace: assignedWorkspace,
+  initializeResult: connection.initializeResult,
+  tools: ["sales_records"],
+  callTool: (request, signal) => connection.callTool(request, signal),
+  review: ({ tool, inputSchema, arguments: args }) =>
+    tool === "sales_records" &&
+    validateWithHost(inputSchema, args) &&
+    Object.keys(args).length === 2 &&
+    args.take === 5 &&
+    args.view?.id === approvedView.id &&
+    args.view?.revision === approvedView.revision
+});
+
+try {
+  const page = await reader.read("sales_records", { view: approvedView, take: 5 });
+  consumeUntrustedRows(page.value.rows);
+} finally {
+  reader.close();
+}
+~~~
+
+Supply your transport's `tools/call` adapter, schema validator and approved view from the host. `callTool` receives the MCP parameters and an abort signal, and returns the MCP result without a JSON-RPC envelope. Reject any transport failure. `review` must explicitly return true for each exact argument set. The example allows only the first five rows of one approved view. A production host should validate output shape, minimize columns, bound concurrent requests and exclude sensitive data from model logs.
+
+A connection shares one pending description per tool. The gateway still checks the served schema and declaration, caller, organization and policy on each call. Control metadata stays in the host. Close on sign-out, permission changes, reconnect or release changes. The adapter suppresses late results. A missing condition, approval hold, refusal or changed declaration stops this path. Do not retry through an ordinary call or another credential. The original gateway and direct connector remain separate entry points for explicitly authorized workflows.
 
 ## Direct Claude Code connector
 

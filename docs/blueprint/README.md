@@ -1,6 +1,6 @@
 # Scalar sales platform map
 
-26 December 2026 | Implementation candidate | [Operator guides](https://docs.admetos.si/scalar)
+27 December 2026 | Implementation candidate | [Operator guides](https://docs.admetos.si/scalar)
 
 A seller names a market, verifies an account, earns a response and records the buyer's next commitment. A team of agents can share the work. A reviewer must be able to trace each decision to a source and reverse the commercial interpretation when the evidence changes.
 
@@ -63,6 +63,7 @@ flowchart TD
 | What does the email evidence mean? | Research, Find work email, Verify an address | sales_email | Require the full name and matching work domain. Delivery checks never authorize outreach. [Work address rules](../../src/lib/sales/work-email.ts) |
 | How can research continue unattended? | Autopilot, Research plans, review project | sales_propose_research_plan, sales_research_plans, sales_pause_research_plan | [Schedules](../operations/schedules.md). An admin confirms the exact target, count and maximum in USD. The worker creates review tasks. |
 | Which people match? | Sales desk, Research | sales_prospects | [Treg](../../src/lib/sales/treg.ts) through Admetos Research. Exact employer domain and full name on enrichment. Display only matching work email. Review the receipt and identity before a separate CRM write. |
+| Which account facts changed? | CRM > Views, fields, history, CSV review | sales_fields, sales_records, sales_field_history, sales_set_fields, sales_views, sales_save_view, sales_remove_view | [Typed records](../operations/records.md) pin definitions, cells and saved views. [Table behavior and timing](record-table.md) cover sparse values, keyboard control and exact numeric order. |
 | Which facts are reliable? | CRM, Knowledge, Offer and product | sales_sources, get_provenance | [Approved sources](../../src/lib/sales/knowledge.ts) expire or can be revoked. Re-review older drafts when facts change. |
 | Which mailbox can act? | Domains, Inboxes, Sending | sales_request_mailbox, sales_mailboxes, sales_provision_mailbox | [Mailbox workflow](../operations/mailboxes.md). Human purchase and DNS approval, single-use creation, receipt recovery and activation. AgentMail handles verified replies within limits. |
 | What should a message say? | Campaigns, Outbox | lint_email, review_email, queue_email | [Playbooks](../../src/lib/outreach/playbooks.ts) and [writer](../../src/lib/outreach/writer.ts). Use verifiable relevance, accurate identity and a single low-pressure question. No invented familiarity. |
@@ -74,7 +75,7 @@ flowchart TD
 
 The [portfolio map](portfolio.md) lists who owns each decision, the producer and consumer code at reviewed revisions, overlapping sales stores and the checks required for a live connection.
 
-The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 160 tools, 12 published event types, eleven subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
+The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 167 tools, 12 published event types, eleven subscription filters and five object kinds. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
 
 | Product or service | Implemented boundary | What must still be proven |
 |---|---|---|

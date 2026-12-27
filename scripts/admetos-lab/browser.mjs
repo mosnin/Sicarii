@@ -2,6 +2,7 @@
 // the Next instance the harness just launched. The synthetic session arrives
 // over a private pipe, never through process arguments, logs or a cookie file.
 import { once } from "node:events";
+import { checkRecords } from "./records-browser.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync,writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -99,6 +100,11 @@ try {
     await capture("Accounts-card-mobile");
     await page.setViewportSize({ width: 1280, height: 860 });
   }
+  stage="CRM views";
+  await checkRecords({page,origin,capture});
+  assert.deepEqual(failures,[]);
+  await page.setViewportSize({ width: 1280, height: 860 });
+  stage="Research";
   const button = (name) => page.getByRole("button", { name, exact: true });
   const text = (label) => page.getByText(label, { exact: true });
   const field = (name) => page.locator('[name="' + name + '"]');
@@ -890,6 +896,7 @@ try {
   assert.equal(await button("Resume plan").count(),0);
   assert.equal(await planPanel.getByRole("link",{name:"Review",exact:true}).count(),0);
   await capture("Plan-paused-member");
+  await checkRecords({page,origin,capture,member:true});
   await page.goto(origin+"/sales?view=domains",{waitUntil:"domcontentloaded"});
   await button("Review "+address).click();
   await text("View the inbox in settings.").waitFor();
@@ -988,7 +995,7 @@ try {
   await text("No skills match these filters.").waitFor();
   await button("Clear filters").click();
   await page.getByLabel("Filter skills").selectOption("Outreach");
-  await text("3 of 14").waitFor();
+  await text("3 of 15").waitFor();
   await page.setViewportSize({ width: 320, height: 740 });
   await capture("Skills-phone");
   await button("Handle replies and opt-outs").click();
@@ -1025,6 +1032,7 @@ try {
     await page
       .screenshot({ path: join(directory, "Browser-failure.png"), animations: "disabled" })
       .catch(() => {});
+  if (stage.startsWith("Records")) console.error("CRM test frame", String(e.stack).split("\n").find(s => s.includes("records-browser.mjs"))?.trim().slice(0, 138));
   console.error(
     "Browser failure",
     stage,

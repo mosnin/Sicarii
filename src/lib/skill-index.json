@@ -14,6 +14,21 @@
     ]
   },
   {
+    "slug": "scalar-records",
+    "name": "Work with typed records",
+    "group": "Projects",
+    "terms": "crm fields types values records history filters sort saved private views edit columns",
+    "tools": [
+      "sales_views",
+      "sales_records",
+      "sales_fields",
+      "sales_field_history",
+      "sales_set_fields",
+      "sales_save_view",
+      "sales_remove_view"
+    ]
+  },
+  {
     "slug": "scalar-fleet",
     "name": "Coordinate a sales project",
     "group": "Projects",

@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
 import { pgConnection } from "../src/lib/postgres-options.ts";
+import { recordChecks } from "./record-constraints.mjs";
 import { tablesFromSchema } from "./lockdown-sql.mjs";
 
 const file = (name) => readFileSync(new URL("../prisma/" + name, import.meta.url), "utf8");
@@ -13,6 +14,7 @@ const names = (s) => Array.from(s.matchAll(/"([^"]+)"/g), (m) => m[1]);
 const typeOf = (s) =>
   s
     .replace(/^TIMESTAMP\(3\)$/i, "timestamp(3) without time zone")
+    .replace(/^DECIMAL\(/i, "numeric(")
     .replace(/"/g, "")
     .replace(/^(\w+\.)?vector\(/i, "vector(")
     .toLowerCase();
@@ -173,6 +175,17 @@ export async function verifyStorage(client, schema = "public") {
         fk.name,
       );
     }
+    const constraints = await query(`
+     SELECT c.relname AS parent, f.conname AS name
+     FROM pg_catalog.pg_constraint f JOIN pg_catalog.pg_class c ON f.conrelid=c.oid
+     JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+     WHERE n.nspname=$1 AND c.relname=ANY($2::text[]) AND f.contype='c' AND f.convalidated`);
+    for (const { table, name } of recordChecks)
+      check(
+        constraints.some((k) => k.parent === table && k.name === name),
+        "constraint",
+        name,
+      );
     const { rows: types } = await client.query(
       `
      SELECT t.typname AS name,array_agg(e.enumlabel::text ORDER BY e.enumsortorder) AS labels

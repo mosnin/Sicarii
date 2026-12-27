@@ -90,6 +90,7 @@ const handler: typeof fetch = async (input, init) => mcpPost(new Request(input, 
 /** A workspace with an owner signed in through Admetos, and a contact and a company made through the MCP itself. */
 const projectId = randomUUID();
 const taskId = randomUUID();
+const crmField = randomUUID();
 const parentId = randomUUID();
 async function seed() {
   resetKeyCaches();
@@ -124,6 +125,13 @@ async function seed() {
         throw Error("Unexpected mailbox scope");
       return [{id:taskId, domain:"lab.invalid", address:"sales@lab.invalid", state:"requested",revision:0,createdAt:now,updatedAt:now,inbox:null}];
     },
+    salesCrmField: {
+      findMany: async ({where}:{where:{userId:string;recordKind:string}}) => where.userId===userId && where.recordKind==="contact" ?
+        [{ id:crmField,recordKind:"contact",label:"Tier",valueType:"TEXT",key:"tier",revision:1,options:[],description:null,archivedAt:null }] : [],
+      findFirst: async ({where}:{where:{id:string;userId:string}})=>where.id===crmField&&where.userId===userId?{id:crmField}:null,
+    },
+    salesCrmValueChange: {findMany:async()=>[]},
+    salesCrmView: {findMany:async()=>[]},
     salesProject: {
       findFirst: async ({where}:{where:{id:string;userId:string}}) => where.id===projectId && where.userId===userId ? project:null,
       findMany: async ({where}:{where:{userId:string}}) => where.userId===userId ? [{...project,_count:{tasks:2}}] : [],
@@ -171,6 +179,10 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
       target: { url: MCP_URL, fetch: handler, token },
       readTools: readToolsFromManifest(manifest),
       fixtures: {
+        sales_fields: {kind:"contact"},
+        sales_records: {query:{schemaVersion:2,kind:"contact"},columns:["name","company"]},
+        sales_field_history: {fieldId:crmField,record:{kind:"contact",id:contactId}},
+        sales_views: {kind:"contact"},
         sales_task: { projectId, taskId },
         sales_plan: { projectId },
         get_entity: { id: entityId },

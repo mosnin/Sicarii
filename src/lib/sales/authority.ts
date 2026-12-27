@@ -21,6 +21,13 @@ export async function authorizeWork(tx: Tx, c: Caller, admin = false) {
 type Target = {
   admin?: boolean;
   tool?:
+    | "sales_fields"
+    | "sales_records"
+    | "sales_views"
+    | "sales_field_history"
+    | "sales_set_fields"
+    | "sales_save_view"
+    | "sales_remove_view"
     | "sales_research_plans"
     | "sales_project"
     | "sales_mailboxes"
@@ -77,6 +84,10 @@ export async function workAccess(tx: Tx, c: Caller, { admin, tool, projectId }: 
       key = keyScope(stored, +stored.now);
       if (!key || stored.revokedAt) throw new OpError("Key expired or revoked.", 403);
       const read =
+        tool === "sales_fields" ||
+        tool === "sales_views" ||
+        tool === "sales_records" ||
+        tool === "sales_field_history" ||
         tool === "sales_research_plans" ||
         tool === "sales_mailboxes" ||
         tool === "sales_work" ||

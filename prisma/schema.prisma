@@ -17,6 +17,9 @@ datasource db {
 }
 
 model User {
+  crmFields          SalesCrmField[]
+  crmViews           SalesCrmView[]
+  crmRequests        SalesCrmRequest[]
   researchPlans SalesResearchPlan[]
   researchLimits     SalesResearchPolicy?
   researchRequests   SalesResearchRequest[]
@@ -244,6 +247,7 @@ model ApiKey {
 // A business in the CRM. Discovered (e.g. via Tavily), enriched (via Explorium
 // by domain), and operated on by agents. Has many contacts.
 model Entity {
+  customValues SalesCrmValue[]
   id     String @id @default(uuid())
   userId String // owner (the Scalar account)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -299,6 +303,7 @@ model Entity {
   @@index([userId, updatedAt])
   @@index([userId, createdAt])
   @@index([userId, domain])
+  @@unique([id, userId])
   @@map("entities")
 }
 
@@ -324,6 +329,7 @@ model GeocodeCache {
 
 // A person/company in the CRM. Agents discover, enrich, and operate on these.
 model Contact {
+  customValues SalesCrmValue[]
   campaignResponses CampaignResponse[]
   id                String             @id @default(uuid())
   userId            String // owner (the Scalar account this contact belongs to)
@@ -399,6 +405,7 @@ model Contact {
   @@index([entityId])
   @@index([userId, updatedAt])
   @@index([userId, createdAt])
+  @@unique([id, userId])
   @@map("contacts")
 }
 
@@ -2507,4 +2514,121 @@ model SalesResearchStep {
 
   @@id([runId,slot])
   @@map("scalar_research_steps")
+}
+
+// Sales-owned custom data. A field keeps its type, key and target kind. A
+// historical observation continues to use the definition seen by its author.
+model SalesCrmField {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recordKind String
+  key        String
+  valueType  String
+  label      String
+  description String?
+  options    Json
+  revision   Int       @default(1)
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  revisions  SalesCrmFieldRevision[]
+  cells      SalesCrmValue[]
+
+  @@unique([id, userId, recordKind])
+  @@unique([userId, recordKind, key])
+  @@index([userId, recordKind, archivedAt])
+  @@map("scalar_crm_fields")
+}
+
+model SalesCrmFieldRevision {
+  fieldId   String
+  field     SalesCrmField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  revision  Int
+  snapshot  Json
+  createdAt DateTime @default(now())
+  changes   SalesCrmValueChange[]
+
+  @@id([fieldId, revision])
+  @@map("scalar_crm_field_revisions")
+}
+
+// Blank is null. Clearing a cell retains the revision to avoid a stale
+// first write after a clear. The compound references keep one owner for
+// the record and the definition. The checked target is also the row key.
+model SalesCrmValue {
+  fieldId    String
+  recordId   String
+  userId     String
+  recordKind String
+  field      SalesCrmField @relation(fields: [fieldId, userId, recordKind], references: [id, userId, recordKind], onDelete: Cascade, onUpdate: Restrict)
+  contactId  String?
+  contact    Contact? @relation(fields: [contactId, userId], references: [id, userId], onDelete: Cascade, onUpdate: Restrict)
+  entityId   String?
+  entity     Entity? @relation(fields: [entityId, userId], references: [id, userId], onDelete: Cascade, onUpdate: Restrict)
+  definitionRevision Int
+  revision   Int
+  value      String?
+  number     Decimal? @db.Decimal(32, 12)
+  updatedAt  DateTime @updatedAt
+  changes    SalesCrmValueChange[]
+
+  @@id([fieldId, recordId])
+  @@index([contactId, userId])
+  @@index([entityId, userId])
+  @@index([fieldId, number, recordId])
+  @@map("scalar_crm_values")
+}
+
+model SalesCrmValueChange {
+  fieldId   String
+  recordId  String
+  cell      SalesCrmValue @relation(fields: [fieldId, recordId], references: [fieldId, recordId], onDelete: Cascade)
+  revision  Int
+  value     String?
+  definitionRevision Int
+  definition SalesCrmFieldRevision @relation(fields: [fieldId, definitionRevision], references: [fieldId, revision], onDelete: Cascade)
+  actorId   String
+  source    String
+  batch     String
+  createdAt DateTime @default(now())
+
+  @@id([fieldId, recordId, revision])
+  @@map("scalar_crm_changes")
+}
+
+model SalesCrmView {
+  id           String @id @default(uuid())
+  userId       String
+  user         User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recordKind   String
+  owner        String
+  name         String
+  visibility   String
+  revision     Int @default(1)
+  definition   Json
+  presentation Json
+  changedBy    String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId, recordKind, owner, id])
+  @@index([userId, recordKind, visibility, id])
+  @@map("scalar_crm_views")
+}
+
+// Only a fingerprint and a compact receipt. Deleting a target also
+// erases the cell history. There is no copy of its contents in a replay.
+model SalesCrmRequest {
+  userId    String
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  batch     String
+  digest    String
+  action    String
+  receipt   Json
+  createdAt DateTime @default(now())
+
+  @@id([userId, batch])
+  @@index([userId, createdAt])
+  @@map("scalar_crm_requests")
 }

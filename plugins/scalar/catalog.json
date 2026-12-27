@@ -1,5 +1,6 @@
 [
   { "slug": "scalar-mcp-agent", "group": "Access", "terms": "gateway auth setup tokens api keys discover connect" },
+  { "slug": "scalar-records", "group": "Projects", "terms": "crm fields types values records history filters sort saved private views edit columns" },
   { "slug": "scalar-fleet", "group": "Projects", "terms": "team dag coordinator task planning worker renew hold retry" },
   { "slug": "scalar-controls", "group": "Access", "terms": "credits receipt wallet cost limit billing policy payment grant operations monitoring latency queues" },
   { "slug": "scalar-discover", "group": "Research", "terms": "icp segment company organization find leads fit" },

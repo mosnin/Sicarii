@@ -744,6 +744,18 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
+    "sales_field_history": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "sales_fields": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "sales_finish": {
       "destructiveHint": false,
       "idempotentHint": false,
@@ -804,6 +816,18 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
+    "sales_records": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "sales_remove_view": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
     "sales_renew": {
       "destructiveHint": false,
       "idempotentHint": false,
@@ -834,6 +858,18 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
+    "sales_save_view": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "sales_set_fields": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
     "sales_sources": {
       "destructiveHint": false,
       "idempotentHint": true,
@@ -841,6 +877,12 @@
       "readOnlyHint": true
     },
     "sales_task": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "sales_views": {
       "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": false,
@@ -989,8 +1031,8 @@
     "transport": "streamable-http"
   },
   "instructions": {
-    "length": 1772,
-    "sha256": "7c2422b62e85479bd8794a1d1281998280244925d9a8bd505feb7db0a5653894"
+    "length": 1979,
+    "sha256": "fc5d5dce8911a8c29a2026ed8a8431b947316bbed5332f698c9c8c891137cf49"
   },
   "kind": "server-snapshot",
   "prompts": [],
@@ -4323,6 +4365,132 @@
       "name": "sales_enqueue"
     },
     {
+      "description": "Read prior values, labels, source and actor for a fieldId and record. Page with before.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "before": {
+            "maximum": 2147483646,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "fieldId": {
+            "allOf": [
+              {
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              {
+                "pattern": "^[a-f0-9-]+$",
+                "type": "string"
+              }
+            ],
+            "type": "string"
+          },
+          "record": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "allOf": [
+                  {
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  {
+                    "pattern": "^[a-f0-9-]+$",
+                    "type": "string"
+                  }
+                ],
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "company",
+                  "contact"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind"
+            ],
+            "type": "object"
+          },
+          "take": {
+            "maximum": 40,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fieldId",
+          "record"
+        ],
+        "type": "object"
+      },
+      "name": "sales_field_history"
+    },
+    {
+      "description": "List CRM definitions by kind. Use fieldId, revision and current option IDs to choose columns.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "before": {
+            "allOf": [
+              {
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              {
+                "pattern": "^[a-f0-9-]+$",
+                "type": "string"
+              }
+            ],
+            "type": "string"
+          },
+          "ids": {
+            "items": {
+              "allOf": [
+                {
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^[a-f0-9-]+$",
+                  "type": "string"
+                }
+              ],
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "company",
+              "contact"
+            ],
+            "type": "string"
+          },
+          "take": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "name": "sales_fields"
+    },
+    {
       "description": "Finish your lease or hold an uncertain effect. For a task with check, use sales_run_research to finish.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -4682,6 +4850,408 @@
       "name": "sales_provision_mailbox"
     },
     {
+      "description": "Query contacts or companies, or run a saved view by ID and revision. Read cells in column order. Custom cells are [value,revision,definitionRevision].",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "columns": {
+            "items": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "company",
+                    "createdAt",
+                    "domain",
+                    "email",
+                    "fitScore",
+                    "industry",
+                    "lastContactedAt",
+                    "location",
+                    "name",
+                    "phone",
+                    "source",
+                    "status",
+                    "title",
+                    "updatedAt"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "definitionRevision": {
+                      "maximum": 2147483646,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "fieldId": {
+                      "allOf": [
+                        {
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        {
+                          "pattern": "^[a-f0-9-]+$",
+                          "type": "string"
+                        }
+                      ],
+                      "type": "string"
+                    },
+                    "kind": {
+                      "const": "custom",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "definitionRevision",
+                    "fieldId",
+                    "kind"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "type": "array"
+          },
+          "cursor": {
+            "maxLength": 110,
+            "pattern": "^v2\\.[a-f0-9-]{36}\\.[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "ids": {
+            "items": {
+              "allOf": [
+                {
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^[a-f0-9-]+$",
+                  "type": "string"
+                }
+              ],
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "query": {
+            "additionalProperties": false,
+            "properties": {
+              "filters": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "oneOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "definitionRevision": {
+                              "maximum": 2147483646,
+                              "minimum": 1,
+                              "type": "integer"
+                            },
+                            "fieldId": {
+                              "allOf": [
+                                {
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "^[a-f0-9-]+$",
+                                  "type": "string"
+                                }
+                              ],
+                              "type": "string"
+                            },
+                            "kind": {
+                              "const": "custom",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "definitionRevision",
+                            "fieldId",
+                            "kind"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "field": {
+                              "enum": [
+                                "company",
+                                "createdAt",
+                                "domain",
+                                "email",
+                                "fitScore",
+                                "industry",
+                                "lastContactedAt",
+                                "location",
+                                "name",
+                                "phone",
+                                "source",
+                                "status",
+                                "title",
+                                "updatedAt"
+                              ],
+                              "type": "string"
+                            },
+                            "kind": {
+                              "const": "core",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "kind"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "op": {
+                      "enum": [
+                        "contains",
+                        "empty",
+                        "eq",
+                        "gt",
+                        "gte",
+                        "lt",
+                        "lte",
+                        "neq",
+                        "present",
+                        "starts"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "maxLength": 2000,
+                      "pattern": "^[^\\p{Cs}\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "op"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              "kind": {
+                "enum": [
+                  "company",
+                  "contact"
+                ],
+                "type": "string"
+              },
+              "logic": {
+                "enum": [
+                  "all",
+                  "any"
+                ],
+                "type": "string"
+              },
+              "schemaVersion": {
+                "const": 2,
+                "type": "number"
+              },
+              "search": {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\p{Cc}\\p{Cs}\\u202a-\\u202e\\u2066-\\u2069]+$",
+                "type": "string"
+              },
+              "sort": {
+                "additionalProperties": false,
+                "properties": {
+                  "direction": {
+                    "enum": [
+                      "asc",
+                      "desc"
+                    ],
+                    "type": "string"
+                  },
+                  "field": {
+                    "oneOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "definitionRevision": {
+                            "maximum": 2147483646,
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "fieldId": {
+                            "allOf": [
+                              {
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              {
+                                "pattern": "^[a-f0-9-]+$",
+                                "type": "string"
+                              }
+                            ],
+                            "type": "string"
+                          },
+                          "kind": {
+                            "const": "custom",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "definitionRevision",
+                          "fieldId",
+                          "kind"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "field": {
+                            "enum": [
+                              "company",
+                              "createdAt",
+                              "domain",
+                              "email",
+                              "fitScore",
+                              "industry",
+                              "lastContactedAt",
+                              "location",
+                              "name",
+                              "phone",
+                              "source",
+                              "status",
+                              "title",
+                              "updatedAt"
+                            ],
+                            "type": "string"
+                          },
+                          "kind": {
+                            "const": "core",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "kind"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "direction",
+                  "field"
+                ],
+                "type": "object"
+              },
+              "tags": {
+                "items": {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "pattern": "^[^\\p{Cc}\\p{Cs}\\u202a-\\u202e\\u2066-\\u2069]+$",
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "schemaVersion"
+            ],
+            "type": "object"
+          },
+          "take": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "view": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "allOf": [
+                  {
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  {
+                    "pattern": "^[a-f0-9-]+$",
+                    "type": "string"
+                  }
+                ],
+                "type": "string"
+              },
+              "revision": {
+                "maximum": 2147483646,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "name": "sales_records"
+    },
+    {
+      "description": "Delete one of your own private views by ID and revision. Records and fields are unchanged.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "id": {
+            "allOf": [
+              {
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              {
+                "pattern": "^[a-f0-9-]+$",
+                "type": "string"
+              }
+            ],
+            "type": "string"
+          },
+          "requestKey": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:/-]*$",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 2147483646,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "requestKey",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "name": "sales_remove_view"
+    },
+    {
       "description": "Extend your live lease in its last 5 minutes. Replace the revision with the returned value. One-hour total limit.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -4903,6 +5473,564 @@
       "name": "sales_run_research"
     },
     {
+      "description": "Save a PRIVATE CRM view or revise one you own. Pass existing with id and revision to update.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "definition": {
+            "additionalProperties": false,
+            "properties": {
+              "filters": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "oneOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "definitionRevision": {
+                              "maximum": 2147483646,
+                              "minimum": 1,
+                              "type": "integer"
+                            },
+                            "fieldId": {
+                              "allOf": [
+                                {
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "^[a-f0-9-]+$",
+                                  "type": "string"
+                                }
+                              ],
+                              "type": "string"
+                            },
+                            "kind": {
+                              "const": "custom",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "definitionRevision",
+                            "fieldId",
+                            "kind"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "field": {
+                              "enum": [
+                                "company",
+                                "createdAt",
+                                "domain",
+                                "email",
+                                "fitScore",
+                                "industry",
+                                "lastContactedAt",
+                                "location",
+                                "name",
+                                "phone",
+                                "source",
+                                "status",
+                                "title",
+                                "updatedAt"
+                              ],
+                              "type": "string"
+                            },
+                            "kind": {
+                              "const": "core",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "kind"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "op": {
+                      "enum": [
+                        "contains",
+                        "empty",
+                        "eq",
+                        "gt",
+                        "gte",
+                        "lt",
+                        "lte",
+                        "neq",
+                        "present",
+                        "starts"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "maxLength": 2000,
+                      "pattern": "^[^\\p{Cs}\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "op"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              "kind": {
+                "enum": [
+                  "company",
+                  "contact"
+                ],
+                "type": "string"
+              },
+              "logic": {
+                "enum": [
+                  "all",
+                  "any"
+                ],
+                "type": "string"
+              },
+              "schemaVersion": {
+                "const": 2,
+                "type": "number"
+              },
+              "search": {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\p{Cc}\\p{Cs}\\u202a-\\u202e\\u2066-\\u2069]+$",
+                "type": "string"
+              },
+              "sort": {
+                "additionalProperties": false,
+                "properties": {
+                  "direction": {
+                    "enum": [
+                      "asc",
+                      "desc"
+                    ],
+                    "type": "string"
+                  },
+                  "field": {
+                    "oneOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "definitionRevision": {
+                            "maximum": 2147483646,
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "fieldId": {
+                            "allOf": [
+                              {
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              {
+                                "pattern": "^[a-f0-9-]+$",
+                                "type": "string"
+                              }
+                            ],
+                            "type": "string"
+                          },
+                          "kind": {
+                            "const": "custom",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "definitionRevision",
+                          "fieldId",
+                          "kind"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "field": {
+                            "enum": [
+                              "company",
+                              "createdAt",
+                              "domain",
+                              "email",
+                              "fitScore",
+                              "industry",
+                              "lastContactedAt",
+                              "location",
+                              "name",
+                              "phone",
+                              "source",
+                              "status",
+                              "title",
+                              "updatedAt"
+                            ],
+                            "type": "string"
+                          },
+                          "kind": {
+                            "const": "core",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "kind"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "direction",
+                  "field"
+                ],
+                "type": "object"
+              },
+              "tags": {
+                "items": {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "pattern": "^[^\\p{Cc}\\p{Cs}\\u202a-\\u202e\\u2066-\\u2069]+$",
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "schemaVersion"
+            ],
+            "type": "object"
+          },
+          "existing": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "allOf": [
+                  {
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  {
+                    "pattern": "^[a-f0-9-]+$",
+                    "type": "string"
+                  }
+                ],
+                "type": "string"
+              },
+              "revision": {
+                "maximum": 2147483646,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cs}\\u202a-\\u202e\\u2066-\\u2069]+$",
+            "type": "string"
+          },
+          "presentation": {
+            "additionalProperties": false,
+            "properties": {
+              "columns": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "company",
+                        "createdAt",
+                        "domain",
+                        "email",
+                        "fitScore",
+                        "industry",
+                        "lastContactedAt",
+                        "location",
+                        "name",
+                        "phone",
+                        "source",
+                        "status",
+                        "title",
+                        "updatedAt"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "definitionRevision": {
+                          "maximum": 2147483646,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "fieldId": {
+                          "allOf": [
+                            {
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "^[a-f0-9-]+$",
+                              "type": "string"
+                            }
+                          ],
+                          "type": "string"
+                        },
+                        "kind": {
+                          "const": "custom",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "definitionRevision",
+                        "fieldId",
+                        "kind"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "maxItems": 12,
+                "minItems": 1,
+                "type": "array"
+              },
+              "density": {
+                "enum": [
+                  "comfortable",
+                  "compact"
+                ],
+                "type": "string"
+              },
+              "schemaVersion": {
+                "const": 2,
+                "type": "number"
+              }
+            },
+            "required": [
+              "columns",
+              "density",
+              "schemaVersion"
+            ],
+            "type": "object"
+          },
+          "requestKey": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:/-]*$",
+            "type": "string"
+          },
+          "schemaVersion": {
+            "const": 2,
+            "type": "number"
+          },
+          "visibility": {
+            "enum": [
+              "PRIVATE",
+              "WORKSPACE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "definition",
+          "name",
+          "presentation",
+          "requestKey",
+          "schemaVersion",
+          "visibility"
+        ],
+        "type": "object"
+      },
+      "name": "sales_save_view"
+    },
+    {
+      "description": "Set or clear up to 50 custom cells atomically. Pin each field and value revision. Repeat the same requestKey only for retries.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "changes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "expectedValueRevision": {
+                  "maximum": 2147483646,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "field": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "definitionRevision": {
+                      "maximum": 2147483646,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "fieldId": {
+                      "allOf": [
+                        {
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        {
+                          "pattern": "^[a-f0-9-]+$",
+                          "type": "string"
+                        }
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "definitionRevision",
+                    "fieldId"
+                  ],
+                  "type": "object"
+                },
+                "operation": {
+                  "oneOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "const": "SET",
+                          "type": "string"
+                        },
+                        "value": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "BOOLEAN",
+                                "DATE",
+                                "DATETIME",
+                                "NUMBER",
+                                "SINGLE_SELECT",
+                                "TEXT",
+                                "URL"
+                              ],
+                              "type": "string"
+                            },
+                            "value": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 2000,
+                                  "pattern": "^[^\\p{Cs}\\u202a-\\u202e\\u2066-\\u2069]*$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "boolean"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "value"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "const": "CLEAR",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "record": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "allOf": [
+                        {
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        {
+                          "pattern": "^[a-f0-9-]+$",
+                          "type": "string"
+                        }
+                      ],
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "company",
+                        "contact"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "expectedValueRevision",
+                "field",
+                "operation",
+                "record"
+              ],
+              "type": "object"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
+          },
+          "requestKey": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:/-]*$",
+            "type": "string"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "changes",
+          "requestKey",
+          "schemaVersion"
+        ],
+        "type": "object"
+      },
+      "name": "sales_set_fields"
+    },
+    {
       "description": "Read current human-approved facts, URLs and expiry dates for grounded messaging.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -4939,6 +6067,57 @@
         "type": "object"
       },
       "name": "sales_task"
+    },
+    {
+      "description": "List visible saved views for one kind. Add id to load a definition and presentation.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "before": {
+            "allOf": [
+              {
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              {
+                "pattern": "^[a-f0-9-]+$",
+                "type": "string"
+              }
+            ],
+            "type": "string"
+          },
+          "id": {
+            "allOf": [
+              {
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              {
+                "pattern": "^[a-f0-9-]+$",
+                "type": "string"
+              }
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "company",
+              "contact"
+            ],
+            "type": "string"
+          },
+          "take": {
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "name": "sales_views"
     },
     {
       "description": "List 30 projects or tasks by projectId. Filter by state, kind or owner me. Pass next as cursor. ID order by default. Use order action for ready work first.",

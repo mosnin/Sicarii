@@ -62,6 +62,9 @@ export default async function CrmPage({
           </div>
           <div className="flex items-center gap-2 pb-1.5">
             <Button variant="outline" size="sm" asChild>
+              <Link href={tab === "entities" ? "/crm/views?kind=company" : "/crm/views"}>Views</Link>
+            </Button>
+            <Button variant="outline" size="sm" asChild>
               <Link href="/discover">Discover</Link>
             </Button>
             <Button size="sm" asChild>

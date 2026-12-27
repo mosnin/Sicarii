@@ -85,6 +85,9 @@ export default async function EntityDetailPage({
           <ArrowLeft className="size-4" />
           Back to entities
         </Link>
+        <Link href={"/crm/views?kind=company&record="+entity.id} className="ml-3 text-sm font-medium text-fg-secondary hover:underline">
+          Custom fields
+        </Link>
       </FloatIn>
 
       <FloatIn delay={0.03}>

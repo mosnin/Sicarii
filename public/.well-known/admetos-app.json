@@ -679,6 +679,36 @@
         "effect": "read"
       },
       {
+        "name": "sales_fields",
+        "effect": "read"
+      },
+      {
+        "name": "sales_records",
+        "effect": "read"
+      },
+      {
+        "name": "sales_field_history",
+        "effect": "read"
+      },
+      {
+        "name": "sales_set_fields",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_views",
+        "effect": "read"
+      },
+      {
+        "name": "sales_save_view",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "sales_remove_view",
+        "effect": "destructive"
+      },
+      {
         "name": "sales_work",
         "effect": "read"
       },

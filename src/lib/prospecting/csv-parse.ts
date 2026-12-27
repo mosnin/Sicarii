@@ -9,12 +9,13 @@ export type ImportRow = Partial<Record<ImportColumn, string>>;
 export const MAX_IMPORT_ROWS = 2000;
 
 /** Parse CSV text into rows of cells. */
-export function parseCsv(text: string, delimiter = ","): string[][] {
+export function parseCsv(text: string, delimiter = ",", strict?: {columns:number;rows:number}): string[][] {
   const src = text.replace(/^﻿/, "");
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
   let quoted = false;
+  let closed = false;
   for (let i = 0; i < src.length; i++) {
     const ch = src[i];
     if (quoted) {
@@ -24,15 +25,20 @@ export function parseCsv(text: string, delimiter = ","): string[][] {
           i++;
         } else {
           quoted = false;
+          closed = true;
         }
       } else {
         field += ch;
       }
       continue;
     }
+    if (strict && closed && ch !== delimiter && ch !== "\n" && ch !== "\r")
+      throw new Error("Unexpected characters after a quoted value.");
     if (ch === '"' && field.length === 0) {
       quoted = true;
     } else if (ch === delimiter) {
+      if (strict && row.length + 1 >= strict.columns) throw new Error("Too many columns.");
+      closed = false;
       row.push(field);
       field = "";
     } else if (ch === "\n" || ch === "\r") {
@@ -40,13 +46,18 @@ export function parseCsv(text: string, delimiter = ","): string[][] {
       row.push(field);
       field = "";
       if (row.some((c) => c.trim() !== "")) rows.push(row);
+      if (strict && rows.length > strict.rows) throw new Error("Too many rows.");
       row = [];
+      closed = false;
     } else {
+      if (strict && ch === '"') throw new Error("Unexpected quote.");
       field += ch;
     }
   }
+  if (strict && quoted) throw new Error("Unclosed quote.");
   row.push(field);
   if (row.some((c) => c.trim() !== "")) rows.push(row);
+  if (strict && rows.length > strict.rows) throw new Error("Too many rows.");
   return rows;
 }
 

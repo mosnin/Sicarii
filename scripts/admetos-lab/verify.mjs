@@ -76,6 +76,7 @@ try {
       resolve(process.env.SCALAR_LAB_TOKENIZER),
     );
   if (process.env.SCALAR_LAB_MOUNT === "1") handoff.SCALAR_LAB_MOUNT = "1";
+  if(process.env.SCALAR_LAB_REQUIRE_READS==="1")handoff.SCALAR_LAB_REQUIRE_READS="1";
   if (process.env.SCALAR_LAB_CHROMIUM) {
     handoff.SCALAR_LAB_CHROMIUM = resolve(process.env.SCALAR_LAB_CHROMIUM);
     handoff.SCALAR_LAB_PLAYWRIGHT = createRequire(import.meta.url).resolve("playwright");
@@ -92,6 +93,7 @@ try {
   const dest = join(fixture, "scalar.test.ts");
   copyFileSync(join(here, "scenario.mjs"), dest);
   copyFileSync(join(here, "treg.mjs"), join(fixture, "treg.mjs"));
+  copyFileSync(join(source,"plugins/scalar/conditional-reads.mjs"),join(fixture,"conditional-reads.mjs"));
   copyFileSync(join(here, "mail.mjs"), join(fixture, "mail.mjs"));
   const test = spawnSync(
     vitest,

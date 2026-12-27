@@ -9,6 +9,13 @@
       "digest": "sha256:20bb03bc6ff4f00cb7baed005681a168b9e6e27290c675efd8c8883dd2739017"
     },
     {
+      "name": "scalar-records",
+      "description": "Query contacts and companies, edit custom values and keep private views.",
+      "type": "skill-md",
+      "url": "./scalar-records/SKILL.md",
+      "digest": "sha256:f7e120c75a4ccbd0d8b63485de8bd42aabac88c92318d7ded4193063908341d3"
+    },
+    {
       "name": "scalar-fleet",
       "description": "Plan dependencies, claim leased work and return evidence from one or many workers.",
       "type": "skill-md",

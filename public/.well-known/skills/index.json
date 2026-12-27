@@ -8,6 +8,13 @@
       ]
     },
     {
+      "name": "scalar-records",
+      "description": "Query contacts and companies, edit custom values and keep private views.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
       "name": "scalar-fleet",
       "description": "Plan dependencies, claim leased work and return evidence from one or many workers.",
       "files": [

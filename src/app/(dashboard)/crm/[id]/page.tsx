@@ -175,6 +175,9 @@ export default async function ContactDetailPage({
           <ArrowLeft className="size-4" />
           Back to CRM
         </Link>
+        <Link href={"/crm/views?kind=contact&record="+contact.id} className="ml-3 text-sm font-medium text-fg-secondary hover:underline">
+          Custom fields
+        </Link>
       </FloatIn>
 
       <FloatIn delay={0.03}>

@@ -23,12 +23,16 @@ Vercel returned 485 of 1,746 entries. Of those returned, 254 were under the depl
 | Serving evidence | Candidate location | Acceptance check |
 | --- | --- | --- |
 | AI SDR and agent runtime | /sales, /agent, /autopilot | Map identities, strategy, reservations, approvals, memory and unfinished work. A predecessor job must not run beside its replacement. |
-| CRM contacts, companies, typed values, saved views and CSV preview | /crm | Compare definitions, archived options, per-value revisions, private owners, view visibility, filter logic, sorting, export and preview counts. Test conflicting edits and removed members. |
+| CRM contacts, companies, typed values, saved views and CSV preview | /crm, [/crm/views](../operations/records.md) | Compare definitions, archived options, per-value revisions, private owners, view visibility, filter logic, sorting, export and preview counts. Test conflicting edits and removed members. |
 | CRM research tables | /crm/research and /sales?view=research | Map row and column identities, historical evaluations and provenance. Never attach a same-name person using only a name. |
 | Knowledge, decisions and grounding | /sales?view=sources, /context | Compare source owners, approval and expiry. Check withdrawals and the drafts that cited them. |
 | Mailboxes and campaigns | /settings?tab=inboxes, /campaigns | Preserve message and thread IDs, DNS state, warmup history, sync cursors, stop rules and pending sends. Reconcile every unknown provider effect. |
 | Analytics and credit usage | /numbers, /settings?tab=wallet | Compare ledger balances, usage, periods, cohort denominators, pipeline currency, revenue corrections and reopened deals. |
 | Workspace switching | /workspaces and Admetos Accounts | Reconcile workspace ownership, actor identity and roles. Check a stale tab, revoked agent, removed member and separate billing account. |
+
+## How the republished CRM is checked
+
+The candidate preserves the grouped list and adds [typed fields and views](record-table.md). Field definitions, field revisions, current cells, past changes, private or workspace views and retry receipts use six new tables. The signed lab covers an agent write read by a human, revision conflicts, an approval-gated view removal and a stale workspace. These are new compatibility checks against the observed behavior. Mapping existing values requires the deployed type conventions, private owner identity and actual schema. Never assume a reconstructed schema can be applied to the live database.
 
 ## Promotion boundary
 

@@ -36,6 +36,8 @@ A guide may refer to an action this caller cannot perform. Use only current perm
 
 ## Record and social history
 
+For typed cells, exact decimal comparisons and saved views, see [CRM views](records.md) and [the record skill](../../plugins/scalar/skills/scalar-records/SKILL.md).
+
 - `list_entities` searches name, domain or industry. `list_contacts` searches name, email or company. Both accept `query` or its older alias `search`. Query takes precedence. Limit ranges from 1 to 200 and defaults to 50. Results are ordered by most recent update.
 - Filter contacts with NEW, ENRICHED, CONTACTED, REPLIED, QUALIFIED, WON, LOST or ARCHIVED. An unsupported status is ignored. Confirm the returned status before acting.
 - Lists omit enrichment. `get_entity` and `get_contact` load individual records. The contact detail includes up to 50 recent emails and 50 social messages. Read only the required fields.

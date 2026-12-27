@@ -1,3 +1,4 @@
+import * as crmRecords from "@/lib/sales/records/tools";
 import { operations, operatingWindow, operationsDescription } from "@/lib/sales/operations";
 import { guide, guideDescription, salesGuide } from "@/lib/sales/guide";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -24,6 +25,51 @@ const call = (extra: McpExtra, name: string, fn: (c: work.Caller) => Promise<unk
   gated(extra, name, limit, (userId) => fn({ userId, actor: "mcp:" + actorFrom(extra)!.id }));
 
 export function registerSalesTools(server: McpServer) {
+  server.tool(
+    "sales_fields",
+    crmRecords.descriptions.sales_fields,
+    crmRecords.fieldList.shape,
+    READ,
+    (q, e) => call(e, "sales_fields", (c) => crmRecords.fields(c, q), 90),
+  );
+  server.tool(
+    "sales_records",
+    crmRecords.descriptions.sales_records,
+    crmRecords.recordQuery.shape,
+    READ,
+    (q, e) => call(e, "sales_records", (c) => crmRecords.records(c, q), 120),
+  );
+  server.tool(
+    "sales_field_history",
+    crmRecords.descriptions.sales_field_history,
+    crmRecords.history.shape,
+    READ,
+    (q, e) => call(e, "sales_field_history", (c) => crmRecords.cellHistory(c, q), 60),
+  );
+  server.tool(
+    "sales_set_fields",
+    crmRecords.descriptions.sales_set_fields,
+    crmRecords.saveCells.shape,
+    WRITE,
+    (q, e) => call(e, "sales_set_fields", (c) => crmRecords.setFields(c, q), 40),
+  );
+  server.tool("sales_views", crmRecords.descriptions.sales_views, crmRecords.viewList.shape, READ, (q, e) =>
+    call(e, "sales_views", (c) => crmRecords.listViews(c, q), 60),
+  );
+  server.tool(
+    "sales_save_view",
+    crmRecords.descriptions.sales_save_view,
+    crmRecords.saveView.shape,
+    WRITE,
+    (q, e) => call(e, "sales_save_view", (c) => crmRecords.storeView(c, q), 20),
+  );
+  server.tool(
+    "sales_remove_view",
+    crmRecords.descriptions.sales_remove_view,
+    crmRecords.removeView.shape,
+    { ...WRITE, destructiveHint: true },
+    (q, e) => call(e, "sales_remove_view", (c) => crmRecords.deleteView(c, q), 10),
+  );
   server.tool(
     "sales_work",
     "List 30 projects or tasks by projectId. Filter by state, kind or owner me. Pass next as cursor. ID order by default. Use order action for ready work first.",
@@ -152,6 +198,13 @@ export function registerSalesTools(server: McpServer) {
 }
 
 export const SALES_TOOL_DECLARATIONS: ToolDeclaration[] = [
+  { name: "sales_fields", effect: "read" },
+  { name: "sales_records", effect: "read" },
+  { name: "sales_field_history", effect: "read" },
+  { name: "sales_set_fields", effect: "write", compensation: "manual" },
+  { name: "sales_views", effect: "read" },
+  { name: "sales_save_view", effect: "write", compensation: "manual" },
+  { name: "sales_remove_view", effect: "destructive" },
   { name: "sales_work", effect: "read" },
   { name: "sales_project", effect: "write", compensation: "manual" },
   { name: "sales_enqueue", effect: "write", compensation: "manual" },

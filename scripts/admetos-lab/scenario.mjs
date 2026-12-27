@@ -4,6 +4,7 @@ import { handleQueue } from "@admetos/events/src/queue.js";
 import { promisify } from "node:util";
 import { createRequire } from "node:module";
 import { it, expect } from "vitest";
+import { scalarReads } from "./conditional-reads.mjs";
 import { createLocalJWKSet } from "jose";
 import { createServer } from "node:http";
 import { spawn, execFile } from "node:child_process";
@@ -809,6 +810,9 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       })
     ).access_token;
     const rpc = gateway(w, app);
+    const init=await rpc(token,"initialize",{protocolVersion:"2025-11-25",capabilities:{},clientInfo:{name:"scalar-lab",version:"1"}});
+    const supportsReads=Boolean(init.result?._meta?.["com.admetos/workspace"]);
+    if(process.env.SCALAR_LAB_REQUIRE_READS==="1")expect(supportsReads).toBe(true);
     const names = [];
     const encoding = process.env.SCALAR_LAB_TOKENIZER
       ? createRequire(import.meta.url)(process.env.SCALAR_LAB_TOKENIZER).getEncoding("o200k_base")
@@ -1244,6 +1248,86 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect(await tool("sales_pause_research_plan",{id:proposal.id,revision:approvedPlan.body.revision})).toMatchObject({status:"paused"});
     expect(e.catalog.calls).toHaveLength(5);
     log("treg-plan",{replay:true,grantedByAdmin:true,pausedByAgent:true,spent:0});
+    // Pin the same typed value across the signed REST and gateway transports.
+    // Browser rows come from Scalar's importer inside this disposable workspace.
+    const adminView=(await app.call("/api/auth/admetos/status",{headers:{cookie:seller.session}})).headers.get("x-scalar-view");
+    expect(adminView).toBeTruthy();
+    const crmHeaders={cookie:seller.session,"content-type":"application/json",origin:config.homepage,"x-scalar-view":adminView};
+    const fieldBody={schemaVersion:1,requestKey:"crm:score",label:"Contract ceiling",key:"contract_ceiling",
+      description:"Exact amount in USD",valueType:"NUMBER",recordKind:"contact",options:[]};
+    const savedField=await app.call("/api/crm/fields",{method:"POST",headers:crmHeaders,body:JSON.stringify(fieldBody)});
+    expect(savedField.status).toBe(200);
+    expect(savedField.headers.get("cache-control")).toContain("no-store");
+    const fieldRef={fieldId:(await savedField.json()).id,definitionRevision:1};
+    const fieldColumn={kind:"custom",...fieldRef};
+    const fieldItems=await tool("sales_fields",{kind:"contact"});
+    expect(fieldItems.items).toMatchObject([{fieldId:fieldRef.fieldId,key:"contract_ceiling",revision:1}]);
+    const initialPage=await tool("sales_records",{query:{kind:"contact",schemaVersion:2,search:"alex@acme.test"},columns:["email",fieldColumn]});
+    expect(initialPage.rows).toHaveLength(1);
+    expect(initialPage.rows[0].cells[0]).toBe("alex@acme.test");
+    const target={id:initialPage.rows[0].id,kind:"contact"};
+    const exact="9007199254740993.019";
+    const edit={schemaVersion:1,requestKey:"crm:exact",changes:[{record:target,field:fieldRef,expectedValueRevision:0,
+      operation:{kind:"SET",value:{type:"NUMBER",value:exact}}}]};
+    const firstEdit=await tool("sales_set_fields",edit);
+    expect(firstEdit).toMatchObject({updated:1,replay:false});
+    expect(await tool("sales_set_fields",edit)).toMatchObject({updated:1,replay:true,batch:firstEdit.batch});
+    const historyPage=await tool("sales_field_history",{record:target,fieldId:fieldRef.fieldId});
+    expect(historyPage.items).toMatchObject([{value:exact,revision:1,source:"agent",actor:"You"}]);
+    const privateDraft={name:"Ceilings",schemaVersion:2,visibility:"PRIVATE",requestKey:"crm:agent-view",
+      definition:{schemaVersion:2,kind:"contact",filters:[{field:fieldColumn,op:"gt",value:"9007199254740993.018"}]},
+      presentation:{schemaVersion:2,columns:["name",fieldColumn],density:"compact"}};
+    const savedView=await tool("sales_save_view",privateDraft);
+    const viewRef={id:savedView.id,revision:savedView.revision};
+    expect((await tool("sales_views",{kind:"contact"})).items).toMatchObject([{...viewRef,mine:true}]);
+    expect((await tool("sales_records",{view:viewRef})).rows[0].cells[1]).toEqual([exact,1,1]);
+    const adminList=await app.call("/api/crm/views?kind=contact",{headers:crmHeaders});
+    expect((await adminList.json()).items).toHaveLength(0);
+    const humanRead=await app.call("/api/crm/query/v2",{method:"POST",headers:crmHeaders,
+      body:JSON.stringify({query:privateDraft.definition,columns:privateDraft.presentation.columns})});
+    expect((await humanRead.json()).rows).toMatchObject([{id:target.id,cells:[expect.any(String),[exact,1,1]]}]);
+    if(supportsReads){
+      const calls=[];
+      const opts={
+        workspace:{id:w.orgId,slug:"northwind"},initializeResult:init.result,tools:["sales_records"],
+        review:({tool,inputSchema,arguments:args})=>tool==="sales_records"&&!!inputSchema.properties?.view&&args.view?.id===viewRef.id,
+        callTool:async p=>{calls.push(p.name);return (await rpc(token,"tools/call",p)).result;}
+      };
+      expect(()=>scalarReads({...opts,workspace:{id:w.second,slug:"saltwater"}})).toThrow();
+      const supervised=scalarReads(opts);
+      await expect(supervised.read("sales_set_fields",edit)).rejects.toMatchObject({code:"scope"});
+      const pair=await Promise.all([1,2].map(()=>supervised.read("sales_records",{view:viewRef})));
+      for(const r of pair){
+        expect(r.trusted).toBe(false);
+        expect(r.value.rows[0].cells[1]).toEqual([exact,1,1]);
+      }
+      await expect(supervised.read("sales_records",{query:privateDraft.definition})).rejects.toMatchObject({code:"policy"});
+      supervised.close();
+      await expect(supervised.read("sales_records",{view:viewRef})).rejects.toMatchObject({code:"closed"});
+      expect(calls).toEqual(["admetos_describe","admetos_call","admetos_call"]);
+      log("conditional-reads",{descriptions:1,authorized:2,localRefusals:4});
+    }
+    const holding=await prospect("crm:delete",false,"scalar_sales_remove_view",viewRef);
+    const wait=holding.result.structuredContent;
+    expect(wait.status).toBe("pending_approval");
+    expect(wait.obligations).toContainEqual(expect.objectContaining({reason:"floor.irreversible_two_agents",count:2}));
+    const removal=wait.approval.id;
+    for(const role of ["member","admin"]){
+      expect((await follow(removal)).result.structuredContent.status).toBe("pending");
+      approvals.vote(removal,{principal:{kind:"person",id:"usr_view_reviewer_"+role,role},
+        decision:"approve",at:new Date().toISOString()});
+    }
+    expect((await follow(removal)).result.isError).not.toBe(true);
+    expect((await tool("sales_views",{kind:"contact"})).items).toHaveLength(0);
+    expect((await tool("sales_field_history",{record:target,fieldId:fieldRef.fieldId})).items).toHaveLength(1);
+    const sample=Array.from({length:54},(_,i)=>{
+      const index=String(i+1).padStart(2,"0");
+      const company=["Vela","Kestrel","Colton"][i%3];
+      return {name:"Pilot "+index,company,email:"pilot"+index+"@"+company.toLowerCase()+".test",
+        title:["Head of sales","Planning lead","Revenue operations","Director"][i%4]};
+    });
+    expect(await tool("import_contacts",{rows:sample})).toMatchObject({created:sample.length,errors:[]});
+    log("crm-records",{sample:sample.length,exact:true,actorPrivate:true,replay:true,deletedView:1,deletedRecords:0});
     const stopped = {
       projectId,
       tasks: [{ key: "revocable", kind: "qualify", title: "Hold this if permission changes" }],
@@ -1290,6 +1374,12 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       "content-type": "application/json",
     };
     const restricted = [
+      ["POST", "/api/crm/fields", fieldBody],
+      ["PATCH", "/api/crm/fields/"+fieldRef.fieldId, {}],
+      ["DELETE", "/api/crm/fields/"+fieldRef.fieldId, {}],
+      ["POST", "/api/crm/import/preview", {}],
+      ["POST", "/api/crm/import/apply", {}],
+      ["POST", "/api/crm/views", {...privateDraft,visibility:"WORKSPACE"}],
       ["POST", "/api/sales", { action:"approve_research_plan", data:{...acceptance,revision:2} }],
       ["POST", "/api/sales", { action:"close_research_plan", data:{id:proposal.id,revision:2} }],
       ["GET", "/api/settings/events"],
@@ -1480,6 +1570,9 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     expect(stale.status).toBe(403);
     const baseline = await other.get("/api/agent-access");
     for (const [method, path, body] of [
+      ["GET", "/api/crm/fields?kind=contact"],
+      ["POST", "/api/crm/query/v2", {query:{schemaVersion:2,kind:"contact"}}],
+      ["POST", "/api/crm/field-values",edit],
       ["GET", "/api/keys"],
       ["GET", "/api/agent-access"],
       ["POST", "/api/agent-access", { enabled: false }],
@@ -1505,7 +1598,7 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       (await app.call("/api/keys", { headers: { cookie: teammate.session, "x-scalar-view": marker } }))
         .status,
     ).toBe(403);
-    log("workspace-view", { sales: 1, settings: 5, actor: 1, sideEffects: 0 });
+    log("workspace-view", { sales: 1, crm: 3, settings: 5, actor: 1, sideEffects: 0 });
     expect((await other.get()).projects).toHaveLength(0);
     const back = await signIn(w, app, w.orgId, true, { session: other.session, id: available.items[0].id });
     expect((await back.get()).projects.map((p) => p.id).sort()).toEqual(beforeSwitch);
@@ -1526,6 +1619,16 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       "scalar.session.login",
       "scalar.mcp.request",
       "scalar.mcp.sales_operations",
+      "scalar.mcp.sales_fields",
+      "scalar.mcp.sales_records",
+      "scalar.mcp.sales_field_history",
+      "scalar.mcp.sales_set_fields",
+      "scalar.mcp.sales_views",
+      "scalar.mcp.sales_save_view",
+      "scalar.mcp.sales_remove_view",
+      "scalar.crm.create_field",
+      "scalar.crm.query",
+      "scalar.crm.views",
       "scalar.mcp.sales_guide",
       "scalar.mcp.sales_claim",
       "scalar.mcp.sales_mailboxes",
