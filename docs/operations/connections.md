@@ -33,6 +33,8 @@ The public `GET /api/health` returns `configuration.<profile>.configured` and `m
 
 For a private preview, preserve a separate origin, installation, callback, storage and secrets. An origin mismatch with the published manifest stays visible until the reviewed release configuration matches. Never route preview events or OAuth callbacks to a customer installation to turn a check green.
 
+For the delivery profile, set `SCALAR_DELIVERY_LANES` only after a [controlled capacity check](delivery.md#change-delivery-capacity). Empty or absent selects one. An unsupported width fails the check. Confirm the Inngest registration after a change. A valid setting cannot verify provider capacity, grant state or a running worker.
+
 ## Workspace evidence
 
 Sign in as an administrator through Admetos. Select the intended organization, then open **Settings > Connections > Workspace checks**.

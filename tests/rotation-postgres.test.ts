@@ -7,7 +7,15 @@ import { queueHealth } from "@/lib/outreach/queue-health";
 import { rowTurns } from "@/lib/outreach/row-turns";
 import { runCampaignScheduler } from "@/lib/outreach/campaign-scheduler";
 import { OpError } from "@/lib/op-error";
-import { advance, type Bookmark, rotate, waves, primaryTurns } from "@/lib/outreach/rotation";
+import {
+  advance,
+  type Bookmark,
+  rotate,
+  waves,
+  primaryTurns,
+  planDelivery,
+  pruneMailWaves,
+} from "@/lib/outreach/rotation";
 import { getOutreachSettings } from "@/lib/outreach/settings";
 
 const { write, read } = vi.hoisted(() => ({ write: vi.fn(), read: vi.fn() }));
@@ -260,6 +268,106 @@ describe.skipIf(!local)("durable outreach turns across workspaces", () => {
     expect(await get()).toBeNull();
     expect(await check(4)).toMatchObject({ resumed: 0, tenants: 4 });
     expect(calls.slice(-4)).toEqual(owners.slice(13, 17));
+  });
+  it("partitions every eligible workspace once without exporting identifiers to the scheduler", async () => {
+    const ids = await seed(263, 19);
+    expect(await planDelivery(8, now)).toEqual({ count: 8, active: [] });
+    await prisma.outboundEmail.createMany({ data: ids.map(draft) });
+    await prisma.admetosWorkspace.updateMany({ where: { workspaceId: ids[19] }, data: { endedAt: now } });
+    await prisma.outboundEmail.updateMany({
+      where: { userId: ids[20] },
+      data: { notBefore: new Date(+now + 60000) },
+    });
+    await prisma.admetosWorkspace.updateMany({
+      where: { workspaceId: ids[21] },
+      data: { issuer: issuer + "-other" },
+    });
+    for (const count of [1, 2, 4, 8, 16, 32]) {
+      const plan = await planDelivery(count, now);
+      expect(JSON.stringify(plan)).not.toContain(prefix);
+      expect(plan.active.length).toBeLessThanOrEqual(count);
+      const parts = await Promise.all(
+        plan.active.map((index) =>
+          rotate({
+            queue: "delivery",
+            now,
+            size: 500,
+            lane: { count, index },
+          }),
+        ),
+      );
+      expect(parts.flat().sort()).toEqual(ids.slice(22));
+      for (const owners of parts) expect(owners.length).toBeGreaterThan(0);
+    }
+    const one = ids[22];
+    await prisma.outreachSettings.updateMany({
+      where: { userId: { in: ids.slice(23) } },
+      data: { sendingPaused: true },
+    });
+    const plan = await planDelivery(16, now);
+    expect(plan.active).toHaveLength(1);
+    await prisma.outreachSettings.update({ where: { userId: one }, data: { sendingPaused: true } });
+    expect(
+      await rotate({ queue: "delivery", now, size: 20, lane: { count: 16, index: plan.active[0] } }),
+    ).toEqual([]);
+    expect(await planDelivery(16, now)).toEqual({ count: 16, active: [] });
+  }, 30000);
+  it("resumes only its assigned partition and drops an ineligible pending owner", async () => {
+    const ids = await seed(41);
+    await prisma.outboundEmail.createMany({ data: ids.map(draft) });
+    const lanes = [0, 1].map((index) => ({ count: 2, index }));
+    const buckets = await Promise.all(
+      lanes.map((lane) => rotate({ queue: "delivery", lane, size: 100, now })),
+    );
+    expect(buckets.flat().sort()).toEqual(ids);
+    const pass = randomUUID();
+    const issued = await rotate({ queue: "delivery", lane: lanes[0], now, size: 4, pass });
+    expect(issued).toHaveLength(4);
+    await prisma.salesMailWave.update({
+      where: { id: pass },
+      data: { retryAt: new Date(0), workspaceIds: [...issued, buckets[1][0]] },
+    });
+    await prisma.outreachSettings.update({ where: { userId: issued[0] }, data: { sendingPaused: true } });
+    const calls: string[] = [];
+    const check = (i: number) =>
+      rowTurns({
+        queue: "delivery",
+        lane: lanes[i],
+        limit: 4,
+        perTenant: 1,
+        now,
+        end: performance.now() + 20000,
+        visit: async (owner) => {
+          calls.push(owner);
+        },
+      });
+    expect(await check(1)).toMatchObject({ resumed: 0, attempts: 4 });
+    expect(calls.splice(0).every((owner) => buckets[1].includes(owner))).toBe(true);
+    expect(await check(0)).toMatchObject({ resumed: 3, attempts: 4 });
+    expect(calls.slice(0, 3)).toEqual(issued.slice(1));
+    expect(calls.splice(0).every((owner) => buckets[0].includes(owner))).toBe(true);
+    expect(await check(0)).toMatchObject({ resumed: 0, attempts: 4 });
+    expect(calls.every((owner) => buckets[0].includes(owner))).toBe(true);
+    expect(await prisma.salesMailWave.count({ where: { issuer } })).toBe(0);
+  });
+  it("retires abandoned scheduling hints after a day without touching current work or its cursor", async () => {
+    const owners = await seed(12);
+    await prisma.outboundEmail.createMany({ data: owners.map(draft) });
+    const pass = randomUUID();
+    const lane = { count: 4, index: 0 };
+    const old = await rotate({ queue: "delivery", now, size: 4, pass });
+    const active = await rotate({ queue: "delivery", now, size: 4, pass: randomUUID() });
+    const selected = await rotate({ queue: "delivery", now, size: 4, pass: randomUUID(), lane });
+    expect(old.length + active.length).toBe(8);
+    await prisma.salesMailWave.update({ where: { id: pass }, data: { retryAt: new Date(0) } });
+    await pruneMailWaves();
+    const receipts = await prisma.salesMailWave.findMany({ where: { issuer } });
+    expect(receipts).toHaveLength(selected.length ? 2 : 1);
+    expect(receipts.some((r) => r.id === pass)).toBe(false);
+    expect(await rotate({ queue: "delivery", now, size: 4 })).toEqual(owners.slice(8));
+    expect(await prisma.outboundEmail.count({ where: { userId: { in: owners }, status: "APPROVED" } })).toBe(
+      12,
+    );
   });
   it("rotates surplus slots instead of handing them to the same prefix at every reset", async () => {
     const ids = await seed(3);

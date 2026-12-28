@@ -6,7 +6,7 @@
       "description": "Find a Scalar tool, check its scope and handle approvals without loading every schema.",
       "type": "skill-md",
       "url": "./scalar-mcp-agent/SKILL.md",
-      "digest": "sha256:20bb03bc6ff4f00cb7baed005681a168b9e6e27290c675efd8c8883dd2739017"
+      "digest": "sha256:1f5a78f10553158eb9d175d86f6f4235a7894661c4b7c04b08e48ed516e74023"
     },
     {
       "name": "scalar-records",
@@ -27,7 +27,7 @@
       "description": "Check Admetos authority, track billable operations and recover safely after ambiguous outcomes.",
       "type": "skill-md",
       "url": "./scalar-controls/SKILL.md",
-      "digest": "sha256:8a73d48230f29dbda2b8840f95933d3b0d1bc726a5fa204e389f79ac6703c71f"
+      "digest": "sha256:28c2168743f6024f830216a2e713be235a624f1670d831c09bcff8b9542b8260"
     },
     {
       "name": "scalar-discover",

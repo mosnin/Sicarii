@@ -19,7 +19,7 @@ A human can review the same rows an agent sees through a workspace grant. Human-
 
 ## Source evidence
 
-A portfolio snapshot at 23:15 UTC on 28 December covered 1,361 GitHub branch heads across 46 repositories, with 1,339 distinct trees. Of these heads, 263 included at least one file named `admetos-app.json` outside fixture and dependency paths. There were 54 distinct manifest revisions across the repositories. Scalar alone had 103 heads and 101 distinct trees. These counts include historical and unmerged branches. A manifest does not establish live installation.
+A portfolio snapshot at 23:37 UTC on 28 December covered 1,365 GitHub branch heads across 46 repositories, with 1,343 distinct trees. Of these heads, 263 included at least one file named `admetos-app.json` outside fixture and dependency paths. There were 54 distinct manifest revisions across the repositories. Scalar alone had 103 heads and 101 distinct trees. These counts include historical and unmerged branches. A manifest does not establish live installation.
 
 The audit used remote branch lists, fetched commits, recursive path inventories, Git blob identities and parsed manifests. For each seam below, read the provider and consumer source before promoting it. Repeated blobs are the same contract even when application code differs. Recheck the source selected for release.
 

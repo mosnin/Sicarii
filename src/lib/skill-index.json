@@ -4,6 +4,7 @@
     "name": "Connect through Admetos",
     "group": "Access",
     "terms": "gateway auth setup tokens api keys discover connect",
+    "primary": [],
     "tools": [
       "admetos_search",
       "admetos_describe",
@@ -18,6 +19,9 @@
     "name": "Work with typed records",
     "group": "Projects",
     "terms": "crm fields types values records history filters sort saved private views edit columns",
+    "primary": [
+      "sales_records"
+    ],
     "tools": [
       "sales_views",
       "sales_records",
@@ -33,6 +37,11 @@
     "name": "Coordinate a sales project",
     "group": "Projects",
     "terms": "team dag coordinator task planning worker renew hold retry",
+    "primary": [
+      "sales_work",
+      "sales_enqueue",
+      "sales_run_research"
+    ],
     "tools": [
       "sales_work",
       "sales_project",
@@ -52,9 +61,15 @@
     "name": "Reconcile spend and approvals",
     "group": "Access",
     "terms": "credits receipt wallet cost limit billing policy payment grant operations monitoring latency queues",
+    "primary": [
+      "sales_operations",
+      "sales_budget",
+      "admetos_approval"
+    ],
     "tools": [
       "sales_operations",
       "sales_work",
+      "sales_outbox",
       "get_balance",
       "get_usage",
       "sales_budget",
@@ -67,6 +82,9 @@
     "name": "Build an account shortlist",
     "group": "Research",
     "terms": "icp segment company organization find leads fit",
+    "primary": [
+      "search_crm"
+    ],
     "tools": [
       "search_crm",
       "list_segments",
@@ -87,6 +105,11 @@
     "name": "Source with Treg",
     "group": "Research",
     "terms": "sourcing contacts people data lookup enrichment domain role",
+    "primary": [
+      "sales_prospects",
+      "sales_accounts",
+      "sales_email"
+    ],
     "tools": [
       "search_crm",
       "sales_budget",
@@ -102,6 +125,7 @@
     "name": "Schedule Treg research",
     "group": "Research",
     "terms": "autopilot recurring scheduled routine approval budget ceiling pause plan",
+    "primary": [],
     "tools": [
       "sales_budget",
       "sales_research_plans",
@@ -115,6 +139,7 @@
     "name": "Run a workbook",
     "group": "Research",
     "terms": "workbooks formula spreadsheet DAG calculation lookup Wilson Jeffreys scoring provenance review",
+    "primary": [],
     "tools": [
       "sales_records",
       "sales_workbooks",
@@ -132,6 +157,12 @@
     "name": "Verify a contact",
     "group": "Research",
     "terms": "match accuracy email provenance identity contact",
+    "primary": [
+      "get_provenance",
+      "get_contact",
+      "get_entity",
+      "update_contact"
+    ],
     "tools": [
       "get_contact",
       "get_entity",
@@ -148,6 +179,7 @@
     "name": "Link people to companies",
     "group": "Research",
     "terms": "merge dedupe hygiene duplicates entity crm",
+    "primary": [],
     "tools": [
       "list_contacts",
       "list_entities",
@@ -166,6 +198,9 @@
     "name": "Monitor buying signals",
     "group": "Research",
     "terms": "monitoring intent monitor signals webhook events alert",
+    "primary": [
+      "get_entity_signals"
+    ],
     "tools": [
       "list_signals",
       "get_entity_signals",
@@ -181,6 +216,10 @@
     "name": "Set up a sender",
     "group": "Outreach",
     "terms": "mailbox agentmail domain cloudflare dns warmup warm up",
+    "primary": [
+      "list_mailboxes",
+      "sending_status"
+    ],
     "tools": [
       "sales_mailboxes",
       "sales_operations",
@@ -197,6 +236,12 @@
     "name": "Prepare a campaign",
     "group": "Outreach",
     "terms": "playbook email copy sequence campaign outreach cold compliance",
+    "primary": [
+      "compliance_check",
+      "sales_sources",
+      "lint_email",
+      "review_email"
+    ],
     "tools": [
       "sending_status",
       "list_mailboxes",
@@ -221,6 +266,11 @@
     "name": "Review delivery",
     "group": "Outreach",
     "terms": "dispatch outbox delivery uncertain held replay approve sender decision stale page",
+    "primary": [
+      "sales_outbox",
+      "get_outbound_email",
+      "pause_sending"
+    ],
     "tools": [
       "sales_outbox",
       "get_outbound_email",
@@ -233,6 +283,7 @@
     "name": "Handle replies and opt-outs",
     "group": "Outreach",
     "terms": "suppression opt out objections unsubscribe replies triage inbound",
+    "primary": [],
     "tools": [
       "list_needs_you",
       "get_conversation",
@@ -250,6 +301,10 @@
     "name": "Measure campaign outcomes",
     "group": "Outcomes",
     "terms": "direct campaign outcomes reply rate cohort forecast evidence predictive opt-outs attribution confidence",
+    "primary": [
+      "sales_campaign_outcomes",
+      "numbers_summary"
+    ],
     "tools": [
       "list_campaigns",
       "sales_campaign_outcomes",
@@ -262,6 +317,7 @@
     "name": "Evaluate message variants",
     "group": "Outcomes",
     "terms": "analytics metrics measurement variant attribution bandit thompson test",
+    "primary": [],
     "tools": [
       "list_variant_stats",
       "sales_sources",
@@ -280,6 +336,9 @@
     "name": "Review a deal and forecast",
     "group": "Outcomes",
     "terms": "opportunity close forecast committee revenue bookings handoff marketer",
+    "primary": [
+      "pipeline_metrics"
+    ],
     "tools": [
       "list_pipelines",
       "pipeline_metrics",

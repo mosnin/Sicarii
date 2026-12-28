@@ -36,7 +36,12 @@ export function findSkills(query: string, group?: string) {
     const title = words(item.name + " " + item.slug);
     const body = words([item.description, item.group, item.terms, ...item.tools].join(" "));
     if (!exact && !parts.every((p) => title.includes(p) || body.includes(p))) continue;
-    results.push({ item, score: exact ? 1000 : parts.reduce((n, p) => n + Number(title.includes(p)), 0) });
+    // A cross-reference should never displace a tool's own guide.
+    const exactScore = item.slug === needle || item.primary.includes(needle) ? 1001 : 1000;
+    results.push({
+      item,
+      score: exact ? exactScore : parts.reduce((n, p) => n + Number(title.includes(p)), 0),
+    });
   }
   return results.sort((a, b) => b.score - a.score).map(({ item }) => item);
 }

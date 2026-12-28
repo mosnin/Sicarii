@@ -162,3 +162,13 @@ describe("workflow configuration", () => {
     expect(plan({ ...platform, OTEL_TRACES_SAMPLER_ARG: "0.01" }).issues).toEqual([]);
   });
 });
+
+test("requires an explicit supported delivery width when parallel dispatch is requested",()=>{
+  for (const raw of ["","1","2","4","8","16","32"," 4 "])
+    expect(plan({...platform,SCALAR_DELIVERY_LANES:raw}).profiles.delivery.configured).toBe(true);
+  for (const raw of ["0","-1","3","01","04","Infinity","4.0","33","64","auto"]){
+    const result=plan({...platform,SCALAR_DELIVERY_LANES:raw});
+    expect(result.profiles.delivery.missing).toEqual(["delivery"]);
+    expect(result.profiles.platform.configured).toBe(false);
+  }
+});

@@ -31,7 +31,9 @@ async function emit(path, content) {
 }
 const output = (path, data) => emit(path, JSON.stringify(data, null, 2) + "\n");
 
-for (const { slug, group, terms } of catalog) {
+const firstChoice = new Set();
+const mentions = new Map();
+for (const { slug, group, terms, primary = [] } of catalog) {
   if (!/^scalar-[a-z]+(?:-[a-z]+)*$/.test(slug) || expected.has(slug))
     throw new Error("Invalid catalog slug " + slug);
   expected.add(slug);
@@ -57,9 +59,20 @@ for (const { slug, group, terms } of catalog) {
   if (!names.size) throw new Error("Guide names no tools " + slug);
   const digest = "sha256:" + createHash("sha256").update(raw).digest("hex");
   entries.push({ name, description, type: "skill-md", url: `./${slug}/SKILL.md`, digest });
-  metadata.push({ slug, name: title, group, terms, tools: [...names] });
+  if (!Array.isArray(primary)) throw new Error("Expected a primary tool list in " + slug);
+  for (const name of primary) {
+    if (!names.has(name) || firstChoice.has(name))
+      throw new Error("Duplicate or unreferenced primary tool " + name + " in " + slug);
+    firstChoice.add(name);
+  }
+  for (const name of names) mentions.set(name, (mentions.get(name) ?? 0) + 1);
+  metadata.push({ slug, name: title, group, terms, primary, tools: [...names] });
   legacy.push({ name, description, files: ["SKILL.md"] });
   await emit(`public/${generated}/${slug}/SKILL.md`, raw);
+}
+for (const [name, count] of mentions) {
+  if (count > 1 && !firstChoice.has(name))
+    throw new Error("Choose one primary guide for " + name + " in plugins/scalar/catalog.json.");
 }
 await output(`public/${generated}/index.json`, {
   $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json",

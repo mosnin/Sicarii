@@ -54,6 +54,15 @@ Open **Sales desk > Operations > Mail queues**. An authorized workspace caller c
 
 Use [mail worker counters](telemetry.md#mail-worker-counters) for fleet symptoms. Check the [worker budgets](../blueprint/mail-rotation.md#service-budgets) before changing concurrency. Persisting late work requires investigating provider time, scheduler gaps and the number of active workspaces. Never raise contact limits to compensate for missed checks.
 
+## Change delivery capacity
+
+Start with one lane. Use [the sizing study](../blueprint/delivery-capacity.md) for the assumptions and limits. Tenant and sender protections still apply. Additional workers do not fix a bad grant, provider outage or queue of unresolved replies.
+
+1. Compare the longest unchecked age for approved mail with the ages for replies, inboxes and policy review. Look at the actual oldest rows, available sending windows, provider errors, database pool waits and the last complete job.
+2. Test one larger width in an isolated installation with sandbox identities and outbound delivery disabled at the provider. Confirm that registration reflects one clock and the requested concurrency. Check the slowest lane over several cycles. Budget up to four concurrent checks per active lane, including the database and provider capacity they need. Keep headroom for user traffic and reply processing.
+3. For a planned rollout, pause the Inngest clock and let active steps and retries finish. Reconcile uncertain results in Outbox. Set `SCALAR_DELIVERY_LANES` on the deployment, run `pnpm run doctor --profile=delivery`, deploy and resync the job. Confirm one registration at the intended origin. Resume the clock only when dependencies and permissions pass.
+4. Check [worker counters](telemetry.md#mail-worker-counters), oldest unchecked ages, provider limits and customer impact. Stop if refusals, connection waits, interruptions or delivery uncertainty increase. Drain again before restoring the previous width and registration. Never clear cursors, grants or reservations to speed up a change.
+
 ## Resolve incidents
 
 | Observation | Response |

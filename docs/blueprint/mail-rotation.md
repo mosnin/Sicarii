@@ -4,7 +4,7 @@ Review from 28 December 2026. This design runs inside Scalar's existing schedule
 
 ## What gets a turn
 
-A busy workspace can fill an entire page of records. Reading a fixed prefix again on the next tick can keep a smaller queue out of view indefinitely. Scalar first [rotates workspaces](../../src/lib/outreach/rotation.ts) and then [shares the available row checks](../../src/lib/outreach/row-turns.ts). There is one durable position per queue.
+A busy workspace can fill an entire page of records. Reading a fixed prefix again on the next tick can keep a smaller queue out of view indefinitely. Scalar first [rotates workspaces](../../src/lib/outreach/rotation.ts) and then [shares the available row checks](../../src/lib/outreach/row-turns.ts). Each queue has one durable position. When approved mail uses multiple [delivery lanes](delivery-capacity.md), each lane has its own position.
 
 1. Match an active workspace to the configured Accounts issuer and the relevant eligibility predicate. A short row lock serializes choosing and advancing the position, including wraparound. A missing or deleted previous ID still defines the next position.
 2. Select a small group, normally four. Persist its workspace IDs and expiry with the new position in the same SQL statement. Release the lock before making any business decision or contacting any provider. A receipt carries no permission to process a message.
@@ -32,7 +32,7 @@ These are admission limits for a scheduled pass. A slow in-flight request may fi
 | Inbox sync | 10 min | 500 mailboxes | 40 s | 10 min |
 | Campaign drafting | 15 min | 400 enrollments, 25 per workspace | 40 s | 30 min |
 | Autopilot review | 5 min | 500 workspaces, 100 drafts each | 20 s | 10 min |
-| Approved mail | 5 min | 100 workspaces, 20 rows each | 40 s | 10 min |
+| Approved mail | 5 min | 500 workspaces per lane, up to 20 rows each, subject to the [shared attempt budget](delivery-capacity.md) | 40 s per lane | 10 min |
 | Interrupted sends | 5 min | 100 workspaces | 10 s | 15 min from claim |
 | CRM updates | 5 min | 50 messages | 15 s | 15 min |
 
@@ -42,9 +42,9 @@ Stored replies and recovery from past attempts can run when the mailbox secret i
 
 For a fixed, finite set of N eligible workspaces, a single ordered walk issuing K primary turns with no extra rounds serves each either floor(K/N) or ceil(K/N) times. This follows by splitting the walk into complete circuits and a prefix. It bounds primary assignments only. It does not apply unchanged to concurrent changes in eligibility, interruptions, secondary rounds or completed outcomes.
 
-At a five minute cadence and 100 workspace turns per pass, 4,000 continuously busy workspaces need at least 40 passes for a full primary circuit, or 200 minutes of capacity. A ten minute checking target in that scenario needs at least 2,000 workspace turns per five minutes before allowing for provider time. This is a scaling constraint. Do not use the default pass as evidence of a corporate service guarantee. Monitor the oldest unchecked work and measure provider durations under controlled load before increasing concurrency. Keep recipient limits independent of throughput.
+With the default single delivery lane and 500 workspace turns per scheduled pass, 4,000 continuously busy workspaces need at least eight passes for a full primary circuit, or 40 minutes of capacity at a five minute cadence. A ten minute checking target in that scenario needs at least 2,000 workspace turns per five minutes before allowing for provider time. This is a scaling constraint. Do not use the default pass as evidence of a corporate service guarantee. Monitor the oldest unchecked work and measure provider durations under controlled load before increasing concurrency. Keep recipient limits independent of throughput.
 
-Run `node scripts/benchmarks/mail-rotation.mjs`. The deterministic model runs 288 passes with at most 100 primary slots. It compares a fixed-prefix counterexample with a durable walk, never attempts delivery and never reads customer data. Jain's index is the square of the total count divided by N times the sum of squared counts. A value of 1 indicates equal counts.
+The following fairness experiment holds the original 100-slot limit fixed to compare selection policies. For the scheduled 500-slot worker use the [capacity experiment](delivery-capacity.md). Run `node scripts/benchmarks/mail-rotation.mjs`. The deterministic model runs 288 passes with at most 100 primary slots. It compares a fixed-prefix counterexample with a durable walk, never attempts delivery and never reads customer data. Jain's index is the square of the total count divided by N times the sum of squared counts. A value of 1 indicates equal counts.
 
 | Busy workspaces | Passes to first full circuit | Fixed prefix index | Durable assignment index |
 | ---: | ---: | ---: | ---: |

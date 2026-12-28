@@ -2,19 +2,22 @@
 
 26 December 2026. This comparison covers the [October production deployment](https://vercel.com/mosnins-projects/sicarii/2oa3J4Q1ZrLLRPpxnE2XZa36ofoP) and the 103 remote branch tips present at the time of the review. The candidate tip was [d34f6f4](https://github.com/mosnin/Sicarii/tree/d34f6f4). The same production deployment served the two tryscalar.xyz aliases at inspection.
 
-## Public checks on 27 December 2026 at 02:03 UTC
+## Public checks on 28 December 2026 at 23:38 UTC
 
 The apex domain redirected to `www.tryscalar.xyz`. Vercel still identified the October deployment above. These checks used ordinary signed-out requests. They do not establish which features work behind login.
 
-| Surface | www.tryscalar.xyz | Isolated sales preview at [10cddad](https://github.com/mosnin/Sicarii/commit/10cddad3b1f3060f704045d7f4de21615992b256) |
+| Surface | www.tryscalar.xyz | Isolated sales preview at [616fb63](https://github.com/mosnin/Sicarii/commit/616fb63e1e7637413bb830fc26c22155bc1fb1ad) |
 | --- | --- | --- |
 | Home and sign-in | Both 200 | Both 200 |
 | Sales | 307 to sign-in | 307 to sign-in |
-| Health | 429, inconclusive | 200 with `ok: false` |
-| Admetos app manifest | 404 | 200 with 174 tools |
-| Agent skill directory | 404 | 200 with 16 skills |
+| Health | 429, inconclusive | 200 with `ok: false`, 3 of 35 legacy checks configured |
+| MCP at `/api/mcp/mcp` | 401 without a grant | 401 without a grant |
+| Admetos app manifest | 404 | 200 with 176 tools |
+| Agent skill directory | 404 | 200 with 18 skills |
 
-The production Accounts registration check found no active or disabled entry with software ID `scalar` or `scalar-preview`. Register the approved callback and grants through Accounts before enabling the installation. A listing on another branch or a deployment with a public manifest supplies neither a client nor a grant.
+The production Accounts registration check found no active or disabled entry with software ID `scalar`, `scalar-preview`, `scalar-sales-preview` or `sicarii`. Register the approved callback and grants through Accounts before enabling the installation. A listing on another branch or a deployment with a public manifest supplies neither a client nor a grant.
+
+The public [operator reference](https://docs.admetos.si/scalar) is published separately. [Docs change 136](https://github.com/mosnin/zeroindex-theme/pull/136) shipped 47 guides, 176 tool definitions and 18 downloadable skills. The preview and the public site each passed 294 URL and content checks against the reviewed build. Consult [feature availability](https://docs.admetos.si/scalar/availability) before relying on a guide for a particular installation.
 
 ## What the source evidence establishes
 

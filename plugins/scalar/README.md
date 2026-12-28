@@ -101,4 +101,6 @@ Check the tools advertised to this credential. A worker or coordinator starts wi
 
 Edit the source files here and [catalog.json](catalog.json), then run `pnpm skills:sync` and `pnpm skills:check` at the repository root. Commit the generated indexes and public files together. These public guides must contain no secrets, customer records or private instructions.
 
+When multiple guides mention a tool, list it in the `primary` array of exactly one of those guides in the catalog. Put it in the guide that teaches the workflow. An exact search for either the tool or its `scalar_` alias opens that guide first. Group filters can still find related guides. The sync script fails on missing, duplicate or unreferenced assignments.
+
 See [agent operations](../../docs/operations/agents.md) for the discovery budget, role differences and troubleshooting.

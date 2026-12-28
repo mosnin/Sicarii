@@ -1,9 +1,10 @@
+import { inLane, laneNumber, laneName, type DeliveryLane, type DeliveryPlan } from "./partitions";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
 export type MailQueue = "approval" | "delivery" | "writing" | "inbox" | "reply" | "history" | "claim";
-export type Bookmark = { queue: MailQueue; after: string; turns: bigint };
+export type Bookmark = { queue: string; after: string; turns: bigint };
 type Capture = (position: Bookmark) => void;
 type Selection = {
   queue: MailQueue;
@@ -12,6 +13,7 @@ type Selection = {
   seen?: ReadonlySet<string>;
   capture?: Capture;
   pass?: string;
+  lane?: DeliveryLane;
 };
 
 export function pendingPolicy() {
@@ -73,15 +75,42 @@ function hasWork(queue: MailQueue, now: Date) {
   }
 }
 
+// Drop abandoned scheduling hints, including any left behind by a
+// configuration change. Never touch delivery states or business receipts.
+export async function pruneMailWaves() {
+  return prisma.$executeRaw`
+    WITH expired AS (
+      SELECT id FROM scalar_sales_mail_waves
+      WHERE "retryAt" < (statement_timestamp() AT TIME ZONE 'UTC')-interval '1 day'
+      ORDER BY "retryAt",id LIMIT 500 FOR UPDATE SKIP LOCKED
+    )
+    DELETE FROM scalar_sales_mail_waves w USING expired WHERE w.id=expired.id`;
+}
+
+// Only counts and lane numbers enter the durable plan. Never place a
+// recipient, workspace identifier or mailbox credential into step data.
+export async function planDelivery(count: number, now = new Date()): Promise<DeliveryPlan> {
+  const bucket = laneNumber(count);
+  const issuer = process.env.ADMETOS_ISSUER?.trim().replace(/\/+$/, "");
+  if (!issuer) return { count, active: [] };
+  if (count === 1) return { count, active: [0] };
+  const rows = await prisma.$queryRaw<{ slot: number }[]>`
+    SELECT DISTINCT ${bucket} AS slot FROM admetos_workspaces w
+    WHERE w.issuer=${issuer} AND w."endedAt" IS NULL AND ${hasWork("delivery", now)}
+    ORDER BY slot`;
+  return { count, active: rows.map((r) => r.slot) };
+}
+
 // Walk the workspace index from a durable bookmark, then wrap once. A
 // deleted workspace still has a valid position in the ordering. The lock
 // lasts only for selection. Every consumer must still claim its own work.
-export async function rotate({ queue, size, now, seen, capture, pass }: Selection): Promise<string[]> {
+export async function rotate({ queue, size, now, seen, capture, pass, lane }: Selection): Promise<string[]> {
   const issuer = process.env.ADMETOS_ISSUER?.trim().replace(/\/+$/, "");
   if (!issuer || !Number.isSafeInteger(size) || size <= 0) return [];
+  const name = laneName(queue, lane);
   const limit = Math.min(size, 500);
   const skip = seen?.size ? Prisma.sql`AND w."workspaceId"<>ALL(${[...seen]}::text[])` : Prisma.empty;
-  const active = Prisma.sql`w.issuer=${issuer} AND w."endedAt" IS NULL ${skip} AND ${hasWork(queue, now)}`;
+  const active = Prisma.sql`w.issuer=${issuer} AND w."endedAt" IS NULL ${inLane(lane)} ${skip} AND ${hasWork(queue, now)}`;
   // Store the unfinished primary wave with the new position. On the
   // next successful selection, the same pass replaces its prior wave.
   // Tracked passes only ever request one small wave.
@@ -102,7 +131,7 @@ export async function rotate({ queue, size, now, seen, capture, pass }: Selectio
   // cannot return an assignment before the cursor update commits.
   const choose = async () => prisma.$queryRaw<{ ids: string[]; turns: bigint }[]>`
     WITH bookmark AS MATERIALIZED (
-      SELECT queue,"afterWorkspaceId",turns FROM scalar_sales_rotations WHERE queue=${queue} FOR UPDATE
+      SELECT queue,"afterWorkspaceId",turns FROM scalar_sales_rotations WHERE queue=${name} FOR UPDATE
     ), ahead AS MATERIALIZED (
       SELECT w."workspaceId" AS id FROM admetos_workspaces w
       WHERE w."workspaceId">coalesce((SELECT "afterWorkspaceId" FROM bookmark),'') AND ${active}
@@ -127,12 +156,12 @@ export async function rotate({ queue, size, now, seen, capture, pass }: Selectio
     SELECT p.ids,${cursor} AS turns FROM picked p LEFT JOIN moved m ON m.queue=p.queue`;
   let [row] = await choose();
   if (!row) {
-    await prisma.$executeRaw`INSERT INTO scalar_sales_rotations(queue) VALUES(${queue}) ON CONFLICT DO NOTHING`;
+    await prisma.$executeRaw`INSERT INTO scalar_sales_rotations(queue) VALUES(${name}) ON CONFLICT DO NOTHING`;
     [row] = await choose();
   }
   if (!row || !row.ids.length) return [];
   if (typeof row.turns !== "bigint") throw new Error("The queue bookmark was not recorded.");
-  capture?.({ queue, after: row.ids.at(-1)!, turns: row.turns });
+  capture?.({ queue: name, after: row.ids.at(-1)!, turns: row.turns });
   return row.ids;
 }
 
@@ -160,13 +189,14 @@ export function bounded(n: number | undefined, fallback: number, maximum: number
 // is divided if the caller has fewer slots. Returning its IDs consumes
 // this one extra opportunity even if another interruption follows.
 // Ordinary rotation continues after the last durable bookmark.
-async function recoverWave(queue: MailQueue, now: Date, size: number) {
+async function recoverWave(queue: MailQueue, now: Date, size: number, lane?: DeliveryLane) {
+  const name = laneName(queue, lane);
   const issuer = process.env.ADMETOS_ISSUER?.trim().replace(/\/+$/, "");
   if (!issuer || !size) return [];
   const rows = await prisma.$queryRaw<{ id: string }[]>`
     WITH lost AS MATERIALIZED (
       SELECT id,"workspaceIds" AS ids FROM scalar_sales_mail_waves
-      WHERE queue=${queue} AND issuer=${issuer} AND "retryAt" <= (statement_timestamp() AT TIME ZONE 'UTC')
+      WHERE queue=${name} AND issuer=${issuer} AND "retryAt" <= (statement_timestamp() AT TIME ZONE 'UTC')
       ORDER BY "retryAt",id LIMIT 1 FOR UPDATE SKIP LOCKED
     ), finished AS (
       DELETE FROM scalar_sales_mail_waves s USING lost
@@ -178,13 +208,14 @@ async function recoverWave(queue: MailQueue, now: Date, size: number) {
     SELECT w."workspaceId" AS id FROM lost,
       LATERAL unnest(lost.ids[1:${size}::int]) WITH ORDINALITY AS retry(owner,ord)
       JOIN admetos_workspaces w ON retry.owner=w."workspaceId"
-      WHERE w.issuer=${issuer} AND w."endedAt" IS NULL AND ${hasWork(queue, now)}
+      WHERE w.issuer=${issuer} AND w."endedAt" IS NULL ${inLane(lane)} AND ${hasWork(queue, now)}
       ORDER BY retry.ord`;
   return rows.map((row) => row.id);
 }
 
 type Pass = {
   queue: MailQueue;
+  lane?: DeliveryLane;
   limit: number;
   now: Date;
   end: number;
@@ -194,13 +225,13 @@ type Pass = {
   service: (ids: string[]) => Promise<boolean>;
 };
 
-export async function primaryTurns({ queue, limit, now, end, concurrency, capture, service }: Pass) {
+export async function primaryTurns({ queue, limit, now, end, concurrency, capture, service, lane }: Pass) {
   const seen = new Set<string>();
   const slots = bounded(concurrency, 4, 8);
   if (!slots || !limit || performance.now() >= end) return { tenants: 0, resumed: 0 };
   const pass = randomUUID();
   let pending = false;
-  const retry = await recoverWave(queue, now, Math.min(limit, slots));
+  const retry = await recoverWave(queue, now, Math.min(limit, slots), lane);
   if (retry.length) {
     for (const id of retry) seen.add(id);
     if (performance.now() >= end || !(await service(retry)))
@@ -208,7 +239,7 @@ export async function primaryTurns({ queue, limit, now, end, concurrency, captur
   }
   while (seen.size < limit && performance.now() < end) {
     const size = Math.min(slots, limit - seen.size);
-    const ids = await rotate({ queue, size, now, seen, capture, pass });
+    const ids = await rotate({ queue, size, now, seen, capture, pass, lane });
     if (!ids.length) break;
     pending = true;
     for (const id of ids) seen.add(id);
@@ -218,7 +249,7 @@ export async function primaryTurns({ queue, limit, now, end, concurrency, captur
   }
   // On a process exit the final wave is still durable. Even a late
   // acknowledgement can only retire this pass's own pending row.
-  if (pending) await prisma.salesMailWave.deleteMany({ where: { id: pass, queue } });
+  if (pending) await prisma.salesMailWave.deleteMany({ where: { id: pass, queue: laneName(queue, lane) } });
   return { tenants: seen.size, resumed: retry.length };
 }
 

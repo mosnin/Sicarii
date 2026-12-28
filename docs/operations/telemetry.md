@@ -66,6 +66,8 @@ The scheduled jobs export five bounded, aggregate values on completed mail runs.
 | `recovery` | Stale claims moved | Returned for fresh checks | Provider outcome uncertain |
 | `history` | Sales record attempts | Applied or already complete | Still unresolved |
 
+With multiple active delivery lanes, each completed lane records a separate `drain` span. Sum checked, completed and flagged across steps. A span count cannot tell you how many clock runs completed. A replay can emit more than one observation. Use the Inngest result for planned width (`lanes`), participating steps (`active`), exhausted steps (`exhausted`) and workspaces offered an extra turn (`resumed`). Compare with queue ages and reconcile by the original Outbox record before acting. The counters carry no recipient, mailbox or lane membership.
+
 Errors count caught work or retrieval failures. Interrupted is one when the start budget expired. Neither value represents the number of lost messages. Check the workspace queue ages, then the [incident response](delivery.md#check-queue-health). A sampled run with no errors cannot establish queue freshness.
 
 ```sql

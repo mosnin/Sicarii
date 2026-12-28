@@ -1,4 +1,5 @@
-import { bounded, claimExpiryMs, deliveryPriority, dueDelivery, waves } from "./rotation";
+import { bounded, claimExpiryMs, deliveryPriority, dueDelivery, waves, pruneMailWaves } from "./rotation";
+import { laneLimits, type DeliveryLane } from "./partitions";
 import { rowTurns } from "./row-turns";
 import { observedBatch } from "@/lib/admetos/observability";
 import { announceMail } from "@/lib/sales/live";
@@ -531,6 +532,7 @@ export async function recoverMail(opts: DrainOptions = {}) {
       interrupted: r.interrupted,
     }),
   );
+  if (opts.userId === undefined) await pruneMailWaves();
   return { recovered: claims.returned + claims.uncertain, claims, history };
 }
 
@@ -539,7 +541,9 @@ export async function sendDue(opts: DrainOptions = {}): Promise<DrainSummary> {
   return { ...recovery, ...(await deliverDue(opts)) };
 }
 
-export async function deliverDue(opts: DrainOptions = {}) {
+export async function deliverDue(opts: DrainOptions = {}, lane?: DeliveryLane) {
+  if (lane && opts.userId !== undefined) throw Error("Cannot target a workspace in a delivery partition.");
+  const limits = lane ? laneLimits(lane) : null;
   const now = opts.now ?? new Date();
   const end = performance.now() + bounded(opts.budgetMs, 40000, 210000);
   const outcomes: Record<RowOutcome, number> = {
@@ -550,8 +554,9 @@ export async function deliverDue(opts: DrainOptions = {}) {
     waiting: 0,
     skipped: 0,
   };
-  const limit = bounded(opts.tenantLimit, 100, 500);
-  const each = bounded(opts.perTenant, 20, 100);
+  const limit = limits?.tenantLimit ?? bounded(opts.tenantLimit, 100, 500);
+  const each = limits?.perTenant ?? bounded(opts.perTenant, 20, 100);
+  let resumed = 0;
   let pausedTenants = 0;
   let errors = 0;
   const configured = new Map<string, OutreachSettings>();
@@ -588,13 +593,22 @@ export async function deliverDue(opts: DrainOptions = {}) {
       queue: "delivery",
       now,
       tenantLimit: limit,
-      limit: limit * each,
+      lane,
+      limit: limits?.attempts ?? limit * each,
       perTenant: each,
       end,
       visit,
     });
+    resumed = result.resumed;
     errors += result.errors;
   }
   if (errors) console.error(JSON.stringify({ event: "sales.delivery.deferred", errors }));
-  return { tenants: visited.size, pausedTenants, errors, interrupted: performance.now() >= end, outcomes };
+  return {
+    tenants: visited.size,
+    pausedTenants,
+    resumed,
+    errors,
+    interrupted: performance.now() >= end,
+    outcomes,
+  };
 }

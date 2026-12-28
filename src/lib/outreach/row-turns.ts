@@ -1,3 +1,4 @@
+import type { DeliveryLane } from "./partitions";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
@@ -19,6 +20,7 @@ type Options = {
   limit: number;
   perTenant: number;
   tenantLimit?: number;
+  lane?: DeliveryLane;
   end: number;
   visit: (userId: string, id: string) => Promise<"stop" | void>;
 };
@@ -75,7 +77,7 @@ async function pages(queue: RowQueue, slots: Slot[], now: Date, quota: number, p
 // workspaces that have a second row, then a third. Even if every call
 // times out, only the selected wave can be stranded by a process exit.
 // Business code reloads the row and must claim it before acting on it.
-export async function rowTurns({ queue, now, limit, perTenant, tenantLimit, end, visit }: Options) {
+export async function rowTurns({ queue, now, limit, perTenant, tenantLimit, end, visit, lane }: Options) {
   const capacity = bounded(limit, 0, queue === "delivery" ? 50000 : 500);
   const tenants = bounded(tenantLimit, 500, 500);
   const quota = bounded(perTenant, 0, Math.min(capacity, 500));
@@ -124,6 +126,7 @@ export async function rowTurns({ queue, now, limit, perTenant, tenantLimit, end,
   const allowance = quota ? Math.min(tenants, capacity) : 0;
   const first = await primaryTurns({
     queue,
+    lane,
     limit: allowance,
     concurrency: lanes,
     now,

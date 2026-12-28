@@ -41,7 +41,7 @@ describe("agent skill delivery", () => {
     expect(findSkills("sales_set_fields")[0]?.slug).toBe("scalar-records");
     expect(findSkills("sales_propose_research_plan")[0]?.slug).toBe("scalar-schedules");
     expect(findSkills("sales_queue_workbook")[0]?.slug).toBe("scalar-workbooks");
-    expect(findSkills("sales_campaign_outcomes").some(s=>s.slug==="scalar-outcomes")).toBe(true);
+    expect(findSkills("sales_campaign_outcomes").some((s) => s.slug === "scalar-outcomes")).toBe(true);
     expect(findSkills("sales_outbox")[0]?.slug).toBe("scalar-outbox");
     expect(findSkills("wilson")[0]?.slug).toBe("scalar-workbooks");
     expect(findSkills("wallet", "Access")[0]?.slug).toBe("scalar-controls");
@@ -49,6 +49,22 @@ describe("agent skill delivery", () => {
     expect(findSkills("review", "Invalid")).toEqual([]);
     expect(findSkills("").length).toBe(SKILLS.length);
     expect(getSkill("scalar-mailboxes")?.tools).toContain("sales_request_mailbox");
+  });
+  it("prefers the dedicated guide without dropping related workflows", async () => {
+    const all = new Set(SKILLS.flatMap((s) => s.tools));
+    for (const tool of all) {
+      const refs = SKILLS.filter((s) => s.tools.includes(tool));
+      const owners = refs.filter((s) => s.primary.includes(tool));
+      if (refs.length > 1) expect(owners, tool).toHaveLength(1);
+      const owner = owners[0] ?? refs[0];
+      for (const query of [tool, "  SCALAR_" + tool.toUpperCase() + " "]) {
+        const hits = findSkills(query);
+        expect(hits[0]?.slug, query).toBe(owner.slug);
+        expect(hits).toEqual(expect.arrayContaining(refs));
+      }
+    }
+    expect(findSkills("scalar_sales_outbox", "Access")[0]?.slug).toBe("scalar-controls");
+    expect((await salesGuide({ query: "sales_outbox" })).guides?.[0]?.slug).toBe("scalar-outbox");
   });
   it("never treats a user string as a file path", async () => {
     for (const slug of [

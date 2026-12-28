@@ -4,6 +4,13 @@
 type Env = Record<string, string | undefined>;
 type Backend = "postgres" | "upstash" | "memory" | "unavailable";
 
+// Read at worker registration and at each dispatch. An invalid value
+// must never silently expand or collapse the active partition set.
+export function deliveryLanes(env: Env = process.env) {
+  const value = env.SCALAR_DELIVERY_LANES?.trim() || "1";
+  return /^(?:1|2|4|8|16|32)$/.test(value) ? Number(value) : null;
+}
+
 export const AUDIENCE = "https://admetos-scalar-telemetry.mosninco.workers.dev";
 export const INGEST = AUDIENCE + "/v1/traces";
 export type Destination = { url: string; headers: Headers; identity: boolean };
@@ -256,6 +263,7 @@ export function deploymentPlan(env: Env, backend: Backend, publishedOrigin: stri
     "delivery",
     [
       ...requireIf(key32(env.MAILBOX_SECRET_KEY, true), "MAILBOX_SECRET_KEY"),
+      ...requireIf(deliveryLanes(env) !== null, "SCALAR_DELIVERY_LANES"),
       ...requireIf(
         present("MAIL_OAUTH_STATE_SECRET") && value("MAIL_OAUTH_STATE_SECRET").length >= 16,
         "MAIL_OAUTH_STATE_SECRET",

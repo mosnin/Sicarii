@@ -1,6 +1,6 @@
 # Scalar sales platform map
 
-27 December 2026 | Implementation candidate | [Operator guides](https://docs.admetos.si/scalar)
+28 December 2026 | Implementation candidate | [Operator guides](https://docs.admetos.si/scalar)
 
 A seller names a market, verifies an account, earns a response and records the buyer's next commitment. A team of agents can share the work. A reviewer must be able to trace each decision to a source and reverse the commercial interpretation when the evidence changes.
 
@@ -79,7 +79,7 @@ flowchart TD
 | Which mailbox can act? | Domains, Inboxes, Sending | sales_request_mailbox, sales_mailboxes, sales_provision_mailbox | [Mailbox workflow](../operations/mailboxes.md). Human purchase and DNS approval, single-use creation, receipt recovery and activation. AgentMail handles verified replies within limits. |
 | What should a message say? | Campaigns, Outbox | lint_email, review_email, queue_email | [Playbooks](../../src/lib/outreach/playbooks.ts) and [writer](../../src/lib/outreach/writer.ts). Use verifiable relevance, accurate identity and a single low-pressure question. No invented familiarity. |
 | Which version did we approve? | Outbox, [Review and reconcile](../operations/delivery.md) | sales_outbox, get_outbound_email | [Delivery design](dispatch.md). Tie actor, mailbox and copy to a revision. Hold disputed sends. Repair recorded history without another provider call. |
-| What is waiting too long? | Sales desk > Operations > Mail queues | sales_operations with detail, sales_outbox | [Worker rotation and recovery](mail-rotation.md). Separate time due from time since a check. Confirm delivery before resolving an incident. |
+| What is waiting too long? | Sales desk > Operations > Mail queues | sales_operations with detail, sales_outbox | [Worker rotation and recovery](mail-rotation.md) and [delivery capacity](delivery-capacity.md). Separate time due from time since a check. Confirm delivery before resolving an incident. |
 | May it leave now? | Review, opt-outs, pause, time windows, volume and warmup | compliance_check, sending_status, never_email_list, pause_sending | [Gate](../../src/lib/outreach/gate.ts) and [sender](../../src/lib/outreach/sender.ts). SENDING claims a check. A separate reservation takes capacity before provider I/O. MAYBE_SENT needs reconciliation. |
 | What happened? | Conversations, Calendar, Numbers, CRM | list_needs_you, add_suppression, record_meeting, numbers_summary | Classify replies, stop on objection, record commitments and correct the outcome. Keep booked, attended, won and collected amounts distinct. |
 | Which campaign results have full evidence? | Numbers, [Campaign outcomes](../operations/outcomes.md) | sales_campaign_outcomes | [Check](campaign-measurement.md) exact direct replies, interest and opt-outs. Distinguish pending from unknown. Run a scenario only with a comparable eligible audience. |
@@ -155,8 +155,8 @@ pnpm exec next build --webpack
 
 ## Release baselines
 
-The 23:09 UTC inventory covers [103 Scalar branches](scalar-branches.md), [87 Admetos branches](admetos-branches.md) and [55 docs branches](docs-branches.md). Files at a branch tip include inherited work. Check the handler, active configuration, receipt and consumer before treating a feature as live.
+The 23:37 UTC inventory on 28 December covers [103 Scalar branches](scalar-branches.md), [87 Admetos branches](admetos-branches.md) and [133 docs branches](docs-branches.md). Files at a branch tip include inherited work. Check the handler, active configuration, receipt and consumer before treating a feature as live.
 
 - Scalar's [default branch](https://github.com/mosnin/Sicarii/commit/6c47a0d14c43fdd227986a72a20a706cddc351ae) diverged before the [main sign-in changes](https://github.com/mosnin/Sicarii/commit/2e2b421746d01d1c4ada6f3beee65a6ee8681e10). Its unique commit removes the Apps launcher and Home introduction. [Sales review 121](https://github.com/mosnin/Sicarii/pull/121) targets main, preserves existing features and includes the newer Admetos path. Promote a reviewed SHA explicitly.
 - Admetos' [default baseline](https://github.com/mosnin/Admetos/commit/7b600ce) and [launch baseline](https://github.com/mosnin/Admetos/commit/4f5607e) have two and fourteen unique commits respectively. Verify the MCP and Accounts changes on the same release tree before using a live grant.
-- The [Scalar guide publication](https://github.com/mosnin/zeroindex-theme/pull/57) landed on the docs main branch. The docs service deploys independently of the app. Use the published definitions to inspect the candidate and the installed manifest to determine which calls a workspace can use.
+- The [original Scalar guide](https://github.com/mosnin/zeroindex-theme/pull/57) and [Sales desk update](https://github.com/mosnin/zeroindex-theme/pull/136) shipped on the docs main branch. The docs service deploys independently of the app. Use the published definitions to inspect the candidate and the installed manifest to determine which calls a workspace can use.

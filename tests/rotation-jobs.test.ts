@@ -10,6 +10,7 @@ const harness = vi.hoisted(() => ({
   handlers: new Map<string, Job>(),
   spans: [] as Span[],
   recovery: vi.fn(),
+  plan: vi.fn(),
   review: vi.fn(),
   deliver: vi.fn(),
   keys: vi.fn(),
@@ -23,12 +24,25 @@ vi.mock("@/lib/inngest", () => ({
     createFunction: (
       {
         id,
+        singleton,
         concurrency,
         triggers,
-      }: { id: string; concurrency: { limit: number }; triggers: { cron: string }[] },
+      }: {
+        id: string;
+        singleton?: { mode: string };
+        concurrency: { limit: number };
+        triggers: { cron: string }[];
+      },
       handler: Job,
     ) => {
-      if (concurrency.limit !== 1 || !triggers[0].cron) throw Error("Missing scheduled job controls");
+      if (!triggers[0].cron) throw Error("Missing schedule");
+      if (id === "outreach-send") {
+        if (
+          singleton?.mode !== "skip" ||
+          concurrency.limit !== Number(process.env.SCALAR_DELIVERY_LANES || 1)
+        )
+          throw Error("Missing delivery controls");
+      } else if (concurrency.limit !== 1) throw Error("Missing scheduled job controls");
       harness.handlers.set(id, handler);
       return id;
     },
@@ -40,6 +54,7 @@ vi.mock("@/lib/admetos/trace-export", () => ({
 }));
 vi.mock("@/lib/sales/graph", () => ({ syncGraph: vi.fn() }));
 vi.mock("@/lib/outreach/secret-box", () => ({ isSecretBoxConfigured: harness.keys }));
+vi.mock("@/lib/outreach/rotation", () => ({ planDelivery: harness.plan }));
 vi.mock("@/lib/outreach/sender", () => ({ recoverMail: harness.recovery, deliverDue: harness.deliver }));
 vi.mock("@/lib/outreach/review-due", () => ({ reviewDue: harness.review }));
 vi.mock("@/lib/outreach/inbox-sync", () => ({ retryInbound: harness.replies, syncDueInboxes: harness.sync }));
@@ -66,6 +81,8 @@ function counters(queue: string) {
 }
 beforeEach(() => {
   vi.stubEnv("OTEL_TRACES_SAMPLER_ARG", "1");
+  vi.stubEnv("SCALAR_DELIVERY_LANES", "1");
+  harness.plan.mockResolvedValue({ count: 1, active: [0] });
   harness.spans.length = 0;
   harness.recovery.mockResolvedValue({ recovered: 4, claims: { returned: 1, uncertain: 3 } });
   harness.keys.mockReturnValue(true);
@@ -73,6 +90,8 @@ beforeEach(() => {
   harness.deliver.mockResolvedValue({
     outcomes: { sent: 3, held: 1, failed: 2, maybe_sent: 1, waiting: 4, skipped: 2 },
     errors: 2,
+    tenants: 9,
+    pausedTenants: 1,
     interrupted: true,
   });
   harness.replies.mockResolvedValue({ attempts: 12, handled: 8, failed: 1, interrupted: false });
@@ -106,7 +125,7 @@ describe("mail worker checkpoints and queue counters", () => {
     harness.deliver.mockRejectedValueOnce(Error("provider unavailable"));
     const send = runJob(sendOutreach);
     await expect(send.attempt()).rejects.toThrow("provider unavailable");
-    expect([...send.cached.keys()]).toEqual(["recover", "review"]);
+    expect([...send.cached.keys()]).toEqual(["recover", "review", "delivery-plan"]);
     expect(counters("policy")).toEqual([10, 7, 3, 1, 0]);
     expect(harness.spans.at(-1)?.status.code).toBe(2);
     harness.spans.length = 0;
@@ -120,7 +139,7 @@ describe("mail worker checkpoints and queue counters", () => {
     expect(harness.recovery).toHaveBeenCalledOnce();
     expect(harness.review).toHaveBeenCalledOnce();
     expect(harness.deliver).toHaveBeenCalledTimes(2);
-    expect([...send.cached.keys()]).toEqual(["recover", "review", "deliver"]);
+    expect([...send.cached.keys()]).toEqual(["recover", "review", "delivery-plan", "deliver"]);
   });
   it("keeps mailbox counts separate from the messages they returned", async () => {
     const inbox = runJob(syncOutreachInboxes);
@@ -128,6 +147,15 @@ describe("mail worker checkpoints and queue counters", () => {
     expect([...inbox.cached.keys()]).toEqual(["replies", "inboxes"]);
     expect(counters("inbox")).toEqual([3, 2, 0, 1, 1]);
     expect(counters("replies")).toEqual([12, 8, 0, 1, 0]);
+  });
+  it("refuses a changed plan during replay without touching a provider", async () => {
+    const run = runJob(sendOutreach);
+    harness.deliver.mockRejectedValueOnce(Error("unavailable"));
+    await expect(run.attempt()).rejects.toThrow("unavailable");
+    vi.stubEnv("SCALAR_DELIVERY_LANES", "8");
+    await expect(run.attempt()).rejects.toThrow(/SCALAR_DELIVERY_LANES/);
+    expect(harness.deliver).toHaveBeenCalledOnce();
+    expect(harness.recovery).toHaveBeenCalledOnce();
   });
   it("keeps workspace IDs out of draft reports and skips unconfigured generation", async () => {
     vi.stubEnv("OPENAI_API_KEY", undefined);
@@ -149,5 +177,62 @@ describe("mail worker checkpoints and queue counters", () => {
     expect(result).toMatchObject({ capped: 1 });
     expect(counters("drafting")).toEqual([25, 19, 3, 0, 1]);
     expect(JSON.stringify([result, harness.spans])).not.toContain("fixture-owner");
+  });
+});
+
+describe("delivery steps with a separate registration", () => {
+  it("keeps a fixed active partition set and retries only an incomplete sibling", async () => {
+    vi.stubEnv("SCALAR_DELIVERY_LANES", "8");
+    vi.resetModules();
+    const reg = await import("@/inngest/outreach-send");
+    const run = runJob(reg.sendOutreach);
+    harness.plan.mockResolvedValue({ count: 8, active: [0, 3, 7] });
+    const good = {
+      tenants: 4,
+      resumed: 2,
+      pausedTenants: 1,
+      errors: 0,
+      interrupted: false,
+      outcomes: { sent: 2, failed: 0, maybe_sent: 0, held: 1, waiting: 0, skipped: 1 },
+    };
+    const calls: number[] = [];
+    let failed = false;
+    harness.deliver.mockImplementation(async (_options, lane: { count: number; index: number }) => {
+      calls.push(lane.index);
+      if (lane.index === 3 && !failed) {
+        failed = true;
+        throw Error("temporary");
+      }
+      return { ...good, interrupted: lane.index === 7 };
+    });
+    await expect(run.attempt()).rejects.toThrow("temporary");
+    await vi.waitFor(() => expect(run.cached.has("deliver-8-7")).toBe(true));
+    expect(run.cached.has("deliver-8-3")).toBe(false);
+    expect(await run.attempt()).toMatchObject({
+      lanes: 8,
+      active: 3,
+      exhausted: 1,
+      interrupted: true,
+      tenants: 12,
+      resumed: 6,
+      pausedTenants: 3,
+      errors: 0,
+      outcomes: { sent: 6, held: 3, skipped: 3 },
+    });
+    expect(harness.plan).toHaveBeenCalledExactlyOnceWith(8);
+    expect(calls).toEqual([0, 3, 7, 3]);
+    const empty = runJob(reg.sendOutreach);
+    harness.plan.mockResolvedValue({ count: 8, active: [] });
+    expect(await empty.attempt()).toMatchObject({
+      lanes: 8,
+      active: 0,
+      exhausted: 0,
+      tenants: 0,
+      outcomes: { sent: 0 },
+    });
+    expect(calls).toHaveLength(4);
+    vi.stubEnv("SCALAR_DELIVERY_LANES", "1");
+    vi.resetModules();
+    await import("@/inngest/outreach-send");
   });
 });

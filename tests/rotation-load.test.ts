@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { rotate } from "@/lib/outreach/rotation";
+import { laneLimits } from "@/lib/outreach/partitions";
+import { rotate, planDelivery } from "@/lib/outreach/rotation";
 import { rowTurns } from "@/lib/outreach/row-turns";
 import { queueHealth } from "@/lib/outreach/queue-health";
 import { dueMessages } from "@/lib/outreach/sender";
@@ -103,10 +104,63 @@ it.skipIf(!isolated)(
           overviewMs: stats(summary),
         }),
       );
+      // The callback stops on the first admitted row. It never reaches a
+      // provider or the send engine. All rows stay eligible across passes.
+      for (const count of [1, 8, 16, 32]) {
+        const reached = new Set<string>();
+        const passes: number[] = [];
+        const times: number[] = [];
+        const setup = performance.now();
+        const plan = await planDelivery(count, now);
+        const planningMs = Math.round(performance.now() - setup);
+        expect(plan.active.length).toBe(count);
+        const groups = await prisma.$queryRaw<
+          { size: number }[]
+        >`SELECT count(*)::int size FROM admetos_workspaces w JOIN outreach_settings s ON w."workspaceId"=s."userId"
+           WHERE w.issuer=${issuer} AND NOT s."sendingPaused"
+           GROUP BY (pg_catalog.hashtext(w."workspaceId") & ${count - 1}::int)`;
+        const maximum = Math.max(...groups.map((g) => g.size));
+        const min = Math.min(...groups.map((g) => g.size));
+        for (let tick = 0; tick < Math.ceil(maximum / 500); tick++) {
+          const start = performance.now();
+          const offered: string[] = [];
+          const outcomes = await Promise.all(
+            plan.active.map((index) => {
+              const lane = { count, index };
+              const { attempts, tenantLimit, perTenant } = laneLimits(lane);
+              return rowTurns({
+                queue: "delivery",
+                lane,
+                now,
+                limit: attempts,
+                tenantLimit,
+                perTenant,
+                end: start + 40000,
+                visit: async (owner) => {
+                  offered.push(owner);
+                  reached.add(owner);
+                  return "stop" as const;
+                },
+              });
+            }),
+          );
+          times.push(Math.round(performance.now() - start));
+          expect(outcomes.every((o) => !o.interrupted && !o.errors)).toBe(true);
+          expect(offered.length).toBe(groups.reduce((n, v) => n + Math.min(500, v.size), 0));
+          expect(new Set(offered).size).toBe(offered.length);
+          passes.push(reached.size);
+          if (reached.size === 4000) break;
+        }
+        expect([...reached].sort()).toEqual(users.slice(0, 4000));
+        expect(passes.length).toEqual(Math.ceil(maximum / 500));
+        console.log("MAIL_PARTITIONS", JSON.stringify({ count, min, maximum, planningMs, times, passes }));
+      }
     } finally {
       vi.unstubAllEnvs();
       await prisma.outboundEmail.deleteMany({ where: { id: { startsWith: prefix } } });
       await prisma.user.deleteMany({ where: { id: { startsWith: prefix } } });
+      await prisma.salesRotation.deleteMany({ where: { afterWorkspaceId: { startsWith: prefix } } });
+      await prisma.salesMailWave.deleteMany({ where: { issuer } });
     }
   },
   300000,
