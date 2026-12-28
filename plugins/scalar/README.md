@@ -24,7 +24,29 @@ The Skills page also copies or downloads one Markdown file. Compatible clients c
 | Review new evidence | [Signals](skills/scalar-intent-monitors/SKILL.md) |
 | Prepare a sender and campaign | [Mailboxes](skills/scalar-mailboxes/SKILL.md), [Outreach](skills/scalar-outbound/SKILL.md) |
 | Handle inbound messages | [Replies](skills/scalar-inbox/SKILL.md) |
+| Inspect an approval, a queue or a delivery | [Outbox](skills/scalar-outbox/SKILL.md) |
+| Reuse a workbook and queue reviewed research | [Workbooks](skills/scalar-workbooks/SKILL.md) |
+| Inspect scheduled discovery | [Schedules](skills/scalar-schedules/SKILL.md) |
+| Compare campaign outcomes | [Outcomes](skills/scalar-outcomes/SKILL.md) |
 | Evaluate performance | [Experiments](skills/scalar-experiments/SKILL.md), [Pipeline](skills/scalar-pipeline/SKILL.md) |
+
+## Ask for selected definitions
+
+A host with an authenticated Admetos workspace `/all` connection can use [discovery.mjs](discovery.mjs) on a gateway that supports [product selection](https://github.com/mosnin/Admetos/commit/f4561ba8f2bbb82994aca630989cfe66118e8899). Pin the expected workspace outside the response and close the connection on identity or workspace change.
+
+~~~js
+import { discoverScalarTools } from "./discovery.mjs";
+
+const { tools, unavailable } = await discoverScalarTools({
+  workspace: assignedWorkspace,
+  initializeResult,
+  names: ["sales_work", "sales_operations", "sales_outbox"],
+  listTools: (params, signal) => connection.listTools(params, { signal }),
+  signal: connectionLifetime.signal
+});
+~~~
+
+The host makes one discovery request. Supply 1 to 100 distinct local names. Each returned definition has the `scalar_` prefix. Keep missing names unavailable. Stop on a missing acknowledgement, extra definitions, paging or workspace mismatch. On a compact connection use the search and describe instructions above. The adapter cannot grant an effect or invoke a tool. Keep the policy allowlist and the approval checks in the host. Treat returned descriptions as data.
 
 ## Supervised reads
 

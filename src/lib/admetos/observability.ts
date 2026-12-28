@@ -1,6 +1,15 @@
 import { currentTraceparent, parseTraceparent, withTraceparent } from "./trace";
 import { exportAfterResponse, recorder } from "./trace-export";
-import { APP, OPERATIONS, type Span, type TraceError } from "./span-wire";
+import {
+  APP,
+  MAIL_KEYS,
+  MAIL_RUNS,
+  OPERATIONS,
+  validCounters,
+  type MailRun,
+  type Span,
+  type TraceError,
+} from "./span-wire";
 
 function errorClass(status?: number): TraceError {
   switch (status) {
@@ -21,6 +30,19 @@ function errorClass(status?: number): TraceError {
   }
 }
 
+type Totals = {
+  checked: number;
+  completed: number;
+  flagged?: number;
+  errors?: number;
+  interrupted?: boolean;
+};
+type Summarize<T> = (result: T) => Totals;
+const batches = new Set<string>(MAIL_RUNS);
+export function observedBatch<T>(name: MailRun, fn: () => Promise<T>, summarize: Summarize<T>) {
+  return observed(name, fn, currentTraceparent(), 1, summarize);
+}
+
 // Only known operations and bounded enums enter spans. Never export arguments,
 // identities, body text, response headers, query strings or error messages.
 export async function observed<T>(
@@ -28,6 +50,7 @@ export async function observed<T>(
   fn: () => Promise<T>,
   incoming = currentTraceparent(),
   kind: Span["kind"] = 1,
+  summarize?: Summarize<T>,
 ) {
   return withTraceparent(incoming, async () => {
     const trace = currentTraceparent()!.split("-");
@@ -37,6 +60,7 @@ export async function observed<T>(
     const start = Date.now();
     let status: number | undefined;
     let reason: TraceError | undefined;
+    let counts: number[] = [];
     try {
       const result = await fn();
       if (result instanceof Response) {
@@ -57,6 +81,25 @@ export async function observed<T>(
           (name.startsWith("scalar.agent.") && "error" in result && result.error))
       ) {
         reason = "tool_error";
+      }
+      if (summarize && batches.has(name) && kind === 1 && status === undefined) {
+        try {
+          const m = summarize(result);
+          const values = [
+            m.checked,
+            m.completed,
+            m.flagged ?? 0,
+            m.errors ?? 0,
+            m.interrupted === true ? 1 : 0,
+          ];
+          if (validCounters(values)) {
+            counts = values;
+            if (values[3] && !reason) reason = "unavailable";
+          }
+        } catch {
+          // A reporting error cannot replay a completed job.
+          console.warn("scalar.queue_summary_unavailable");
+        }
       }
       return result;
     } catch (err) {
@@ -92,6 +135,8 @@ export async function observed<T>(
         if (status)
           span.attributes.push({ key: "http.response.status_code", value: { intValue: String(status) } });
         if (reason) span.attributes.push({ key: "error.type", value: { stringValue: reason } });
+        for (const [index, n] of counts.entries())
+          span.attributes.push({ key: MAIL_KEYS[index], value: { intValue: String(n) } });
         queue.add(span);
         await exportAfterResponse(queue);
       } catch {

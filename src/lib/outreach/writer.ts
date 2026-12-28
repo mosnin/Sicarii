@@ -422,7 +422,7 @@ async function stopEnrollment(row: {id:string;userId:string;updatedAt:Date}, rea
 export async function writeStepForEnrollment(
   userId: string,
   enrollmentId: string,
-  opts: { step: number; scheduled?:boolean; notBefore?: Date | null; createdBy?: string; settings?: OutreachSettings },
+  opts: { step: number; expected?:{updatedAt:Date;campaignAt:Date;lastOfferedAt:Date}; scheduled?:boolean; notBefore?: Date | null; createdBy?: string; settings?: OutreachSettings },
 ): Promise<StepWriteResult> {
   const enrollment = await prisma.campaignEnrollment.findFirst({
     where: { id: enrollmentId, userId },
@@ -433,11 +433,16 @@ export async function writeStepForEnrollment(
   });
   if (!enrollment) throw new OpError("Enrollment not found", 404);
   if (enrollment.status !== "ACTIVE") return { status: "blocked", reason: "enrollment_not_active" };
+  if(opts.expected&&(+enrollment.updatedAt!==+opts.expected.updatedAt||
+    +enrollment.campaign.updatedAt!==+opts.expected.campaignAt||
+    enrollment.lastOfferedAt?.getTime()!==+opts.expected.lastOfferedAt))
+    return {status:"blocked",reason:"enrollment_changed"};
   if (enrollment.campaign.status === "ARCHIVED" || (opts.scheduled && enrollment.campaign.status !== "ACTIVE")) {
     return {status:"blocked",reason:"campaign_not_active"};
   }
   const where = {
     id:enrollment.id,userId,updatedAt:enrollment.updatedAt,status:"ACTIVE" as const,
+    ...(opts.expected?{lastOfferedAt:opts.expected.lastOfferedAt}:{}),
     campaign:{userId,status:enrollment.campaign.status,updatedAt:enrollment.campaign.updatedAt},
     contact:{userId,email:enrollment.contact.email,emailStatus:enrollment.contact.emailStatus},
   };

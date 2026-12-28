@@ -7,6 +7,7 @@ import { it, expect } from "vitest";
 import {reviewJourney} from "./review.mjs";
 import { outcomeJourney } from "./outcomes.mjs";
 import { workbookJourney, poggleJourney } from "./workbook.mjs";
+import { discoverScalarTools } from "./discovery.mjs";
 import { scalarReads } from "./conditional-reads.mjs";
 import { createLocalJWKSet } from "jose";
 import { createServer } from "node:http";
@@ -842,6 +843,23 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       fullTokens += countTokens(tools);
       expect(++pages).toBeLessThan(10);
     } while (cursor);
+    if (process.env.SCALAR_LAB_FILTER === "1") {
+      const selected = await rpc(token, "initialize", {
+        protocolVersion:"2025-11-25",capabilities:{},clientInfo:{name:"scalar-host",version:"1"}
+      },"northwind/all");
+      const subset=await discoverScalarTools({
+        workspace:{id:w.orgId,slug:"northwind"},initializeResult:selected.result,
+        names:["sales_work","sales_operations","sales_outbox","not_installed"],
+        listTools:async params=>(await rpc(token,"tools/list",params,"northwind/all")).result
+      });
+      expect(subset.tools.map(t=>t.name)).toEqual(["scalar_sales_work","scalar_sales_operations","scalar_sales_outbox"]);
+      expect(subset.unavailable).toEqual(["not_installed"]);
+      const subsetBytes=Buffer.byteLength(JSON.stringify(subset.tools));
+      const subsetTokens=countTokens(subset.tools);
+      expect(subsetBytes).toBeLessThan(fullBytes/10);
+      if(encoding) expect(subsetTokens).toBeLessThan(fullTokens/10);
+      log("selected-tools",{tools:subset.tools.length,unavailable:subset.unavailable.length,subsetBytes,subsetTokens});
+    }
     const compact = (await rpc(token, "tools/list")).result.tools;
     const compactBytes = Buffer.byteLength(JSON.stringify(compact));
     const local = names.filter((n) => n.startsWith("scalar_"));

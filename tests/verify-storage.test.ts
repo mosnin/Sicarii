@@ -1,5 +1,6 @@
 import { Client } from "pg";
 import { describe, it, expect } from "vitest";
+import { sameOrder } from "../scripts/mail-indexes.mjs";
 import { expectedStorage, verifyStorage } from "../scripts/verify-storage.mjs";
 
 describe("release layout", () => {
@@ -22,6 +23,22 @@ describe("release layout", () => {
         }),
       ]),
     );
+  });
+  it("distinguishes a renamed expression, changed priority, different filter and lost null ordering", () => {
+    const order = expectedStorage().indexes.find((i) => i.name === "scalar_dispatch_order_v1")?.order;
+    expect(order).toBeTruthy();
+    const rendered = "CREATE INDEX x ON target USING " + order;
+    expect(sameOrder(order, rendered)).toBe(true);
+    for (const wrong of [
+      null,
+      rendered.replace("00:10:00", "00:20:00"),
+      rendered.replace("APPROVED", "HELD"),
+      rendered.replace("NULLS FIRST", "NULLS LAST"),
+      rendered.replace("lastAttemptAt", "createdAt"),
+    ]) {
+      expect(sameOrder(order, wrong)).toBe(false);
+    }
+    expect(sameOrder(undefined, rendered)).toBe(false);
   });
   it.skipIf(
     process.env.SCALAR_LOCAL_FIXTURE !== "1" ||

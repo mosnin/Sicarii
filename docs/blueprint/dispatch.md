@@ -2,6 +2,8 @@
 
 Scalar owns the draft, sequence step, provider receipt and the sales history. Admetos supplies the active organization, membership, tool authority, spending controls and trace context. An agent can propose a draft and stop unsafe work. Approval requires either the signed reviewer or an active admin mandate for eligible campaign steps. The [operator guide](../operations/delivery.md) and [agent guide](../../plugins/scalar/skills/scalar-outbox/SKILL.md) cover the separate interfaces.
 
+See [scheduling and interrupted work](mail-rotation.md) for the point where a worker can safely release a claim and the conditions that require reconciliation.
+
 ## Data flow
 
 ```mermaid

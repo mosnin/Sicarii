@@ -131,7 +131,7 @@ beforeEach(() => {
   p.mailbox.findFirst.mockResolvedValue(null);
   p.mailbox.findMany.mockResolvedValue([mailbox]);
   p.mailbox.findUnique.mockResolvedValue(mailbox);
-  attempt.mockResolvedValue({state:"reserved",mailbox,settings});
+  attempt.mockResolvedValue({state:"reserved",mailbox,settings,reservedAt:NOW});
   mirror.mockResolvedValue(true);
   send.mockResolvedValue({ providerMessageId: "<m1@scalar.dev>", threadId: "t1" });
 });
@@ -141,7 +141,7 @@ describe("claimRow", () => {
     expect(await claimRow(USER, "e1", NOW)).toBe(true);
     expect(p.outboundEmail.updateMany).toHaveBeenCalledWith({
       where: { id: "e1", userId: USER, status: "APPROVED", claimedAt: null,sentAt:null },
-      data: { status: "SENDING", claimedAt: NOW },
+      data: { status: "SENDING", claimedAt: NOW, lastAttemptAt: NOW },
     });
     p.outboundEmail.updateMany.mockResolvedValueOnce({ count: 0 });
     expect(await claimRow(USER, "e1", NOW)).toBe(false);
@@ -197,7 +197,7 @@ describe("sendOne", () => {
     expect(p.outboundEmail.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({id:"e1",userId:USER,status:"SENDING",reviewRevision:1}), data: expect.objectContaining({ status: "SENT", providerMessageId: "<m1@scalar.dev>", threadId: "t1", mirrorPending:true }) }),
     );
-    expect(attempt).toHaveBeenCalledExactlyOnceWith(USER,expect.objectContaining({id:"e1",reviewRevision:1}),mailbox.id,NOW);
+    expect(attempt).toHaveBeenCalledExactlyOnceWith(USER,expect.objectContaining({id:"e1",reviewRevision:1}),mailbox.id,NOW,false);
     expect(mirror).toHaveBeenCalledExactlyOnceWith(USER,"e1");
   });
 

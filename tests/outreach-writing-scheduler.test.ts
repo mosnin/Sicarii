@@ -7,19 +7,29 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    campaignEnrollment: { findMany: vi.fn(), update: vi.fn().mockResolvedValue({}) },
+    campaignEnrollment: { findFirst: vi.fn(), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
   },
 }));
+vi.mock("@/lib/outreach/row-turns", () => ({ rowTurns: vi.fn() }));
+import { rowTurns } from "@/lib/outreach/row-turns";
 vi.mock("@/lib/outreach/settings", () => ({
   getOutreachSettings: vi.fn().mockResolvedValue({ followUps: true, followUpDays: [3, 5] }),
 }));
 vi.mock("@/lib/outreach/writer", () => ({
-  writeStepForEnrollment: vi.fn().mockResolvedValue({ status: "written", outboundId: "o1", step: 0, kind: "COLD" }),
+  writeStepForEnrollment: vi
+    .fn()
+    .mockResolvedValue({ status: "written", outboundId: "o1", step: 0, kind: "COLD" }),
 }));
 
 import { prisma } from "@/lib/prisma";
 import { writeStepForEnrollment } from "@/lib/outreach/writer";
-import { DRAFTS_PER_TENANT, followUpGapDays, nextAction, runCampaignScheduler, type StepRow } from "@/lib/outreach/campaign-scheduler";
+import {
+  DRAFTS_PER_TENANT,
+  followUpGapDays,
+  nextAction,
+  runCampaignScheduler,
+  type StepRow,
+} from "@/lib/outreach/campaign-scheduler";
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = new Date("2026-12-09T12:00:00Z");
@@ -47,7 +57,16 @@ describe("nextAction", () => {
   });
 
   it("waits while step 0 is drafted but not SENT, whatever its status", () => {
-    for (const status of ["PENDING_APPROVAL", "APPROVED", "HELD", "SENDING", "MAYBE_SENT", "FAILED", "REJECTED", "CANCELLED"] as const) {
+    for (const status of [
+      "PENDING_APPROVAL",
+      "APPROVED",
+      "HELD",
+      "SENDING",
+      "MAYBE_SENT",
+      "FAILED",
+      "REJECTED",
+      "CANCELLED",
+    ] as const) {
       const r = nextAction({ ...base, nextDueAt: ago(10), rows: [{ step: 0, status, sentAt: null }] });
       expect(r).toEqual({ action: "wait_draft", step: 0 });
     }
@@ -65,7 +84,11 @@ describe("nextAction", () => {
     const rows: StepRow[] = [{ step: 0, status: "SENT", sentAt: ago(1) }];
     const wait = nextAction({ ...base, rows, nextDueAt: ago(1) });
     expect(wait).toEqual({ action: "wait_due", step: 1, dueAt: new Date(ago(1).getTime() + 3 * DAY) });
-    const due = nextAction({ ...base, rows: [{ step: 0, status: "SENT", sentAt: ago(4) }], nextDueAt: ago(4) });
+    const due = nextAction({
+      ...base,
+      rows: [{ step: 0, status: "SENT", sentAt: ago(4) }],
+      nextDueAt: ago(4),
+    });
     expect(due).toEqual({ action: "write", step: 1, notBefore: new Date(ago(4).getTime() + 3 * DAY) });
   });
 
@@ -76,16 +99,26 @@ describe("nextAction", () => {
     ];
     expect(nextAction({ ...base, rows }).action).toBe("write");
     const later = new Date(now.getTime() + DAY);
-    expect(nextAction({ ...base, rows, nextDueAt: later })).toEqual({ action: "wait_due", step: 2, dueAt: later });
+    expect(nextAction({ ...base, rows, nextDueAt: later })).toEqual({
+      action: "wait_due",
+      step: 2,
+      dueAt: later,
+    });
   });
 
   it("followUps=false: only step 0, then complete once it is sent", () => {
     expect(nextAction({ ...base, followUps: false })).toEqual({ action: "write", step: 0, notBefore: null });
-    expect(nextAction({ ...base, followUps: false, rows: [{ step: 0, status: "SENT", sentAt: ago(10) }] })).toEqual({ action: "complete" });
+    expect(
+      nextAction({ ...base, followUps: false, rows: [{ step: 0, status: "SENT", sentAt: ago(10) }] }),
+    ).toEqual({ action: "complete" });
   });
 
   it("completes when the last step is SENT", () => {
-    const rows: StepRow[] = [0, 1, 2].map((step) => ({ step, status: "SENT" as const, sentAt: ago(10 - step) }));
+    const rows: StepRow[] = [0, 1, 2].map((step) => ({
+      step,
+      status: "SENT" as const,
+      sentAt: ago(10 - step),
+    }));
     expect(nextAction({ ...base, rows })).toEqual({ action: "complete" });
   });
 
@@ -97,57 +130,105 @@ describe("nextAction", () => {
 });
 
 describe("runCampaignScheduler", () => {
+  const fresh = {
+    id: "e1",
+    userId: "u1",
+    status: "ACTIVE",
+    nextStep: 0,
+    nextDueAt: null,
+    lastOfferedAt: null,
+    updatedAt: ago(2),
+    campaign: { status: "ACTIVE", sequenceLength: 3, followUpDays: [3, 5], updatedAt: ago(3) },
+    outbound: [],
+  };
+  function rows(list: { id: string; userId: string }[]) {
+    vi.mocked(rowTurns).mockImplementation(async ({ visit }) => {
+      const stopped = new Set<string>();
+      for (const row of list) {
+        if (stopped.has(row.userId)) continue;
+        vi.mocked(prisma.campaignEnrollment.findFirst).mockResolvedValueOnce(row as never);
+        if ((await visit(row.userId, row.id)) === "stop") stopped.add(row.userId);
+      }
+      return {
+        attempts: list.length,
+        resumed: 0,
+        errors: 0,
+        capped: [],
+        interrupted: false,
+        tenants: new Set(list.map((r) => r.userId)).size,
+      };
+    });
+  }
   beforeEach(() => {
-    vi.mocked(writeStepForEnrollment).mockClear();
-    vi.mocked(prisma.campaignEnrollment.update).mockClear();
+    vi.clearAllMocks();
   });
-
-  it("caps drafts per tenant per run and marks completed enrollments", async () => {
-    const fresh = Array.from({ length: DRAFTS_PER_TENANT + 5 }, (_, i) => ({
-      id: `e${i}`, userId: "u1", status: "ACTIVE", nextDueAt: null,
-      campaign: { status: "ACTIVE", sequenceLength: 3, followUpDays: [3, 5] },
-      outbound: [],
-    }));
+  it("bounds the pass and keeps each writer on its selected campaign version", async () => {
     const done = {
-      id: "done", userId: "u2", status: "ACTIVE", nextDueAt: ago(1),
-      campaign: { status: "ACTIVE", sequenceLength: 1, followUpDays: [] },
+      ...fresh,
+      id: "done",
+      userId: "u2",
+      nextDueAt: ago(1),
+      nextStep: 1,
+      campaign: { ...fresh.campaign, sequenceLength: 1 },
       outbound: [{ step: 0, status: "SENT", sentAt: ago(2) }],
     };
-    vi.mocked(prisma.campaignEnrollment.findMany).mockResolvedValue([...fresh, done] as never);
-
+    rows([fresh, done]);
     const report = await runCampaignScheduler(now);
-    expect(writeStepForEnrollment).toHaveBeenCalledTimes(DRAFTS_PER_TENANT);
-    expect(report.written).toBe(DRAFTS_PER_TENANT);
-    expect(report.tenantsCapped).toEqual(["u1"]);
-    expect(report.completed).toBe(1);
-    expect(prisma.campaignEnrollment.update).toHaveBeenCalledWith({ where: { id: "done" }, data: { status: "COMPLETED", nextDueAt: null } });
-  });
-
-  it("only queries active enrollments of active campaigns that are due or new, scoped per row by userId", async () => {
-    vi.mocked(prisma.campaignEnrollment.findMany).mockResolvedValue([] as never);
-    await runCampaignScheduler(now);
-    const arg = vi.mocked(prisma.campaignEnrollment.findMany).mock.calls.at(-1)![0] as { where: Record<string, unknown> };
-    expect(arg.where).toMatchObject({
-      status: "ACTIVE",
-      campaign: { status: "ACTIVE" },
-      OR: [{ nextDueAt: { lte: now } }, { nextStep: 0, outbound: { none: {} } }],
+    expect(rowTurns).toHaveBeenCalledWith(
+      expect.objectContaining({ queue: "writing", now, perTenant: DRAFTS_PER_TENANT, limit: 400 }),
+    );
+    expect(report).toMatchObject({ written: 1, completed: 1 });
+    expect(writeStepForEnrollment).toHaveBeenCalledWith(
+      "u1",
+      "e1",
+      expect.objectContaining({
+        expected: { updatedAt: ago(2), campaignAt: ago(3), lastOfferedAt: now },
+      }),
+    );
+    expect(prisma.campaignEnrollment.updateMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        id: "done",
+        userId: "u2",
+        status: "ACTIVE",
+        nextStep: 1,
+        updatedAt: ago(2),
+        nextDueAt: ago(1),
+      }),
+      data: { status: "COMPLETED", nextDueAt: null, lastOfferedAt: now },
     });
   });
-
-  it("parks a waiting follow-up until it is due instead of writing it", async () => {
-    vi.mocked(prisma.campaignEnrollment.findMany).mockResolvedValue([
-      {
-        id: "w", userId: "u1", status: "ACTIVE", nextDueAt: ago(0.5),
-        campaign: { status: "ACTIVE", sequenceLength: 3, followUpDays: [3, 5] },
-        outbound: [{ step: 0, status: "SENT", sentAt: ago(1) }],
-      },
-    ] as never);
-    const report = await runCampaignScheduler(now);
+  it("rechecks the workspace, status and due date and never writes after losing the race", async () => {
+    rows([fresh]);
+    vi.mocked(prisma.campaignEnrollment.updateMany).mockResolvedValueOnce({ count: 0 });
+    expect(await runCampaignScheduler(now)).toMatchObject({ waiting: 1, written: 0 });
+    expect(prisma.campaignEnrollment.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: "e1",
+          userId: "u1",
+          status: "ACTIVE",
+          campaign: { status: "ACTIVE", userId: "u1" },
+          contact: { userId: "u1" },
+          OR: [{ nextDueAt: { lte: now } }, { nextStep: 0, nextDueAt: null, outbound: { none: {} } }],
+        },
+      }),
+    );
     expect(writeStepForEnrollment).not.toHaveBeenCalled();
-    expect(report.waiting).toBe(1);
-    expect(prisma.campaignEnrollment.update).toHaveBeenCalledWith({
-      where: { id: "w" },
-      data: { nextDueAt: new Date(ago(1).getTime() + 3 * DAY), nextStep: 1 },
+  });
+  it("parks a waiting follow-up until it is due instead of writing it", async () => {
+    const waiting = {
+      ...fresh,
+      id: "w",
+      nextStep: 1,
+      nextDueAt: ago(0.5),
+      outbound: [{ step: 0, status: "SENT", sentAt: ago(1) }],
+    };
+    rows([waiting]);
+    expect(await runCampaignScheduler(now)).toMatchObject({ waiting: 1 });
+    expect(writeStepForEnrollment).not.toHaveBeenCalled();
+    expect(prisma.campaignEnrollment.updateMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({ id: "w", userId: "u1", nextStep: 1, lastOfferedAt: null }),
+      data: { nextDueAt: new Date(ago(1).getTime() + 3 * DAY), nextStep: 1, lastOfferedAt: now },
     });
   });
 });

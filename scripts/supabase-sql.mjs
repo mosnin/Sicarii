@@ -16,6 +16,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { queueIndexes,verifyQueueIndexes } from "./mail-indexes.mjs";
 import { recordSql } from "./record-constraints.mjs";
 import { lockdownSql, tablesFromSchema } from "./lockdown-sql.mjs";
 
@@ -109,7 +110,7 @@ CREATE INDEX IF NOT EXISTS "memory_chunks_embedding_hnsw_idx"
 
 const tidy = (lines) => lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 const tables = tablesFromSchema(readFileSync(path.join(root, "prisma/schema.prisma"), "utf8"));
-const next = `${header}\n${tidy(out)}\n\n${middle}\n${tidy(later)}\n\n${tail}\n${recordSql}\n${lockdownSql(tables)}`;
+const next = `${header}\n${tidy(out)}\n\n${middle}\n${tidy(later)}\n\n${tail}\n${queueIndexes().join("\n")}\n${verifyQueueIndexes}\n${recordSql}\n${lockdownSql(tables)}`;
 
 if (process.argv.includes("--check")) {
   const current = readFileSync(target, "utf8");

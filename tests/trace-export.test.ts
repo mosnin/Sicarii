@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { observed } from "@/lib/admetos/observability";
+import { observed, observedBatch } from "@/lib/admetos/observability";
 import { currentTraceparent } from "@/lib/admetos/trace";
 import { destination, recorder, TraceQueue, traceStats } from "@/lib/admetos/trace-export";
 import { OpError } from "@/lib/op-error";
@@ -98,6 +98,29 @@ describe("bounded telemetry", () => {
     expect(points[1].blobs[3]).toBe("tool_error");
   });
 
+  it("records bounded worker totals without subject, destination or principal", async () => {
+    vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", "https://generic.example/");
+    const item = {
+      sent: 5,
+      errorCount: 1,
+      userId: "never-disclose",
+      subject: "mail content",
+      to: "buyer@example.invalid",
+    };
+    const result = await observedBatch(
+      "scalar.outreach.drain",
+      async () => item,
+      (r) => ({ checked: 9, completed: r.sent, flagged: 2, errors: r.errorCount, interrupted: true }),
+    );
+    expect(result).toBe(item);
+    await flush();
+    expect(transmit).toHaveBeenCalledTimes(1);
+    const body = String(transmit.mock.calls[0][1].body);
+    expect(body).not.toMatch(/buyer@|never-disclose|mail content/);
+    const point = parse(JSON.parse(body), "preview")![0];
+    expect(point.doubles.slice(4)).toEqual([9, 5, 2, 1, 1]);
+    expect(point.blobs.slice(1, 4)).toEqual(["scalar.outreach.drain", "error", "unavailable"]);
+  });
   it("never forwards service identity to a configurable or redirected collector", async () => {
     vi.stubEnv("VERCEL", "1");
     vi.stubEnv("VERCEL_ENV", "preview");

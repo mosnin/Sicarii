@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
+import { queueHealth } from "@/lib/outreach/queue-health";
 import { domainQueues } from "./domain-queues";
 import { readSnapshot } from "./snapshot";
 import { workAccess } from "./authority";
@@ -281,6 +282,7 @@ export function operations(c: Caller, input: z.input<typeof operatingWindow>) {
       calls: await calls(tx, c.userId, from, until, detail),
       fleet: await fleet(tx, c.userId, from, until, detail, c.actor.startsWith("human:")),
       review: await review(tx, c.userId, until),
+      ...(detail?{dispatch:await queueHealth(tx,c.userId,until)}:{}),
       events: binding ? await delivery(tx, binding.orgId, until) : null,
       graph: graph?.enabled ? { lastSync: graph.lastSyncAt?.toISOString() ?? null } : null,
     };

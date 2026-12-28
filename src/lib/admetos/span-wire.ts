@@ -40,6 +40,11 @@ export const OPERATIONS = new Set([
   "scalar.outreach.autopilot",
   "scalar.outreach.switch",
   "scalar.outreach.history",
+  "scalar.outreach.recovery",
+  "scalar.outreach.policy",
+  "scalar.outreach.drafting",
+  "scalar.outreach.inbox",
+  "scalar.outreach.replies",
   "scalar.outreach.drain",
   "scalar.outreach.reply",
   "scalar.fleet.sweep",
@@ -141,6 +146,35 @@ export const ERRORS = [
 ] as const;
 export type TraceError = (typeof ERRORS)[number];
 
+// Aggregate counters are valid only on the queue drain spans. Keep this
+// ordered list stable: doubles 5 through 9 in Analytics Engine.
+export const MAIL_RUNS = [
+  "scalar.outreach.recovery",
+  "scalar.outreach.history",
+  "scalar.outreach.policy",
+  "scalar.outreach.drain",
+  "scalar.outreach.drafting",
+  "scalar.outreach.replies",
+  "scalar.outreach.inbox",
+] as const;
+export type MailRun = (typeof MAIL_RUNS)[number];
+export const MAIL_KEYS = [
+  "scalar.queue.checked",
+  "scalar.queue.completed",
+  "scalar.queue.flagged",
+  "scalar.queue.errors",
+  "scalar.queue.interrupted",
+] as const;
+export type MailCounter = (typeof MAIL_KEYS)[number];
+export function validCounters(values: readonly number[]) {
+  return (
+    values.length === MAIL_KEYS.length &&
+    values.every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 9999999) &&
+    values[1] + values[2] <= values[0] &&
+    values[4] <= 1
+  );
+}
+
 export type Span = {
   traceId: string;
   spanId: string;
@@ -153,6 +187,7 @@ export type Span = {
     | typeof APP
     | { key: "http.response.status_code"; value: { intValue: string } }
     | { key: "error.type"; value: { stringValue: TraceError } }
+    | { key: MailCounter; value: { intValue: string } }
   )[];
   status: { code: 1 | 2 };
 };

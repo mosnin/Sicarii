@@ -2,7 +2,16 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { generateKeyPair, SignJWT, type JWTVerifyGetKey } from "jose";
 import { receive, type Config } from "../workers/telemetry";
 import { parse } from "../workers/telemetry/parse";
-import { AUDIENCE, APP, INGEST, packet, type Span, TRACE_BATCH } from "@/lib/admetos/span-wire";
+import {
+  AUDIENCE,
+  APP,
+  INGEST,
+  MAIL_KEYS,
+  MAIL_RUNS,
+  packet,
+  type Span,
+  TRACE_BATCH,
+} from "@/lib/admetos/span-wire";
 
 const sink = vi.fn();
 const env: Config = {
@@ -161,6 +170,34 @@ describe("Scalar analytics receiver", () => {
     expect((await send("not-json")).status).toBe(400);
     expect((await send(packet([]))).status).toBe(400);
     expect(sink).not.toHaveBeenCalled();
+  });
+  it("accepts only coherent worker totals and rejects an entire mixed batch", async () => {
+    const counts = (values: number[]) =>
+      values.map((n, i) => ({ key: MAIL_KEYS[i], value: { intValue: String(n) } }));
+    const counters = counts([100, 60, 10, 0, 1]);
+    const good: Span = { ...span(2), name: "scalar.outreach.drain", kind: 1, attributes: [APP, ...counters] };
+    sink.mockClear();
+    for (const change of [
+      { name: "scalar.mcp.sales_claim" },
+      { kind: 2 },
+      { attributes: [APP, ...counters, counters[0]] },
+      { attributes: [APP, ...counters.slice(0, 4)] },
+      ...[
+        [2, 2, 1, 0, 0],
+        [4, 0, 0, 0, 2],
+        [1, 0, 0, 3, 0],
+        [3.3, 2, 0, 0, 1],
+        [3, -2, 0, 0, 0],
+        [1e7, 3, 0, 0, 0],
+      ].map((ns) => ({ attributes: [APP, ...counts(ns)] })),
+    ]) {
+      expect((await send(packet([span(), { ...good, ...change } as Span]))).status).toBe(400);
+    }
+    expect(sink).not.toHaveBeenCalled();
+    for (const name of MAIL_RUNS) {
+      expect((await send(packet([{ ...good, name }]))).status).toBe(200);
+      expect(sink.mock.calls.at(-1)?.[0].doubles.slice(4)).toEqual([100, 60, 10, 0, 1]);
+    }
   });
   it("bounds writes per invocation, separates preview, and keeps trace lineage", async () => {
     sink.mockClear();

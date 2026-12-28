@@ -181,11 +181,50 @@ try {
   if (!(await page.locator("html.dark").count())) await button("Toggle theme").click();
   await page.locator("html.dark").waitFor();
   await capture("Outbox-dark");
+  // A streamed navigation can contain an inert copy until hydration.
+  // Validate the mounted review with the same live subscription as the list.
+  const focused = page.waitForResponse((r) => r.url().includes("/api/sales/stream") && r.status() === 200);
   await page.goto(origin + "/outbox?focus=" + campaign + "-d7", { waitUntil: "domcontentloaded" });
+  await focused;
   await row(7).waitFor();
+  assert.equal(await row(7).count(), 1);
+  assert.equal(await row(7).getAttribute("aria-expanded"), "true");
   await page.getByText("From", { exact: true }).last().waitFor();
   assert.equal(await row(1).count(), 0);
   await capture("Outbox-focus");
+  await page.goto(origin + "/sales?view=operations", { waitUntil: "domcontentloaded" });
+  const queues = page.getByRole("table", { name: "Mail queues" });
+  const history = queues.getByRole("row").filter({ hasText: "CRM updates" });
+  await history.waitFor();
+  assert.equal(await history.locator('[data-label="Due"]').textContent(), "1");
+  assert.equal(await history.locator('[data-label="Late"]').textContent(), "1");
+  for (const width of [1320, 992, 884, 790, 768, 693, 549, 390, 320]) {
+    await page.setViewportSize({ width, height: width < 600 ? 810 : 930 });
+    const title = page.getByRole("heading", { name: "Mail queues", exact: true });
+    const visible = await title.evaluate(async (el) => {
+      // The header only sticks on some layouts. Inspect the visible box
+      // after the shell has reacted to the new viewport.
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      await frame();
+      el.scrollIntoView({ block: "start", behavior: "instant" });
+      await frame();
+      const r = el.getBoundingClientRect();
+      return r.height > 0 && r.width > 0 && r.top >= 0 && r.bottom <= innerHeight &&
+        [r.left + 2, r.right - 2].every((x) =>
+          [r.top + 2, r.bottom - 2].every((y) => el.contains(document.elementFromPoint(x, y))),
+        );
+    });
+    assert.ok(visible, "Queue heading is hidden at " + width);
+    const bounds = await queues.evaluate((table) => ({
+      frame: table.parentElement.scrollWidth - table.parentElement.clientWidth,
+      page: document.documentElement.scrollWidth - window.innerWidth,
+    }));
+    assert.ok(bounds.frame < 2 && bounds.page < 2, "Mail queue overflow at " + width);
+    if ([1320, 884, 320].includes(width)) await capture("Mail-queues-" + width);
+  }
+  await history.getByRole("link", { name: "CRM updates" }).click();
+  await page.waitForURL((url) => url.pathname === "/outbox" && url.searchParams.get("view") === "history");
+  await row(7).waitFor();
   assert.deepEqual(failures, []);
   console.log("LAB outbox-browser", JSON.stringify({ scope: true, batch: 1, stale: 409, errors: 0 }));
 } catch (error) {

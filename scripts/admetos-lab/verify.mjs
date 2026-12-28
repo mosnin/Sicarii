@@ -76,6 +76,7 @@ try {
       resolve(process.env.SCALAR_LAB_TOKENIZER),
     );
   if (process.env.SCALAR_LAB_MOUNT === "1") handoff.SCALAR_LAB_MOUNT = "1";
+  if(process.env.SCALAR_LAB_FILTER==="1")handoff.SCALAR_LAB_FILTER="1";
   if(process.env.SCALAR_LAB_REQUIRE_READS==="1")handoff.SCALAR_LAB_REQUIRE_READS="1";
   if(process.env.SCALAR_LAB_POGGLE)
     handoff.SCALAR_LAB_POGGLE=resolve(process.env.SCALAR_LAB_POGGLE,"sdk/products.mjs");
@@ -98,6 +99,7 @@ try {
   copyFileSync(join(here, "outcomes.mjs"), join(fixture,"outcomes.mjs"));
   copyFileSync(join(here, "workbook.mjs"), join(fixture,"workbook.mjs"));
   copyFileSync(join(here, "treg.mjs"), join(fixture, "treg.mjs"));
+  copyFileSync(join(source,"plugins/scalar/discovery.mjs"),join(fixture,"discovery.mjs"));
   copyFileSync(join(source,"plugins/scalar/conditional-reads.mjs"),join(fixture,"conditional-reads.mjs"));
   copyFileSync(join(here, "mail.mjs"), join(fixture, "mail.mjs"));
   const test = spawnSync(

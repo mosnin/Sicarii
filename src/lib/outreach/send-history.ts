@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { rowTurns } from "./row-turns";
+import { bounded } from "./rotation";
 import { queueEvent } from "./events";
 import { announceMail } from "@/lib/sales/live";
 
@@ -151,25 +153,45 @@ export async function mirrorSent(userId: string, id: string) {
 }
 
 export async function reconcileSent(userId?: string, limit = 50) {
-  const rows = await prisma.outboundEmail.findMany({
-    where: { mirrorPending: true, mirroredAt: null, status: "SENT", ...(userId ? { userId } : {}) },
-    orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
-    take: limit,
-    select: { id: true, userId: true },
-  });
+  const capacity = bounded(limit, 50, 500);
+  let checked = 0;
   let written = 0;
-  for (const row of rows) {
+  let errors = 0;
+  let interrupted = false;
+  async function visit(owner: string, id: string) {
+    checked++;
     try {
-      if (await mirrorSent(row.userId, row.id)) written++;
+      if (await mirrorSent(owner, id)) written++;
     } catch {
-      // Move an unavailable item to the end of the repair queue.
-      await prisma.outboundEmail
-        .updateMany({
-          where: { id: row.id, userId: row.userId, mirrorPending: true },
-          data: { updatedAt: new Date() },
-        })
-        .catch(() => undefined);
+      // Retry at the back of this workspace's queue. Leave the sent
+      // result and provider timestamp untouched.
+      await prisma.outboundEmail.updateMany({
+        where: { id, userId: owner, status: "SENT", mirrorPending: true },
+        data: { updatedAt: new Date() },
+      });
+      errors++;
     }
   }
-  return { checked: rows.length, written };
+  if (userId === undefined) {
+    const result = await rowTurns({
+      queue: "history",
+      now: new Date(),
+      limit: capacity,
+      perTenant: capacity,
+      end: performance.now() + 15000,
+      visit,
+    });
+    errors += result.errors;
+    interrupted = result.interrupted;
+  } else if (userId && capacity) {
+    const rows = await prisma.outboundEmail.findMany({
+      where: { mirrorPending: true, mirroredAt: null, status: "SENT", userId },
+      orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
+      take: capacity,
+      select: { id: true },
+    });
+    for (const row of rows) await visit(userId, row.id);
+  }
+  if (errors) console.error(JSON.stringify({ event: "sales.history.deferred", errors }));
+  return { checked, written, errors, interrupted };
 }

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // `pnpm db:deploy`: bring the database to prisma/schema.prisma without losing
-// the pgvector HNSW index on memory_chunks.
+// the pgvector HNSW and mail scheduling indexes.
 //
-// Prisma cannot describe that index (raw pgvector SQL), so `prisma db push`
-// drops it on every run and agent recall falls back to a sequential scan. This
-// script applies the same diff `db push` would, minus that one drop, then makes
-// sure the index exists (built CONCURRENTLY, so writes are never blocked).
+// Prisma cannot describe these indexes, so `prisma db push`
+// can remove them and leave workers scanning whole tables. This
+// script applies only the remaining changes, then builds the custom indexes
+// concurrently so reads and writes can continue.
 // Last, it turns on row level security for every table and revokes Supabase's
 // Data API roles (scripts/lockdown-sql.mjs), so a new table is never readable
 // with the anon key.
@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { mailIndexes,queueIndexes,verifyQueueIndexes } from "./mail-indexes.mjs";
 import { recordSql } from "./record-constraints.mjs";
 import { lockdownSql, tablesFromSchema } from "./lockdown-sql.mjs";
 
@@ -33,9 +34,12 @@ const DESTRUCTIVE = /\bDROP\s+(TABLE|COLUMN|TYPE|SCHEMA|EXTENSION)\b|\bTRUNCATE\
 const prisma = (args, input) =>
   execFileSync("npx", ["prisma", ...args], { cwd: root, encoding: "utf8", input, stdio: [input == null ? "ignore" : "pipe", "pipe", "inherit"] });
 
-/** The diff without the one statement Prisma writes because it cannot see the index. */
+/** Keep expression and vector indexes outside Prisma's schema diff. */
 export function withoutIndexDrop(sql) {
-  return sql.replace(new RegExp(`(-- DropIndex\\s*\\n)?DROP INDEX "${INDEX}";\\s*\\n?`, "g"), "");
+  for(const name of [INDEX,...Object.keys(mailIndexes)]){
+    sql=sql.replace(new RegExp(`(-- DropIndex\\s*\\n)?DROP INDEX (?:"public"\\.)?"${name}";\\s*\\n?`,"g"),"");
+  }
+  return sql;
 }
 
 /** True when the script holds a statement, not only comments and blank lines. */
@@ -63,6 +67,7 @@ function main() {
   if (dryRun) {
     process.stdout.write(hasStatements(diff) ? diff : "-- The schema is in sync.\n");
     process.stdout.write(`${CREATE_INDEX}\n`);
+    process.stdout.write([...queueIndexes(true),verifyQueueIndexes,""].join("\n"));
     process.stdout.write(recordSql);
     process.stdout.write(lockdown());
     return;
@@ -74,6 +79,8 @@ function main() {
     console.log("The schema is in sync.");
   }
   prisma(["db", "execute", "--stdin"], recordSql);
+  for(const sql of queueIndexes(true))prisma(["db", "execute", "--stdin"],sql);
+  prisma(["db","execute","--stdin"],verifyQueueIndexes);
   prisma(["db", "execute", "--stdin"], CREATE_INDEX);
   console.log(`Index ${INDEX} is in place.`);
   prisma(["db", "execute", "--stdin"], lockdown());

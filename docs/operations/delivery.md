@@ -42,6 +42,18 @@ For an eligible individual message, choose **Open in Gmail** and verify the send
 
 Afterward, check Sent and record the outcome under **Check delivery**. If a window failed to open, check Sent before closing the message as unsent. A lost response to the reservation can also leave a message in Check delivery. Never generate a second delivery to resolve an uncertain first one.
 
+## Check queue health
+
+Open **Sales desk > Operations > Mail queues**. An authorized workspace caller can also request `sales_operations` with `{"detail":true}`. Look for `dispatch` and inspect the lane with the largest `uncheckedSeconds`. The report distinguishes two clocks. **Oldest** starts when a row became due. **Unchecked** starts at the later of eligibility and its most recent check. The two maxima can come from different rows. A message can wait for capacity after several successful checks.
+
+- **Due** counts outstanding work. **Late** counts items that have reached the checking target. A blocked queue has a reason and a null late count. Resolve an access, spending, pause or administrator issue before expecting it to move.
+- **Reply checks** and **Inbox sync** are separate. Investigate missing provider access before resuming cold mail. Processing stored replies can continue when the mailbox key is unavailable.
+- **Campaign drafts** and **Autopilot review** never imply delivery. Check the funded scope, the mandate and any held draft.
+- **Approved mail** can wait for permitted hours or sender capacity. **Sending** includes current worker claims. At 15 minutes, the worker can return a matching, never reserved attempt to the approved queue for fresh checks. Reserved and ambiguous legacy attempts need provider reconciliation.
+- **CRM updates** are confirmed sends with incomplete sales history. Open the linked message and wait for the record repair. No resend is needed.
+
+Use [mail worker counters](telemetry.md#mail-worker-counters) for fleet symptoms. Check the [worker budgets](../blueprint/mail-rotation.md#service-budgets) before changing concurrency. Persisting late work requires investigating provider time, scheduler gaps and the number of active workspaces. Never raise contact limits to compensate for missed checks.
+
 ## Resolve incidents
 
 | Observation | Response |

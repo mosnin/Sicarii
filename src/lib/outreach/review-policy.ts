@@ -1,3 +1,4 @@
+import { pendingPolicy } from "./rotation";
 import { prisma } from "@/lib/prisma";
 import { reviewEligibility } from "./review-eligibility";
 import { OpError } from "@/lib/op-error";
@@ -74,12 +75,9 @@ export async function approveByPolicy(
       const cap = Math.max(0, Math.min(200, Math.trunc(limit)));
       if (!cap) return none;
       const selected = await tx.$queryRaw<{ id: string }[]>`
-      SELECT o.id FROM outbound_emails o
-      WHERE o."userId"=${userId} AND o.status='PENDING_APPROVAL'
-        AND o.kind IN ('COLD','FOLLOW_UP','BREAKUP') AND o."claimedAt" IS NULL AND o."sentAt" IS NULL
-        AND (${current.autopilotIncludeWaiting}::boolean OR o."createdAt">${since}::timestamp)
-        AND NOT EXISTS(SELECT 1 FROM scalar_mail_decisions d WHERE d."emailId"=o.id AND d.revision=o."reviewRevision" AND d.action='withdraw')
-      ORDER BY o."createdAt",o.id LIMIT ${cap}::int FOR UPDATE SKIP LOCKED`;
+      SELECT o.id FROM outbound_emails o JOIN outreach_settings s ON s."userId"=o."userId"
+      WHERE o."userId"=${userId} AND ${pendingPolicy()}
+      ORDER BY o."createdAt",o.id LIMIT ${cap}::int FOR UPDATE OF o SKIP LOCKED`;
       if (!selected.length) return none;
       const rows = await tx.outboundEmail.findMany({
         where: { userId, id: { in: selected.map((r) => r.id) } },

@@ -979,6 +979,27 @@ CREATE TABLE IF NOT EXISTS "scalar_inbox_windows" (
 );
 
 -- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_rotations" (
+    "queue" TEXT NOT NULL,
+    "afterWorkspaceId" TEXT,
+    "turns" BIGINT NOT NULL DEFAULT 0,
+    "advancedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_sales_rotations_pkey" PRIMARY KEY ("queue")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sales_mail_waves" (
+    "id" TEXT NOT NULL,
+    "queue" TEXT NOT NULL,
+    "issuer" TEXT NOT NULL,
+    "workspaceIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "retryAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_sales_mail_waves_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "outreach_settings" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
@@ -1052,6 +1073,7 @@ CREATE TABLE IF NOT EXISTS "campaign_enrollments" (
     "stopReason" TEXT,
     "nextStep" INTEGER NOT NULL DEFAULT 0,
     "nextDueAt" TIMESTAMP(3),
+    "lastOfferedAt" TIMESTAMP(3),
     "whyPicked" TEXT,
     "writeAttempts" INTEGER NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1080,6 +1102,7 @@ CREATE TABLE IF NOT EXISTS "outbound_emails" (
     "approvedAt" TIMESTAMP(3),
     "notBefore" TIMESTAMP(3),
     "claimedAt" TIMESTAMP(3),
+    "lastAttemptAt" TIMESTAMP(3),
     "sentAt" TIMESTAMP(3),
     "providerMessageId" TEXT,
     "threadId" TEXT,
@@ -2151,6 +2174,10 @@ ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "syncPendingSin
 ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "syncSince" TIMESTAMP(3);
 ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "readFailures" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "scalar_outreach_mailboxes" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_sales_rotations" ADD COLUMN IF NOT EXISTS "afterWorkspaceId" TEXT;
+ALTER TABLE "scalar_sales_rotations" ADD COLUMN IF NOT EXISTS "turns" BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_sales_rotations" ADD COLUMN IF NOT EXISTS "advancedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_sales_mail_waves" ADD COLUMN IF NOT EXISTS "workspaceIds" TEXT[] DEFAULT ARRAY[]::TEXT[];
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "sendingPaused" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "sendingPausedReason" TEXT;
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "sendingPausedAt" TIMESTAMP(3);
@@ -2200,6 +2227,7 @@ ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "status" "Enrollment
 ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "stopReason" TEXT;
 ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "nextStep" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "nextDueAt" TIMESTAMP(3);
+ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "lastOfferedAt" TIMESTAMP(3);
 ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "whyPicked" TEXT;
 ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "writeAttempts" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
@@ -2214,6 +2242,7 @@ ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "approvedBy" TEXT;
 ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "approvedAt" TIMESTAMP(3);
 ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "notBefore" TIMESTAMP(3);
 ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "claimedAt" TIMESTAMP(3);
+ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "lastAttemptAt" TIMESTAMP(3);
 ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "sentAt" TIMESTAMP(3);
 ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "providerMessageId" TEXT;
 ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "threadId" TEXT;
@@ -2802,6 +2831,9 @@ CREATE INDEX IF NOT EXISTS "scalar_outreach_mailboxes_status_readAttemptAt_id_id
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "scalar_outreach_mailboxes_userId_email_key" ON "scalar_outreach_mailboxes"("userId", "email");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_mail_waves_queue_issuer_retryAt_id_idx" ON "scalar_sales_mail_waves"("queue", "issuer", "retryAt", "id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "outreach_settings_userId_key" ON "outreach_settings"("userId");
@@ -3715,6 +3747,29 @@ DROP INDEX IF EXISTS "pipeline_entries_pipelineId_contactId_key";
 CREATE INDEX IF NOT EXISTS "memory_chunks_embedding_hnsw_idx"
   ON "memory_chunks" USING hnsw ("embedding" vector_cosine_ops);
 
+CREATE INDEX IF NOT EXISTS "scalar_dispatch_order_v1" ON "outbound_emails" (
+    "userId",
+    (GREATEST("createdAt","approvedAt","notBefore","lastAttemptAt") -
+      CASE WHEN kind IN ('REPLY','LEAD_ANSWER') AND
+        ("lastAttemptAt" IS NULL OR "lastAttemptAt"<"approvedAt")
+        THEN interval '10 minutes' ELSE interval '0 minutes' END),
+    "lastAttemptAt" NULLS FIRST, "createdAt", id
+  ) WHERE status='APPROVED' AND "claimedAt" IS NULL AND "sentAt" IS NULL;
+CREATE INDEX IF NOT EXISTS "scalar_campaign_order_v1" ON "campaign_enrollments" (
+    "userId", (GREATEST("lastOfferedAt","nextDueAt","createdAt")), id
+  ) WHERE status='ACTIVE';
+CREATE INDEX IF NOT EXISTS "scalar_workspace_order_v1" ON "admetos_workspaces" (issuer,"workspaceId") WHERE "endedAt" IS NULL;
+DO $check$
+DECLARE target text;
+BEGIN
+  FOREACH target IN ARRAY ARRAY['scalar_dispatch_order_v1','scalar_campaign_order_v1','scalar_workspace_order_v1'] LOOP
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_index WHERE indexrelid=to_regclass(target) AND indisready AND indisvalid
+    ) THEN
+      RAISE EXCEPTION 'Queue index % is unavailable. Check its build before continuing.',target;
+    END IF;
+  END LOOP;
+END $check$;
 DO $$ BEGIN
   ALTER TABLE "scalar_workbook_rows" ADD CONSTRAINT "scalar_workbook_assignment_v1" CHECK (num_nonnulls("taskId","projectId",assignment,subject) IN (0,4));
 EXCEPTION WHEN duplicate_object THEN null; END $$;
@@ -3790,6 +3845,8 @@ ALTER TABLE "campaign_responses" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "opportunity_reviews" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_outreach_mailboxes" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_inbox_windows" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_rotations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sales_mail_waves" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "outreach_settings" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "campaigns" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "campaign_enrollments" ENABLE ROW LEVEL SECURITY;

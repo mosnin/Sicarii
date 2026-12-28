@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
 import { pgConnection } from "../src/lib/postgres-options.ts";
+import { queueLayout, sameOrder } from "./mail-indexes.mjs";
 import { recordChecks } from "./record-constraints.mjs";
 import { tablesFromSchema } from "./lockdown-sql.mjs";
 
@@ -59,6 +60,7 @@ export function expectedStorage() {
   for (const [, name, values] of sql.matchAll(/CREATE TYPE "(\w+)" AS ENUM \(([^)]+)\)/g)) {
     enums.push({ name, labels: Array.from(values.matchAll(/'([^']+)'/g), (m) => m[1]) });
   }
+  indexes.push(...queueLayout(sql));
   const declared = new Set(columns.map((c) => c.table));
   if (
     !tables.length ||
@@ -87,6 +89,7 @@ export async function verifyStorage(client, schema = "public") {
   try {
     await client.query("SET LOCAL statement_timeout = '8s'");
     await client.query("SET LOCAL lock_timeout = '2s'");
+    await client.query("SET LOCAL intervalstyle = 'postgres'");
     const {
       rows: [target],
     } = await client.query(
@@ -128,13 +131,13 @@ export async function verifyStorage(client, schema = "public") {
     const keys = await query(`
      SELECT c.relname as parent,i.relname AS name,idx.indisprimary AS pk,idx.indisunique AS uniq,
        a.amname AS method,
+       CASE WHEN idx.indpred IS NOT NULL OR idx.indexprs IS NOT NULL THEN pg_catalog.pg_get_indexdef(i.oid) END AS definition,
        ARRAY(SELECT t.attname::text FROM unnest(idx.indkey) WITH ORDINALITY AS k(num,pos)
          JOIN pg_catalog.pg_attribute t ON t.attrelid=c.oid AND t.attnum=k.num ORDER BY k.pos) AS columns
      FROM pg_catalog.pg_index idx JOIN pg_catalog.pg_class c ON idx.indrelid=c.oid
      JOIN pg_catalog.pg_class i ON idx.indexrelid=i.oid
      JOIN pg_catalog.pg_am a ON i.relam=a.oid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
-     WHERE n.nspname=$1 AND c.relname=ANY($2::text[]) AND idx.indisvalid AND idx.indisready
-       AND idx.indpred IS NULL AND idx.indexprs IS NULL`);
+     WHERE n.nspname=$1 AND c.relname=ANY($2::text[]) AND idx.indisvalid AND idx.indisready`);
     const indexes = new Map(keys.map((k) => [k.name, k]));
     for (const k of expected.indexes) {
       if (!tables.has(k.table)) continue;
@@ -145,6 +148,7 @@ export async function verifyStorage(client, schema = "public") {
           v.pk === k.primary &&
           v.uniq === k.unique &&
           v.method === k.method &&
+          sameOrder(k.order, v.definition) &&
           equal(v.columns, k.columns),
         "index",
         k.name,

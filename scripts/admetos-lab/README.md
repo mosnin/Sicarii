@@ -22,6 +22,10 @@ Set SCALAR_LAB_CHROMIUM to a local Chromium executable and SCALAR_LAB_SCREENS to
 
 The lab passes the real Admetos Research Treg adapter a local fetch implementation. It checks the org and agent tags, a unique idempotency key, a decimal USD ceiling, the lack of an end-user header and the returned provider charge. The upstream fixture follows the routed envelope. The browser checks company search, exact-domain review, people search, enrichment, work address discovery and a separate mailbox verdict. It reads the displayed balances before and after the sequence. The scenario checks the resulting Admetos wallet separately. The browser also cancels and reopens a company link, then approves it. A second database connection checks both receipt references, one Admetos `part_of` relationship and no campaign enrollment. A completed run in a private screenshot directory writes `display-proof.json` with the synthetic balances and visible decision labels. Verify the public route descriptions separately with `node scripts/check-treg-contract.mjs`.
 
+### Select product definitions
+
+For a gateway with [single-product discovery](https://github.com/mosnin/Admetos/commit/f4561ba8f2bbb82994aca630989cfe66118e8899) and workspace identity, set `SCALAR_LAB_FILTER=1`. The host asks the workspace `/all` endpoint for sales work, operations, Outbox and one unavailable name. It requires the gateway acknowledgement, checks exactly three qualified definitions and verifies that the unknown name stays unavailable. Add the tokenizer below to compare the returned arrays. The lab still exercises the normal compact connection and the complete paged catalog separately.
+
 ### Optional MCP payload measurement
 
 Set SCALAR_LAB_TOKENIZER to an absolute local path to a trusted js-tiktoken installation. The reference run uses version 1.0.21. The lab counts o200k_base tokens in the compact tool definitions, in one sales_work search and description response, and across all pages of full definitions. Only counts enter the log. The check compares serialized tool and content arrays. Total model billing also depends on client wrappers, caching and the work requested.

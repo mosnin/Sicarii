@@ -1,5 +1,12 @@
 import * as z from "zod/mini";
-import { ERRORS, OPERATIONS, TRACE_BATCH } from "../../src/lib/admetos/span-wire";
+import {
+  ERRORS,
+  MAIL_KEYS,
+  MAIL_RUNS,
+  OPERATIONS,
+  TRACE_BATCH,
+  validCounters,
+} from "../../src/lib/admetos/span-wire";
 
 const literal = <K extends string, T extends string>(key: K, value: T) =>
   z.strictObject({
@@ -11,6 +18,11 @@ const status = z.strictObject({
   key: z.literal("http.response.status_code"),
   value: z.strictObject({ intValue: z.string().check(z.regex(/^[1-5]\d\d$/)) }),
 });
+const counter = z.strictObject({
+  key: z.enum(MAIL_KEYS),
+  value: z.strictObject({ intValue: z.string().check(z.regex(/^(?:0|[1-9]\d{0,6})$/)) }),
+});
+const runs = new Set<string>(MAIL_RUNS);
 const failure = z.strictObject({
   key: z.literal("error.type"),
   value: z.strictObject({ stringValue: z.enum(ERRORS) }),
@@ -28,7 +40,9 @@ const span = z.strictObject({
   kind: z.int().check(z.minimum(1), z.maximum(5)),
   startTimeUnixNano: nanos,
   endTimeUnixNano: nanos,
-  attributes: z.array(z.union([app, status, failure])).check(z.minLength(1), z.maxLength(3)),
+  attributes: z
+    .array(z.union([app, status, failure, counter]))
+    .check(z.minLength(1), z.maxLength(3 + MAIL_KEYS.length)),
   status: z.strictObject({ code: z.union([z.literal(1), z.literal(2)]) }),
 });
 const schema = z.strictObject({
@@ -68,19 +82,29 @@ export function parse(input: unknown, stage: "preview" | "live", now = Date.now(
     let error: string = "";
     let code = 0;
     let scalar = false;
+    const counters = new Map<string, number>();
     for (const field of row.attributes) {
       if (field.key === "admetos.app") {
         if (scalar) return null;
         scalar = true;
-      } else if ("intValue" in field.value) {
+      } else if (field.key === "http.response.status_code") {
         if (code) return null;
         code = Number(field.value.intValue);
-      } else {
+      } else if (field.key === "error.type") {
         if (error) return null;
         error = field.value.stringValue;
+      } else {
+        if (!runs.has(row.name) || counters.has(field.key)) return null;
+        counters.set(field.key, Number(field.value.intValue));
       }
     }
     if (!scalar || ((!!error || code >= 400) && row.status.code === 1)) return null;
+    const extra = counters.size ? MAIL_KEYS.map((name) => counters.get(name) ?? -1) : [];
+    if (
+      extra.length &&
+      (!validCounters(extra) || code || row.kind !== 1 || (extra[3] > 0 && row.status.code !== 2))
+    )
+      return null;
     points.push({
       indexes: [stage + "." + row.name],
       blobs: [
@@ -92,7 +116,7 @@ export function parse(input: unknown, stage: "preview" | "live", now = Date.now(
         row.spanId,
         row.parentSpanId ?? "",
       ],
-      doubles: [elapsed, code, row.kind, time],
+      doubles: [elapsed, code, row.kind, time, ...extra],
     });
   }
   return points;

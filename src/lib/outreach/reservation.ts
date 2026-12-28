@@ -46,7 +46,7 @@ const verified = [
   "step",
 ] as const;
 type Result =
-  | { state: "reserved"; settings: OutreachSettings; mailbox: Mailbox }
+  | { state: "reserved"; settings: OutreachSettings; mailbox: Mailbox; reservedAt: Date }
   | { state: "wait"; code: string }
   | { state: "hold"; code: string };
 const wait = (code: string): Result => ({ state: "wait", code });
@@ -185,8 +185,9 @@ export async function attemptReservation(
   expected: Row,
   mailboxId: string,
   now: Date,
+  freshClock = false,
 ): Promise<Result> {
-  return prisma.$transaction((tx) => reserveInTransaction(tx, userId, expected, mailboxId, now));
+  return prisma.$transaction((tx) => reserveInTransaction(tx, userId, expected, mailboxId, now, freshClock));
 }
 
 // The signed Gmail handoff and the normal worker use the same final
@@ -196,7 +197,8 @@ export async function reserveInTransaction(
   userId: string,
   expected: Row,
   mailboxId: string,
-  now: Date,
+  claimedAt: Date,
+  freshClock = false,
 ): Promise<Result> {
   const [binding] = await tx.$queryRaw<{ issuer: string; endedAt: Date | null }[]>`
       SELECT issuer,"endedAt" FROM admetos_workspaces WHERE "workspaceId"=${userId} FOR SHARE`;
@@ -207,6 +209,11 @@ export async function reserveInTransaction(
   )
     return hold("workspace");
   await tx.$executeRaw`SELECT id FROM outreach_settings WHERE "userId"=${userId} FOR UPDATE`;
+  // A claim can span contact checks and contention for the last slot.
+  // Re-read the clock under the capacity lock for a live provider call.
+  const now = freshClock
+    ? (await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp()::timestamp(3) AS now`)[0].now
+    : claimedAt;
   const s = await tx.outreachSettings.findUnique({ where: { userId } });
   if (!s || s.sendingPaused) return wait("paused");
   const box = await tx.mailbox.findFirst({ where: { id: mailboxId, userId, status: "ACTIVE" } });
@@ -218,7 +225,7 @@ export async function reserveInTransaction(
       id: expected.id,
       kind: expected.kind,
       status: "SENDING",
-      claimedAt: now,
+      claimedAt,
       sentAt: null,
     },
     include: {
@@ -330,14 +337,14 @@ export async function reserveInTransaction(
       userId,
       id: row.id,
       status: "SENDING",
-      claimedAt: now,
+      claimedAt,
       sentAt: null,
       approvalStamp: row.approvalStamp,
       reviewRevision: row.reviewRevision,
     },
     data: { mailboxId, sentAt: now, deliveryFrom: box.email, deliveryFooter: buildFooter(row.kind, s) },
   });
-  return res.count === 1 ? { state: "reserved", settings: s, mailbox: box } : wait("claim");
+  return res.count === 1 ? { state: "reserved", settings: s, mailbox: box, reservedAt: now } : wait("claim");
 }
 
 export async function reserveSend(userId: string, row: Row, mailboxId: string, now: Date) {

@@ -52,6 +52,36 @@ For an incident, filter on the trace ID from the Admetos activity record. Link c
 | A task is stalled | Current revision, lease, prerequisites, project state | Use [project recovery](projects.md) and preserve evidence |
 | Unusual failure volume | Stage, operation, failure class, deployment time | Stop the affected operation, compare the previous release and verify recovery with a controlled request |
 
+## Mail worker counters
+
+The scheduled jobs export five bounded, aggregate values on completed mail runs. In Analytics Engine, doubles 5 through 9 hold checked, completed, flagged, errors and interrupted. A reporting failure cannot replay a job. A thrown job may have a failure span without counters. Missing spans and pre-upgrade points have unknown coverage. Never reconstruct customer records or charge a workspace from traces.
+
+| Operation suffix on `scalar.outreach.` | Checked | Completed | Flagged |
+| --- | --- | --- | --- |
+| `replies` | Retry attempts | Handled replies | None |
+| `inbox` | Mailbox checks | Successful reads | None |
+| `drafting` | Enrollment attempts | Drafts written or sequences completed | Stops and unusable contacts |
+| `policy` | Decisions | Approved | Held |
+| `drain` | Recorded dispatch outcomes | Confirmed sends | Failed, held or uncertain |
+| `recovery` | Stale claims moved | Returned for fresh checks | Provider outcome uncertain |
+| `history` | Sales record attempts | Applied or already complete | Still unresolved |
+
+Errors count caught work or retrieval failures. Interrupted is one when the start budget expired. Neither value represents the number of lost messages. Check the workspace queue ages, then the [incident response](delivery.md#check-queue-health). A sampled run with no errors cannot establish queue freshness.
+
+```sql
+SELECT blob2 AS job,
+       SUM(_sample_interval * double5) AS checked,
+       SUM(_sample_interval * double6) AS completed,
+       SUM(_sample_interval * double7) AS flagged,
+       SUM(_sample_interval * double8) AS failures,
+       SUM(_sample_interval * double9) AS interrupted
+FROM admetos_scalar_traces
+WHERE blob1 = 'preview' AND blob2 LIKE 'scalar.outreach.%'
+  AND timestamp > NOW() - INTERVAL '1' HOUR
+GROUP BY job
+ORDER BY interrupted DESC
+```
+
 ## Reproduce the checks
 
 Run `pnpm exec vitest run tests/trace-export.test.ts tests/telemetry-receiver.test.ts`. Set `SCALAR_MEASURE_TRACES=1` and pass `--silent=false --reporter verbose` for a local 256,000-span stress test. It includes signature verification and parsing with in-memory writes. For real app and gateway traffic use the [isolated rehearsal](../../scripts/admetos-lab/README.md), which validates exported batches against the Worker parser.

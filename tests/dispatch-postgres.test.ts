@@ -459,7 +459,7 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")(
       expect(
         (await prisma.campaignEnrollment.findUniqueOrThrow({ where: { id: enrollment.id } })).nextStep,
       ).toBe(0);
-      expect(await reconcileSent(userId)).toEqual({ checked: 1, written: 0 });
+      expect(await reconcileSent(userId)).toEqual({ checked: 1, written: 0, errors: 1, interrupted: false });
       const newer = new Date(Date.now() + 1000);
       await prisma.contact.update({
         where: { id: contactId },
@@ -483,7 +483,7 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")(
         nextStep: 1,
         nextDueAt: new Date(+sent.sentAt! + 4 * 86400000),
       });
-      expect(await reconcileSent(userId)).toEqual({ checked: 0, written: 0 });
+      expect(await reconcileSent(userId)).toEqual({ checked: 0, written: 0, errors: 0, interrupted: false });
       expect((await sendOne(userId, row.id, settings)).outcome).toBe("skipped");
       expect(fixture.deliver).toHaveBeenCalledTimes(1);
     });

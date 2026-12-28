@@ -9,6 +9,8 @@
 // "inbox_unreadable:<mailboxId>", unless a human already paused sending. The
 // next successful read clears that specific hold (and only that one).
 
+import { rowTurns } from "./row-turns";
+import { backgroundWork } from "@/lib/wallet/context";
 import { announceMail } from "@/lib/sales/live";
 import { prisma } from "@/lib/prisma";
 import { Prisma, type Mailbox } from "@/generated/prisma/client";
@@ -204,6 +206,7 @@ async function markReadSuccess(mailbox: Mailbox, page: FetchResult, started: Dat
 }
 
 export interface SyncResult {
+  skipped?: boolean;
   mailboxId: string;
   ok: boolean;
   stored: number;
@@ -212,14 +215,20 @@ export interface SyncResult {
 }
 
 /** Sync one mailbox and handle its new inbound mail. Never throws. */
-export async function syncMailbox(input: Mailbox): Promise<SyncResult> {
+export async function syncMailbox(input: Mailbox, end = Infinity, issuer?: string): Promise<SyncResult> {
   // Claim only this cursor. No database locks span remote calls. If the
   // process exits during a read, leave a visible, resumable pending page.
   const started = new Date();
   const attempt = new Date(Math.max(started.getTime(), (input.readAttemptAt?.getTime() ?? 0) + 1));
   const data = { readAttemptAt: attempt, syncPendingSince: input.syncPendingSince ?? started };
-  const claimed = await prisma.mailbox.updateMany({ where: checkpoint(input), data });
-  if (!claimed.count) return { mailboxId: input.id, ok: true, stored: 0, handled: 0 };
+  const claimed = await prisma.mailbox.updateMany({
+    where: {
+      ...checkpoint(input),
+      ...(issuer ? { user: { admetosWorkspace: { issuer, endedAt: null } } } : {}),
+    },
+    data,
+  });
+  if (!claimed.count) return { mailboxId: input.id, ok: true, stored: 0, handled: 0, skipped: true };
   const mailbox = { ...input, ...data };
   let fetched: FetchResult;
   try {
@@ -256,62 +265,116 @@ export async function syncMailbox(input: Mailbox): Promise<SyncResult> {
   if (failed) await markReadFailure(mailbox, error, true);
   let handled = 0;
   for (const id of fresh) {
+    // A committed inbound row still blocks outreach while waiting for the next pass.
+    if (performance.now() >= end) break;
     try {
       await handleInboundMessage(mailbox.userId, id);
       handled++;
-    } catch (e) {
-      console.error("[inbox-sync] reply handler failed", id, e instanceof Error ? e.message : e);
+    } catch {
+      console.error("[inbox-sync] reply handler failed");
     }
   }
   await announceMail(mailbox.userId);
   return { mailboxId: mailbox.id, ok: !failed, stored, handled, ...(failed ? { error } : {}) };
 }
 
-/** Retry inbound rows the handler never finished (crash, timeout). */
-export async function handleLeftovers(limit = 100): Promise<number> {
-  const rows = await prisma.mailMessage.findMany({
-    where: {
-      direction: "INBOUND",
-      intent: null,
-      OR: [{ handledAt: null }, { handledAt: { lt: new Date(Date.now() - 15 * 60_000) } }],
-    },
-    orderBy: [{ handledAt: { sort: "asc", nulls: "first" } }, { createdAt: "asc" }, { id: "asc" }],
-    take: limit,
-    select: { id: true, userId: true },
-  });
-  let n = 0;
+// Use a separate budget for committed replies. Do not let a long page
+// of new mail block a previous unsubscribe left by an interrupted worker.
+export async function retryInbound(limit = 100) {
   const affected = new Set<string>();
-  for (const r of rows) {
-    try {
-      await handleInboundMessage(r.userId, r.id);
-      affected.add(r.userId);
-      n++;
-    } catch (e) {
-      console.error("[inbox-sync] leftover handling failed", r.id, e instanceof Error ? e.message : e);
-    }
-  }
-  for (const userId of affected) await announceMail(userId);
-  return n;
+  let handled = 0;
+  const issuer = process.env.ADMETOS_ISSUER?.trim().replace(/\/+$/, "");
+  const result = await rowTurns({
+    queue: "reply",
+    now: new Date(),
+    limit,
+    perTenant: limit,
+    end: performance.now() + 25000,
+    visit: (userId, id) =>
+      backgroundWork(
+        "replies",
+        async () => {
+          if (
+            !issuer ||
+            !(await prisma.admetosWorkspace.findFirst({
+              where: { workspaceId: userId, issuer, endedAt: null },
+              select: { id: true },
+            }))
+          )
+            return "stop" as const;
+          const reply = await handleInboundMessage(userId, id);
+          if (reply.skipped === "already handled") return;
+          handled++;
+          affected.add(userId);
+        },
+        userId,
+      ),
+  });
+  const ids = Array.from(affected);
+  for (let i = 0; i < ids.length; i += 4)
+    await Promise.all(ids.slice(i, i + 4).map((id) => announceMail(id)));
+  if (result.errors)
+    console.error(JSON.stringify({ event: "sales.replies.deferred", errors: result.errors }));
+  return {
+    handled,
+    attempts: result.attempts,
+    tenants: result.tenants,
+    failed: result.errors,
+    interrupted: result.interrupted,
+  };
 }
 
-/** One pass over every ACTIVE mailbox. */
-export async function syncAllMailboxes(
-  limit = 500,
-): Promise<{ mailboxes: number; failed: number; stored: number; handled: number }> {
-  const boxes = await prisma.mailbox.findMany({
-    where: { status: "ACTIVE" },
-    orderBy: [{ readAttemptAt: { sort: "asc", nulls: "first" } }, { id: "asc" }],
-    take: limit,
-  });
+export async function handleLeftovers(limit = 100) {
+  return (await retryInbound(limit)).handled;
+}
+
+export async function syncDueInboxes(limit = 500) {
+  const issuer = process.env.ADMETOS_ISSUER?.trim().replace(/\/+$/, "");
+  const end = performance.now() + 40000;
+  let mailboxes = 0;
   let failed = 0;
   let stored = 0;
   let handled = 0;
-  for (const b of boxes) {
-    const r = await syncMailbox(b);
-    if (!r.ok) failed++;
-    stored += r.stored;
-    handled += r.handled;
-  }
-  handled += await handleLeftovers();
-  return { mailboxes: boxes.length, failed, stored, handled };
+  const result = await rowTurns({
+    queue: "inbox",
+    now: new Date(),
+    limit,
+    perTenant: limit,
+    end,
+    visit: (userId, id) =>
+      backgroundWork(
+        "replies",
+        async () => {
+          if (!issuer) return "stop" as const;
+          const box = await prisma.mailbox.findFirst({ where: { id, userId, status: "ACTIVE" } });
+          if (!box) return;
+          const r = await syncMailbox(box, end, issuer);
+          if (r.skipped) return;
+          mailboxes++;
+          if (!r.ok) failed++;
+          stored += r.stored;
+          handled += r.handled;
+        },
+        userId,
+      ),
+  });
+  const read = mailboxes - failed;
+  failed += result.errors;
+  if (failed) console.error(JSON.stringify({ event: "sales.inboxes.deferred", failed }));
+  return {
+    mailboxes,
+    read,
+    attempts: result.attempts,
+    failed,
+    stored,
+    handled,
+    interrupted: result.interrupted,
+    tenants: result.tenants,
+  };
+}
+
+export async function syncAllMailboxes(limit = 500) {
+  const replies = await retryInbound();
+  const { mailboxes, failed, stored, handled } = await syncDueInboxes(limit);
+  return { mailboxes, failed: failed + replies.failed, stored, handled: handled + replies.handled };
 }

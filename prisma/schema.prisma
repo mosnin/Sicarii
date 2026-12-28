@@ -1596,8 +1596,31 @@ model SalesInboxWindow {
   @@map("scalar_inbox_windows")
 }
 
-// One row per tenant: every knob of the outbound loop. Created lazily with
-// defaults by getOutreachSettings().
+// One short-lived database lock per worker queue. This cursor stores a
+// workspace position only. It never conveys permission to process a row.
+model SalesRotation {
+  queue String @id
+  afterWorkspaceId String?
+  turns BigInt @default(0)
+  advancedAt DateTime @default(now())
+
+  @@map("scalar_sales_rotations")
+}
+
+// Only the current primary wave of a running pass. No mail, credentials,
+// record IDs or permissions are copied. Remove after the wave finishes.
+model SalesMailWave {
+  id           String   @id
+  queue        String
+  issuer       String
+  workspaceIds String[] @default([])
+  retryAt      DateTime
+
+  @@index([queue, issuer, retryAt, id])
+  @@map("scalar_sales_mail_waves")
+}
+
+// One row per tenant. Created lazily by getOutreachSettings().
 model OutreachSettings {
   id     String @id @default(uuid())
   userId String @unique
@@ -1713,6 +1736,7 @@ model CampaignEnrollment {
   // Index of the next step to write/send (0 = first email).
   nextStep      Int              @default(0)
   nextDueAt     DateTime?
+  lastOfferedAt DateTime?
   // Why this person was picked: grounded facts shown on every draft.
   whyPicked     String?          @db.Text
   writeAttempts Int              @default(0)
@@ -1723,6 +1747,7 @@ model CampaignEnrollment {
 
   @@unique([campaignId, contactId])
   @@index([userId, status, nextDueAt])
+  // The due-work expression index is in scripts/mail-indexes.mjs.
   @@index([contactId])
   @@map("campaign_enrollments")
 }
@@ -1778,6 +1803,7 @@ model OutboundEmail {
   notBefore         DateTime?
   // Atomic claim so two workers can never send the same row.
   claimedAt         DateTime?
+  lastAttemptAt     DateTime?
   sentAt            DateTime?
   providerMessageId String?
   threadId          String?
@@ -1805,6 +1831,7 @@ model OutboundEmail {
   @@index([leadId])
   @@index([mirrorPending, updatedAt, id], map: "outbound_history_queue")
   @@index([status, notBefore])
+  // The delivery expression index is in scripts/mail-indexes.mjs.
   @@index([contactId])
   @@index([mailboxId, sentAt])
   @@index([userId, campaignId, kind, status, step, sentAt], map: "outbound_cohort_sends")

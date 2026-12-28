@@ -16,7 +16,9 @@
 
 import { prisma } from "@/lib/prisma";
 import type { OutboundStatus } from "@/generated/prisma/client";
-import { getOutreachSettings, type OutreachSettings } from "@/lib/outreach/settings";
+import { rowTurns } from "./row-turns";
+import { backgroundWork } from "@/lib/wallet/context";
+import { getOutreachSettings } from "@/lib/outreach/settings";
 import { writeStepForEnrollment } from "@/lib/outreach/writer";
 import { OpError } from "@/lib/op-error";
 
@@ -86,93 +88,137 @@ export interface SchedulerReport {
   waiting: number;
   errors: number;
   tenantsCapped: string[];
+  interrupted: boolean;
 }
 
-/** The per-tenant cap applies to this pass. Reservations also fence each enrollment step. */
+// A stop, reply, reschedule or campaign pause between discovery and
+// execution invalidates this turn. Updating scheduling metadata alone
+// does not invalidate a writer already working on this version.
 export async function runCampaignScheduler(now = new Date()): Promise<SchedulerReport> {
-  const report: SchedulerReport = { scanned: 0, written: 0, completed: 0, stopped: 0, unusable: 0, waiting: 0, errors: 0, tenantsCapped: [] };
-
-  const due = await prisma.campaignEnrollment.findMany({
-    where: {
-      status: "ACTIVE",
-      campaign: { status: "ACTIVE" },
-      OR: [{ nextDueAt: { lte: now } }, { nextStep: 0, outbound: { none: {} } }],
-    },
-    orderBy: [{ nextDueAt: "asc" }, { createdAt: "asc" }],
-    take: ENROLLMENTS_PER_RUN,
-    select: {
-      id: true, userId: true, status: true, nextDueAt: true,
-      campaign: { select: { status: true, sequenceLength: true, followUpDays: true } },
-      outbound: { select: { step: true, status: true, sentAt: true } },
-    },
+  const report: SchedulerReport = {
+    scanned: 0,
+    written: 0,
+    completed: 0,
+    stopped: 0,
+    unusable: 0,
+    waiting: 0,
+    errors: 0,
+    tenantsCapped: [],
+    interrupted: false,
+  };
+  const result = await rowTurns({
+    queue: "writing",
+    now,
+    limit: ENROLLMENTS_PER_RUN,
+    perTenant: DRAFTS_PER_TENANT,
+    end: performance.now() + 40000,
+    visit: (userId, id) =>
+      backgroundWork(
+        "campaigns",
+        async (): Promise<"stop" | void> => {
+          const e = await prisma.campaignEnrollment.findFirst({
+            where: {
+              id,
+              userId,
+              status: "ACTIVE",
+              campaign: { userId, status: "ACTIVE" },
+              contact: { userId },
+              OR: [{ nextDueAt: { lte: now } }, { nextStep: 0, nextDueAt: null, outbound: { none: {} } }],
+            },
+            select: {
+              id: true,
+              status: true,
+              updatedAt: true,
+              lastOfferedAt: true,
+              nextStep: true,
+              nextDueAt: true,
+              campaign: {
+                select: { status: true, sequenceLength: true, followUpDays: true, updatedAt: true },
+              },
+              outbound: { where: { userId }, select: { step: true, status: true, sentAt: true } },
+            },
+          });
+          if (!e) return;
+          const settings = await getOutreachSettings(userId);
+          const next = nextAction({
+            enrollmentStatus: e.status,
+            campaignStatus: e.campaign.status,
+            sequenceLength: e.campaign.sequenceLength,
+            followUps: settings.followUps,
+            followUpDays: e.campaign.followUpDays,
+            settingsFollowUpDays: settings.followUpDays,
+            nextDueAt: e.nextDueAt,
+            rows: e.outbound,
+            now,
+          });
+          if (next.action === "none") return;
+          const lastOfferedAt = new Date(Math.max(+now, (e.lastOfferedAt?.getTime() ?? 0) + 1));
+          const { count } = await prisma.campaignEnrollment.updateMany({
+            where: {
+              id,
+              userId,
+              status: "ACTIVE",
+              updatedAt: e.updatedAt,
+              lastOfferedAt: e.lastOfferedAt,
+              campaign: { userId, status: "ACTIVE", updatedAt: e.campaign.updatedAt },
+              nextDueAt: e.nextDueAt,
+              nextStep: e.nextStep,
+            },
+            data: {
+              lastOfferedAt,
+              ...(next.action === "complete"
+                ? { status: "COMPLETED" as const, nextDueAt: null }
+                : next.action === "wait_due"
+                  ? { nextDueAt: next.dueAt, nextStep: next.step }
+                  : next.action === "wait_draft"
+                    ? { nextDueAt: null }
+                    : { updatedAt: e.updatedAt }),
+            },
+          });
+          if (!count) {
+            report.waiting++;
+            return;
+          }
+          if (next.action === "complete") {
+            report.completed++;
+            return;
+          }
+          if (next.action !== "write") {
+            report.waiting++;
+            return;
+          }
+          try {
+            const res = await writeStepForEnrollment(userId, id, {
+              step: next.step,
+              scheduled: true,
+              notBefore: next.notBefore,
+              settings,
+              expected: { updatedAt: e.updatedAt, campaignAt: e.campaign.updatedAt, lastOfferedAt },
+            });
+            if (res.status === "written") report.written++;
+            else if (res.status === "stopped") report.stopped++;
+            else if (res.status === "unusable") report.unusable++;
+            else report.waiting++;
+          } catch (err) {
+            if (err instanceof OpError && [402, 403, 501].includes(err.status)) {
+              report.waiting++;
+              return "stop";
+            }
+            if (err instanceof OpError && err.status === 409) {
+              report.waiting++;
+              return;
+            }
+            throw err;
+          }
+        },
+        userId,
+      ),
   });
-  report.scanned = due.length;
-
-  const settingsCache = new Map<string, OutreachSettings>();
-  const draftsByTenant = new Map<string, number>();
-  const outOfCredits = new Set<string>();
-
-  for (const e of due) {
-    try {
-      let settings = settingsCache.get(e.userId);
-      if (!settings) {
-        settings = await getOutreachSettings(e.userId);
-        settingsCache.set(e.userId, settings);
-      }
-      const next = nextAction({
-        enrollmentStatus: e.status,
-        campaignStatus: e.campaign.status,
-        sequenceLength: e.campaign.sequenceLength,
-        followUps: settings.followUps,
-        followUpDays: e.campaign.followUpDays,
-        settingsFollowUpDays: settings.followUpDays,
-        nextDueAt: e.nextDueAt,
-        rows: e.outbound,
-        now,
-      });
-
-      if (next.action === "complete") {
-        await prisma.campaignEnrollment.update({ where: { id: e.id }, data: { status: "COMPLETED", nextDueAt: null } });
-        report.completed++;
-        continue;
-      }
-      if (next.action === "wait_due") {
-        // Park it until the follow-up is due so it is not rescanned every run.
-        await prisma.campaignEnrollment.update({ where: { id: e.id }, data: { nextDueAt: next.dueAt, nextStep: next.step } });
-        report.waiting++;
-        continue;
-      }
-      if (next.action === "wait_draft") {
-        // A draft is waiting for approval or delivery; the send engine sets nextDueAt again after it sends.
-        if (e.nextDueAt) await prisma.campaignEnrollment.update({ where: { id: e.id }, data: { nextDueAt: null } });
-        report.waiting++;
-        continue;
-      }
-      if (next.action !== "write") continue;
-
-      if (outOfCredits.has(e.userId)) continue;
-      const count = draftsByTenant.get(e.userId) ?? 0;
-      if (count >= DRAFTS_PER_TENANT) {
-        if (!report.tenantsCapped.includes(e.userId)) report.tenantsCapped.push(e.userId);
-        continue;
-      }
-      draftsByTenant.set(e.userId, count + 1);
-
-      const res = await writeStepForEnrollment(e.userId, e.id, { step: next.step, scheduled:true, notBefore: next.notBefore, settings });
-      if (res.status === "written") report.written++;
-      else if (res.status === "stopped") report.stopped++;
-      else if (res.status === "unusable") report.unusable++;
-      else report.waiting++;
-    } catch (err) {
-      if (err instanceof OpError && (err.status === 402 || err.status === 501)) {
-        // Out of credits or no model key: skip this tenant for the rest of the run.
-        outOfCredits.add(e.userId);
-        continue;
-      }
-      if(err instanceof OpError && err.status===409) { report.waiting++; continue; }
-      report.errors++;
-      console.error("campaign scheduler: enrollment failed", e.id, err instanceof OpError?err.status:500);
-    }
-  }
+  report.scanned = result.attempts;
+  report.errors = result.errors;
+  report.tenantsCapped = result.capped;
+  report.interrupted = result.interrupted;
+  if (report.errors)
+    console.error(JSON.stringify({ event: "sales.drafting.deferred", errors: report.errors }));
   return report;
 }

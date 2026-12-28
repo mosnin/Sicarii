@@ -1,6 +1,6 @@
 # Sales ownership across Admetos
 
-Source review on 27 December 2026. This is an implementation and release map. A repository head describes one possible build. Only an installation, a verified runtime and a confirmed consumer receipt establish an operational integration.
+Source review on 28 December 2026. This is an implementation and release map. A repository head describes one possible build. Only an installation, a verified runtime and a confirmed consumer receipt establish an operational integration.
 
 ## Who gets to decide
 
@@ -19,7 +19,7 @@ A human can review the same rows an agent sees through a workspace grant. Human-
 
 ## Source evidence
 
-A portfolio snapshot at 00:32 UTC covered 1,200 GitHub branch heads across 25 repositories, with 1,183 distinct trees. Of these heads, 241 included at least one file named `admetos-app.json` outside fixture and dependency paths. There were 50 distinct manifest revisions across the repositories. Scalar alone had 103 heads and 101 distinct trees. These counts include historical and unmerged branches. They are not an estimate of live installations.
+A portfolio snapshot at 23:15 UTC on 28 December covered 1,361 GitHub branch heads across 46 repositories, with 1,339 distinct trees. Of these heads, 263 included at least one file named `admetos-app.json` outside fixture and dependency paths. There were 54 distinct manifest revisions across the repositories. Scalar alone had 103 heads and 101 distinct trees. These counts include historical and unmerged branches. A manifest does not establish live installation.
 
 The audit used remote branch lists, fetched commits, recursive path inventories, Git blob identities and parsed manifests. For each seam below, read the provider and consumer source before promoting it. Repeated blobs are the same contract even when application code differs. Recheck the source selected for release.
 
@@ -35,6 +35,8 @@ The audit used remote branch lists, fetched commits, recursive path inventories,
 | Podium | [Review proposal](https://github.com/mosnin/podium/blob/213a61d62ec34106d1baf75080ffb2f41032446e/apps/server/src/services/review-offer.ts) and [Scalar assessment](../../src/lib/commercial/podium.ts) are pure functions. | A trusted resolver must confirm the current buyer turn, installation, grant, contact and account. The reviewed code does not establish a deployed meeting feed. |
 | Operate and Fabric1 | [Operate](https://github.com/mosnin/Clickup/blob/971d547453a78386976b496272eb8ecbe5754c0b/public/.well-known/admetos-app.json) models work. [Fabric1](https://github.com/mosnin/Pipes/blob/e25a2b4954c161af0697fb3ef319da58565a5669/public/.well-known/admetos-app.json) models workflow versions, evaluations and runs. | Pass the stable project ID, task ID, attempt and result receipt through Admetos. Establish the matching grants. Keep one active sales lease and reconcile interruptions. |
 | Symbolic, Cadre and Heat Ray | [Symbolic](https://github.com/mosnin/symbolic/blob/9b65a1f7a182d0335e1e08e167a74d0f15a34d69/apps/web/public/.well-known/admetos-app.json) exposes run evidence. The inspected Cadre and Heat Ray trees had no matching app manifest path. | Verify the exact adapter and authorized worker role. Do not assume a fleet integration from shared branding or an assignment alone. |
+
+The [single-product gateway change](https://github.com/mosnin/Admetos/commit/f4561ba8f2bbb82994aca630989cfe66118e8899) adds optional selection of local tool names on a workspace `/all` endpoint. The [host adapter](../../plugins/scalar/discovery.mjs) asks only for the requested definitions and requires the gateway to acknowledge the product. It never invokes tools. A signed local test combined this gateway change with the Poggle integration branch and the Accounts launch panel. The three selected definitions took 821 tokens with o200k_base. Full discovery on that fixture took 45,975 tokens. The serving gateway must implement the extension before a host can depend on it.
 
 The [conditional read change](https://github.com/mosnin/Admetos/commit/39252426c1881945c1633698cd5ed86b23a5adaa) on the Poggle integration branch follows the shared workspace mount. A separate signed run against that unmodified gateway exercised the [Scalar host reader](../../plugins/scalar/conditional-reads.mjs). Two approved reads shared one description. The reader refused a workspace mismatch, a mutation, a different selection and a closed connection. The gateway revalidates the declaration and schema each time. The branch does not include the Scalar launch card. Check the combined release tree before enabling either entry point.
 

@@ -2,9 +2,10 @@
 // new mail and runs the reply handler (src/lib/outreach/inbox-sync.ts). One run
 // at a time so two passes never race on the same cursor.
 
-import { backgroundWork } from "@/lib/wallet/context";
+import { observedBatch } from "@/lib/admetos/observability";
+import { isSecretBoxConfigured } from "@/lib/outreach/secret-box";
 import { inngest } from "@/lib/inngest";
-import { syncAllMailboxes } from "@/lib/outreach/inbox-sync";
+import { retryInbound, syncDueInboxes } from "@/lib/outreach/inbox-sync";
 
 export const syncOutreachInboxes = inngest.createFunction(
   {
@@ -13,7 +14,34 @@ export const syncOutreachInboxes = inngest.createFunction(
     triggers: [{ cron: "*/10 * * * *" }],
     concurrency: { limit: 1 },
   },
-  async () => backgroundWork("replies", () => syncAllMailboxes()),
+  async ({ step }) => {
+    const replies = await step.run("replies", () =>
+      observedBatch(
+        "scalar.outreach.replies",
+        () => retryInbound(),
+        (r) => ({
+          checked: r.attempts,
+          completed: r.handled,
+          errors: r.failed,
+          interrupted: r.interrupted,
+        }),
+      ),
+    );
+    if (!isSecretBoxConfigured()) return { replies, skipped: "MAILBOX_SECRET_KEY not configured" };
+    const boxes = await step.run("inboxes", () =>
+      observedBatch(
+        "scalar.outreach.inbox",
+        () => syncDueInboxes(),
+        (r) => ({
+          checked: r.attempts,
+          completed: r.read,
+          errors: r.failed,
+          interrupted: r.interrupted,
+        }),
+      ),
+    );
+    return { ...boxes, replies, handled: boxes.handled + replies.handled };
+  },
 );
 
 export const outreachInboxFunctions = [syncOutreachInboxes];

@@ -499,6 +499,11 @@ try {
   const queues = page.getByRole("table", { name: "Project queues" });
   await queues.scrollIntoViewIfNeeded();
   await capture("Operations-queues");
+  const mailQueues=page.getByRole("table",{name:"Mail queues"});
+  await mailQueues.getByRole("link",{name:"Reply checks"}).waitFor();
+  assert.equal(await mailQueues.locator("tbody tr").count(),7);
+  await mailQueues.scrollIntoViewIfNeeded();
+  await capture("Operations-mail-small");
   const delivery = page.getByRole("region", { name: "Delivery and access" });
   await delivery.scrollIntoViewIfNeeded();
   await capture("Operations-delivery");
@@ -951,6 +956,12 @@ try {
   await button("Toggle theme").click();
   await page.locator("html:not(.dark)").waitFor();
   await capture("Operations-light");
+  await mailQueues.scrollIntoViewIfNeeded();
+  await capture("Operations-mail-light-small");
+  await page.setViewportSize({width:1366,height:930});
+  await mailQueues.scrollIntoViewIfNeeded();
+  await capture("Operations-mail");
+  await page.setViewportSize({width:320,height:740});
   await button("Toggle theme").click();
   await page.locator("html.dark").waitFor();
   await page.goto(origin + "/settings?tab=connections", { waitUntil: "domcontentloaded" });

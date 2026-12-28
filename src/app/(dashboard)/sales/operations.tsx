@@ -20,7 +20,24 @@ function quantity(n: number, one: string, many: string) {
 
 function Review({ report: r }: Props) {
   const { review: m, events: e, fleet: f } = r;
+  const claims = r.dispatch?.find((l) => l.queue === "claim")?.late ?? 0;
+  const overdue =
+    r.dispatch?.filter((l) => l.queue !== "claim" && l.queue !== "history" && (l.late ?? 0) > 0).length ?? 0;
   const queue: ReviewItem[] = [
+    [
+      claims,
+      claims === 1 ? "Send stalled" : "Sends stalled",
+      "Wait for recovery. Confirm any uncertain delivery with your provider before retrying.",
+      "/outbox?view=scheduled",
+      "View scheduled",
+    ],
+    [
+      overdue,
+      overdue === 1 ? "Mail queue past target" : "Mail queues past target",
+      "Check the oldest work and confirm the scheduled jobs are running.",
+      "#mail-queues",
+      "Check queues",
+    ],
     [
       m.maybeSent,
       m.maybeSent === 1 ? "Unconfirmed send" : "Unconfirmed sends",
@@ -30,14 +47,14 @@ function Review({ report: r }: Props) {
     ],
     [
       m.historyOverdue,
-      m.historyOverdue===1?"CRM entry pending":"CRM entries pending",
+      m.historyOverdue === 1 ? "CRM entry pending" : "CRM entries pending",
       "Delivery recorded over 15 minutes ago. Check the CRM repair queue without resending.",
       "/outbox?view=history",
       "Review history",
     ],
     [
       m.failedMail,
-      m.failedMail===1?"Failed delivery":"Failed deliveries",
+      m.failedMail === 1 ? "Failed delivery" : "Failed deliveries",
       "Check the mailbox error and close after verification.",
       "/outbox?view=failed",
       "Open Outbox",
@@ -273,6 +290,88 @@ function Tools({ report: { calls: c } }: Props) {
   );
 }
 
+function age(seconds: number | null) {
+  if (seconds === null) return "-";
+  if (seconds < 60) return "<1 min";
+  if (seconds < 3600) return Math.floor(seconds / 60) + " min";
+  if (seconds < 86400) return Math.floor(seconds / 3600) + " h " + Math.floor((seconds % 3600) / 60) + " min";
+  return count(Math.floor(seconds / 86400)) + " d " + Math.floor((seconds % 86400) / 3600) + " h";
+}
+const destinations = {
+  reply: ["Reply checks", "/inbox"],
+  inbox: ["Inbox sync", "/settings?tab=inboxes"],
+  writing: ["Campaign drafts", "/campaigns"],
+  approval: ["Autopilot review", "/outbox?view=waiting"],
+  delivery: ["Approved mail", "/outbox?view=scheduled"],
+  claim: ["Sending", "/outbox?view=scheduled"],
+  history: ["CRM updates", "/outbox?view=history"],
+};
+const blocked = {
+  manual: "Off",
+  authority: "Needs admin",
+  spend: "Spending off",
+  access: "Agents off",
+  paused: "Sending paused",
+};
+
+function MailQueues({ report: { dispatch } }: Props) {
+  if (!dispatch?.length) return null;
+  return (
+    <section aria-labelledby="mail-queues">
+      <div className={ui.head}>
+        <h2 id="mail-queues" tabIndex={-1}>
+          Mail queues
+        </h2>
+        <Link href="/outbox">Open outbox</Link>
+      </div>
+      <p className={ui.summary} id="queue-age">
+        Oldest measures time since work came due. Unchecked measures the longest wait for a check. Late counts
+        items that have waited at least the target time for a check.
+      </p>
+      <div className={ui.frame}>
+        <table className={ui.mail} aria-label="Mail queues" aria-describedby="queue-age">
+          <thead>
+            <tr>
+              {["Queue", "Due", "Oldest", "Unchecked", "Target", "Late"].map((label) => (
+                <th key={label} scope="col">
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {dispatch.map((q) => {
+              const [title, href] = destinations[q.queue];
+              return (
+                <tr key={q.queue}>
+                  <th scope="row">
+                    <Link href={href}>{title}</Link>
+                    {q.blocked && <span> · {blocked[q.blocked]}</span>}
+                    {q.due > 0 && (
+                      <span className={ui.mailAge}>
+                        Oldest {age(q.oldestSeconds)}
+                        <br />
+                        Unchecked {age(q.uncheckedSeconds)}
+                      </span>
+                    )}
+                  </th>
+                  <td data-label="Due">{count(q.due)}</td>
+                  <td data-label="Oldest">{age(q.oldestSeconds)}</td>
+                  <td data-label="Unchecked">{age(q.uncheckedSeconds)}</td>
+                  <td data-label="Target">{q.targetMinutes} min</td>
+                  <td data-label="Late" data-issue={!!q.late}>
+                    {q.late === null ? <span aria-label="Paused or off">-</span> : count(q.late)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 function Projects({ report: { fleet: f } }: Props) {
   return (
     <section aria-labelledby="active-projects">
@@ -433,6 +532,7 @@ export function Operations(props: Props) {
       </section>
       <Tools {...props} />
       <Projects {...props} />
+      <MailQueues {...props} />
       <section aria-labelledby="delivery">
         <div className={ui.head}>
           <h2 id="delivery">Delivery and access</h2>
