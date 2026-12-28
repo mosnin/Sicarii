@@ -9,6 +9,7 @@
 - [Campaign outcomes and planning](outcomes.md)
 - [Sales projects, dispatch and receipts](projects.md)
 - [Service connections and readiness](connections.md)
+- [Rehearse migration, compare restored data and recover](migration.md)
 - [Rate limits and release schema](rate-limits.md)
 - [Admetos research, review and reconciliation](research.md)
 - [Recurring Treg plans and recovery](schedules.md)

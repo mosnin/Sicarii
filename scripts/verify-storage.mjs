@@ -7,8 +7,9 @@ import { fileURLToPath } from "node:url";
 import { Client } from "pg";
 import { pgConnection } from "../src/lib/postgres-options.ts";
 import { queueLayout, sameOrder } from "./mail-indexes.mjs";
-import { recordChecks } from "./record-constraints.mjs";
-import { tablesFromSchema } from "./lockdown-sql.mjs";
+import { inspectDealIndex } from "./opportunity-index.mjs";
+import { matchesRecordCheck, recordChecks } from "./record-constraints.mjs";
+import { tablesFromSchema, API_ROLES } from "./lockdown-sql.mjs";
 
 const file = (name) => readFileSync(new URL("../prisma/" + name, import.meta.url), "utf8");
 const names = (s) => Array.from(s.matchAll(/"([^"]+)"/g), (m) => m[1]);
@@ -52,10 +53,19 @@ export function expectedStorage() {
       method: method?.toLowerCase() ?? "btree",
     });
   }
-  for (const [, table, name, left, target, right] of sql.matchAll(
-    /ALTER TABLE "(\w+)" ADD CONSTRAINT "(\w+)" FOREIGN KEY \(([^)]+)\) REFERENCES "(\w+)"\(([^)]+)\)/g,
+  const action = { CASCADE: "c", RESTRICT: "r", "SET NULL": "n", "NO ACTION": "a", "SET DEFAULT": "d" };
+  for (const [, table, name, left, target, right, onDelete, onUpdate] of sql.matchAll(
+    /ALTER TABLE "(\w+)" ADD CONSTRAINT "(\w+)" FOREIGN KEY \(([^)]+)\) REFERENCES "(\w+)"\(([^)]+)\) ON DELETE (CASCADE|RESTRICT|SET NULL|NO ACTION|SET DEFAULT) ON UPDATE (CASCADE|RESTRICT|SET NULL|NO ACTION|SET DEFAULT);/g,
   )) {
-    links.push({ table, name, left: names(left), target, right: names(right) });
+    links.push({
+      table,
+      name,
+      left: names(left),
+      target,
+      right: names(right),
+      del: action[onDelete],
+      update: action[onUpdate],
+    });
   }
   for (const [, name, values] of sql.matchAll(/CREATE TYPE "(\w+)" AS ENUM \(([^)]+)\)/g)) {
     enums.push({ name, labels: Array.from(values.matchAll(/'([^']+)'/g), (m) => m[1]) });
@@ -97,19 +107,31 @@ export async function verifyStorage(client, schema = "public") {
     );
     check(target.primary_db, "primary", "runtime database");
     check(target.chosen === schema, "schema", "search path");
-    const meta = await query(`
+    const { rows: meta } = await client.query(
+      `
      SELECT c.relname as name,c.relrowsecurity AS rls,
+       NOT c.relforcerowsecurity AND NOT pg_catalog.row_security_active(c.oid) AS owner_rows,
+       NOT EXISTS(SELECT FROM pg_catalog.pg_policy p WHERE p.polrelid=c.oid) AS private,
+       NOT EXISTS(
+         SELECT FROM pg_catalog.pg_roles r WHERE r.rolname=ANY($3::text[]) AND (
+           pg_catalog.has_table_privilege(r.oid,c.oid,'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+           OR pg_catalog.has_any_column_privilege(r.oid,c.oid,'SELECT, INSERT, UPDATE, REFERENCES'))
+       ) AS api_closed,
        has_table_privilege(c.oid,'SELECT') AND has_table_privilege(c.oid,'INSERT')
         AND has_table_privilege(c.oid,'UPDATE') AND has_table_privilege(c.oid,'DELETE') AS access
      FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
-     WHERE n.nspname=$1 AND c.relname=ANY($2::text[]) AND c.relkind IN ('r','p')`);
+     WHERE n.nspname=$1 AND c.relname=ANY($2::text[]) AND c.relkind IN ('r','p')`,
+      [schema, expected.tables, API_ROLES],
+    );
     const tables = new Map(meta.map((t) => [t.name, t]));
     for (const table of expected.tables) {
       const row = tables.get(table);
       check(row, "table", table);
       if (row) {
         check(row.rls, "row security", table);
-        check(row.access, "runtime privileges", table);
+        check(row.access && row.owner_rows, "runtime privileges", table);
+        check(row.private, "row policies", table);
+        check(row.api_closed, "data API grants", table);
       }
     }
     const fields = await query(`
@@ -154,8 +176,16 @@ export async function verifyStorage(client, schema = "public") {
         k.name,
       );
     }
+    if (tables.has("pipeline_entries")) {
+      const {
+        rows: [key],
+      } = await client.query(inspectDealIndex, [schema]);
+      check(key?.valid, "purchase key", "pipeline_entries");
+      check(key?.import_default, "import default", "pipeline_entries");
+      check(!key?.legacy, "legacy restriction", "pipeline_entries");
+    }
     const foreign = await query(`
-     SELECT c.relname AS parent, f.conname AS name, target.relname AS target,
+     SELECT c.relname AS parent, f.conname AS name, target.relname AS target, f.confupdtype AS update, f.confdeltype AS del,
        ARRAY(SELECT t.attname::text FROM unnest(f.conkey) WITH ORDINALITY AS k(num,pos)
          JOIN pg_catalog.pg_attribute t ON t.attrelid=c.oid AND t.attnum=k.num ORDER BY k.pos) AS source,
        ARRAY(SELECT t.attname::text FROM unnest(f.confkey) WITH ORDINALITY AS k(num,pos)
@@ -164,7 +194,7 @@ export async function verifyStorage(client, schema = "public") {
      JOIN pg_catalog.pg_class target ON f.confrelid=target.oid
      JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
      WHERE n.nspname=$1 AND c.relname=ANY($2::text[]) AND f.contype='f' AND f.convalidated
-       AND target.relnamespace=c.relnamespace`);
+       AND target.relnamespace=c.relnamespace AND NOT f.condeferrable AND f.confmatchtype='s'`);
     const links = new Map(foreign.map((k) => [k.name, k]));
     for (const fk of expected.links) {
       if (!tables.has(fk.table)) continue;
@@ -173,6 +203,8 @@ export async function verifyStorage(client, schema = "public") {
         row &&
           row.parent === fk.table &&
           row.target === fk.target &&
+          row.update === fk.update &&
+          row.del === fk.del &&
           equal(row.source, fk.left) &&
           equal(row.dest, fk.right),
         "foreign key",
@@ -180,13 +212,15 @@ export async function verifyStorage(client, schema = "public") {
       );
     }
     const constraints = await query(`
-     SELECT c.relname AS parent, f.conname AS name
+     SELECT c.relname AS parent, f.conname AS name, pg_catalog.pg_get_expr(f.conbin,f.conrelid) AS expression
      FROM pg_catalog.pg_constraint f JOIN pg_catalog.pg_class c ON f.conrelid=c.oid
      JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
      WHERE n.nspname=$1 AND c.relname=ANY($2::text[]) AND f.contype='c' AND f.convalidated`);
     for (const { table, name } of recordChecks)
       check(
-        constraints.some((k) => k.parent === table && k.name === name),
+        constraints.some(
+          (k) => k.parent === table && k.name === name && matchesRecordCheck(name, k.expression),
+        ),
         "constraint",
         name,
       );

@@ -21,11 +21,13 @@ pnpm dev
 - `pnpm build` compiles the app only. It no longer runs `prisma db push`: the
   preflight needed `POSTGRES_URL_NON_POOLING` at build time, which preview
   deploys do not have, so every deploy failed before Next ever compiled.
-- **Apply schema changes deliberately, before releasing anything that depends
-  on them:** `pnpm db:deploy` against the target database. It applies
-  additive changes only, refuses anything that can lose data, and keeps the
-  pgvector HNSW index that a plain `prisma db push` (`pnpm db:push`) drops.
-  Never add `--accept-data-loss` casually.
+- **Rehearse storage changes before releasing dependent code.** Run
+  `pnpm db:rehearse --suite` with Docker, then follow the [migration
+  procedure](docs/operations/migration.md) on isolated restores. Preview
+  with `pnpm db:deploy --stage --dry-run`. Staging preserves the older
+  purchase key. `pnpm db:compare` checks original rows. `pnpm db:deploy`
+  finishes the reviewed change and `pnpm db:verify` inspects the runtime
+  role and layout. A plain schema push can remove the vector and queue indexes.
 - `pnpm lint`, `pnpm test` (vitest), `npx tsc --noEmit` before shipping.
 
 ## Environment doctor

@@ -19,7 +19,7 @@ Within a workspace each signed operator has separate one-minute read budgets. Wo
 
 ## Release and verify
 
-1. Apply the reviewed database migration before deploying the application. Run `pnpm db:verify` with the application role. This read-only check compares catalog metadata with the generated layout. It reads no customer records. Confirm the primary application role can read and write `scalar_rate_windows`. Keep public Data API roles out. Use a single primary for all regions.
+1. Follow the [migration and recovery procedure](migration.md) before deploying the application. Run `pnpm db:verify` with the application role. This read-only check compares catalog metadata with the generated layout. It reads no customer records. Confirm the primary application role can read and write `scalar_rate_windows`. Keep public Data API roles out. Use a single primary for all regions.
 2. Choose one backend for the fleet. Switching stores creates new counters. Drain traffic or wait for active windows to end and switch all replicas together. Keep workspace and spend constraints unchanged.
 3. Use a synthetic workspace to run `pnpm exec vitest run tests/rate*.test.ts tests/env-doctor.test.ts`. For the database leg, set SCALAR_LOCAL_FIXTURE only in a disposable database. The test exercises expiry and deletes expired fixture counters.
 4. From a local checkout with PostgreSQL 17 and pgvector, point SCALAR_PG_BIN at its binary directory. Run `node scripts/benchmarks/project-load.mjs 100 2 4`. Separate processes race for 64 admissions from 512 attempts. Check the count and a single reset boundary before comparing latency.

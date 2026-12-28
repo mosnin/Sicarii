@@ -6,38 +6,47 @@
 // can remove them and leave workers scanning whole tables. This
 // script applies only the remaining changes, then builds the custom indexes
 // concurrently so reads and writes can continue.
-// Last, it turns on row level security for every table and revokes Supabase's
-// Data API roles (scripts/lockdown-sql.mjs), so a new table is never readable
-// with the anon key.
+// The schema transaction also revokes Supabase Data API privileges.
 //
-// It applies additive changes only. A diff that drops a table, column, type or
-// schema, truncates, or changes a column's type or nullability is printed and
-// refused: review it, run `pnpm db:push` (which asks before losing data), then
-// run `pnpm db:deploy` again to put the index back.
+// Known expression and vector indexes stay out of Prisma's diff. Hold other removals
+// for review. Install new objects under the data access policy in one
+// transaction. The former deal index remains until the new key passes.
 //
-//   pnpm db:deploy            apply and keep the index
-//   pnpm db:deploy --dry-run  print what would run, change nothing
+//   pnpm db:deploy --dry-run  print the SQL plan
+//   pnpm db:deploy --stage    keep the old purchase restriction
+//   pnpm db:deploy            finish the verified purchase key change
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { mailIndexes,queueIndexes,verifyQueueIndexes } from "./mail-indexes.mjs";
+import { mailIndexes, queueIndexes, verifyQueueIndexes } from "./mail-indexes.mjs";
+import { buildDealIndex, deferDealIndex, finishDealIndex } from "./opportunity-index.mjs";
 import { recordSql } from "./record-constraints.mjs";
 import { lockdownSql, tablesFromSchema } from "./lockdown-sql.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const INDEX = "memory_chunks_embedding_hnsw_idx";
 const CREATE_INDEX = `CREATE INDEX CONCURRENTLY IF NOT EXISTS "${INDEX}" ON "memory_chunks" USING hnsw ("embedding" vector_cosine_ops);`;
-const DESTRUCTIVE = /\bDROP\s+(TABLE|COLUMN|TYPE|SCHEMA|EXTENSION)\b|\bTRUNCATE\b|\bALTER\s+COLUMN\b[^;]*\b(TYPE|SET\s+NOT\s+NULL)\b/i;
+// The input is a generated Prisma diff only, never handwritten SQL.
+const DESTRUCTIVE =
+  /\b(?:DROP|TRUNCATE|RENAME|UPDATE\s+["\w]+\s+SET|DELETE\s+FROM|ALTER\s+COLUMN|DISABLE\s+ROW|ALTER\s+CONSTRAINT)\b/i;
 
 const prisma = (args, input) =>
-  execFileSync("npx", ["prisma", ...args], { cwd: root, encoding: "utf8", input, stdio: [input == null ? "ignore" : "pipe", "pipe", "inherit"] });
+  execFileSync("npx", ["prisma", ...args], {
+    cwd: root,
+    encoding: "utf8",
+    input,
+    stdio: [input == null ? "ignore" : "pipe", "pipe", "inherit"],
+  });
 
 /** Keep expression and vector indexes outside Prisma's schema diff. */
 export function withoutIndexDrop(sql) {
-  for(const name of [INDEX,...Object.keys(mailIndexes)]){
-    sql=sql.replace(new RegExp(`(-- DropIndex\\s*\\n)?DROP INDEX (?:"public"\\.)?"${name}";\\s*\\n?`,"g"),"");
+  for (const name of [INDEX, ...Object.keys(mailIndexes)]) {
+    sql = sql.replace(
+      new RegExp(`(-- DropIndex\\s*\\n)?DROP INDEX (?:"public"\\.)?"${name}";\\s*\\n?`, "g"),
+      "",
+    );
   }
   return sql;
 }
@@ -48,43 +57,67 @@ export function hasStatements(sql) {
 }
 
 export function isDestructive(sql) {
-  return DESTRUCTIVE.test(sql);
+  return DESTRUCTIVE.test(sql.replace(/^\s*--.*$/gm, ""));
 }
 
-/** What runs after the schema: RLS on and the Data API roles revoked, for every model's table. */
+/** Apply RLS and revoke Data API privileges before committing the schema. */
 export function lockdown() {
   return lockdownSql(tablesFromSchema(readFileSync(path.join(root, "prisma/schema.prisma"), "utf8")));
 }
 
+// The schema and RLS must commit together even on a host that grants
+// Data API roles access by default. Concurrent indexes run separately.
+export function planUpgrade(raw, stage = false) {
+  const schema = deferDealIndex(withoutIndexDrop(raw));
+  if (isDestructive(schema))
+    throw new Error(
+      "Plan contains a removal or incompatible change. Review the Prisma diff on an isolated restore.",
+    );
+  const objects = hasStatements(schema) ? schema : "-- The schema is in sync.";
+  return [
+    [
+      "Schema and row access",
+      ["BEGIN;", "SET LOCAL lock_timeout = '3s';", objects, lockdown(), "COMMIT;"].join("\n"),
+    ],
+    ["Record constraints", recordSql],
+    ...queueIndexes(true).map((query) => ["Queue index", query]),
+    ["Queue index availability", verifyQueueIndexes],
+    ["Memory index", CREATE_INDEX],
+    ["Opportunity index", buildDealIndex],
+    [stage ? "Staged purchase keys" : "Purchase key verification and cutover", finishDealIndex(stage)],
+  ];
+}
+
 function main() {
-  const dryRun = process.argv.includes("--dry-run");
-  const diff = withoutIndexDrop(prisma(["migrate", "diff", "--from-config-datasource", "--to-schema", "prisma/schema.prisma", "--script"]));
-  if (hasStatements(diff) && isDestructive(diff)) {
-    process.stdout.write(diff);
-    console.error("\nRefused: this change can lose data. Review it, run `pnpm db:push`, then `pnpm db:deploy` to restore the vector index.");
-    process.exit(1);
-  }
-  if (dryRun) {
-    process.stdout.write(hasStatements(diff) ? diff : "-- The schema is in sync.\n");
-    process.stdout.write(`${CREATE_INDEX}\n`);
-    process.stdout.write([...queueIndexes(true),verifyQueueIndexes,""].join("\n"));
-    process.stdout.write(recordSql);
-    process.stdout.write(lockdown());
+  const args = process.argv.slice(2);
+  if (args.some((arg) => !["--stage", "--dry-run"].includes(arg))) {
+    console.error("Usage: pnpm db:deploy [--stage] [--dry-run]");
+    process.exitCode = 2;
     return;
   }
-  if (hasStatements(diff)) {
-    prisma(["db", "execute", "--stdin"], diff);
-    console.log("Schema applied.");
-  } else {
-    console.log("The schema is in sync.");
+  const raw = prisma([
+    "migrate",
+    "diff",
+    "--from-config-datasource",
+    "--to-schema",
+    "prisma/schema.prisma",
+    "--script",
+  ]);
+  const plan = planUpgrade(raw, args.includes("--stage"));
+  for (const [name, sql] of plan) {
+    if (args.includes("--dry-run")) {
+      process.stdout.write(`-- ${name}\n${sql}\n`);
+      continue;
+    }
+    prisma(["db", "execute", "--stdin"], sql);
+    console.log(name + " checked.");
   }
-  prisma(["db", "execute", "--stdin"], recordSql);
-  for(const sql of queueIndexes(true))prisma(["db", "execute", "--stdin"],sql);
-  prisma(["db","execute","--stdin"],verifyQueueIndexes);
-  prisma(["db", "execute", "--stdin"], CREATE_INDEX);
-  console.log(`Index ${INDEX} is in place.`);
-  prisma(["db", "execute", "--stdin"], lockdown());
-  console.log("Row level security is on and the Data API roles hold no grants.");
+  if (!args.includes("--dry-run"))
+    console.log(
+      args.includes("--stage")
+        ? "Staged. Inspect the existing restriction before cutover."
+        : "Run pnpm db:verify on the runtime connection.",
+    );
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

@@ -6,7 +6,7 @@
 -- Run it in the Supabase SQL Editor. On a fresh database it builds everything;
 -- re-running it is safe, and on a database built from an older copy it adds the
 -- tables, indexes, foreign keys and backfillable columns that are missing.
--- Columns that are NOT NULL without a default need `pnpm db:push` instead.
+-- Review any required field without a default and plan its backfill separately.
 -- It ends by locking every table away from Supabase's Data API roles
 -- (scripts/lockdown-sql.mjs).
 -- The app generates row ids (uuid) and updatedAt itself, as Prisma expects.
@@ -3735,9 +3735,80 @@ DO $$ BEGIN
   ALTER TABLE "scalar_workbook_rows" ADD CONSTRAINT "scalar_workbook_rows_projectId_taskId_fkey" FOREIGN KEY ("projectId", "taskId") REFERENCES "scalar_sales_tasks"("projectId", "id") ON DELETE CASCADE ON UPDATE RESTRICT;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
--- The replacement unique index above keeps imported entries idempotent.
--- Drop the old pair restriction only after the replacement has been installed.
-DROP INDEX IF EXISTS "pipeline_entries_pipelineId_contactId_key";
+-- Keep the old pair restriction until the purchase key is ready.
+DO $deal_index$
+DECLARE
+  checked record;
+BEGIN
+  IF to_regclass(format('%I."pipeline_entries_pipelineId_contactId_key"',current_schema())) IS NOT NULL THEN
+    -- Block concurrent DDL while verifying the index identities and swapping.
+    PERFORM set_config('lock_timeout','3s',true);
+    LOCK TABLE "pipeline_entries" IN SHARE UPDATE EXCLUSIVE MODE;
+  END IF;
+  FOR checked IN WITH objects AS (
+    SELECT to_regclass(format('%I.pipeline_entries',current_schema())) AS target,
+      to_regclass(format('%I."pipeline_entries_pipelineId_contactId_opportunityKey_key"',current_schema())) AS replacement,
+      to_regclass(format('%I."pipeline_entries_pipelineId_contactId_key"',current_schema())) AS previous
+  )
+  SELECT EXISTS (
+    SELECT FROM pg_catalog.pg_index i
+    JOIN pg_catalog.pg_class ix ON ix.oid=i.indexrelid
+    JOIN pg_catalog.pg_am am ON am.oid=ix.relam
+    WHERE i.indrelid=target AND i.indexrelid=replacement
+      AND i.indisvalid AND i.indisready AND i.indislive AND i.indisunique AND i.indimmediate
+      AND NOT i.indisprimary AND NOT i.indisexclusion
+      AND am.amname='btree' AND i.indpred IS NULL AND i.indexprs IS NULL
+      AND i.indnatts=3 AND i.indnkeyatts=3
+      AND ARRAY(
+        SELECT a.attname::text
+        FROM unnest(i.indkey) WITH ORDINALITY AS k(num,pos)
+        JOIN pg_catalog.pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=k.num
+        JOIN pg_catalog.pg_opclass op ON op.oid=i.indclass[k.pos::int-1]
+        WHERE a.attnotnull AND a.atttypid='text'::regtype
+          AND op.opcdefault AND op.opcintype=a.atttypid
+          AND i.indcollation[k.pos::int-1]=a.attcollation AND i.indoption[k.pos::int-1]=0
+        ORDER BY k.pos
+      ) = ARRAY['pipelineId', 'contactId', 'opportunityKey']::text[]
+  ) AS valid,
+    previous IS NOT NULL AS legacy,
+    EXISTS (
+    SELECT FROM pg_catalog.pg_index i
+    JOIN pg_catalog.pg_class ix ON ix.oid=i.indexrelid
+    JOIN pg_catalog.pg_am am ON am.oid=ix.relam
+    WHERE i.indrelid=target AND i.indexrelid=previous
+      AND i.indisvalid AND i.indisready AND i.indislive AND i.indisunique AND i.indimmediate
+      AND NOT i.indisprimary AND NOT i.indisexclusion
+      AND am.amname='btree' AND i.indpred IS NULL AND i.indexprs IS NULL
+      AND i.indnatts=2 AND i.indnkeyatts=2
+      AND ARRAY(
+        SELECT a.attname::text
+        FROM unnest(i.indkey) WITH ORDINALITY AS k(num,pos)
+        JOIN pg_catalog.pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=k.num
+        JOIN pg_catalog.pg_opclass op ON op.oid=i.indclass[k.pos::int-1]
+        WHERE a.attnotnull AND a.atttypid='text'::regtype
+          AND op.opcdefault AND op.opcintype=a.atttypid
+          AND i.indcollation[k.pos::int-1]=a.attcollation AND i.indoption[k.pos::int-1]=0
+        ORDER BY k.pos
+      ) = ARRAY['pipelineId', 'contactId']::text[]
+  ) AS original,
+    EXISTS (
+      SELECT FROM pg_catalog.pg_attribute a
+      JOIN pg_catalog.pg_attrdef d ON d.adrelid=target AND d.adnum=a.attnum
+      WHERE a.attrelid=target AND a.attname='opportunityKey'
+        AND pg_catalog.pg_get_expr(d.adbin,d.adrelid) = '''primary''::text'
+    ) AS import_default
+  FROM objects LOOP
+    IF NOT checked.valid OR NOT checked.import_default THEN
+      RAISE EXCEPTION 'The opportunity key or legacy import default is unavailable. Keep the previous index.';
+    END IF;
+    IF checked.legacy THEN
+      IF NOT checked.original THEN
+        RAISE EXCEPTION 'Unexpected legacy opportunity index. Inspect it before proceeding.';
+      END IF;
+      EXECUTE format('DROP INDEX %I.%I',current_schema(),'pipeline_entries_pipelineId_contactId_key');
+    END IF;
+  END LOOP;
+END $deal_index$;
 
 -- Vector similarity index for memory recall. Without it every agent turn scans
 -- the user's memory_chunks sequentially. Raw pgvector SQL, not in schema.prisma:
