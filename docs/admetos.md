@@ -407,7 +407,10 @@ email:
   the workspace is revoked and the org's mapping is marked ended
   (`admetos_workspaces.endedAt`), so no Admetos bearer token, a person's or an
   agent's, speaks for the workspace. A later sign-in naming the org clears
-  the mark. A deleted org also loses its `team_members` rows, with the OAuth
+  the mark. Scalar also pauses direct workspace connections while the mapping
+  is ended. Existing approvals stay stored until revoked or expired. See the
+  [direct connection lifecycle](OAUTH.md#what-happens-when-access-changes).
+  A deleted org also loses its `team_members` rows, with the OAuth
   grants they approved for the workspace and every token and code those
   issued. The workspace's records and its own API keys stay.
 - `com.admetos.accounts.agent.revoked`, and Govern's

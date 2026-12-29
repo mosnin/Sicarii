@@ -122,6 +122,24 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
+// The PostgreSQL suite exercises the joined access query. This in-memory
+// fixture supplies the same columns for protocol-level tests.
+vi.mock("@/lib/oauth-client/access", () => ({
+  accessSnapshot: async (tokenHash: string) => {
+    const token = store.oauthToken.find((t) => t.tokenHash === tokenHash);
+    const grant = store.oauthGrant.find((g) => g.id === token?.grantId);
+    const client = store.oauthClient.find((c) => c.id === grant?.clientRowId);
+    if (!token || !grant || !client) return;
+    const member = store.teamMember.find((m) => m.userId === grant.userId && m.workspaceId === grant.accountId);
+    return {
+      ...token, tokenId: token.id, accountId: grant.accountId, userId: grant.userId,
+      grantRevokedAt: grant.revokedAt, clientId: client.clientId, disabledAt: client.disabledAt,
+      clientName: grant.reviewedName ?? client.name, workspaceRole: member?.role ?? null,
+      workspaceIssuer: null, endedAt: null, erasedAt: null,
+    };
+  },
+}));
+
 // The consent decision asks who is signed in; each test says.
 const session = vi.hoisted(() => ({ actorId: null as string | null }));
 vi.mock("@/lib/auth-utils", () => ({

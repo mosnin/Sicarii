@@ -10,7 +10,10 @@
 // a rotated refresh token revokes the whole grant family. See docs/OAUTH.md.
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { accessSnapshot } from "@/lib/oauth-client/access";
+import { grantAuthority, lockOwner, resolveAuthority, type GrantOwner } from "@/lib/oauth-client/authority";
 import { lockMembership } from "@/lib/sales/authority";
 import { revokeLocked } from "@/lib/oauth-client/revocation";
 import { clientRedirectUris } from "@/lib/oauth";
@@ -276,14 +279,9 @@ export async function issueAuthorizationCode(input: {
 }): Promise<string> {
   const code = mintSecret(CODE_PREFIX);
   return prisma.$transaction(async (tx) => {
-    if (input.accountId !== input.userId) {
-      await lockMembership(tx, input.accountId);
-      const member = await tx.teamMember.findUnique({
-        where: { workspaceId_userId: { workspaceId: input.accountId, userId: input.userId } },
-        select: { role: true },
-      });
-      if (!member) throw new ChangedClient();
-    }
+    await lockOwner(tx, input);
+    const authority = await grantAuthority(tx, input);
+    if (authority === "paused" || authority === "removed") throw new ChangedClient();
     const clientRowId = input.document ? await storeDocument(tx, input.document) : input.clientRowId;
     const row = await tx.oauthClient.findUnique({ where: { id: clientRowId } });
     if (
@@ -333,45 +331,12 @@ export async function revokeGrant(grantId: string, reason: string): Promise<void
   });
 }
 
-/**
- * A grant reads the account its person picked on the consent screen. For a
- * team workspace that holds only while they are still a member: removing
- * someone (in Clerk, in Admetos, or here) deletes their team_members row, and
- * their tokens must stop with it rather than run on for the 30 days a refresh
- * token lives. A personal grant reads the person's own row and needs no check.
- * A lapsed grant is revoked, so it never answers again.
- */
-async function grantStillHeld(grant: { id: string; userId: string; accountId: string }): Promise<boolean> {
-  return (await grantMembership(grant)) !== false;
-}
-
-/**
- * The person's footing in the account a grant reads: null for a personal
- * grant, their role in the workspace for a team grant, or false once they are
- * no longer a member (and the grant is revoked).
- */
-async function grantMembership(grant: {
-  id: string;
-  userId: string;
-  accountId: string;
-}): Promise<{ role: string } | null | false> {
-  if (grant.userId === grant.accountId) return null;
-  const membership = await prisma.teamMember.findUnique({
-    where: { workspaceId_userId: { workspaceId: grant.accountId, userId: grant.userId } },
-    select: { role: true },
-  });
-  if (membership) return { role: membership.role ?? "member" };
+async function grantMembership(grant: GrantOwner & { id: string }) {
+  const authority = await grantAuthority(prisma, grant);
+  if (authority === "paused") return false as const;
+  if (authority !== "removed") return authority;
   await revokeGrant(grant.id, "membership_ended");
-  return false;
-}
-
-/** Kill one rotation family, and the grant behind it. */
-export async function revokeTokenFamily(familyId: string, grantId: string, reason: string): Promise<void> {
-  await prisma.oauthToken.updateMany({
-    where: { familyId, revokedAt: null },
-    data: { revokedAt: new Date() },
-  });
-  await revokeGrant(grantId, reason);
+  return false as const;
 }
 
 /* ------------------------------ token issuing ----------------------------- */
@@ -384,17 +349,20 @@ export interface TokenSet {
   scope: string;
 }
 
-async function issueTokenPair(input: {
-  refresh?: boolean;
-  grantId: string;
-  familyId: string;
-  scopes: string[];
-  resource: string | null;
-}): Promise<TokenSet> {
+async function issueTokenPair(
+  tx: Prisma.TransactionClient,
+  input: {
+    refresh?: boolean;
+    grantId: string;
+    familyId: string;
+    scopes: string[];
+    resource: string | null;
+  },
+): Promise<TokenSet> {
   const accessToken = mintSecret(ACCESS_PREFIX);
   const refreshToken = mintSecret(REFRESH_PREFIX);
   const now = Date.now();
-  await prisma.oauthToken.createMany({
+  await tx.oauthToken.createMany({
     data: [
       {
         grantId: input.grantId,
@@ -448,6 +416,101 @@ function fail(error: string, description?: string, status = 400): GrantResult {
   return { ok: false, status, error, description };
 }
 
+type ExchangeRecord = {
+  id: string;
+  grantId: string;
+  scopes: string[];
+  resource: string | null;
+  expiresAt: Date;
+  grant: GrantOwner & { scopes: string[]; redirectUri: string };
+};
+
+function replay(kind: "code" | "refresh", scopes: string[]): GrantResult {
+  return {
+    ok: false,
+    status: 400,
+    error: "invalid_grant",
+    description:
+      kind === "code"
+        ? "Authorization code replay detected. The grant has been revoked."
+        : "Refresh token replay detected. The token family has been revoked.",
+    revoked: kind === "code" ? "authorization_code_replay_revoked" : "refresh_token_replay_revoked",
+    scope: formatScopes(scopes),
+  };
+}
+
+// Metadata checks happen over the network before opening this transaction.
+// Reconfirm authority at the commit boundary. Spending a code or a refresh
+// token and inserting its successors must either both commit or both roll back.
+async function commitExchange(
+  record: ExchangeRecord,
+  client: ResolvedClient,
+  exchange: { kind: "code" | "refresh"; familyId: string },
+): Promise<GrantResult> {
+  return prisma.$transaction(async (tx) => {
+    await lockOwner(tx, record.grant);
+    await tx.$executeRaw`SELECT 1 FROM oauth_clients WHERE id = ${client.rowId} FOR SHARE`;
+    await tx.$executeRaw`SELECT 1 FROM oauth_grants WHERE id = ${record.grantId} FOR UPDATE`;
+    const grant = await tx.oauthGrant.findUnique({ where: { id: record.grantId } });
+    if (
+      !grant ||
+      grant.revokedAt ||
+      grant.accountId !== record.grant.accountId ||
+      grant.userId !== record.grant.userId ||
+      grant.clientRowId !== client.rowId ||
+      record.scopes.some((s) => !grant.scopes.includes(s))
+    )
+      return fail("invalid_grant", "The grant is inactive");
+    const current = await tx.oauthClient.findUnique({ where: { id: client.rowId } });
+    if (
+      !current ||
+      current.disabledAt ||
+      current.clientId !== client.clientId ||
+      current.name !== client.name ||
+      !current.redirectUris.includes(grant.redirectUri) ||
+      (current.clientType === "public-code" || current.clientType === "cimd-code") !==
+        (client.refresh === false) ||
+      record.scopes.some((s) => !current.scopes.includes(s))
+    )
+      return fail("invalid_client", "Start a new connection to confirm the client settings");
+    const authority = await grantAuthority(tx, grant);
+    if (authority === "removed") await revokeLocked(tx, grant.accountId, grant.id, "membership_ended");
+    if (authority === "removed" || authority === "paused")
+      return fail("invalid_grant", "The grant is inactive");
+
+    const at = new Date();
+    if (record.expiresAt <= at) return fail("invalid_grant", "The credential expired");
+    const where = { id: record.id, grantId: grant.id };
+    const spent =
+      exchange.kind === "code"
+        ? await tx.oauthAuthCode.updateMany({
+            where: { ...where, consumedAt: null },
+            data: { consumedAt: at },
+          })
+        : await tx.oauthToken.updateMany({
+            where: { ...where, rotatedAt: null, revokedAt: null },
+            data: { rotatedAt: at },
+          });
+    if (spent.count !== 1) {
+      await revokeLocked(
+        tx,
+        grant.accountId,
+        grant.id,
+        exchange.kind === "code" ? "code_replay" : "refresh_replay",
+      );
+      return replay(exchange.kind, grant.scopes);
+    }
+    const tokens = await issueTokenPair(tx, {
+      grantId: grant.id,
+      familyId: exchange.familyId,
+      refresh: client.refresh,
+      scopes: record.scopes,
+      resource: record.resource,
+    });
+    return { ok: true as const, tokens };
+  });
+}
+
 /* -------------------------- authorization_code ---------------------------- */
 
 export async function exchangeAuthorizationCode(input: {
@@ -478,19 +541,12 @@ export async function exchangeAuthorizationCode(input: {
   // Replay: the code was already spent. Kill the grant and say so.
   if (record.consumedAt) {
     await revokeGrant(record.grantId, "code_replay");
-    return {
-      ok: false,
-      status: 400,
-      error: "invalid_grant",
-      description: "Authorization code replay detected; the grant has been revoked",
-      revoked: "authorization_code_replay_revoked",
-      scope: formatScopes(record.grant.scopes),
-    };
+    return replay("code", record.grant.scopes);
   }
 
   if (record.grant.revokedAt) return fail("invalid_grant", "The grant was revoked");
   if (record.expiresAt.getTime() <= Date.now()) return fail("invalid_grant", "Authorization code expired");
-  if (!(await grantStillHeld(record.grant))) return fail("invalid_grant", "The grant was revoked");
+  if ((await grantMembership(record.grant)) === false) return fail("invalid_grant", "The grant is inactive");
 
   // Byte for byte, against the URI the code was bound to at authorize time.
   if (record.redirectUri !== input.redirectUri) return fail("invalid_grant", "redirect_uri mismatch");
@@ -506,32 +562,7 @@ export async function exchangeAuthorizationCode(input: {
   if (!(await unchangedDocument(client, record.redirectUri, record.grant.documentRevision)))
     return fail("invalid_client", "Start a new connection to confirm the client settings");
 
-  // Single use, atomically: two simultaneous exchanges cannot both win, and the
-  // loser is treated as the replay it is.
-  const consumed = await prisma.oauthAuthCode.updateMany({
-    where: { id: record.id, consumedAt: null },
-    data: { consumedAt: new Date() },
-  });
-  if (consumed.count !== 1) {
-    await revokeGrant(record.grantId, "code_replay");
-    return {
-      ok: false,
-      status: 400,
-      error: "invalid_grant",
-      description: "Authorization code replay detected; the grant has been revoked",
-      revoked: "authorization_code_replay_revoked",
-      scope: formatScopes(record.grant.scopes),
-    };
-  }
-
-  const tokens = await issueTokenPair({
-    grantId: record.grantId,
-    familyId: record.id,
-    refresh: client.refresh,
-    scopes: record.scopes,
-    resource: record.resource,
-  });
-  return { ok: true, tokens };
+  return commitExchange(record, client, { kind: "code", familyId: record.id });
 }
 
 /* ----------------------------- refresh_token ------------------------------ */
@@ -551,26 +582,19 @@ export async function rotateRefreshToken(input: {
   });
   if (!record || record.kind !== "refresh") return fail("invalid_grant", "Unknown refresh token");
   if (record.grant.clientRowId !== client.rowId) {
-    await revokeTokenFamily(record.familyId, record.grantId, "client_mismatch");
+    await revokeGrant(record.grantId, "client_mismatch");
     return fail("invalid_grant", "Refresh token was not issued to this client");
   }
 
   // Replay: this token was already traded for its successor. Kill the family.
   if (record.rotatedAt) {
-    await revokeTokenFamily(record.familyId, record.grantId, "refresh_replay");
-    return {
-      ok: false,
-      status: 400,
-      error: "invalid_grant",
-      description: "Refresh token replay detected; the token family has been revoked",
-      revoked: "refresh_token_replay_revoked",
-      scope: formatScopes(record.grant.scopes),
-    };
+    await revokeGrant(record.grantId, "refresh_replay");
+    return replay("refresh", record.grant.scopes);
   }
 
   if (record.revokedAt || record.grant.revokedAt) return fail("invalid_grant", "The grant was revoked");
   if (record.expiresAt.getTime() <= Date.now()) return fail("invalid_grant", "Refresh token expired");
-  if (!(await grantStillHeld(record.grant))) return fail("invalid_grant", "The grant was revoked");
+  if ((await grantMembership(record.grant)) === false) return fail("invalid_grant", "The grant is inactive");
   if (record.resource && input.resource && record.resource !== input.resource) {
     return fail("invalid_target", "resource does not match the one bound to this grant");
   }
@@ -581,29 +605,7 @@ export async function rotateRefreshToken(input: {
   )
     return fail("invalid_client", "Start a new connection to confirm the client settings");
 
-  const rotated = await prisma.oauthToken.updateMany({
-    where: { id: record.id, rotatedAt: null, revokedAt: null },
-    data: { rotatedAt: new Date() },
-  });
-  if (rotated.count !== 1) {
-    await revokeTokenFamily(record.familyId, record.grantId, "refresh_replay");
-    return {
-      ok: false,
-      status: 400,
-      error: "invalid_grant",
-      description: "Refresh token replay detected; the token family has been revoked",
-      revoked: "refresh_token_replay_revoked",
-      scope: formatScopes(record.grant.scopes),
-    };
-  }
-
-  const tokens = await issueTokenPair({
-    grantId: record.grantId,
-    familyId: record.familyId,
-    scopes: record.scopes,
-    resource: record.resource,
-  });
-  return { ok: true, tokens };
+  return commitExchange(record, client, { kind: "refresh", familyId: record.familyId });
 }
 
 /* ---------------------------- resource server ----------------------------- */
@@ -637,30 +639,46 @@ export function looksLikeOauthAccessToken(token: string | null | undefined): boo
  *  or belongs to a revoked grant. */
 export async function authenticateOauthAccessToken(token?: string | null): Promise<OauthTokenContext | null> {
   if (!looksLikeOauthAccessToken(token)) return null;
-  const record = await prisma.oauthToken.findUnique({
-    where: { tokenHash: hashSecret(token as string) },
-    include: { grant: { include: { client: true } } },
-  });
+  const record = await accessSnapshot(hashSecret(token as string));
   if (!record || record.kind !== "access") return null;
-  if (record.revokedAt || record.grant.revokedAt) return null;
-  if (record.expiresAt.getTime() <= Date.now()) return null;
-  if (record.grant.client.disabledAt) return null;
-  const membership = await grantMembership(record.grant);
-  if (membership === false) return null;
+  if (
+    record.revokedAt ||
+    record.grantRevokedAt ||
+    record.disabledAt ||
+    record.expiresAt.getTime() <= Date.now()
+  )
+    return null;
+  const membership = resolveAuthority(record);
+  if (membership === "removed") await revokeGrant(record.grantId, "membership_ended");
+  if (membership === "paused" || membership === "removed") return null;
 
-  // Best-effort usage stamp; never block the request on it.
-  prisma.oauthToken.update({ where: { id: record.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
+  // A busy client needs at most one write per minute per token. A delayed
+  // request must never move the timestamp backwards or touch a revoked row.
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - 60_000);
+  if (!record.lastUsedAt || record.lastUsedAt < cutoff) {
+    await prisma.oauthToken
+      .updateMany({
+        where: {
+          id: record.tokenId,
+          revokedAt: null,
+          OR: [{ lastUsedAt: null }, { lastUsedAt: { lt: cutoff } }],
+        },
+        data: { lastUsedAt: now },
+      })
+      .catch(() => {});
+  }
 
   return {
-    tokenId: record.id,
+    tokenId: record.tokenId,
     grantId: record.grantId,
-    userId: record.grant.userId,
-    accountId: record.grant.accountId,
-    workspaceRole: membership ? membership.role : null,
+    userId: record.userId,
+    accountId: record.accountId,
+    workspaceRole: membership?.role ?? null,
     scopes: record.scopes,
     resource: record.resource,
-    clientId: record.grant.client.clientId,
-    clientName: record.grant.reviewedName ?? record.grant.client.name,
+    clientId: record.clientId,
+    clientName: record.clientName,
   };
 }
 

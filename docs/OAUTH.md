@@ -221,6 +221,15 @@ The settings requests use the signed Admetos session with the rendered workspace
 
 ---
 
+## What happens when access changes
+
+- A removed Admetos installation pauses direct workspace approval, code exchange, refresh and access. The workspace retains its members and records. A different issuer cannot operate its grants. If the same installation is restored, check existing approvals before resuming held work. Expired credentials still expire.
+- Removing a member revokes that person's workspace grants. An erasure also revokes their personal approvals. Deleting an organization revokes its workspace grants. Reinstating a membership cannot restore revoked grants.
+- The metadata lookup finishes before the database transaction. Scalar then checks the installation, member, client, grant and expiry again. Spending the prior credential and saving its successors commit together. A failed commit leaves the prior credential unspent. A replay after a committed exchange revokes the family. If the client lost a successful response, reconnect.
+- Each direct request reads the current token, grant, registration, membership, identity and installation in one indexed PostgreSQL statement. The activity time updates at most once a minute. It is an approximate usage indicator. Decisions always use current state.
+
+To repeat the role-change and concurrency check, run `pnpm db:rehearse --suite`. The [connector tests](../tests/connector-postgres.test.ts) exercise a failure at commit, a disconnect during network discovery, concurrent renewal, erasure and an installation pause. The timing comparison uses 16 simultaneous reads and alternates the order of the two implementations. The release check asserts one statement and correct authorization for all 1,920 reads per implementation. Latencies depend on the connection pool, data and host.
+
 ## Security properties
 
 - **PKCE S256 is mandatory.** `plain` is refused at the authorize endpoint. The
