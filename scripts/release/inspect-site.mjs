@@ -85,6 +85,8 @@ export async function inspectSite(site, profile = "discovery", request = fetch, 
   const origin = sites.get(site);
   if (!origin || (profile !== "discovery" && !profileNames.includes(profile)))
     throw Error("Invalid site or profile");
+  /** @type {string | undefined} */
+  let manifestDigest;
   const report = {
     site,
     profile,
@@ -126,7 +128,7 @@ export async function inspectSite(site, profile = "discovery", request = fetch, 
     const data = await bytes(manifestPath);
     if (!validManifest(data, origin)) return false;
     report.tools = published.mcp.tools.length;
-    report.manifestDigest = digest(data);
+    manifestDigest = digest(data);
     return true;
   });
   await check("skills", async () => {
@@ -219,7 +221,16 @@ export async function inspectSite(site, profile = "discovery", request = fetch, 
     });
   }
   report.ok = Object.values(report.checks).every(Boolean);
-  return report;
+  // A relative path preserves the operator's independent choice of issuer.
+  // Hold it back on any incomplete discovery check or failed skill digest.
+  const ready = report.ok && profile === "discovery";
+  return {
+    ...report,
+    ...(manifestDigest ? { manifestDigest } : {}),
+    ...(ready && manifestDigest
+      ? { reviewPath: "/operator/scalar?release=" + encodeURIComponent(manifestDigest) }
+      : {}),
+  };
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

@@ -25,6 +25,8 @@ import { FilterChips, Panel } from "./inbound-shared";
 type DayPoint = { day: string; found: number; emailed: number; replied: number; meetings: number };
 type FunnelStep = { stage: string; count: number; fromPrevious: number | null; fromTop: number | null };
 type Numbers = {
+  moreCampaigns: boolean;
+  moreMailboxes: boolean;
   range: { from: string; to: string; timeZone: string; campaignId: string | null; mailboxId: string | null };
   totals: { found: number; emailed: number; replied: number; meetings: number };
   series: DayPoint[];
@@ -137,6 +139,9 @@ export function NumbersView({session}:{session:Context}) {
             <CampaignTable rows={data.byCampaign} />
             <MailboxTable rows={data.byMailbox} />
           </div>
+          {(data.moreCampaigns||data.moreMailboxes) && (
+            <p className={s.note}>The tables show up to 100 rows each. Select a campaign or inbox above to inspect it. Totals use the entire selection.</p>
+          )}
           <UsagePanel usage={data.usage} series={data.series} />
         </div>
       ) : null}

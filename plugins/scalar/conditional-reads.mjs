@@ -2,6 +2,7 @@
 // One reader per connection. Close before reconnect, account or team change.
 const supported = new Set([
   "sales_outbox",
+  "sales_analytics",
   "sales_campaign_outcomes",
   "sales_fields",
   "sales_workbooks",

@@ -32,7 +32,7 @@ export interface Evidence {
 // provider ID or message chain is never used for attribution.
 const rfc =
   "^<[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+([.][A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?([.][a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*>$";
-const intents = [
+export const humanIntents = [
   "accepted_offer",
   "interested",
   "objection",
@@ -59,7 +59,7 @@ export function evidenceQuery(userId: string, q: Query, now: Date) {
       : q.endpoint === "interested"
         ? Prisma.sql`interested`
         : Prisma.sql`replied`;
-  return Prisma.sql`
+  const selection = Prisma.sql`
     WITH bounded AS MATERIALIZED (
       SELECT o.id, o."contactId" AS person, o."sentAt" AS sent,
         o."mailboxId" AS box,o."threadId" AS thread,o."providerMessageId" AS key,
@@ -94,7 +94,61 @@ export function evidenceQuery(userId: string, q: Query, now: Date) {
       SELECT a.id,a.box,a.person,a.addr,a.key,a.thread,a.sent,${unitRank} AS unit_rank,
              sent+${q.horizonDays}::int*interval '1 day' AS deadline
       FROM unique_addresses a WHERE recipient_rank<2
-    ), subjects AS MATERIALIZED (
+    )`;
+  const exclusions = Prisma.sql`
+      (SELECT count(*)::int FROM guarded WHERE reason='excluded') AS excluded,
+      ((SELECT count(*)::int FROM guarded WHERE reason='repeat')
+        +(SELECT count(*)::int FROM unique_addresses WHERE recipient_rank>1)) AS repeats,
+      (SELECT count(*)::int FROM ranked WHERE unit_rank>1) AS "sameCompany"`;
+  return measure(userId, now, selection, exclusions, winner);
+}
+
+// A workspace delivery report counts each accepted message, including
+// follow-ups and replies. Only campaign outcomes de-duplicate recipients
+// and support projections. Both require identical direct reply evidence.
+// Keep identity checks in a materialized classification step. Applying
+// several text predicates as independent filters can collapse the planner
+// estimate to a single send and rescan all replies once per message.
+export function workspaceEvidenceQuery(
+  userId: string,
+  start: Date,
+  stop: Date,
+  horizonDays: number,
+  now: Date,
+) {
+  const selection = Prisma.sql`
+    WITH bounded AS MATERIALIZED (
+      SELECT o.id, o."contactId" AS person, o."sentAt" AS sent,
+        o."mailboxId" AS box,o."threadId" AS thread,o."providerMessageId" AS key,
+        lower(btrim(o."toAddr")) AS addr
+      FROM outbound_emails o
+      WHERE o."userId"=${userId} AND o.status='SENT' AND o."sentAt">=${start} AND o."sentAt"<${stop}
+      LIMIT ${maxSends + 1}
+    ), ranked AS MATERIALIZED (
+      SELECT s.*, CASE WHEN c.id IS NOT NULL
+        AND length(addr)<=320 AND strpos(addr,'@')>1 AND right(addr,1)<>'@'
+        AND addr NOT LIKE '%@%@%' AND translate(addr, ' <>,\t\r\n','')=addr
+        AND NOT EXISTS (SELECT 1 FROM scalar_outreach_mailboxes b
+          WHERE b."userId"=${userId} AND lower(btrim(b.email))=s.addr)
+        THEN 1 ELSE 2 END AS unit_rank,
+        s.sent+${horizonDays}::int*interval '1 day' AS deadline
+      FROM bounded s LEFT JOIN contacts c ON c.id=s.person AND c."userId"=${userId}
+      WHERE (SELECT count(*) FROM bounded)<=${maxSends}
+    )`;
+  const exclusions = Prisma.sql`
+      (SELECT count(*)::int FROM ranked WHERE unit_rank>1) AS excluded,
+      0 AS repeats,0 AS "sameCompany"`;
+  return measure(userId, now, selection, exclusions, Prisma.sql`replied`);
+}
+
+function measure(
+  userId: string,
+  now: Date,
+  selection: Prisma.Sql,
+  exclusions: Prisma.Sql,
+  winner: Prisma.Sql,
+) {
+  return Prisma.sql`${selection}, subjects AS MATERIALIZED (
       SELECT s.*,
         (mb.id IS NOT NULL AND length(key)<=998 AND key ~ ${rfc} AND key NOT LIKE '%..%') IS TRUE AS well_formed,
         mb.provider::text AS provider,
@@ -109,7 +163,7 @@ export function evidenceQuery(userId: string, q: Query, now: Date) {
         (lower(btrim(m."fromAddr"))=s.addr AND (m."contactId" IS NULL OR m."contactId"=s.person)
          AND m."handledAt"<=${now} AND m."senderDomainVerified" IS NOT FALSE
          AND (s.provider<>'AGENTMAIL' OR m."senderDomainVerified" IS TRUE)
-         AND m.intent IN (${Prisma.join(intents)})) IS TRUE AS classified,
+         AND m.intent IN (${Prisma.join(humanIntents)})) IS TRUE AS classified,
         m."receivedAt"<s.deadline AS on_time, false AS unlinked, false AS thread_only
       FROM subjects s JOIN scalar_outreach_messages m ON m."mailboxId"=s.box AND m."inReplyTo"=s.key
       WHERE s.well_formed AND NOT s.ambiguous AND s.deadline<=${now}
@@ -145,10 +199,7 @@ export function evidenceQuery(userId: string, q: Query, now: Date) {
     )
     SELECT week,
       (SELECT count(*)::int FROM bounded) AS accepted,
-      (SELECT count(*)::int FROM guarded WHERE reason='excluded') AS excluded,
-      ((SELECT count(*)::int FROM guarded WHERE reason='repeat')
-        +(SELECT count(*)::int FROM unique_addresses WHERE recipient_rank>1)) AS repeats,
-      (SELECT count(*)::int FROM ranked WHERE unit_rank>1) AS "sameCompany",
+      ${exclusions},
       count(*)::int AS observed,
       count(*) FILTER(WHERE mature)::int AS mature,
       count(*) FILTER(WHERE mature AND NOT covered)::int AS incomplete,

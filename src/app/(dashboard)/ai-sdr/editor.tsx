@@ -199,10 +199,7 @@ export function Editor({ data, filters, row, busy, disabled, refresh, change, op
         <div className={ui.stack}>
           {row && !row.editable && row.plan && (
             <div className={ui.compact}>
-              <p>
-                Setup locked while the linked research plan is {row.plan.status}. Close or finish the plan to
-                edit.
-              </p>
+              <p>Finish or close the linked research plan to edit this setup.</p>
               <div>
                 <Link href={"/autopilot?plan=" + row.plan.id}>Open research plan</Link>
               </div>

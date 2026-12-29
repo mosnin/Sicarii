@@ -118,12 +118,23 @@ async function seed() {
   const parent = { id:parentId, requestKey:"verify", title:"Verify company", kind:"research", state:"ready", estimateSeconds:10, leaseUntil:null, dueAt:null };
   const child = { ...parent, id:taskId, requestKey:"review", title:"Review evidence", state:"waiting", kind:"review" };
   const raw = client.$queryRaw.bind(client);
+  const execute = client.$executeRaw.bind(client);
   Object.assign(client, {
+    $executeRaw: async (...args: Parameters<typeof execute>)=>{
+      const [stmt]=args;
+      if(!("strings" in stmt)&&stmt[0].includes("set_config('statement_timeout'")) return 1;
+      return execute(...args);
+    },
     $queryRaw: async (...args: Parameters<typeof raw>) => {
       const [sql, source] = args;
+      if (!("strings" in sql) && sql[0].includes("set_config('statement_timeout'")) return [{now}];
       if ("strings" in sql) {
         const statement = sql.strings.join("?");
         const parameters = (sql as {strings:string[], values?:unknown[]}).values ?? [];
+        if (parameters.includes(userId) && statement.includes("FROM outcomes GROUP BY GROUPING SETS"))
+          return [{ week:null,accepted:0,excluded:0,observed:0,mature:0,wins:0,replies:0,unknown:0,
+            interested:0,optOut:0,broken:0,ambiguous:0,incomplete:0,unlinked:0,threadOnly:0,uncertain:0,
+            bounces:0,automated:0,delayed:0,underDay:0,underWeek:0 }];
         const targets = db.t.contacts.filter(c => c.userId===userId && parameters.includes(c.id));
         if (parameters.includes(userId) && statement.includes("identity FROM contacts"))
           return targets.map(c => ({id:c.id, name:c.name, updatedAt:now,identity:c.email}));

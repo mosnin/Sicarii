@@ -322,12 +322,14 @@
     "slug": "scalar-outcomes",
     "name": "Measure campaign outcomes",
     "group": "Outcomes",
-    "terms": "direct campaign outcomes reply rate cohort forecast evidence predictive opt-outs attribution confidence",
+    "terms": "activity workspace analytics comparison settled costs task completion direct campaign outcomes reply rate cohort forecast evidence predictive opt-outs attribution confidence",
     "primary": [
+      "sales_analytics",
       "sales_campaign_outcomes",
       "numbers_summary"
     ],
     "tools": [
+      "sales_analytics",
       "list_campaigns",
       "sales_campaign_outcomes",
       "numbers_summary",

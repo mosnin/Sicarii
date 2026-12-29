@@ -7,6 +7,7 @@
 - [Review sales mail, check failed delivery and repair CRM history](delivery.md)
 - [Monitor and recover mail queues](delivery.md#check-queue-health)
 - [Sales knowledge, AI SDR and sender capacity](sales-development.md)
+- [Workspace analytics, reply evidence and costs](analytics.md)
 - [Campaign outcomes and planning](outcomes.md)
 - [Sales projects, dispatch and receipts](projects.md)
 - [Service connections and readiness](connections.md)

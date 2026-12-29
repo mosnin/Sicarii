@@ -24,6 +24,8 @@ type Target = {
   tool?:
     | "sales_outbox"
     | "sales_campaign_outcomes"
+    | "numbers_summary"
+    | "sales_analytics"
     | "sales_workbook_plan"
     | "sales_queue_workbook"
     | "sales_workbooks"
@@ -99,6 +101,8 @@ export async function workAccess(tx: Tx, c: Caller, { admin, tool, projectId }: 
       const read =
         tool === "sales_outbox" ||
         tool === "sales_campaign_outcomes" ||
+        tool === "numbers_summary" ||
+        tool === "sales_analytics" ||
         tool === "sales_workbook_plan" ||
         tool === "sales_workbooks" ||
         tool === "sales_workbook_runs" ||

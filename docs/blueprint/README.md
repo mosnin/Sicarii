@@ -83,6 +83,7 @@ flowchart TD
 | What is waiting too long? | Sales desk > Operations > Mail queues | sales_operations with detail, sales_outbox | [Worker rotation and recovery](mail-rotation.md) and [delivery capacity](delivery-capacity.md). Separate time due from time since a check. Confirm delivery before resolving an incident. |
 | May it leave now? | Review, opt-outs, pause, time windows, volume and warmup | compliance_check, sending_status, never_email_list, pause_sending | [Gate](../../src/lib/outreach/gate.ts) and [sender](../../src/lib/outreach/sender.ts). SENDING claims a check. A separate reservation takes capacity before provider I/O. MAYBE_SENT needs reconciliation. |
 | What happened? | Conversations, Calendar, Numbers, CRM | list_needs_you, add_suppression, record_meeting, numbers_summary | Classify replies, stop on objection, record commitments and correct the outcome. Keep booked, attended, won and collected amounts distinct. |
+| How did the workspace change? | Numbers, [Workspace](../operations/analytics.md) | sales_analytics | Compare equal elapsed periods, inspect completed work and settled cost, and bound direct replies across messages including follow-ups. |
 | Which campaign results have full evidence? | Numbers, [Campaign outcomes](../operations/outcomes.md) | sales_campaign_outcomes | [Check](campaign-measurement.md) exact direct replies, interest and opt-outs. Distinguish pending from unknown. Run a scenario only with a comparable eligible audience. |
 | Is it healthy? | Sales desk, [Operations](../operations/telemetry.md#workspace-operations) and Settings, Agent | sales_operations, Cloudflare checks, outbox, sampled spans and projection receipts | Verify collector receipt and downstream processing separately. Availability alone says nothing about a tenant's successful workflow. |
 
@@ -90,7 +91,7 @@ flowchart TD
 
 The [portfolio map](portfolio.md) lists who owns each decision, the producer and consumer code at reviewed revisions, overlapping sales stores and the checks required for a live connection.
 
-The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 181 tools, 12 published event types, eleven subscription filters and five object kinds. The [agent catalog](../../plugins/scalar/catalog.json) offers 19 skills. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
+The [installation manifest](../../public/.well-known/admetos-app.json) is authoritative for the candidate. It lists 182 tools, 12 published event types, eleven subscription filters and five object kinds. The [agent catalog](../../plugins/scalar/catalog.json) offers 19 skills. Contacts map to people, companies to organizations, deals to work, conversations to threads and enrichment assertions to claims. A production installation must refresh its grants and discovery cache after a manifest change.
 
 | Product or service | Implemented boundary | What must still be proven |
 |---|---|---|

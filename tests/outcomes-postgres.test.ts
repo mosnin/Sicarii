@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import type { Prisma } from "@/generated/prisma/client";
+import { loadWorkspaceAnalytics, workspaceAnalytics } from "@/lib/analytics";
+import { reportSnapshot } from "@/lib/analytics/snapshot";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { campaignOutcomes } from "@/lib/sales/outcomes/report";
 import { syncMailbox, storeMessage } from "@/lib/outreach/inbox-sync";
@@ -407,7 +409,7 @@ describe.skipIf(!local)("Campaign outcomes on isolated PostgreSQL", () => {
         { ...meter, ledgerId: stamp("led"), holdId: stamp("hld"), updatedAt: date(1) },
       ],
     });
-    const r = await getNumbers(userId, {
+    const r = await getNumbers(scope(), {
       from: at,
       to: date(1),
       campaignId,
@@ -426,5 +428,186 @@ describe.skipIf(!local)("Campaign outcomes on isolated PostgreSQL", () => {
         { day: iso(0), action: "phone", wallet: "admetos", credits: BigInt("9007199254740992") },
       ]),
     ).toThrow();
+  });
+  const periodParams = () => new URLSearchParams({ from: iso(0), to: iso(3), horizonDays: "7" });
+  const overview = () => loadWorkspaceAnalytics(scope(), periodParams());
+  it("ties every accepted message and repeat to owned evidence in a workspace overview", async () => {
+    const first = await send();
+    await reply(first, { intent: "question", receivedAt: date(0.1) });
+    await reply(first, { intent: "interested", receivedAt: date(2) });
+    const second = await send({
+      kind: "FOLLOW_UP",
+      step: 1,
+      toAddr: first.toAddr,
+      contactId: first.contactId,
+      enrollmentId: first.enrollmentId,
+      sentAt: date(1),
+    });
+    await reply(second, { intent: "unsubscribe", receivedAt: date(2) });
+    await send({ providerMessageId: null });
+    await send({ providerMessageId: "<conflict@sender.test>" });
+    await send({ providerMessageId: "<conflict@sender.test>" });
+    const thread = await send();
+    await reply(thread, { inReplyTo: null, intent: "question" });
+    const automated = await send();
+    await reply(automated, { intent: "auto_reply" });
+    const outside = await send({ sentAt: date(-1) });
+    await reply(outside, { intent: "objection" });
+    const report = await overview();
+    const metrics = Object.fromEntries(report.metrics.map((m) => [m.id, [m.value, m.previous]]));
+    expect(metrics).toMatchObject({
+      sent: [7, 1],
+      initial: [6, 1],
+      replies: [5, 0],
+      positive: [1, 0],
+      optOut: [1, 0],
+    });
+    expect(report.cohort).toMatchObject({
+      state: "partial",
+      accepted: 7,
+      eligible: 7,
+      mature: 7,
+      replies: 2,
+      interested: 1,
+      optOut: 1,
+      unknown: 4,
+      possible: { minimum: 2, maximum: 6, denominator: 7 },
+      diagnostics: { threadOnly: 1, automated: 1, broken: 1, ambiguous: 2, underDay: 1 },
+    });
+    expect(report.days).toHaveLength(4);
+    expect(report.days[1].sent).toBe(1);
+    expect(JSON.stringify(report)).not.toMatch(/@buyer|@sender|Private|operator|mcp:/);
+    const compact = await workspaceAnalytics(scope(), { from: iso(0), to: iso(3), horizonDays: 7 });
+    expect(compact.metrics).toEqual(metrics);
+    expect(compact).not.toHaveProperty("days");
+    expect(compact.cohort).not.toHaveProperty("diagnostics");
+    expect(JSON.stringify(compact).length).toBeLessThan(1400);
+  });
+
+  it("attributes only completed work, settled research and known paid actions", async () => {
+    const { orgId } = await prisma.admetosWorkspace.findUniqueOrThrow({ where: { workspaceId: userId } });
+    const project = await prisma.salesProject.create({
+      data: { userId, name: "Internal", requestKey: uuid() },
+    });
+    for (const [i, actor] of [
+      "human:" + userId,
+      "mcp:admetos:agt_synthetic",
+      "internal:" + userId,
+      "other",
+    ].entries()) {
+      const recorded = new Date(+at + (i + 1) * 1000);
+      await prisma.salesTask.create({
+        data: {
+          title: "Private",
+          projectId: project.id,
+          requestKey: uuid(),
+          kind: "review",
+          createdAt: at,
+          updatedAt: recorded,
+          state: "done",
+          revision: 2,
+          receipts: {
+            create: [
+              { actor: "human:previous", state: "leased", revision: 1 },
+              { actor, state: "done", revision: 2 },
+            ],
+          },
+        },
+      });
+    }
+    const row = {
+      userId,
+      orgId,
+      operation: "treg",
+      fingerprint: uuid(),
+      actorHash: uuid(),
+      delegated: true,
+      policyVersion: 1,
+      ceilingMicros: 1000,
+      state: "settled",
+      costMicros: 750,
+      createdAt: at,
+    };
+    await prisma.salesResearchRequest.createMany({
+      data: [
+        { ...row, keyHash: uuid() },
+        { ...row, keyHash: uuid(), createdAt: date(-1), delegated: false },
+        { ...row, keyHash: uuid(), state: "uncertain" },
+        { ...row, keyHash: uuid(), state: "running" },
+        { ...row, keyHash: uuid(), orgId: "previous" },
+        { ...row, keyHash: uuid(), userId: other },
+      ],
+    });
+    await prisma.creditLedger.createMany({
+      data: [
+        { userId, action: "web_search", delta: -2, balanceAfter: 0, createdAt: at },
+        { userId, action: "phone", delta: -11, balanceAfter: 0, createdAt: date(-1) },
+        { userId, action: "plan_change", delta: -100, balanceAfter: 0, createdAt: at },
+        { userId: other, action: "phone", delta: -500, balanceAfter: 0, createdAt: at },
+      ],
+    });
+    const result = await overview();
+    expect(result.channels).toMatchObject({
+      current: { member: 1, internal: 1, mcp: 1, other: 1 },
+      medianSeconds: { member: 1, mcp: 2, internal: 3, other: 4 },
+    });
+    expect(result.spend).toEqual({
+      credits: { local: 2, admetos: 0 },
+      previousCredits: { local: 11, admetos: 0 },
+      research: { requests: 1, micros: 750, delegatedMicros: 750, delegatedRequests: 1 },
+      previousResearch: { requests: 1, micros: 750, delegatedMicros: 0, delegatedRequests: 0 },
+    });
+    expect(result.metrics.find((v) => v.id === "completed")).toMatchObject({ value: 4, previous: 0 });
+    const report = await workspaceAnalytics(scope(), {
+      from: iso(0),
+      to: iso(3),
+      horizonDays: 7,
+      detail: true,
+    });
+    expect(report.spend).toEqual(result.spend);
+    await prisma.salesResearchRequest.updateMany({ where: { userId }, data: { costMicros: 1001 } });
+    await expect(overview()).rejects.toMatchObject({ status: 503 });
+  });
+
+  it("keeps one snapshot while records change and rechecks scope on a new read", async () => {
+    const now = await reportSnapshot(scope(), "sales_analytics", async (s) => {
+      const readCount = async () =>
+        (
+          await s.query<{ n: number }>(
+            Prisma.sql`SELECT count(*)::int AS n FROM contacts WHERE "userId"=${userId}`,
+          )
+        )[0].n;
+      expect(await readCount()).toBe(0);
+      await send();
+      expect(await readCount()).toBe(0);
+      const settings = await s.query<{ timeout: string; isolation: string }>(
+        Prisma.sql`SELECT current_setting('statement_timeout') AS timeout,current_setting('transaction_isolation') AS isolation`,
+      );
+      expect(settings[0].timeout).not.toBe("0");
+      expect(settings[0].isolation).toBe("repeatable read");
+      return s.now;
+    });
+    expect(+now).toBeLessThanOrEqual(Date.now() + 2000);
+    expect((await overview()).cohort.accepted).toBe(1);
+    const filter = { from: at, to: date(1) };
+    await expect(getNumbers(scope(), { ...filter, campaignId: foreign })).rejects.toMatchObject({
+      status: 404,
+    });
+    await prisma.teamMember.deleteMany({ where: { userId } });
+    await expect(getNumbers(scope(), filter)).rejects.toMatchObject({ status: 403 });
+    await expect(overview()).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("keeps simultaneous campaign, inbox and time filters and avoids multiplying repeated replies", async () => {
+    const o = await send();
+    await reply(o, { intent: "question" });
+    await reply(o);
+    await send({ mailboxId: another });
+    const f = { from: at, to: date(4), mailboxId, campaignId };
+    const r = await getNumbers(scope(), f);
+    expect(r.totals).toMatchObject({ emailed: 1, replied: 2 });
+    expect(r.byCampaign).toEqual([expect.objectContaining({ id: campaignId, emailed: 1, replied: 1 })]);
+    expect(r.byMailbox).toEqual([expect.objectContaining({ id: mailboxId, emailed: 1, replied: 2 })]);
+    expect(r.moreCampaigns || r.moreMailboxes).toBe(false);
   });
 });

@@ -20,24 +20,29 @@ export function useSelection(session: Context) {
 }
 export function Switch({
   outcomes = false,
+  workspace = false,
   selection,
   busy,
   refresh,
 }: {
   outcomes?: boolean;
-  selection: ReturnType<typeof useSelection>;
+  workspace?: boolean;
+  selection?: ReturnType<typeof useSelection>;
   busy: boolean;
   refresh: () => void;
 }) {
-  const link = (outcome: boolean) => numberLink(outcome, selection.campaign?.id, selection.mailbox?.id);
+  const link = (outcome: boolean) => numberLink(outcome, selection?.campaign?.id, selection?.mailbox?.id);
   return (
     <div className={s.tabs}>
       <nav aria-label="Numbers">
-        <Link aria-current={!outcomes ? "page" : undefined} href={link(false)}>
+        <Link aria-current={!workspace && !outcomes ? "page" : undefined} href={link(false)}>
           Activity
         </Link>
         <Link aria-current={outcomes ? "page" : undefined} href={link(true)}>
           Campaign outcomes
+        </Link>
+        <Link aria-current={workspace ? "page" : undefined} href="/analytics">
+          Workspace
         </Link>
       </nav>
       <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={refresh}>

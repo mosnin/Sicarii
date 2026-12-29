@@ -95,6 +95,43 @@ export async function outcomeJourney({ root, fixture, orgId, app, crmHeaders, to
     const before = await app.call("/api/numbers?campaignId=" + campaign, { headers: crmHeaders });
     assert.equal(before.status, 200);
     assert.equal((await before.json()).usage.scope, "workspace");
+    const period = { from: day(69), to: day(20), horizonDays: 14 };
+    const reportPath =
+      "/api/analytics?" + new URLSearchParams({ ...period, workspaceId: "org_other", userId: "other" });
+    const unauthorized = await app.call(reportPath, {});
+    assert.equal(unauthorized.status, 401);
+    assert.match(unauthorized.headers.get("cache-control"), /no-store/);
+    assert.equal(
+      (await app.call(reportPath, { headers: { ...crmHeaders, "x-scalar-view": "old" } })).status,
+      403,
+    );
+    assert.equal((await app.call(reportPath + "&from=" + period.from, { headers: crmHeaders })).status, 400);
+    const reading = await app.call(reportPath, { headers: crmHeaders });
+    assert.equal(reading.status, 200);
+    assert.match(reading.headers.get("cache-control"), /no-store/);
+    const full = await reading.json();
+    assert.ok(full.workspaceName);
+    const raw = await tool("sales_analytics", period);
+    const detail = await tool("sales_analytics", { ...period, detail: true });
+    assert.deepEqual(raw.metrics, Object.fromEntries(full.metrics.map((m) => [m.id, [m.value, m.previous]])));
+    assert.deepEqual(detail.cohort, full.cohort);
+    assert.deepEqual(detail.spend, full.spend);
+    assert.deepEqual(detail.channels, full.channels);
+    assert.deepEqual([raw.cohort.mature, raw.cohort.unknown, raw.cohort.replies], [56, 3, 8]);
+    assert.equal(raw.cohort.possible.maximum, 11);
+    assert.equal(raw.days, undefined);
+    assert.doesNotMatch(JSON.stringify(raw), /@|Private|Northwind|manager|org_/i);
+    const bytes = (o) => Buffer.byteLength(JSON.stringify(o));
+    assert.ok(bytes(raw) < bytes(full) / 4);
+    log("workspace-analytics", {
+      current: raw.metrics.sent[0],
+      mature: raw.cohort.mature,
+      agreed: true,
+      detail: bytes(detail),
+      compact: bytes(raw),
+      full: bytes(full),
+      private: true,
+    });
     let live = false;
     if (process.env.SCALAR_LAB_CHROMIUM) {
       const ui = spawn(process.execPath, [join(root, "scripts/admetos-lab/outcomes-browser.mjs")], {
@@ -129,7 +166,7 @@ export async function outcomeJourney({ root, fixture, orgId, app, crmHeaders, to
           failure = error;
         }
       });
-      ui.stdin.end(JSON.stringify({ origin: app.app, session: crmHeaders.cookie, campaign }));
+      ui.stdin.end(JSON.stringify({ origin: app.app, session: crmHeaders.cookie, campaign, period }));
       const [code] = await end;
       if (failure) throw failure;
       assert.equal(code, 0);

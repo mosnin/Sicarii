@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 
 const chunks = [];
 for await (const row of process.stdin) chunks.push(row);
-const { origin, session, campaign } = JSON.parse(Buffer.concat(chunks).toString());
+const { origin, session, campaign, period } = JSON.parse(Buffer.concat(chunks).toString());
 assert.equal(new URL(origin).protocol, "http:");
 assert.equal(new URL(origin).hostname, "127.0.0.1");
 const directory = process.env.SCALAR_LAB_SCREENS;
@@ -45,6 +45,19 @@ try {
     await page.waitForTimeout(200);
     const delta = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.ok(delta <= 1, "Horizontal page overflow");
+    const visible = await page.getByRole("navigation", { name: "Breadcrumb" }).evaluate((nav) => {
+      const box = nav.getBoundingClientRect();
+      return [...nav.querySelectorAll(".view-title")].every((title) => {
+        const item = title.getBoundingClientRect();
+        return (
+          item.width > 0 &&
+          item.left >= box.left - 1 &&
+          item.right <= box.right + 1 &&
+          title.scrollWidth <= title.clientWidth + 1
+        );
+      });
+    });
+    assert.ok(visible, "Breadcrumb must fit beside the workspace controls");
     if (directory) await page.screenshot({ path: join(directory, name + ".png"), animations: "disabled" });
   };
   const button = (name) => page.getByRole("button", { name, exact: true });
@@ -128,6 +141,101 @@ try {
   await page.getByRole("heading", { name: "Direct replies in 14 days" }).waitFor();
   await button("Filters").click();
   assert.equal(await combo("Campaign").inputValue(), campaign);
+  stage = "Workspace comparison";
+  await page.setViewportSize({ width: 1280, height: 870 });
+  await link("Workspace").click();
+  await button("Download daily CSV").waitFor();
+  await label("From (UTC)").fill(period.from);
+  await label("Through (UTC)").fill(period.to);
+  const reportEvent = (from) =>
+    page.waitForResponse((r) => {
+      const u = new URL(r.url());
+      return u.pathname === "/api/analytics" && u.searchParams.get("from") === from && r.status() === 200;
+    });
+  const report = reportEvent(period.from);
+  await button("Apply").click();
+  const data = await (await report).json();
+  assert.deepEqual([data.cohort.mature, data.cohort.replies, data.cohort.unknown], [56, 9, 3]);
+  await text("16% to 21.4%").or(text("16.1% to 21.4%")).first().waitFor();
+  await capture("Workspace-analytics");
+  const exported = page.waitForEvent("download");
+  await button("Download daily CSV").click();
+  const fileDays = await exported;
+  const rows = readFileSync(await fileDays.path(), "utf8")
+    .trim()
+    .split("\r\n")
+    .map((v) => v.split(","));
+  assert.equal(rows.length, 51);
+  assert.equal(rows[0][0], "date_utc");
+  for (const [i, item] of data.days.entries()) {
+    assert.equal(rows[i + 1][0], item.day);
+    for (const [j, key] of rows[0].entries()) if (j) assert.equal(Number(rows[i + 1][j]), item[key]);
+  }
+  await fileDays.delete();
+  await text("Reply evidence").click();
+  await page
+    .getByRole("heading", { name: "Direct replies", exact: true })
+    .evaluate((el) => el.scrollIntoView());
+  await capture("Analytics-evidence");
+  await page.getByRole("heading", { name: "Completed work", exact: true }).scrollIntoViewIfNeeded();
+  await text("Daily activity in UTC (50)").click();
+  const daily = page.getByRole("region", { name: "Daily activity", exact: true });
+  await daily.scrollIntoViewIfNeeded();
+  await capture("Analytics-daily");
+  const dateFits = await daily
+    .getByRole("rowheader")
+    .first()
+    .evaluate((th) => {
+      const day = document.createRange();
+      day.selectNodeContents(th);
+      return day.getClientRects().length === 1;
+    });
+  assert.ok(dateFits, "Each date must occupy one line");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await daily.evaluate((el) => {
+    el.scrollIntoView({ block: "center" });
+    el.scrollTo(el.scrollWidth, el.scrollHeight);
+  });
+  await capture("Analytics-daily-end");
+  await daily.getByRole("columnheader", { name: "Date" }).waitFor();
+  const anchored = await daily.evaluate((el) => {
+    const region = el.getBoundingClientRect();
+    const date = el.querySelector("thead th").getBoundingClientRect();
+    const lastRow = el.querySelector("tbody tr:last-child th").getBoundingClientRect();
+    return (
+      el.scrollLeft > 0 &&
+      el.scrollTop > 0 &&
+      date.left >= region.left - 1 &&
+      lastRow.left >= region.left - 1 &&
+      date.top >= region.top - 1 &&
+      lastRow.bottom <= region.bottom + 1
+    );
+  });
+  assert.ok(anchored, "Dates and column labels remain visible when scrolling");
+  await daily.evaluate((el) => el.scrollTo(0, 0));
+  await page.locator("main").evaluate((el) => el.scrollTo(0, 0));
+  await capture("Analytics-tablet", 844, 960);
+  await capture("Analytics-phone", 390, 844);
+  await capture("Analytics-320", 320, 740);
+  await page
+    .getByRole("heading", { name: "Direct replies", exact: true })
+    .evaluate((el) => el.scrollIntoView());
+  await capture("Analytics-replies-320");
+  await page.locator("main").evaluate((el) => el.scrollTo(0, 0));
+  await label("Reply window in days").fill("0");
+  await page.getByRole("alert").filter({ hasText: "1 to 90 days" }).waitFor();
+  assert.ok(await button("Apply").isDisabled());
+  await button("7 days").click();
+  await text("Daily activity in UTC (7)").waitFor();
+  await capture("Analytics-seven", 390, 844);
+  await page.setViewportSize({ width: 1280, height: 870 });
+  await button("Toggle theme").click();
+  await page.locator("html.dark").waitFor();
+  await capture("Analytics-dark");
+  await page.goBack();
+  await text("Daily activity in UTC (50)").waitFor();
+  await link("Review first sends by campaign").click();
+  await page.getByRole("heading", { name: "Direct replies in 14 days" }).waitFor();
   assert.deepEqual(failures, []);
   console.log(
     "LAB outcome-browser",

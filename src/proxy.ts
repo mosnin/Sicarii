@@ -52,6 +52,8 @@ function isPublicRoute(req:NextRequest){
   return publicPaths.some(prefix=>path===prefix || path.startsWith(prefix+"/"));
 }
 
+const privateResponse = { "Cache-Control": "private, no-store" };
+
 export async function proxy(req: NextRequest) {
   if (isPublicRoute(req)) return;
 
@@ -65,17 +67,17 @@ export async function proxy(req: NextRequest) {
     const session = await readSessionToken(req.cookies.get(SESSION_COOKIE)?.value, key);
     if (session) return;
     if (req.nextUrl.pathname.startsWith("/api/")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: privateResponse });
     }
     const signIn = new URL("/sign-in", req.url);
     signIn.searchParams.set("redirect_url", `${req.nextUrl.pathname}${req.nextUrl.search}`);
-    return NextResponse.redirect(signIn);
+    return NextResponse.redirect(signIn, { status: 307, headers: privateResponse });
   }
 
   if (req.nextUrl.pathname.startsWith("/api/")) {
-    return NextResponse.json({ error: "Admetos sign-in unavailable" }, { status: 503 });
+    return NextResponse.json({ error: "Admetos sign-in unavailable" }, { status: 503, headers: privateResponse });
   }
-  return NextResponse.redirect(new URL("/sign-in", req.url));
+  return NextResponse.redirect(new URL("/sign-in", req.url), { status: 307, headers: privateResponse });
 }
 
 export const config = {

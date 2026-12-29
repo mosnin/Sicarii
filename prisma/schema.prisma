@@ -1306,6 +1306,7 @@ model AdmetosSession {
 
   @@index([issuer, sid])
   @@index([userId])
+  @@index([workspaceId])
   @@map("admetos_sessions")
 }
 
@@ -1501,6 +1502,7 @@ model CampaignResponse {
 
   @@unique([userId, responseUrn])
   @@index([userId, contactId, occurredAt])
+  @@index([contactId])
   @@map("campaign_responses")
 }
 
@@ -1845,6 +1847,7 @@ model OutboundEmail {
   @@index([userId, campaignId, kind, status, step, sentAt], map: "outbound_cohort_sends")
   @@index([campaignId, contactId, sentAt])
   @@index([providerMessageId], type: Hash)
+  @@index([enrollmentId])
   @@map("outbound_emails")
 }
 

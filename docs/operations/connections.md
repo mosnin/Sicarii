@@ -35,11 +35,21 @@ The public `GET /api/health` returns `configuration.<profile>.configured` and `m
 
 Use the final public origin. The production manifest in this repository belongs to `https://www.tryscalar.xyz`. The isolated Vercel project serves a separate copy at [the preview discovery address](https://scalar-sales-preview.vercel.app/.well-known/admetos-app.json). Each callback, logout URL, subscription, MCP resource and record link belongs to that site. The app ID stays `scalar` because its audience, events, graph records and policies all use that namespace.
 
-1. The two sites require **different Accounts installations**. Register the preview only on an isolated test issuer. Registering it on the production issuer would update the live client's destinations. Never confirm a move between these origins.
+1. The two sites require **different Accounts installations**. Register the preview only on an isolated test issuer. Older Accounts builds can replace the live client's destinations if an operator confirms a move. Never confirm a move between these origins.
 2. On the preview set `NEXT_PUBLIC_APP_URL=https://scalar-sales-preview.vercel.app`. Pin the dedicated Accounts origin in `SCALAR_PREVIEW_ISSUER` and set `ADMETOS_ISSUER` to the same value. Keep preview databases, application secrets, wallets and service endpoints separate. Do not set `SCALAR_PREVIEW_ISSUER` in production. The preview refuses sign-in and machine credentials without this pin and refuses known customer service hosts. The pin cannot attest that the operator created a separate database.
-3. Before registration, compare the served contract with the checkout using the discovery command below. On Accounts, a platform operator reviews the selected origin on `/operator/apps`. Verify callback, logout, resource, subscriptions and tool effects. After confirmation, store `ADMETOS_CLIENT_ID` and the one-time `ADMETOS_CLIENT_SECRET` in that site's server settings. Never paste secrets into a support ticket.
+3. Before registration, compare the served contract with the checkout using the discovery command below. With the [Accounts release review](https://github.com/mosnin/Admetos/pull/101) deployed, a platform operator opens the reported relative `reviewPath` on the intended issuer. See the review procedure below. Verify callback, logout, resource, subscriptions and tool effects. After confirmation, store `ADMETOS_CLIENT_ID` and the one-time `ADMETOS_CLIENT_SECRET` in that site's server settings. Never paste secrets into a support ticket.
 4. Redeploy that site. Run the workspace check. In the intended test organization an owner or administrator still has to review the tools and grant access at `/install?app=scalar`. Complete an actual sign-in, switch, logout and revocation test. See [workspace access](workspace-access.md).
 5. Stop if Accounts reports an unexpected change of origin, an existing disabled client, different granted tools or a secret rotation. Reconcile the existing registration before making further changes.
+
+### Confirm the release on Accounts
+
+Use a clean checkout of the release commit. A passing discovery check returns a `manifestDigest` and a relative `reviewPath`. Only an operator on a trusted Accounts site can use this path. It contains no credential or issuer. On a dedicated preview Accounts Worker, also set `SCALAR_PREVIEW_ISSUER` to its own exact HTTPS issuer origin with no trailing slash. Leave this setting absent on the customer issuer.
+
+1. Compare the issuer and product on the review page with the intended environments. Choose **Check release**. The operator page verifies the served bytes and the expected application URLs. A digest mismatch requires a new release check.
+2. Inspect the requested scopes, object links, events, tool effects and policy changes. Confirm within ten minutes. Accounts checks the manifest and registration again before making a change. A matching client needs no update. Registration and workspace installation are separate operations.
+3. Keep the one-time secret in the matching server environment. Retry a failed review by inspecting the registration first. A repeated confirmation cannot recover a secret. Complete the workspace check, installation and signed round trip before considering the release active.
+
+The guided path requires the Accounts change. On earlier versions `/operator/apps` supports manual review by origin. Independently check both the source and current client and decline every move or unplanned rotation. Never register a preview on the customer service.
 
 ## Inspect a deployment from the checkout
 

@@ -63,6 +63,7 @@ export const OPERATIONS = new Set([
   "scalar.agent.turn",
   "scalar.sales.report_options",
   "scalar.sales.activity",
+  "scalar.sales.analytics",
   "scalar.sales.campaign_outcomes",
   "scalar.crm.workbook_plan",
   "scalar.crm.workbook_queue",

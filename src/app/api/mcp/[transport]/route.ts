@@ -1389,7 +1389,7 @@ Check sales_budget first. A paid tool can require independent approval including
 Check saved setups with sales_sdr and shared room with sales_sdr_capacity. Use sales_propose_sdr for review only.
 Read sales_knowledge and compare approved quotes with sales_check_claims. Use sales_sources and get_provenance. Check compliance_check and suppressions before queue_email. A draft is not a send. Anyone objecting must be suppressed. Only a human can enable automatic approval, authorize a mailbox, purchase a domain or approve an autopilot plan. Use pause_sending or pause_autopilot to stop. Spend only within a grant and an explicit budget.
 Use sales_outbox for compact mail status and last decisions. Leave release and ambiguous delivery checks to the human operator.
-Use get_opportunity_review, get_opportunity_committee and pipeline_forecast before recommending a close. Track corrections. Use sales_campaign_outcomes for direct replies and opt-outs by first send, numbers_summary for period activity and workspace product credits. Include unknown and pending counts. A planning scenario cannot approve a send.`,
+Use get_opportunity_review, get_opportunity_committee and pipeline_forecast before recommending a close. Track corrections. Use sales_analytics for workspace comparisons, settled research costs and direct replies per message. Use sales_campaign_outcomes for direct replies and opt-outs by first send, numbers_summary for period activity and workspace product credits. Include unknown and pending counts. A planning scenario cannot approve a send.`,
   },
   { basePath: "/api/mcp" },
 );

@@ -239,6 +239,7 @@ const VIEW_SUBTITLES: Record<string, string> = {
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 function isActivePath(pathname: string, href: string) {
+  if (pathname === "/analytics" && href === "/numbers") return true;
   if (href === "/dashboard") return pathname === "/dashboard";
   return pathname === href || pathname.startsWith(href + "/");
 }
@@ -262,6 +263,7 @@ function useBreadcrumb(pathname: string) {
       : null;
   if (!root) return { root: null, leaf: null as string | null };
 
+  if (pathname === "/analytics") return { root, leaf: "Workspace" };
   const rest = pathname.slice(root.href.length).split("/").filter(Boolean);
   let leaf: string | null = null;
   if (rest.length > 0) {
@@ -609,17 +611,17 @@ function ViewHeader({
       </Link>
       {root && (
         <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-baseline gap-2">
-          <span className="flex min-w-0 shrink-0 items-baseline gap-1.5">
+          <span className="view-trail flex min-w-0 max-w-full shrink-0 items-baseline gap-1.5">
             {leaf ? (
               <>
-                <Link href={root.href} className="view-title text-fg-tertiary transition-colors hover:text-foreground">
+                <Link href={root.href} className="view-title max-w-full shrink-0 truncate transition-colors hover:text-foreground">
                   {root.label}
                 </Link>
-                <span className="text-fg-light">/</span>
-                <span className="view-title truncate">{leaf}</span>
+                <span className="text-fg-light max-sm:hidden" aria-hidden="true">/</span>
+                <span className="view-title max-w-full truncate" aria-current="page">{leaf}</span>
               </>
             ) : (
-              <span className="view-title">{root.label}</span>
+              <span className="view-title max-w-full truncate" aria-current="page">{root.label}</span>
             )}
           </span>
           {subtitle && !leaf && <span className="view-sub hidden sm:block">{subtitle}</span>}

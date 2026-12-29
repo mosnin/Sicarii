@@ -41,7 +41,11 @@ export function Review({ row, data, view, config, dirty, disabled, submit }: Pro
       </dl>
       {row?.plan && (
         <div className={ui.tools}>
-          <Link href={"/autopilot?plan=" + row.plan.id}>View {row.plan.status} plan</Link>
+          {row.editable ? (
+            <Link href={"/autopilot?plan=" + row.plan.id}>View {row.plan.status} plan</Link>
+          ) : (
+            <p>Plan status · {row.plan.status}</p>
+          )}
           {row.plan.projectId && <Link href={"/sales?projectId=" + row.plan.projectId}>Open project</Link>}
         </div>
       )}

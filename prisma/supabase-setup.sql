@@ -2820,6 +2820,9 @@ CREATE INDEX IF NOT EXISTS "admetos_sessions_issuer_sid_idx" ON "admetos_session
 CREATE INDEX IF NOT EXISTS "admetos_sessions_userId_idx" ON "admetos_sessions"("userId");
 
 -- CreateIndex
+CREATE INDEX IF NOT EXISTS "admetos_sessions_workspaceId_idx" ON "admetos_sessions"("workspaceId");
+
+-- CreateIndex
 CREATE INDEX IF NOT EXISTS "admetos_logout_tokens_expiresAt_idx" ON "admetos_logout_tokens"("expiresAt");
 
 -- CreateIndex
@@ -2875,6 +2878,9 @@ CREATE INDEX IF NOT EXISTS "panels_userId_createdAt_idx" ON "panels"("userId", "
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "campaign_responses_userId_contactId_occurredAt_idx" ON "campaign_responses"("userId", "contactId", "occurredAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "campaign_responses_contactId_idx" ON "campaign_responses"("contactId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "campaign_responses_userId_responseUrn_key" ON "campaign_responses"("userId", "responseUrn");
@@ -2953,6 +2959,9 @@ CREATE INDEX IF NOT EXISTS "outbound_emails_campaignId_contactId_sentAt_idx" ON 
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "outbound_emails_providerMessageId_idx" ON "outbound_emails" USING HASH ("providerMessageId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "outbound_emails_enrollmentId_idx" ON "outbound_emails"("enrollmentId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "scalar_mail_decisions_emailId_revision_key" ON "scalar_mail_decisions"("emailId", "revision");

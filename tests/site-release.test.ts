@@ -85,10 +85,15 @@ describe("release inspection", () => {
       tools: published.mcp.tools.length,
       skills: directory.skills.length,
     });
+    expect(catalog.reviewPath).toMatch(/^\/operator\/scalar\?release=sha256%3A[0-9a-f]{64}$/);
+    expect(new URL(catalog.reviewPath ?? "", issuer).searchParams.get("release")).toBe(
+      catalog.manifestDigest,
+    );
     expect(paths.filter((p) => p.endsWith("SKILL.md"))).toHaveLength(2 * directory.skills.length);
     expect(paths).not.toContain("/api/auth/admetos/login");
     const workspace = await inspectSite("preview", "workspace", request, pins);
     expect(workspace).toMatchObject({ ok: true, checks: { signIn: true, settings: true } });
+    expect(workspace).not.toHaveProperty("reviewPath");
     expect(JSON.stringify(workspace)).not.toMatch(/private-|cookie|issuer|https:/);
   });
   it("never treats a healthy site, redirected guide or mixed issuer as release evidence", async () => {
@@ -121,6 +126,8 @@ describe("release inspection", () => {
     await expect(inspectSite("https://example.org", "discovery", request)).rejects.toThrow();
     await expect(inspectSite("preview", "other", request)).rejects.toThrow();
     expect(paths).toEqual([]);
-    expect((await inspectSite("preview", "discovery", request, pins)).checks.skills).toBe(false);
+    const changed = await inspectSite("preview", "discovery", request, pins);
+    expect(changed.checks.skills).toBe(false);
+    expect(changed).not.toHaveProperty("reviewPath");
   });
 });

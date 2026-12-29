@@ -114,7 +114,7 @@
     },
     {
       "name": "scalar-outcomes",
-      "description": "Measure campaign replies, interest and opt-outs. Forecast comparable first sends with explicit limits for incomplete evidence.",
+      "description": "Review workspace activity, costs, direct replies, campaign interest and opt-outs. Forecast comparable first sends with explicit limits for incomplete evidence.",
       "files": [
         "SKILL.md"
       ]

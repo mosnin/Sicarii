@@ -23,6 +23,7 @@ const personalReads = new Set([
   "outbox-read",
   "outcome-options",
   "activity-read",
+  "analytics-read",
   "outcome-read",
   "sales-read",
   "sales-ops-read",

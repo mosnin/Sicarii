@@ -6,7 +6,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { ToolDeclaration } from "@/lib/admetos/mcp-tools";
-import { gated, run, userIdFrom } from "@/lib/mcp/helpers";
+import { actorFrom, gated, run, userIdFrom } from "@/lib/mcp/helpers";
 import { calendarFeed, parseRange, recordMeeting } from "@/lib/channels/meetings";
 import { WATCH_KINDS, addWatch, draftMentionReply, listMentions, mentionToLead } from "@/lib/channels/mentions";
 import { PLATFORMS, SOCIAL_PLAYBOOKS, PLATFORM_LIMITS, createSocialDraft, markSocialPosted } from "@/lib/channels/social";
@@ -157,7 +157,7 @@ export function registerChannelsTools(server: McpServer): void {
       timeZone: z.string().max(64).optional(),
     },
     READ,
-    async ({ from, to, ...rest }, extra) => gated(extra, "numbers_summary", 20, (userId) => getNumbers(userId, { ...parseNumbersRange(from, to), ...rest })),
+    async ({ from, to, ...rest }, extra) => gated(extra, "numbers_summary", 20, (userId) => getNumbers({userId,actor:"mcp:"+actorFrom(extra)!.id}, { ...parseNumbersRange(from, to), ...rest })),
   );
 
   server.tool(

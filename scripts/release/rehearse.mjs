@@ -168,7 +168,7 @@ function suite() {
     .filter((file) => {
       if (
         !file.endsWith(".test.ts") ||
-        ["rotation-load.test.ts", "records-scale.test.ts", "outcomes-volume.test.ts"].includes(file)
+        ["rotation-load.test.ts", "records-scale.test.ts", "outcomes-volume.test.ts", "analytics-volume.test.ts"].includes(file)
       )
         return false;
       const body = readFileSync(root + "tests/" + file, "utf8");

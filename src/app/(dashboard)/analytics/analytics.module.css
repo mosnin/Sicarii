@@ -1,0 +1,216 @@
+.filters,
+.header,
+.presets,
+.links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ads-space-2);
+}
+.filters {
+  align-items: end;
+}
+.filters label {
+  display: grid;
+  min-width: 0;
+  gap: var(--ads-space-1);
+}
+.filters input {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+.presets {
+  margin-inline-start: auto;
+  gap: var(--ads-space-1);
+}
+.header {
+  justify-content: space-between;
+  padding-block: var(--ads-space-2);
+}
+.header h1 {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.report {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.report p {
+  color: var(--ads-content-muted);
+  font-size: var(--ads-type-xs);
+}
+.report a {
+  color: var(--primary-ink);
+  text-underline-offset: 3px;
+}
+.report a:hover {
+  text-decoration: underline;
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 36%);
+  column-gap: var(--ads-space-6);
+}
+.block {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ads-space-3);
+  padding-block: var(--ads-space-4);
+  align-content: start;
+  border-top: 1px solid var(--ads-border-divider);
+}
+.block h2 {
+  margin-bottom: var(--ads-space-1);
+}
+.figure {
+  display: block;
+  font-weight: 550;
+  font-size: 21px;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+}
+.block dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: var(--ads-space-2);
+  align-items: baseline;
+}
+.block dt {
+  color: var(--ads-content-muted);
+}
+.block dd {
+  text-align: right;
+}
+.report details > * + * {
+  margin-block-start: var(--ads-space-2);
+}
+.report summary {
+  font-size: var(--ads-type-xs);
+  font-weight: 500;
+}
+.scroll {
+  max-width: 100%;
+  overflow: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+.scroll:focus-visible {
+  outline: 2px solid var(--ads-focus-color);
+  outline-offset: 2px;
+}
+.scroll table {
+  width: 100%;
+  border-spacing: 0;
+  border-collapse: separate;
+  font-size: var(--ads-type-sm);
+}
+.scroll :is(th, td) {
+  padding: 6px 0 6px var(--ads-space-3);
+  text-align: right;
+  border-block-end: 1px solid var(--ads-border-divider);
+  vertical-align: top;
+  white-space: nowrap;
+}
+.scroll th {
+  font-weight: 400;
+}
+.scroll thead th {
+  font-size: var(--ads-type-xs);
+  color: var(--ads-content-muted);
+  font-weight: 500;
+}
+.scroll th:first-child {
+  text-align: left;
+  padding-inline-start: 0;
+  white-space: normal;
+}
+.scroll tr:last-child > * {
+  border-block-end: 0;
+}
+.scroll tbody:first-of-type tr:first-child > * {
+  border-block-start: 1px solid var(--ads-border-divider);
+}
+.scroll tbody + tbody tr:first-child > * {
+  border-block-start: 1px solid var(--ads-border-default);
+}
+.scroll tbody tr:hover {
+  background: var(--ads-surface-raised);
+}
+.daily {
+  border-block-start: 1px solid var(--ads-border-divider);
+  padding-block: var(--ads-space-4);
+}
+.daily .scroll {
+  max-height: 440px;
+}
+.daily .scroll :is(th, td) {
+  padding-inline-start: var(--ads-space-2);
+}
+.daily table th {
+  position: sticky;
+  z-index: 1;
+  background: var(--ads-surface-panel);
+}
+.daily .scroll th:first-child {
+  left: 0;
+  padding-inline-start: 0;
+  white-space: nowrap;
+  padding-inline-end: var(--ads-space-2);
+}
+.daily thead th {
+  top: 0;
+  z-index: 2;
+}
+.daily .scroll thead th:first-child {
+  z-index: 3;
+}
+@container (max-width:850px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .presets {
+    margin-inline-start: 0;
+  }
+}
+@container (max-width:610px) {
+  .filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .presets {
+    grid-column: 1/-1;
+  }
+  .filters input {
+    font-size: 16px;
+    min-height: 40px;
+  }
+}
+@container (max-width:450px) {
+  .scroll table {
+    font-size: var(--ads-type-xs);
+  }
+  .scroll :is(th, td) {
+    padding-inline-start: var(--ads-space-2);
+  }
+  .scroll th:first-child {
+    padding-inline-start: 0;
+  }
+  .filters label {
+    font-size: var(--ads-type-xs);
+  }
+}
+@container (max-width:310px) {
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .filters label:nth-child(3) {
+    grid-template-columns: minmax(0, 1fr) 82px;
+    align-items: center;
+  }
+  .scroll :is(th, td) {
+    padding-inline-start: 5px;
+  }
+}

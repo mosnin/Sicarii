@@ -720,6 +720,12 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
+    "sales_analytics": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "sales_budget": {
       "destructiveHint": false,
       "idempotentHint": true,
@@ -1115,8 +1121,8 @@
     "transport": "streamable-http"
   },
   "instructions": {
-    "length": 2596,
-    "sha256": "c57c15605c3fb8a9eda16781967c7ae8aee56732a2479d1e436d75b68c2150e8"
+    "length": 2698,
+    "sha256": "4a3610f4b348372b9130888564e8d756c1fdb3a8ab09dcc23bbc138be6735225"
   },
   "kind": "server-snapshot",
   "prompts": [],
@@ -4229,6 +4235,39 @@
         "type": "object"
       },
       "name": "sales_accounts"
+    },
+    {
+      "description": "Workspace activity and settled costs against equal elapsed time in the prior period. Exact direct replies per mature message, including follow-ups. Unknowns are unresolved. No recipient data or forecasts. Default 30 UTC dates.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "detail": {
+            "default": false,
+            "description": "Include evidence, execution channels and spending breakdowns.",
+            "type": "boolean"
+          },
+          "from": {
+            "description": "First UTC date, YYYY-MM-DD. Supply with to or omit both.",
+            "maxLength": 10,
+            "minLength": 10,
+            "type": "string"
+          },
+          "horizonDays": {
+            "default": 14,
+            "maximum": 90,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "to": {
+            "description": "Last UTC date, inclusive. At most 90 dates through today.",
+            "maxLength": 10,
+            "minLength": 10,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "sales_analytics"
     },
     {
       "description": "Check shared agent research headroom and per-call cap in micro-USD. Admetos enforces the wallet separately.",

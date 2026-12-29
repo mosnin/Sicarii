@@ -683,6 +683,10 @@
         "effect": "read"
       },
       {
+        "name": "sales_analytics",
+        "effect": "read"
+      },
+      {
         "name": "sales_campaign_outcomes",
         "effect": "read"
       },

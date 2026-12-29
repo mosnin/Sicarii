@@ -12,12 +12,15 @@ export async function GET(req: Request) {
       const response = await humanRoute("GET /api/numbers", "activity-read", 60, async (ctx) => {
         requireSameView(req, ctx.userId, ctx.actorId);
         const q = new URL(req.url).searchParams;
-        return getNumbers(ctx.userId, {
-          ...parseNumbersRange(q.get("from"), q.get("to")),
-          campaignId: q.get("campaignId"),
-          mailboxId: q.get("mailboxId"),
-          timeZone: q.get("tz") || undefined,
-        });
+        return getNumbers(
+          { userId: ctx.userId, actor: "human:" + ctx.actorId },
+          {
+            ...parseNumbersRange(q.get("from"), q.get("to")),
+            campaignId: q.get("campaignId"),
+            mailboxId: q.get("mailboxId"),
+            timeZone: q.get("tz") || undefined,
+          },
+        );
       });
       response.headers.set("Cache-Control", "private, no-store");
       return response;

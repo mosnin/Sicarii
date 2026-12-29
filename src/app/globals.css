@@ -704,6 +704,11 @@ h1,
 @media (min-width: 980px) { .view-head { padding: 0 14px 0 24px; } }
 @media (min-width: 768px) { .view-head { position: static; } }
 .view-title { font-size: 0.875rem; font-weight: 600; letter-spacing: -0.02em; color: var(--foreground); }
+.view-trail > a:not(:hover, :focus-visible) { color: var(--fg-tertiary); }
+@media (width < 40rem) {
+  .view-trail { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.25; }
+  .view-trail > a { font-size: 0.75rem; font-weight: 500; }
+}
 .view-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; color: var(--fg-tertiary); }
 
 /* ── Grouped list: sticky 36px group headers that fold ── */
