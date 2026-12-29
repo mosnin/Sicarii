@@ -298,6 +298,7 @@ export function Lookup({
           </label>
           <Button
             type="submit"
+            aria-describedby="quote-note"
             className={styles.primary}
             variant="outline"
             size="sm"
@@ -311,7 +312,7 @@ export function Lookup({
               ? "No workspace allowance left."
               : invalid
                 ? "Enter $0.000001 to " + usd(max) + " for this lookup."
-                : "Admetos checks up to " + usd(ceiling) + " before calling Treg."}{" "}
+                : "Admetos can charge up to " + usd(ceiling) + " even if Treg returns no usable match."}{" "}
             {source ? "More rows can cost more. " : ""}
             {cache
               ? "Review matched fields here for six hours."

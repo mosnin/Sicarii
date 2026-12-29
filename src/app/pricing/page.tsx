@@ -260,8 +260,10 @@ export default function PricingPage() {
               ))}
             </div>
             <p className="mt-4 text-center text-xs text-muted-foreground">
-              Run out? Top up anytime, or your plan resets monthly. You are only
-              charged when a lookup actually returns data, never for a miss.
+              Monthly credits reset with your plan. You can top up anytime.
+              A missed Scalar credit lookup costs no credits. Admetos Research
+              lists a separate USD limit for Treg. A provider charge can apply
+              even when no match is saved.
             </p>
           </div>
         </section>

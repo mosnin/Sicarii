@@ -15,8 +15,8 @@
  * Every rule of the kit applies to Scalar, the AI client profiles (ADR 0058)
  * included, against Scalar's own endpoint in process. Supplying notApplicable
  * turns on the kit's full accounting, so a rule Scalar's adapters stopped
- * reaching would fail rather than drop out of the results. One client profile
- * is a known gap, asserted to fail only for its reason (KNOWN_CLIENT_GAPS).
+ * reaching would fail rather than drop out of the results. Every client
+ * profile must pass, including the metadata document flow.
  */
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -510,32 +510,11 @@ interface RoundTrip {
 }
 const withRoundTrip = (roundTrip: RoundTrip): object => ({ roundTrip });
 
-/**
- * AI client profiles (ADR 0058) Scalar's endpoint does not meet yet, each with
- * why. A decision, not a regression:
- * - chatgpt-cimd: Scalar's authorization server registers clients dynamically
- *   and reads no client ID metadata documents, so ChatGPT registers there
- *   (clients.chatgpt and clients.chatgpt-callback pass).
- */
-const KNOWN_CLIENT_GAPS: Record<string, RegExp> = {
-  "clients.chatgpt-cimd": /\/\.well-known\/(oauth-authorization-server|openid-configuration): does not advertise client_id_metadata_document_supported, so this client cannot name itself/g,
-};
-
-/** Every rule passes except a known client gap, and each gap fails for its stated reason and nothing else. */
-function expectPassingBesidesKnownGaps(results: CheckResult[]) {
-  expect(results.filter((r) => !r.ok && !(r.id in KNOWN_CLIENT_GAPS))).toEqual([]);
-  for (const [id, problem] of Object.entries(KNOWN_CLIENT_GAPS)) {
-    const result = results.find((r) => r.id === id);
-    expect(result?.ok, id).toBe(false);
-    expect(result!.detail!.replace(problem, "").replace(/[;\s]/g, ""), id).toBe("");
-  }
-}
-
 describe("Admetos conformance", { timeout: 120_000 }, () => {
   it("passes every rule, and runs every rule", async () => {
     const { results } = await conformance();
     if (process.env.CONFORMANCE_VERBOSE) console.log(formatResults(results));
-    expectPassingBesidesKnownGaps(results);
+    expect(results.filter((r: CheckResult) => !r.ok)).toEqual([]);
     // Every AI client profile and client tool rule runs against Scalar's own endpoint.
     for (const id of [...CLIENT_TOOL_RULES, ...CLIENT_PROFILE_RULES]) expect(results.find((r: CheckResult) => r.id === id)?.notApplicable, id).toBeUndefined();
     // The kit itself rules these out from the manifest: Scalar publishes no proposals, declares no quiet
@@ -577,7 +556,7 @@ describe("Admetos conformance", { timeout: 120_000 }, () => {
     });
     try {
       const { results } = await conformance();
-      expectPassingBesidesKnownGaps(results);
+      expect(results.filter((r: CheckResult) => !r.ok)).toEqual([]);
       expect(results.map((r) => r.id)).toEqual(RULE_IDS);
       expect(request).toHaveBeenCalled();
     } finally {
@@ -593,7 +572,7 @@ describe("Admetos conformance", { timeout: 120_000 }, () => {
   it("passes the reaction's trace rules when the oldest due row is a person's, not a delivery's", async () => {
     const { results, tokenTraces, personRow } = await conformance({ personRowOldest: true });
     if (process.env.CONFORMANCE_VERBOSE) console.log(formatResults(results));
-    expectPassingBesidesKnownGaps(results);
+    expect(results.filter((r: CheckResult) => !r.ok)).toEqual([]);
     // The drain minted its token for that row, on the trace of the person's MCP call, which no delivery started.
     expect(personRow?.trace).toMatch(/^[0-9a-f]{32}$/);
     expect(tokenTraces.length).toBeGreaterThan(0);

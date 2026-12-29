@@ -21,33 +21,33 @@ const easeOut = [0.16, 1, 0.3, 1] as const;
 const pillars = [
   {
     eyebrow: "Isolation",
-    title: "Your data is walled off, per account.",
-    body: "Every record is scoped to your account, and every operation, whether it comes from the UI, the API, or an agent over MCP, runs through the same ownership checks. One account can never read or write another's data. There is no shared pool of customer records.",
+    title: "Choose the workspace before you act.",
+    body: "Admetos verifies your identity and membership. Scalar uses the active workspace to scope customer records and checks it again when you make changes. After a switch, reload other tabs before continuing.",
   },
   {
     eyebrow: "Ownership",
-    title: "You own it, and you can take it with you.",
-    body: "Your CRM is a single source of truth you control. Enrichment flows in; your data does not leak out. We never sell it, and we never use it to train models for other customers. Export your full database whenever you want, and deleting a record or your account removes it.",
+    title: "Review where your data goes.",
+    body: "Scalar keeps sales records, activity and decisions together. Review an app’s permissions before you share data. An administrator can inspect workspace connections in Settings. We never sell your CRM data or use it to train models for other customers.",
   },
   {
     eyebrow: "Accuracy",
-    title: "A wrong answer is worse than no answer.",
-    body: "Enrichment only saves data that matches the right person at the right company, verified by name and company or domain. If we can't confirm a match, we return nothing instead of a guess, and a miss is never charged. Accuracy is a security property: it keeps the wrong person's data out of your database.",
+    title: "Check who a result belongs to.",
+    body: "Scalar checks the person’s name and organization or role before saving enrichment. Review the source and company match before you import. An approved provider search can incur a fee even when no record is saved.",
   },
   {
     eyebrow: "Access",
-    title: "Agents get keys, not the master lock.",
-    body: "Connect an agent with per-user API keys or OAuth, each scoped to your account and revocable at any time. High-stakes actions like sending email require confirmation, and rate limits keep automated access in check. Trust by construction, not by lockdown.",
+    title: "Limit each agent to its assignment.",
+    body: "Choose a project key for a single assignment or authorize an app for the selected account. Review new access and revoke individual connections in Settings under Agent. Workspace policies also control spending and delivery.",
   },
 ];
 
 const practices = [
-  "Encryption in transit across the application and APIs.",
-  "Authentication handled by Clerk; we never store your password.",
-  "Payments processed by Stripe; we never store full card numbers.",
-  "Ownership checks on every read and write, in UI, API, and agent paths.",
-  "Per-user API keys, revocable, with rate limiting on automated access.",
-  "A published list of every subprocessor that touches your data.",
+  "Encrypted connections to the application and APIs.",
+  "Sign-in through Admetos Accounts. Scalar never receives your Admetos password.",
+  "Separate spending permissions and receipts for shared workspace funds.",
+  "Workspace checks for people, API clients and agents.",
+  "Revocable API keys and short-lived OAuth access tokens.",
+  "Operational traces exclude message bodies, customer details and credentials.",
 ];
 
 export default function SecurityPage() {

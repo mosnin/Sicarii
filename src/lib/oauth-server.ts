@@ -11,8 +11,16 @@
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { lockMembership, withdrawWork } from "@/lib/sales/authority";
+import { lockMembership } from "@/lib/sales/authority";
+import { revokeLocked } from "@/lib/oauth-client/revocation";
 import { clientRedirectUris } from "@/lib/oauth";
+import {
+  ChangedClient,
+  metadataClient,
+  storeDocument,
+  unchangedDocument,
+} from "@/lib/oauth-client/registration";
+import { documentRevision, type ClientDocument } from "@/lib/oauth-client/document";
 
 /* ------------------------------- lifetimes ------------------------------- */
 
@@ -57,7 +65,7 @@ export function formatScopes(scopes: string[]): string {
 /** The requested scopes, in the order asked, kept to what the client may have
  *  and what this server knows. Anything unknown is dropped, never granted. */
 export function narrowScopes(requested: string[], allowed: string[]): string[] {
-  const ceiling = new Set(allowed.length ? allowed : SUPPORTED_SCOPES);
+  const ceiling = new Set(allowed);
   return requested.filter((s) => ceiling.has(s) && SUPPORTED_SCOPES.includes(s));
 }
 
@@ -82,7 +90,7 @@ function mintSecret(prefix: string): string {
  * nothing through response timing.
  */
 export function verifyPkceS256(verifier: string | null | undefined, challenge: string): boolean {
-  if (!verifier || verifier.length < 43 || verifier.length > 128) return false;
+  if (!verifier || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return false;
   if (!challenge) return false;
   const actual = createHash("sha256").update(verifier).digest();
   const expected = Buffer.from(challenge, "base64url");
@@ -100,6 +108,8 @@ export function matchRedirectUri(registered: string[], candidate: string | null 
 /* ------------------------------- clients ---------------------------------- */
 
 export interface ResolvedClient {
+  document?: boolean;
+  refresh?: boolean;
   /** oauth_clients.id (the row), not the public identifier. */
   rowId: string;
   clientId: string;
@@ -122,9 +132,11 @@ export async function resolveClient(clientId: string | null | undefined): Promis
 
   const row = await prisma.oauthClient.findUnique({ where: { clientId } });
   if (row) {
-    if (row.disabledAt) return null;
+    if (row.disabledAt || row.clientId.startsWith("https://") !== metadataClient(row.clientType)) return null;
     return {
       rowId: row.id,
+      ...(metadataClient(row.clientType) ? { document: true, refresh: row.clientType === "cimd" } : {}),
+      ...(row.clientType === "public-code" ? { refresh: false } : {}),
       clientId: row.clientId,
       name: row.name,
       redirectUris: row.redirectUris,
@@ -132,6 +144,7 @@ export async function resolveClient(clientId: string | null | undefined): Promis
     };
   }
 
+  if (clientId.startsWith("https://")) return null;
   const legacyUris = await clientRedirectUris(clientId).catch(() => null);
   if (!legacyUris || legacyUris.length === 0) return null;
   const created = await prisma.oauthClient.create({
@@ -157,6 +170,7 @@ export async function registerClient(input: {
   name: string;
   redirectUris: string[];
   scopes: string[];
+  refresh?: boolean;
 }): Promise<ResolvedClient> {
   const created = await prisma.oauthClient.create({
     data: {
@@ -164,7 +178,7 @@ export async function registerClient(input: {
       name: input.name,
       redirectUris: input.redirectUris,
       scopes: input.scopes,
-      clientType: "public",
+      clientType: input.refresh === false ? "public-code" : "public",
     },
   });
   return {
@@ -203,8 +217,11 @@ function consentSecret(): Buffer {
 export interface ConsentTicket {
   /** users.id of the human the screen was rendered for. */
   userId: string;
-  /** oauth_clients.id. */
+  /** oauth_clients.id or the digest of client terms pending approval. */
   clientRowId: string;
+  documentId?: string;
+  contextId?: string;
+  decisionId?: string;
   redirectUri: string;
   scopes: string[];
   codeChallenge: string;
@@ -254,30 +271,54 @@ export async function issueAuthorizationCode(input: {
   redirectUri: string;
   codeChallenge: string;
   resource?: string | null;
+  document?: ClientDocument;
+  decisionId?: string;
 }): Promise<string> {
   const code = mintSecret(CODE_PREFIX);
-  const grant = await prisma.oauthGrant.create({
-    data: {
-      clientRowId: input.clientRowId,
-      userId: input.userId,
-      accountId: input.accountId,
-      scopes: input.scopes,
-      redirectUri: input.redirectUri,
-      resource: input.resource ?? null,
-    },
+  return prisma.$transaction(async (tx) => {
+    if (input.accountId !== input.userId) {
+      await lockMembership(tx, input.accountId);
+      const member = await tx.teamMember.findUnique({
+        where: { workspaceId_userId: { workspaceId: input.accountId, userId: input.userId } },
+        select: { role: true },
+      });
+      if (!member) throw new ChangedClient();
+    }
+    const clientRowId = input.document ? await storeDocument(tx, input.document) : input.clientRowId;
+    const row = await tx.oauthClient.findUnique({ where: { id: clientRowId } });
+    if (
+      !row ||
+      row.disabledAt ||
+      !row.redirectUris.includes(input.redirectUri) ||
+      input.scopes.some((s) => !row.scopes.includes(s))
+    )
+      throw new ChangedClient();
+    const grant = await tx.oauthGrant.create({
+      data: {
+        ...(input.decisionId ? { id: input.decisionId } : {}),
+        reviewedName: row.name,
+        documentRevision: input.document ? documentRevision(input.document) : null,
+        clientRowId,
+        userId: input.userId,
+        accountId: input.accountId,
+        scopes: input.scopes,
+        redirectUri: input.redirectUri,
+        resource: input.resource ?? null,
+      },
+    });
+    await tx.oauthAuthCode.create({
+      data: {
+        codeHash: hashSecret(code),
+        grantId: grant.id,
+        redirectUri: input.redirectUri,
+        codeChallenge: input.codeChallenge,
+        scopes: input.scopes,
+        resource: input.resource ?? null,
+        expiresAt: new Date(Date.now() + AUTH_CODE_TTL_SECONDS * 1000),
+      },
+    });
+    return code;
   });
-  await prisma.oauthAuthCode.create({
-    data: {
-      codeHash: hashSecret(code),
-      grantId: grant.id,
-      redirectUri: input.redirectUri,
-      codeChallenge: input.codeChallenge,
-      scopes: input.scopes,
-      resource: input.resource ?? null,
-      expiresAt: new Date(Date.now() + AUTH_CODE_TTL_SECONDS * 1000),
-    },
-  });
-  return code;
 }
 
 /* ------------------------------- revocation ------------------------------- */
@@ -288,19 +329,7 @@ export async function revokeGrant(grantId: string, reason: string): Promise<void
     const grant = await tx.oauthGrant.findUnique({ where: { id: grantId }, select: { accountId: true } });
     if (!grant) return;
     await lockMembership(tx, grant.accountId);
-    await tx.oauthGrant.updateMany({
-      where: { id: grantId, revokedAt: null },
-      data: { revokedAt: new Date(), revokedReason: reason },
-    });
-    await tx.oauthToken.updateMany({
-      where: { grantId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-    await tx.oauthAuthCode.updateMany({
-      where: { grantId, consumedAt: null },
-      data: { consumedAt: new Date() },
-    });
-    await withdrawWork(tx, grant.accountId, { delegate: "grant:" + grantId });
+    await revokeLocked(tx, grant.accountId, grantId, reason);
   });
 }
 
@@ -321,7 +350,11 @@ async function grantStillHeld(grant: { id: string; userId: string; accountId: st
  * grant, their role in the workspace for a team grant, or false once they are
  * no longer a member (and the grant is revoked).
  */
-async function grantMembership(grant: { id: string; userId: string; accountId: string }): Promise<{ role: string } | null | false> {
+async function grantMembership(grant: {
+  id: string;
+  userId: string;
+  accountId: string;
+}): Promise<{ role: string } | null | false> {
   if (grant.userId === grant.accountId) return null;
   const membership = await prisma.teamMember.findUnique({
     where: { workspaceId_userId: { workspaceId: grant.accountId, userId: grant.userId } },
@@ -347,11 +380,12 @@ export interface TokenSet {
   access_token: string;
   token_type: "Bearer";
   expires_in: number;
-  refresh_token: string;
+  refresh_token?: string;
   scope: string;
 }
 
 async function issueTokenPair(input: {
+  refresh?: boolean;
   grantId: string;
   familyId: string;
   scopes: string[];
@@ -371,22 +405,26 @@ async function issueTokenPair(input: {
         resource: input.resource,
         expiresAt: new Date(now + ACCESS_TOKEN_TTL_SECONDS * 1000),
       },
-      {
-        grantId: input.grantId,
-        kind: "refresh",
-        tokenHash: hashSecret(refreshToken),
-        familyId: input.familyId,
-        scopes: input.scopes,
-        resource: input.resource,
-        expiresAt: new Date(now + REFRESH_TOKEN_TTL_SECONDS * 1000),
-      },
+      ...(input.refresh === false
+        ? []
+        : [
+            {
+              grantId: input.grantId,
+              kind: "refresh",
+              tokenHash: hashSecret(refreshToken),
+              familyId: input.familyId,
+              scopes: input.scopes,
+              resource: input.resource,
+              expiresAt: new Date(now + REFRESH_TOKEN_TTL_SECONDS * 1000),
+            },
+          ]),
     ],
   });
   return {
     access_token: accessToken,
     token_type: "Bearer",
     expires_in: ACCESS_TOKEN_TTL_SECONDS,
-    refresh_token: refreshToken,
+    ...(input.refresh === false ? {} : { refresh_token: refreshToken }),
     scope: formatScopes(input.scopes),
   };
 }
@@ -465,6 +503,9 @@ export async function exchangeAuthorizationCode(input: {
     return fail("invalid_grant", "PKCE verification failed");
   }
 
+  if (!(await unchangedDocument(client, record.redirectUri, record.grant.documentRevision)))
+    return fail("invalid_client", "Start a new connection to confirm the client settings");
+
   // Single use, atomically: two simultaneous exchanges cannot both win, and the
   // loser is treated as the replay it is.
   const consumed = await prisma.oauthAuthCode.updateMany({
@@ -486,6 +527,7 @@ export async function exchangeAuthorizationCode(input: {
   const tokens = await issueTokenPair({
     grantId: record.grantId,
     familyId: record.id,
+    refresh: client.refresh,
     scopes: record.scopes,
     resource: record.resource,
   });
@@ -495,7 +537,7 @@ export async function exchangeAuthorizationCode(input: {
 /* ----------------------------- refresh_token ------------------------------ */
 
 export async function rotateRefreshToken(input: {
-  refreshToken: string | null;
+  refreshToken: string | null | undefined;
   clientId: string | null;
   resource: string | null;
 }): Promise<GrantResult> {
@@ -532,6 +574,12 @@ export async function rotateRefreshToken(input: {
   if (record.resource && input.resource && record.resource !== input.resource) {
     return fail("invalid_target", "resource does not match the one bound to this grant");
   }
+
+  if (
+    client.refresh === false ||
+    !(await unchangedDocument(client, record.grant.redirectUri, record.grant.documentRevision))
+  )
+    return fail("invalid_client", "Start a new connection to confirm the client settings");
 
   const rotated = await prisma.oauthToken.updateMany({
     where: { id: record.id, rotatedAt: null, revokedAt: null },
@@ -596,6 +644,7 @@ export async function authenticateOauthAccessToken(token?: string | null): Promi
   if (!record || record.kind !== "access") return null;
   if (record.revokedAt || record.grant.revokedAt) return null;
   if (record.expiresAt.getTime() <= Date.now()) return null;
+  if (record.grant.client.disabledAt) return null;
   const membership = await grantMembership(record.grant);
   if (membership === false) return null;
 
@@ -611,7 +660,7 @@ export async function authenticateOauthAccessToken(token?: string | null): Promi
     scopes: record.scopes,
     resource: record.resource,
     clientId: record.grant.client.clientId,
-    clientName: record.grant.client.name,
+    clientName: record.grant.reviewedName ?? record.grant.client.name,
   };
 }
 

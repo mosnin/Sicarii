@@ -18,6 +18,7 @@ export function GET(req: Request) {
       revocation_endpoint: `${origin}/oauth/revoke`,
       userinfo_endpoint: `${origin}/oauth/userinfo`,
       registration_endpoint: `${origin}/oauth/register`,
+      client_id_metadata_document_supported: true,
       response_types_supported: ["code"],
       response_modes_supported: ["query"],
       grant_types_supported: ["authorization_code", "refresh_token"],

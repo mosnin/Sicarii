@@ -9,7 +9,7 @@ export const SETTINGS_TABS = [
   { id: "sending", label: "Sending", hint: "Hours, limits, autopilot" },
   { id: "offer", label: "Offer and product", hint: "What emails ask for" },
   { id: "never-email", label: "Never-email list", hint: "Opt-outs and blocks" },
-  { id: "agent", label: "Agent", hint: "Kill switch, keys, calls" },
+  { id: "agent", label: "Agent", hint: "App access, keys, calls" },
   { id: "webhooks", label: "Webhooks", hint: "Events to your app" },
   { id: "texting", label: "Texting", hint: "Twilio and consent" },
   { id: "signals", label: "Signals", hint: "What profiles collect" },

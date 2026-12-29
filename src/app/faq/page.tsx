@@ -48,7 +48,7 @@ const faqCategories = [
       },
       {
         q: "What happens if Scalar can't verify a match?",
-        a: "It returns nothing. Scalar never attaches data for the wrong person or company: every lookup verifies the name and the company or domain before saving, and a same-name stranger is treated as a miss, not a match. A wrong value is worse than no value, and a miss is never charged.",
+        a: "Scalar checks the person’s name and organization or role. If the match is uncertain, no verified enrichment is saved. A missed Scalar credit lookup costs no credits. A separate Admetos Research request can still have a provider charge. Check the receipt in Research.",
       },
       {
         q: "Who owns my data?",
@@ -65,7 +65,7 @@ const faqCategories = [
       },
       {
         q: "What happens when I run out of credits?",
-        a: "Paid plans reset their credits monthly, and you can top up anytime if you need more before the reset. You are only charged when a lookup actually returns verified data, never for a miss.",
+        a: "Paid plans reset their credits monthly. You can top up before the reset. Scalar credit lookups only use credits for verified matches. For Treg research, review the maximum charge in USD before approving each request.",
       },
     ],
   },

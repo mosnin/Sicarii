@@ -10,7 +10,7 @@ export default function CookiesPage() {
   return (
     <LegalDoc
       title="Cookie Policy"
-      updated="June 9, 2026"
+      updated="December 29, 2026"
       intro={
         <>
           Scalar uses a small, deliberate set of cookies. We do not run
@@ -28,7 +28,7 @@ export default function CookiesPage() {
         {
           heading: "Cookies we use",
           bullets: [
-            "Essential: authentication and session cookies set by Clerk so you can sign in and stay signed in securely. The app does not work without these.",
+            "Scalar uses a short-lived sign-in cookie (scalar_admetos_flow) to complete the return from Admetos Accounts. It expires after ten minutes. The Scalar session cookie (scalar_admetos_session) lasts up to seven days. Sign-out or an access change can end the session sooner. Both are essential for signed-in features.",
             "Preferences: a cookie that remembers your light or dark theme choice.",
             "Analytics: privacy-respecting, aggregate usage measurement that helps us keep the product reliable. These do not identify you to advertisers.",
           ],

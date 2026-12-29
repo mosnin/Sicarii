@@ -110,11 +110,10 @@ export default function AboutPage() {
                 <span className="text-gradient-orange">no answer</span>
               </h2>
               <p className="mt-4 text-muted-foreground leading-relaxed">
-                Enrichment must attach to the right person at the right company,
-                verified, every time. If Scalar can&apos;t confirm a match, it
-                returns nothing rather than a guess, and a miss is never charged.
-                Accuracy beats coverage. That rule is the soul of the product:
-                a CRM you can trust is the only kind worth having.
+                A name alone can point to the wrong person. Scalar also checks
+                the organization or role before saving contact enrichment.
+                Unconfirmed matches stay out of the CRM. In Sales desk, review
+                the source, company and research receipt before you import.
               </p>
               <Button variant="outline" className="mt-8" asChild>
                 <Link href="/manifesto">

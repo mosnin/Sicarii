@@ -10,15 +10,13 @@ export default function PrivacyPage() {
   return (
     <LegalDoc
       title="Privacy Policy"
-      updated="June 9, 2026"
+      updated="December 29, 2026"
       intro={
         <>
           This Privacy Policy explains what data Scalar collects, how we use it,
-          and the choices you have. Scalar is the CRM your agents run, and the
-          principle behind this policy is the same one behind the product: your
-          data is a single source of truth you control. Enrichment flows in;
-          your data does not leak out. We do not sell it, and we do not use it
-          to train models for anyone else.
+          and the choices you have. You control which people, agents and
+          applications can use your workspace. We do not sell your CRM data
+          or use it to train models for anyone else.
         </>
       }
       sections={[
@@ -31,10 +29,11 @@ export default function PrivacyPage() {
         {
           heading: "Data we collect",
           bullets: [
-            "Account data: your name, email, and authentication identifiers, handled by Clerk.",
-            "Billing data: your plan, credit usage, and payment records, handled by our payment processor, Stripe. We do not store full card numbers.",
+            "Admetos Accounts supplies your sign-in identity, organization and membership. Scalar records your account link, session and permissions. For a profile created under the previous login system, Scalar may check whether Clerk verified the address before linking it.",
+            "Billing records include your plan, credit use and payments through Stripe or Admetos. A shared wallet also records the approved amount, reservations and receipts. Scalar does not store full card numbers.",
             "Customer Data: the companies, contacts, deals, emails, notes, and agent memory you create or enrich inside Scalar.",
-            "Usage data: logs, device and browser information, and product analytics used to keep the service reliable and secure.",
+            "We use logs, device and browser information, and product analytics to keep the service reliable. When Admetos monitoring is connected, Scalar reports operation names, timing, outcomes, trace IDs and selected counts. The trace exporter excludes message bodies, customer records and credentials.",
+            "If you approve a connected application, Scalar records the account, app, permissions, approval time, use and withdrawal. Workspace admins can review and disconnect workspace approvals. Personal approvals are separate.",
             "Cookies: a small set of cookies needed to sign you in and run the app, described in our Cookie Policy.",
           ],
         },
@@ -42,7 +41,7 @@ export default function PrivacyPage() {
           heading: "How we use your data",
           bullets: [
             "To provide the service: store your CRM, run discovery and enrichment, operate the agent and MCP surface, and sync email.",
-            "To bill you: meter credit usage and process payments through Stripe.",
+            "We meter usage and settle authorized charges through the payment service connected to your workspace.",
             "To secure the service: detect abuse, enforce rate limits, and protect accounts.",
             "To support you: respond to requests and send essential service notices.",
             "To improve Scalar: understand aggregate usage. We do not use your Customer Data to train models for other customers.",
@@ -51,19 +50,21 @@ export default function PrivacyPage() {
         {
           heading: "Enrichment and accuracy",
           body: [
-            "When you run discovery or enrichment, Scalar queries third-party providers and writes verified results into your CRM. We apply a strict accuracy rule: data is saved only when it matches the correct person or company by name and company or domain. If we cannot verify a match, we return nothing rather than a wrong value, and you are not charged. This protects the people in your database as much as it protects your data quality.",
+            "When you run discovery or enrichment, Scalar sends the search criteria to the selected provider. Admetos Research can route business contact and company lookups to Treg. Scalar checks the person’s name and organization or role before saving enrichment. A search can consume an approved research budget even when no contact is saved. You can review the receipt before authorizing more work.",
           ],
         },
         {
           heading: "How we share data",
           body: [
-            "We share data only with the subprocessors that run Scalar (hosting, authentication, payments, email, background jobs, and the data providers that power enrichment), each listed on our Subprocessors page and bound to protect it. We may disclose data if required by law or to protect rights and safety. We do not sell personal data, and we do not share it for cross-context behavioral advertising.",
+            "We use service providers for hosting, authentication, payments, email, background jobs and enrichment. Your workspace can also authorize an app or agent to act on selected records. Admetos routes the permitted context and events to connected services. Review access and destinations with your workspace administrator.",
+            "If an administrator enables project graph sharing, Scalar sends pseudonymous project and task references, dependencies, state and revision information to the connected Neo4j database.",
+            "We may disclose data if required by law or to protect rights and safety. We do not sell personal data, and we do not share it for cross-context behavioral advertising.",
           ],
         },
         {
           heading: "Where data is stored",
           body: [
-            "Your CRM is stored in our Postgres database on Supabase, with vector memory in pgvector, and the application runs on Vercel. File uploads are handled by Uploadthing. Data may be processed in the regions those providers operate. We rely on appropriate safeguards for any cross-border transfers.",
+            "Scalar uses PostgreSQL with pgvector for CRM and agent memory. Vercel hosts the application. The isolated test deployment uses a separate database and is intended for synthetic data. File uploads are handled by Uploadthing. Data may be processed in the regions those providers operate. We rely on appropriate safeguards for any cross-border transfers.",
           ],
         },
         {

@@ -686,10 +686,13 @@ CREATE TABLE IF NOT EXISTS "oauth_grants" (
     "clientRowId" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "accountId" TEXT NOT NULL,
+    "reviewedName" TEXT,
+    "documentRevision" TEXT,
     "scopes" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "redirectUri" TEXT NOT NULL,
     "resource" TEXT,
     "revokedAt" TIMESTAMP(3),
+    "revokedBy" TEXT,
     "revokedReason" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -2102,9 +2105,12 @@ ALTER TABLE "oauth_clients" ADD COLUMN IF NOT EXISTS "scopes" TEXT[] DEFAULT ARR
 ALTER TABLE "oauth_clients" ADD COLUMN IF NOT EXISTS "clientType" TEXT NOT NULL DEFAULT 'public';
 ALTER TABLE "oauth_clients" ADD COLUMN IF NOT EXISTS "disabledAt" TIMESTAMP(3);
 ALTER TABLE "oauth_clients" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "oauth_grants" ADD COLUMN IF NOT EXISTS "reviewedName" TEXT;
+ALTER TABLE "oauth_grants" ADD COLUMN IF NOT EXISTS "documentRevision" TEXT;
 ALTER TABLE "oauth_grants" ADD COLUMN IF NOT EXISTS "scopes" TEXT[] DEFAULT ARRAY[]::TEXT[];
 ALTER TABLE "oauth_grants" ADD COLUMN IF NOT EXISTS "resource" TEXT;
 ALTER TABLE "oauth_grants" ADD COLUMN IF NOT EXISTS "revokedAt" TIMESTAMP(3);
+ALTER TABLE "oauth_grants" ADD COLUMN IF NOT EXISTS "revokedBy" TEXT;
 ALTER TABLE "oauth_grants" ADD COLUMN IF NOT EXISTS "revokedReason" TEXT;
 ALTER TABLE "oauth_grants" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "oauth_auth_codes" ADD COLUMN IF NOT EXISTS "scopes" TEXT[] DEFAULT ARRAY[]::TEXT[];
@@ -2705,6 +2711,12 @@ CREATE INDEX IF NOT EXISTS "oauth_grants_accountId_idx" ON "oauth_grants"("accou
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "oauth_grants_clientRowId_idx" ON "oauth_grants"("clientRowId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "oauth_grants_accountId_revokedAt_createdAt_id_idx" ON "oauth_grants"("accountId", "revokedAt", "createdAt", "id");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "oauth_grants_userId_accountId_revokedAt_createdAt_id_idx" ON "oauth_grants"("userId", "accountId", "revokedAt", "createdAt", "id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "oauth_auth_codes_codeHash_key" ON "oauth_auth_codes"("codeHash");

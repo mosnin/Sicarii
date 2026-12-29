@@ -1136,10 +1136,14 @@ model OauthGrant {
   accountId   String
   account     User        @relation("OauthGrantAccount", fields: [accountId], references: [id], onDelete: Cascade)
 
+  // A later consent for this client cannot change a prior grant's terms.
+  reviewedName     String?
+  documentRevision String?
   scopes        String[]  @default([])
   redirectUri   String
   resource      String? // RFC 8707 indicator, bound when the client sends one
   revokedAt     DateTime?
+  revokedBy     String? // Scalar actor ID for an explicit Settings decision.
   revokedReason String? // "code_replay" | "refresh_replay" | "revocation" | "user" | "membership_ended"
 
   createdAt DateTime @default(now())
@@ -1151,6 +1155,8 @@ model OauthGrant {
   @@index([userId])
   @@index([accountId])
   @@index([clientRowId])
+  @@index([accountId, revokedAt, createdAt, id])
+  @@index([userId, accountId, revokedAt, createdAt, id])
   @@map("oauth_grants")
 }
 

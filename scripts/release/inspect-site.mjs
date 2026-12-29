@@ -167,7 +167,11 @@ export async function inspectSite(site, profile = "discovery", request = fetch, 
   });
   await check("oauth", async () => {
     const resource = await json(resourcePath);
-    if (resource.resource !== origin + "/api/mcp/mcp" || !arrayIs(resource.authorization_servers, [origin]))
+    if (
+      resource.resource !== origin + "/api/mcp/mcp" ||
+      !arrayIs(resource.authorization_servers, [origin]) ||
+      !arrayIs(resource.scopes_supported, ["mcp"])
+    )
       return false;
     const auth = await json("/.well-known/oauth-authorization-server");
     const oidc = await json("/.well-known/openid-configuration");
@@ -177,7 +181,9 @@ export async function inspectSite(site, profile = "discovery", request = fetch, 
       auth.authorization_endpoint === origin + "/oauth/authorize" &&
       auth.token_endpoint === origin + "/oauth/token" &&
       auth.registration_endpoint === origin + "/oauth/register" &&
+      auth.client_id_metadata_document_supported === true &&
       auth.authorization_response_iss_parameter_supported === true &&
+      arrayIs(auth.token_endpoint_auth_methods_supported, ["none"]) &&
       arrayIs(auth.code_challenge_methods_supported, ["S256"])
     );
   });

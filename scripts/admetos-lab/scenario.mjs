@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { createRequire } from "node:module";
 import { it, expect } from "vitest";
 import {reviewJourney} from "./review.mjs";
+import { directConnector } from "./connector.mjs";
 import { outcomeJourney } from "./outcomes.mjs";
 import { workbookJourney, poggleJourney } from "./workbook.mjs";
 import { discoverScalarTools } from "./discovery.mjs";
@@ -329,6 +330,8 @@ async function launch(w) {
     SCALAR_REGISTRAR_TOKEN: "test-registrar",
     SCALAR_REGISTRAR_ACCOUNT: "lab",
     MAIL_OAUTH_STATE_SECRET: key(),
+    OAUTH_CONSENT_SECRET: key(),
+    MCP_OAUTH_SECRET: key(),
     RESEARCH_URL: researchUrl,
     ADMETOS_BILLING_URL:billingUrl,
     TAVILY_API_KEY:"local-only",
@@ -804,6 +807,7 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     }
     const seller = await signIn(w, app, w.orgId, false, undefined, true, launchPath.start);
     log("human", { login: true, admin: true });
+    log("connector", await directConnector(app,seller.session,config.homepage));
     const issueGrant = (principal=agent) => mintAgentToken({
         issuer: ISSUER,
         clientId: w.govern.clientId,
@@ -1509,6 +1513,9 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     }
 
     if (process.env.SCALAR_LAB_CHROMIUM) {
+      const checkAdmin=await directConnector(app,seller.session,config.homepage,"workspace");
+      const checkPersonal=await directConnector(app,seller.session,config.homepage,"personal");
+      const checkMember=await directConnector(app,teammate.session,config.homepage,"workspace");
       const ui = spawn(process.execPath, [join(root, "scripts/admetos-lab/browser.mjs")], {
         env: {
           PATH: process.env.PATH,
@@ -1545,6 +1552,10 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       if(failed)throw failed;
       expect(code).toBe(0);
       expect(ran).toBe(true);
+      await checkMember();
+      await checkPersonal();
+      await checkAdmin(true);
+      log("connections",{personal:1,admin:1,independent:1,memberView:0});
       expect(e.catalog.calls).toHaveLength(15);
       expect(new Set(e.catalog.calls.map((r) => r.id)).size).toBe(6);
       expect((await e.read(w.orgId)).balanceMicros).toBe(2180000 - 7700);
@@ -1619,6 +1630,8 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       ["POST", "/api/crm/field-values",edit],
       ["GET", "/api/keys"],
       ["GET", "/api/agent-access"],
+      ["GET","/api/agent-access/connections?scope=personal"],
+      ["POST","/api/agent-access/connections",{id:"fixture",scope:"workspace"}],
       ["POST", "/api/agent-access", { enabled: false }],
       ["POST", "/api/keys", { name: "wrong workspace" }],
       ["PATCH", "/api/settings", { autoRadar: false }],
@@ -1642,7 +1655,7 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       (await app.call("/api/keys", { headers: { cookie: teammate.session, "x-scalar-view": marker } }))
         .status,
     ).toBe(403);
-    log("workspace-view", { sales: 1, crm: 3, settings: 5, actor: 1, sideEffects: 0 });
+    log("workspace-view", { sales: 1, crm: 3, settings: 7, actor: 1, sideEffects: 0 });
     expect((await other.get()).projects).toHaveLength(0);
     const back = await signIn(w, app, w.orgId, true, { session: other.session, id: available.items[0].id });
     expect((await back.get()).projects.map((p) => p.id).sort()).toEqual(beforeSwitch);

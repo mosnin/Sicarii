@@ -8,6 +8,7 @@ import { useState } from "react";
 import styles from "./agent-access.module.css";
 import Link from "next/link";
 import { Bot } from "@/components/jiggicons";
+import { ConnectedApps } from "./connected-apps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -38,7 +39,7 @@ type Access = {
 
 const PAGE = 25;
 
-export function AgentAccessSection({ admin }: { admin: boolean }) {
+export function AgentAccessSection({ admin, personalOnly }: { admin: boolean; personalOnly?: boolean }) {
   // A stack of cursors: [] is the newest page.
   const [cursors, setCursors] = useState<string[]>([]);
   const before = cursors[cursors.length - 1];
@@ -135,6 +136,8 @@ export function AgentAccessSection({ admin }: { admin: boolean }) {
           </div>
         ) : null}
       </Section>
+
+      <ConnectedApps admin={admin} personalOnly={personalOnly} />
 
       <Section
         title="Agent calls"

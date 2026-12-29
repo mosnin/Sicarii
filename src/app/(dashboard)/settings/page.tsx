@@ -138,7 +138,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       case "agent":
         body = (
           <div className="space-y-8">
-            <AgentAccessSection admin={admin} />
+            <AgentAccessSection admin={admin} personalOnly={ctx?.account.id === ctx?.actor.id} />
             {ctx?.workspaceRole === "admin" && isAdmetosEnabled() && <WorkGraph />}
             <ApiKeysManager admin={admin} />
             <SettingsSection

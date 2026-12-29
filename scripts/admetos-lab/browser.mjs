@@ -2,6 +2,7 @@
 // the Next instance the harness just launched. The synthetic session arrives
 // over a private pipe, never through process arguments, logs or a cookie file.
 import { once } from "node:events";
+import { consentPath } from "./connector.mjs";
 import { checkRecords } from "./records-browser.mjs";
 import { checkBooks } from "./workbook-browser.mjs";
 import assert from "node:assert/strict";
@@ -127,6 +128,15 @@ try {
     await capture("Accounts-card-mobile");
     await page.setViewportSize({ width: 1280, height: 860 });
   }
+  stage="Connector";
+  await page.goto(origin + consentPath("x".repeat(43)), { waitUntil: "domcontentloaded" });
+  await page.getByRole("button",{name:"Approve",exact:true}).waitFor();
+  assert.equal(await page.getByText("chatgpt.com",{exact:true}).count(),2);
+  await page.getByRole("radio").last().check();
+  await capture("Consent");
+  await page.setViewportSize({ width:320, height:760 });
+  await capture("Consent-320");
+  await page.setViewportSize({ width:1280, height:860 });
   stage="CRM views";
   await checkRecords({page,origin,capture});
   stage="Workbooks";
@@ -516,6 +526,44 @@ try {
   await capture("Operations-hold");
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto(origin + "/settings?tab=agent", { waitUntil: "domcontentloaded" });
+  stage="Connected apps";
+  const panel=page.locator("#connected-apps");
+  const apps=panel.getByRole("listitem");
+  const ownGrant=apps.filter({has:page.getByText("You",{exact:true})});
+  const memberGrant=apps.filter({hasNot:page.getByText("You",{exact:true})});
+  await apps.nth(1).waitFor();
+  assert.equal(await apps.count(),2);
+  assert.equal(await memberGrant.count(),1);
+  assert.equal(await ownGrant.count(),1);
+  await memberGrant.getByText("Permissions and expiry").click();
+  await panel.evaluate(node=>node.scrollIntoView({block:"center"}));
+  await capture("Connections");
+  await page.setViewportSize({width:320,height:740});
+  await panel.evaluate(node=>node.scrollIntoView({block:"center"}));
+  await capture("Connections-320");
+  const removeApp=async(row,cancel=false)=>{
+    await row.getByRole("button",{name:"Disconnect ChatGPT"}).click();
+    const dialog=page.getByRole("dialog",{name:"Disconnect app?"});
+    await dialog.waitFor();
+    assert.ok((await dialog.innerText()).includes("approved ChatGPT"));
+    assert.ok((await dialog.innerText()).includes("reference "));
+    if(cancel)await capture("Disconnect-320");
+    await dialog.getByRole("button",{name:cancel?"Cancel":"Disconnect",exact:true}).click();
+    await dialog.waitFor({state:"hidden"});
+    if(!cancel) await panel.getByText("ChatGPT disconnected.",{exact:true}).waitFor();
+  };
+  await removeApp(memberGrant,true);
+  assert.equal(await apps.count(),2);
+  await removeApp(memberGrant);
+  await ownGrant.waitFor();
+  assert.equal(await apps.count(),1);
+  await panel.getByRole("button",{name:"Personal",exact:true}).click();
+  await ownGrant.waitFor();
+  await removeApp(ownGrant);
+  await panel.getByText("No personal apps connected.").waitFor();
+  await panel.getByRole("button",{name:"Workspace",exact:true}).click();
+  await ownGrant.waitFor();
+  await page.setViewportSize({width:1280,height:860});
   await text("Project graph").first().waitFor();
   await text("Service not connected").first().waitFor();
   const toggle = page.getByRole("switch", { name: "Share work with Neo4j" });
@@ -943,6 +991,8 @@ try {
   await button("Review "+address).click();
   await text("View the inbox in settings.").waitFor();
   await page.goto(origin + "/settings?tab=agent", { waitUntil: "domcontentloaded" });
+  await panel.getByText("No active app connections to show.").waitFor();
+  assert.equal(await apps.count(),0);
   const agentAccess = page.getByRole("switch", { name: "Agents may use Scalar" });
   await agentAccess.waitFor();
   assert.equal(await agentAccess.isEnabled(), false);

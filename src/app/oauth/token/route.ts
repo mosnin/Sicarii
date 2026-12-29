@@ -1,4 +1,12 @@
-import { bodyTooLarge, cappedRequest, checkRateLimit, clientAddress, OAUTH_BODY_CAP, refusal } from "@/lib/rate-limit";
+import { observed } from "@/lib/admetos/observability";
+import {
+  bodyTooLarge,
+  cappedRequest,
+  checkRateLimit,
+  clientAddress,
+  OAUTH_BODY_CAP,
+  refusal,
+} from "@/lib/rate-limit";
 import { exchangeAuthorizationCode, rotateRefreshToken, type GrantResult } from "@/lib/oauth-server";
 
 const cors = {
@@ -8,7 +16,6 @@ const cors = {
   "Cache-Control": "no-store",
   Pragma: "no-cache",
 };
-
 
 function respond(result: GrantResult): Response {
   if (result.ok) return Response.json(result.tokens, { headers: cors });
@@ -31,7 +38,11 @@ function respond(result: GrantResult): Response {
  * authorization_code (PKCE S256, byte-exact redirect_uri, single use) and
  * refresh_token (rotated on every use). Replaying either revokes the grant.
  */
-export async function POST(original: Request) {
+export async function POST(req: Request) {
+  return observed("scalar.oauth.token", () => handle(req), req.headers.get("traceparent"), 2);
+}
+
+async function handle(original: Request) {
   const limited = await checkRateLimit(`oauth-token:${clientAddress(original)}`, 120, 60_000);
   if (!limited.success) return refusal(limited, { headers: cors });
   const req = await cappedRequest(original, OAUTH_BODY_CAP);
@@ -41,13 +52,35 @@ export async function POST(original: Request) {
   try {
     const fd = await req.formData();
     form = new URLSearchParams();
-    for (const [key, value] of fd.entries()) form.set(key, String(value));
+    for (const [key, value] of fd.entries()) {
+      if (form.has(key) || typeof value !== "string")
+        return respond({
+          ok: false,
+          status: 400,
+          error: "invalid_request",
+          description: "Each parameter must be a single string",
+        });
+      form.set(key, value);
+    }
   } catch {
     return Response.json(
       { error: "invalid_request", error_description: "Expected a form-encoded body" },
       { status: 400, headers: cors },
     );
   }
+
+  // Only public clients are registered here. Do not silently accept an
+  // unsolicited assertion or shared secret as a public-client request.
+  if (
+    original.headers.has("authorization") ||
+    ["client_assertion", "client_assertion_type", "client_secret"].some((field) => form.has(field))
+  )
+    return respond({
+      ok: false,
+      status: 400,
+      error: "invalid_client",
+      description: "This endpoint accepts public PKCE clients only",
+    });
 
   const grantType = form.get("grant_type");
   const clientId = form.get("client_id");

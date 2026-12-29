@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import { authenticateApiKeyDetailed, bearerFromRequest } from "@/lib/api-auth";
 import { authenticateOauthAccessToken } from "@/lib/oauth-server";
+import { mcpResource } from "@/lib/oauth-client/registration";
 import { bodyTooLarge, cappedRequest, gateCredential, MCP_BODY_CAP, rateLimitedResponse } from "@/lib/rate-limit";
 import { opportunityEvidence, opportunityPeople } from "@/lib/commercial-reads";
 import { pipelineForecast } from "@/lib/pipeline-forecast";
@@ -1463,7 +1464,7 @@ async function resolveBearer(req: Request, token: string): Promise<AuthInfo | "f
   // grant is bound to an account, so a team member's token operates the
   // shared workspace CRM exactly as their session would.
   const granted = await authenticateOauthAccessToken(token);
-  if (granted && granted.scopes.includes("mcp")) {
+  if (granted && granted.scopes.includes("mcp") && (granted.resource == null || granted.resource === mcpResource())) {
     return {
       token,
       clientId: granted.clientId,

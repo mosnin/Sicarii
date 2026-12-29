@@ -1,9 +1,42 @@
 // Only loaded by verify.mjs in its disposable app process. The lab routes
 // requests for Accounts, bus, Research and simulated providers to local handlers.
 import pg from "pg";
+import https from "node:https";
+import { Readable } from "node:stream";
+import { EventEmitter } from "node:events";
+import { syncBuiltinESMExports } from "node:module";
 if (!process.env.SCALAR_LAB_DB || !process.env.SCALAR_LAB_ROUTER) throw new Error("Lab required");
 const router = new URL(process.env.SCALAR_LAB_ROUTER);
 if (router.hostname !== "127.0.0.1") throw new Error("Local lab required");
+// Client discovery deliberately uses a separate TLS socket in production.
+// In this disposable process supply the same public document shape without
+// contacting a real connector or trusting a user-controlled network target.
+https.request = (url, options, onResponse) => {
+  const call = new EventEmitter();
+  call.end = () => queueMicrotask(() => {
+    if (!(url instanceof URL) || url.href !== "https://chatgpt.com/oauth/client.json" ||
+        options.method !== "GET" || options.headers.authorization || options.headers.cookie) {
+      call.emit("error",new Error("Unrecognized metadata request in the local lab"));
+      return;
+    }
+    const payload = Buffer.from(JSON.stringify({
+      client_id: url.href,
+      client_name:"ChatGPT",
+      redirect_uris:["https://chatgpt.com/connector_platform_oauth_redirect"],
+      token_endpoint_auth_method:"private_key_jwt",
+      token_endpoint_auth_methods_supported:["none","private_key_jwt"],
+      response_types:["code"],
+      grant_types:["authorization_code","refresh_token","urn:ietf:params:oauth:grant-type:jwt-bearer"],
+      jwks_uri:"https://chatgpt.com/oauth/jwks.json",
+    }));
+    onResponse(Object.assign(Readable.from([payload]),{
+      statusCode:200,headers:{"content-type":"application/json","cache-control":"no-store"}
+    }));
+  });
+  return call;
+};
+syncBuiltinESMExports();
+
 const raw = globalThis.fetch.bind(globalThis);
 const services = new Map([
   [process.env.ADMETOS_ISSUER, "/accounts"],
