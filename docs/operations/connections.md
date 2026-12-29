@@ -31,7 +31,27 @@ Each command is read-only and requires no service calls. Process variables take 
 
 The public `GET /api/health` returns `configuration.<profile>.configured` and `missing`. The existing `ok` field and `pnpm run doctor` without arguments evaluate the full legacy integration inventory, including unrelated optional services. The endpoint returning HTTP 200 demonstrates reachability. It cannot establish availability of an installed client, an active grant, a valid database schema or permission to spend. The endpoint must never contain a client secret, database address, recipient, workspace ID or provider response.
 
-For a private preview, preserve a separate origin, installation, callback, storage and secrets. An origin mismatch with the published manifest stays visible until the reviewed release configuration matches. Never route preview events or OAuth callbacks to a customer installation to turn a check green.
+## Register the correct site
+
+Use the final public origin. The production manifest in this repository belongs to `https://www.tryscalar.xyz`. The isolated Vercel project serves a separate copy at [the preview discovery address](https://scalar-sales-preview.vercel.app/.well-known/admetos-app.json). Each callback, logout URL, subscription, MCP resource and record link belongs to that site. The app ID stays `scalar` because its audience, events, graph records and policies all use that namespace.
+
+1. The two sites require **different Accounts installations**. Register the preview only on an isolated test issuer. Registering it on the production issuer would update the live client's destinations. Never confirm a move between these origins.
+2. On the preview set `NEXT_PUBLIC_APP_URL=https://scalar-sales-preview.vercel.app`. Pin the dedicated Accounts origin in `SCALAR_PREVIEW_ISSUER` and set `ADMETOS_ISSUER` to the same value. Keep preview databases, application secrets, wallets and service endpoints separate. Do not set `SCALAR_PREVIEW_ISSUER` in production. The preview refuses sign-in and machine credentials without this pin and refuses known customer service hosts. The pin cannot attest that the operator created a separate database.
+3. Before registration, compare the served contract with the checkout using the discovery command below. On Accounts, a platform operator reviews the selected origin on `/operator/apps`. Verify callback, logout, resource, subscriptions and tool effects. After confirmation, store `ADMETOS_CLIENT_ID` and the one-time `ADMETOS_CLIENT_SECRET` in that site's server settings. Never paste secrets into a support ticket.
+4. Redeploy that site. Run the workspace check. In the intended test organization an owner or administrator still has to review the tools and grant access at `/install?app=scalar`. Complete an actual sign-in, switch, logout and revocation test. See [workspace access](workspace-access.md).
+5. Stop if Accounts reports an unexpected change of origin, an existing disabled client, different granted tools or a secret rotation. Reconcile the existing registration before making further changes.
+
+## Inspect a deployment from the checkout
+
+```sh
+pnpm --silent release:check preview
+pnpm --silent release:check preview workspace
+pnpm --silent release:check production platform
+```
+
+Run from the reviewed commit. The first command compares the public manifest, the two skill directories, every guide digest, OAuth discovery and the signed-out workspace and MCP responses. It follows no redirects. An unsupported site setting produces a 503 manifest response. A passing discovery check on a closed workspace is expected.
+
+For a profile, also supply the trusted issuer to the checking process. Use `SCALAR_PREVIEW_ISSUER` for preview. Production uses `ADMETOS_ISSUER` or `https://admetos.si`. No client credentials are necessary. These checks require the site's configuration report and a valid redirect to Accounts with an exact callback, session state, nonce, PKCE and an HTTP-only secure flow cookie. They stop before sending anything to Accounts. The command prints one JSON report and exits 0 for a match, 1 for a missing or inconsistent check and 2 for invalid arguments. Verify signed-in behavior, storage, grants, delivery and external receipts separately.
 
 For the delivery profile, set `SCALAR_DELIVERY_LANES` only after a [controlled capacity check](delivery.md#change-delivery-capacity). Empty or absent selects one. An unsupported width fails the check. Confirm the Inngest registration after a change. A valid setting cannot verify provider capacity, grant state or a running worker.
 

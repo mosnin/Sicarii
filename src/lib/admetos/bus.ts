@@ -14,6 +14,7 @@
 
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
+import { previewAccess, previewHook } from "../deployment";
 import { publishVerdict } from "./delivery";
 import { TRACEPARENT_HEADER, currentTraceparent, traceIdOf } from "./trace";
 import { observed } from "./observability";
@@ -56,6 +57,7 @@ export function busConfig(env: Env = process.env): BusConfig | null {
   const clientId = env.ADMETOS_CLIENT_ID?.trim();
   const clientSecret = env.ADMETOS_CLIENT_SECRET?.trim();
   if (!eventsUrl || !issuer || !clientId || !clientSecret) return null;
+  if (!previewAccess(env, eventsUrl) || !previewHook(env)) return null;
   if (!usable(eventsUrl) || !usable(issuer)) return null;
   return { eventsUrl: eventsUrl.replace(/\/+$/, ""), issuer: issuer.replace(/\/+$/, ""), clientId, clientSecret };
 }

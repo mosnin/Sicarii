@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { previewAccess } from "@/lib/deployment";
 import { OpError } from "@/lib/op-error";
 import {
   BILLING_AUDIENCE,
@@ -77,6 +78,7 @@ export function configuration(env: Record<string, string | undefined> = process.
   const clientId = env.ADMETOS_CLIENT_ID?.trim();
   const clientSecret = env.ADMETOS_CLIENT_SECRET?.trim();
   if (!url || !issuer || !clientId || !clientSecret || !usable(url) || !usable(issuer)) return null;
+  if (!previewAccess(env, url)) return null;
   if (new URL(url).origin !== url || new URL(issuer).origin !== issuer) return null;
   return { url, token: { issuer, clientId, clientSecret, eventsUrl: "" } };
 }

@@ -13,6 +13,8 @@
  * No Prisma and no Node-only imports: the proxy reads this too.
  */
 
+import { previewAccess } from "../deployment";
+
 /** This app's id in its manifest (public/.well-known/admetos-app.json). */
 export const ADMETOS_APP_ID = "scalar";
 
@@ -58,7 +60,7 @@ export function admetosConfig(source: EnvSource = process.env): AdmetosConfig | 
   const issuer = source.ADMETOS_ISSUER?.trim().replace(/\/+$/, "");
   const clientId = source.ADMETOS_CLIENT_ID?.trim();
   const clientSecret = source.ADMETOS_CLIENT_SECRET?.trim();
-  if (!issuer || !clientId || !clientSecret) return null;
+  if (!issuer || !clientId || !clientSecret || !previewAccess(source)) return null;
   const site = siteOrigin(source);
   return {
     issuer,

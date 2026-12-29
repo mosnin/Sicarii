@@ -100,6 +100,55 @@ function origin(raw?: string) {
   }
 }
 
+// The app id and the event namespace belong to one Accounts installation.
+// Never let an arbitrary request host or an ephemeral branch URL select it.
+export const SALES_PREVIEW = "https://scalar-sales-preview.vercel.app";
+const PREVIEW_PROJECT = "prj_xgARl0TRqm1ameN9kc7LwmpEwPst";
+
+function isPreview(env: Env) {
+  if (env.VERCEL_PROJECT_ID === PREVIEW_PROJECT || env.SCALAR_PREVIEW_ISSUER !== undefined)
+    return true;
+  if (!env.NEXT_PUBLIC_APP_URL) return false;
+  try {
+    return new URL(env.NEXT_PUBLIC_APP_URL).hostname.replace(/\.$/, "") === new URL(SALES_PREVIEW).hostname;
+  } catch {
+    return false;
+  }
+}
+
+function previewService(raw?: string) {
+  const url = origin(raw);
+  if (!url) return;
+  const { hostname, port } = new URL(url);
+  if (port || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(hostname) || /^[\d.]+$/.test(hostname))
+    return;
+  if (/(^|\.)(admetos\.(org|si)|tryscalar\.xyz)$/.test(hostname) ||
+      /^admetos-(?:accounts|events|billing|research|mcp)\.mosninco\.workers\.dev$/.test(hostname) ||
+      url === SALES_PREVIEW)
+    return;
+  return url;
+}
+
+export function registrationOrigin(env: Env, published: string): string | null {
+  const site = origin(env.NEXT_PUBLIC_APP_URL);
+  if (!isPreview(env)) return !env.NEXT_PUBLIC_APP_URL?.trim() || site === published ? published : null;
+  if (site !== SALES_PREVIEW || (env.VERCEL_PROJECT_ID && env.VERCEL_PROJECT_ID !== PREVIEW_PROJECT))
+    return null;
+  return site;
+}
+
+export function previewAccess(env: Env, service?: string) {
+  if (!isPreview(env)) return true;
+  const issuer = previewService(env.SCALAR_PREVIEW_ISSUER);
+  return registrationOrigin(env, "") === SALES_PREVIEW && !!issuer &&
+    issuer === origin(env.ADMETOS_ISSUER) && (service === undefined || !!previewService(service));
+}
+
+export function previewHook(env: Env) {
+  const hook = env.ADMETOS_EVENTS_WEBHOOK_URL?.trim();
+  return !isPreview(env) || !hook || hook === SALES_PREVIEW + "/api/webhooks/admetos";
+}
+
 function secureHttp(raw?: string) {
   if (!raw?.trim()) return false;
   try {
@@ -201,16 +250,17 @@ export function deploymentPlan(env: Env, backend: Backend, publishedOrigin: stri
   );
   add(
     "origin",
-    requireIf(site && site === publishedOrigin, "NEXT_PUBLIC_APP_URL"),
+    requireIf(site && site === registrationOrigin(env, publishedOrigin), "NEXT_PUBLIC_APP_URL"),
     "Match the HTTPS site to the reviewed manifest, callback and MCP resource. Keep isolated previews off production registrations.",
   );
   add(
     "identity",
     [
       ...requireIf(origin(env.ADMETOS_ISSUER), "ADMETOS_ISSUER"),
+      ...requireIf(previewAccess(env), "SCALAR_PREVIEW_ISSUER"),
       ...missing("ADMETOS_CLIENT_ID", "ADMETOS_CLIENT_SECRET"),
     ],
-    "Register Scalar in Accounts. Test the callback, workspace choice and revoked membership.",
+    "Register Scalar in Accounts. On the isolated preview, pin a separate issuer. Test the callback, workspace choice and revoked membership.",
   );
   add(
     "isolation",
@@ -226,9 +276,9 @@ export function deploymentPlan(env: Env, backend: Backend, publishedOrigin: stri
   add(
     "events",
     [
-      ...requireIf(origin(env.ADMETOS_EVENTS_URL), "ADMETOS_EVENTS_URL"),
+      ...requireIf(origin(env.ADMETOS_EVENTS_URL) && (!isPreview(env) || previewService(env.ADMETOS_EVENTS_URL)), "ADMETOS_EVENTS_URL"),
       ...requireIf(key32(value("ADMETOS_WEBHOOK_SECRET_KEY")), "ADMETOS_WEBHOOK_SECRET_KEY"),
-      ...requireIf(!hook || secureHttp(hook), "ADMETOS_EVENTS_WEBHOOK_URL"),
+      ...requireIf((!hook || secureHttp(hook)) && previewHook(env), "ADMETOS_EVENTS_WEBHOOK_URL"),
     ],
     "Configure the event bus and a dedicated 32-byte base64 sealing key. Verify all required subscriptions.",
   );
@@ -246,7 +296,7 @@ export function deploymentPlan(env: Env, backend: Backend, publishedOrigin: stri
   add(
     "billing",
     [
-      ...requireIf(origin(env.ADMETOS_BILLING_URL), "ADMETOS_BILLING_URL"),
+      ...requireIf(origin(env.ADMETOS_BILLING_URL) && (!isPreview(env) || previewService(env.ADMETOS_BILLING_URL)), "ADMETOS_BILLING_URL"),
       ...requireIf(env.SCALAR_SHARED_WALLETS === "1", "SCALAR_SHARED_WALLETS"),
     ],
     "Verify wallet grants and enable shared funding for new organizations. Existing wallets need a separate reconciliation.",
@@ -254,7 +304,7 @@ export function deploymentPlan(env: Env, backend: Backend, publishedOrigin: stri
   add(
     "research",
     [
-      ...requireIf(origin(env.RESEARCH_URL), "RESEARCH_URL"),
+      ...requireIf(origin(env.RESEARCH_URL) && (!isPreview(env) || previewService(env.RESEARCH_URL)), "RESEARCH_URL"),
       ...requireIf(key32(value("SCALAR_RESEARCH_CACHE_KEY")), "SCALAR_RESEARCH_CACHE_KEY"),
     ],
     "Connect Admetos Research and use a dedicated 32-byte key for lead review. Test Treg under a separate allowance.",

@@ -16,6 +16,7 @@
  * instructions, and never written to a record unverified.
  */
 
+import { previewAccess } from "../deployment";
 import { machineToken, RESEARCH_AUDIENCE, RESEARCH_TOKEN_SCOPE, timedFetch, tokenKey, usable, type BusConfig, type BusDeps } from "./bus";
 
 type Env = Record<string, string | undefined>;
@@ -36,7 +37,7 @@ export function researchConfig(env: Env = process.env): ResearchConfig | null {
   const clientId = env.ADMETOS_CLIENT_ID?.trim();
   const clientSecret = env.ADMETOS_CLIENT_SECRET?.trim();
   if (!url || !issuer || !clientId || !clientSecret) return null;
-  if (!usable(url) || !usable(issuer)) return null;
+  if (!previewAccess(env, url) || !usable(url) || !usable(issuer)) return null;
   return {
     url: url.replace(/\/+$/, ""),
     token: { eventsUrl: "", issuer: issuer.replace(/\/+$/, ""), clientId, clientSecret },

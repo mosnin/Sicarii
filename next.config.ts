@@ -63,6 +63,11 @@ const nextConfig: NextConfig = {
           destination: "/scalar-site/pages" + (source === "/" ? "/index" : source) + ".html",
         }))
       : [];
+    // This must take precedence over the checked-in production manifest.
+    beforeFiles.push({
+      source: "/.well-known/admetos-app.json",
+      destination: "/api/auth/admetos/manifest",
+    });
     return { beforeFiles, afterFiles, fallback: [] };
   },
   async headers() {

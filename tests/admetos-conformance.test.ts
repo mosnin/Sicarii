@@ -36,7 +36,9 @@ import * as authorizationServerMetadata from "@/app/oauth/metadata/authorization
 import * as protectedResourceMetadata from "@/app/oauth/metadata/protected-resource/route";
 import { resolveAdmetosBearer } from "@/lib/admetos/bearer";
 import { busConfig, consumerConfig, TokenCache, type BusDeps } from "@/lib/admetos/bus";
-import { admetosConfig } from "@/lib/admetos/config";
+import { admetosConfig, siteOrigin } from "@/lib/admetos/config";
+import { GET as discovery } from "@/app/api/auth/admetos/manifest/route";
+import { SALES_PREVIEW } from "@/lib/deployment";
 import { SCALAR_MCP_TOOLS } from "@/lib/admetos/mcp-tools";
 import { buildEnvelope, dealEventData } from "@/lib/admetos/objects";
 import { publishEnrichmentCorrection, withActingAgent } from "@/lib/admetos/corrections";
@@ -71,7 +73,7 @@ const live = vi.hoisted(() => ({ db: {} as object }));
 vi.mock("@/lib/prisma", () => ({ prisma: new Proxy({}, { get: (_t, key) => Reflect.get(live.db, key) }) }));
 
 const SITE = "https://www.tryscalar.xyz";
-const MCP_URL = `${SITE}/api/mcp/mcp`;
+const mcpUrl = () => `${siteOrigin()}/api/mcp/mcp`;
 const EVENTS_URL = "https://events.conformance.invalid";
 const AUDIENCE = "urn:admetos:app:scalar";
 
@@ -139,7 +141,7 @@ const platformBus = () => recordingBus({ app: "scalar", issuer: iss.issuer, even
  */
 function mcpEndpoint(token: () => Promise<string>): kit.McpEndpoint {
   return {
-    url: MCP_URL,
+    url: mcpUrl(),
     authorizationServer: true,
     async fetch(req) {
       const { pathname } = new URL(req.url);
@@ -163,7 +165,7 @@ function mcpEndpoint(token: () => Promise<string>): kit.McpEndpoint {
 /** An MCP session on Scalar's endpoint, through the route handler, with this bearer. */
 async function mcp<T>(token: string, session: (client: Client) => Promise<T>): Promise<T> {
   const client = new Client({ name: "conformance", version: "1" });
-  const transport = new StreamableHTTPClientTransport(new URL(MCP_URL), {
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl()), {
     requestInit: { headers: { authorization: `Bearer ${token}` } },
     fetch: async (input, init) => mcpPost(new Request(input, init)),
   });
@@ -285,7 +287,7 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
   });
 
   const webhook = async (body: string, headers: Record<string, string>) =>
-    webhookPost(new NextRequest(`${SITE}/api/webhooks/admetos`, { method: "POST", headers, body }));
+    webhookPost(new NextRequest(`${siteOrigin()}/api/webhooks/admetos`, { method: "POST", headers, body }));
 
   // The outbox drain is the Inngest cron's: each run is ten minutes after the last, past any retry delay.
   let clock = Date.now();
@@ -310,7 +312,7 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
 
   const { ok, results } = await runConformance(
     {
-      manifest: JSON.parse(readFileSync(path.join(__dirname, "../public/.well-known/admetos-app.json"), "utf8")),
+      manifest: await discovery().json(),
       webhookSecret: subscribing.secretFor,
       receiveWebhook: async (body, headers) => (await webhook(body, headers)).status,
       // Everything Scalar holds, as JSON. The (org, event id) ledger is delivery bookkeeping.
@@ -419,7 +421,7 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
       receiveLogout: async (token) =>
         (
           await logoutPost(
-            new Request(`${SITE}/api/auth/admetos/backchannel-logout`, {
+            new Request(`${siteOrigin()}/api/auth/admetos/backchannel-logout`, {
               method: "POST",
               headers: { "content-type": "application/x-www-form-urlencoded" },
               body: new URLSearchParams({ logout_token: token }).toString(),
@@ -550,6 +552,42 @@ describe("Admetos conformance", { timeout: 120_000 }, () => {
       ].sort(),
     );
     expect(results.map((r: CheckResult) => r.id)).toEqual(RULE_IDS);
+  });
+
+  it("runs the same rules and lifecycle against the isolated site and its own issuer", async () => {
+    const original = iss;
+    const preview = await mockIssuer("https://accounts.preview.example");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", SALES_PREVIEW);
+    vi.stubEnv("SCALAR_PREVIEW_ISSUER", preview.issuer);
+    vi.stubEnv("ADMETOS_ISSUER", preview.issuer);
+    vi.stubEnv("VERCEL_PROJECT_ID", undefined);
+    iss = preview;
+    const request = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.origin !== preview.issuer) throw new Error("Unexpected request outside the preview");
+      if (url.pathname === "/.well-known/jwks.json") return Response.json(preview.publicJwks);
+      if (url.pathname !== "/.well-known/openid-configuration") return new Response(null, {status:404});
+      return Response.json({
+        issuer: url.origin,
+        authorization_endpoint: url.origin + "/oauth2/authorize",
+        token_endpoint: url.origin + "/oauth2/token",
+        jwks_uri: url.origin + "/.well-known/jwks.json",
+        end_session_endpoint: url.origin + "/oauth2/end-session",
+      });
+    });
+    try {
+      const { results } = await conformance();
+      expectPassingBesidesKnownGaps(results);
+      expect(results.map((r) => r.id)).toEqual(RULE_IDS);
+      expect(request).toHaveBeenCalled();
+    } finally {
+      request.mockRestore();
+      iss = original;
+      vi.stubEnv("SCALAR_PREVIEW_ISSUER", undefined);
+      vi.stubEnv("NEXT_PUBLIC_APP_URL", SITE);
+      vi.stubEnv("ADMETOS_ISSUER", original.issuer);
+      resetKeyCaches();
+    }
   });
 
   it("passes the reaction's trace rules when the oldest due row is a person's, not a delivery's", async () => {
