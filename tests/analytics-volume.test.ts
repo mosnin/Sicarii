@@ -98,10 +98,17 @@ it.skipIf(!allowed || !Number.isFinite(n))(
         expect(rows.reduce((a, b) => a + b.replied, 0)).toBe(n / 10);
       }
       const bytes = (o: unknown) => Buffer.byteLength(JSON.stringify(o));
-      console.info(
-        "WORKSPACE_VOLUME",
-        JSON.stringify({ n, comparisonMs, activityMs, bytes: bytes(report), compact: bytes(metrics) }),
-      );
+      // Repeat the report under the same budget. A fresh timestamp may change,
+      // while the underlying events, counts and observed range must agree.
+      const repeatMs: number[] = [];
+      for (let i = 0; i < 2; i++) {
+        const started = performance.now();
+        const repeated = await loadWorkspaceAnalytics(who, window);
+        repeatMs.push(Math.round(performance.now() - started));
+        expect(repeated.cohort).toEqual(report.cohort);
+        expect(compactReport(repeated, false).metrics).toEqual(metrics.metrics);
+      }
+      let aboveLimit: number | undefined;
       if (n === 100000) {
         await prisma.outboundEmail.create({
           data: {
@@ -122,8 +129,21 @@ it.skipIf(!allowed || !Number.isFinite(n))(
         });
         const large = await loadWorkspaceAnalytics(who, window);
         expect(large.cohort).toMatchObject({ state: "over_limit", accepted: 100001 });
-        expect(large.metrics.find((m) => m.id === "sent")?.value).toBe(100001);
+        aboveLimit = large.metrics.find((m) => m.id === "sent")?.value;
+        expect(aboveLimit).toBe(100001);
       }
+      console.info(
+        "WORKSPACE_VOLUME",
+        JSON.stringify({
+          n,
+          comparisonMs,
+          repeatMs,
+          activityMs,
+          bytes: bytes(report),
+          compact: bytes(metrics),
+          aboveLimit,
+        }),
+      );
     } finally {
       vi.unstubAllEnvs();
       await prisma.user.deleteMany({ where: { id: userId } });

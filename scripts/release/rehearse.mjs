@@ -10,6 +10,7 @@ import { Client } from "pg";
 import { compareRestores } from "./preservation.mjs";
 import { verifyStorage } from "../verify-storage.mjs";
 import { inspectDealIndex } from "../opportunity-index.mjs";
+import { measurements, options, workloads } from "./scale.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const image =
@@ -98,8 +99,15 @@ function restore(database) {
   ]);
 }
 
-async function withDatabase(database, fn) {
-  const db = new Client({ host, port, database, user: "scalar", password, connectionTimeoutMillis: 5000 });
+async function withDatabase(database, fn, expectedPort = port) {
+  const db = new Client({
+    host,
+    port: expectedPort,
+    database,
+    user: "scalar",
+    password,
+    connectionTimeoutMillis: 5000,
+  });
   try {
     await db.connect();
     assert.equal(
@@ -166,11 +174,7 @@ async function drift(a, b) {
 function suite() {
   const tests = readdirSync(root + "tests")
     .filter((file) => {
-      if (
-        !file.endsWith(".test.ts") ||
-        ["rotation-load.test.ts", "records-scale.test.ts", "outcomes-volume.test.ts", "analytics-volume.test.ts"].includes(file)
-      )
-        return false;
+      if (!file.endsWith(".test.ts") || workloads.some((w) => file === w.name + ".test.ts")) return false;
       const body = readFileSync(root + "tests/" + file, "utf8");
       return (
         /SCALAR_LOCAL_FIXTURE|SCALAR_TEST_DB/.test(body) &&
@@ -203,9 +207,54 @@ function suite() {
   assert.equal(results.numPendingTests, 0);
 }
 
+async function cleanTarget(expectedPort) {
+  // All DDL runs inside the disposable container by ID. Verify the exact
+  // loopback endpoint and nonce before the test process sees its database.
+  sql("postgres", "DROP DATABASE scalar_test;");
+  prepare(release);
+  sql(release, readFileSync(root + "prisma/supabase-setup.sql", "utf8"), "scalar");
+  await withDatabase(
+    release,
+    async (db) => {
+      assert.equal((await verifyStorage(db)).ok, true);
+      assert.equal((await db.query("select count(*)::int as n from users")).rows[0].n, 0);
+    },
+    expectedPort,
+  );
+}
+
+async function scale() {
+  for (const workload of workloads) {
+    await cleanTarget(workload.port);
+    const local = `postgresql://scalar@${host}:${workload.port}/${release}`;
+    const env = {
+      ...environment,
+      ...workload.env,
+      POSTGRES_PRISMA_URL: local,
+      SCALAR_LIVE_POSTGRES_URL: local,
+      POSTGRES_URL_NON_POOLING: local.replace("scalar@", "scalar:" + password + "@"),
+    };
+    console.log("Checking " + workload.name + " on an empty database.");
+    const output = run(
+      process.execPath,
+      [
+        "node_modules/vitest/vitest.mjs",
+        "run",
+        "--maxWorkers=1",
+        "--reporter=verbose",
+        "--no-color",
+        "tests/" + workload.name + ".test.ts",
+      ],
+      { env, timeout: 360000 },
+    );
+    for (const { marker, data } of measurements(workload, output)) log(marker, data);
+  }
+  log("Scale rehearsal", { workloads: workloads.length, synthetic: true });
+}
+
 async function rehearsal() {
-  if (process.argv.length > 3 || (process.argv.length === 3 && process.argv[2] !== "--suite"))
-    throw Error("Use --suite or no options");
+  const flags = options(process.argv.slice(2));
+  const ports = [port, ...(flags.scale ? workloads.map((w) => w.port) : [])];
   const base = run("git", ["show", commit + ":prisma/supabase-setup.sql"]);
   assert.equal(createHash("sha256").update(base).digest("hex"), hash);
   container = run(
@@ -217,12 +266,11 @@ async function rehearsal() {
       "--name",
       "scalar-upgrade-" + nonce,
       "--tmpfs",
-      "/var/lib/postgresql/data:rw,size=1700m",
+      "/var/lib/postgresql/data:rw,size=" + (flags.scale ? "3584m" : "1700m"),
       "--shm-size=192m",
       "--env",
       "POSTGRES_PASSWORD",
-      "--publish",
-      host + ":" + port + ":5432",
+      ...ports.flatMap((p) => ["--publish", host + ":" + p + ":5432"]),
       image,
     ],
     { env: { ...process.env, POSTGRES_PASSWORD: admin } },
@@ -277,15 +325,11 @@ async function rehearsal() {
       log("Restored", { baseline: commit, independentRestore: true, realCustomers: false });
     }),
   );
-  if (process.argv.includes("--suite")) {
-    // Rebuild a clean target inside this container. No test can inherit
-    // the deliberate defects or synthetic users above.
-    sql("postgres", "DROP DATABASE scalar_test;");
-    prepare(release);
-    sql(release, readFileSync(root + "prisma/supabase-setup.sql", "utf8"), "scalar");
-    await withDatabase(release, async (db) => assert.equal((await verifyStorage(db)).ok, true));
+  if (flags.suite) {
+    await cleanTarget(port);
     suite();
   }
+  if (flags.scale) await scale();
 }
 
 try {

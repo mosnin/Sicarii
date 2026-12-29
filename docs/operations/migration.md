@@ -19,9 +19,29 @@ The fetch is needed only in a checkout missing the reviewed main commit. The scr
 2. Preview the actual Prisma plan, stage the upgrade and compare every original column. Check the original purchase restriction and its replacement together. Verify that the runtime check still reports the legacy restriction.
 3. Finish the index change, inspect the runtime role, check the next schema diff and compare original data again. Require the dedicated comparison command to agree. Refuse a second connection to the same database as evidence.
 4. Change the amount of a sale, move a contact between owners, change a null and replace an inbox row. Row totals are unchanged. The check must find three altered rows, one reassignment among them, one loss and one addition. Introduce five catalog errors and check each diagnosis.
-5. Restore the same backup into a third database and compare it with the original. With `--suite`, build a fresh copy and run database-backed tests. An available `SCALAR_GLOVE_SOURCE` checkout also exercises the producer. High-volume CRM, outcomes and delivery fixtures have dedicated database guards and run separately.
+5. Restore the same backup into a third database and compare it with the original. With `--suite`, build a fresh copy and run database-backed tests. An available `SCALAR_GLOVE_SOURCE` checkout also exercises the producer. Add `--scale` to run four additional high-volume fixtures, each with its own fresh schema.
 
-On 28 December 2026 the drill preserved 4,115 rows across all 49 original tables before, during and after the upgrade. The runtime layout had 107 tables, 1,115 columns, 346 indexes, 108 foreign keys and 21 enums. The recovery copy matched the baseline. All 334 selected database tests passed with Glove. This is evidence for that baseline only. The [public deployment comparison](../blueprint/release-comparison.md) explains why the live source still needs separate reconciliation.
+On 29 December 2026 the drill preserved 4,115 rows across all 49 original tables before, during and after the upgrade. The runtime layout at [a4845a9](https://github.com/mosnin/Sicarii/commit/a4845a9d6a53ead5f8c2a1cdf0ad0183825c015c) had 110 tables, 1,150 columns, 364 indexes, 112 foreign keys and 21 enums. The recovery copy matched the baseline. All 368 selected database tests passed with Glove. This is evidence for that baseline only. The [public deployment comparison](../blueprint/release-comparison.md) explains why the live source still needs separate reconciliation.
+
+## Measure larger workspaces
+
+```sh
+pnpm db:rehearse --scale
+pnpm db:rehearse --suite --scale
+```
+
+Choose the second command to include the database-backed workflow suite in the same run. Leave loopback ports 55488, 55491, 55492, 55495 and 55497 free. The ephemeral data directory can use up to 3.5 GiB of memory. Allow additional space for Docker, PostgreSQL, the test runner and the application. Run on an otherwise idle machine when comparing latency.
+
+| Fixture | What a passing run establishes |
+|---|---|
+| Workspace | Three consistent reports across 100 inboxes and campaigns. The 100,001st send still counts when attribution is withheld. |
+| Campaign | Three reads of 100,000 sends with both confirmed and unresolved replies. Detailed and compact results agree on the measured outcomes. |
+| Records | Four query patterns on 100,000 contacts. Exactly one of 32 concurrent changes wins at a shared revision. |
+| Mail | 180,000 queue rows across 5,001 workspaces. All 4,000 eligible workspaces receive a turn under each of four partition counts. The callback stops before delivery. |
+
+Read the [scale report](../../scripts/release/scale.mjs) only on exit 0 and after the final `Scale rehearsal` line. Timings are milliseconds. Sizes are UTF-8 JSON bytes. The runner rejects incomplete records, unexpected fields, inconsistent counts and missing partitions. Each fixture connects through the exact test port after the runner verifies the private instance marker. It receives local test settings without the invoking shell's database URLs or provider credentials. No campaign is activated outside the fixture.
+
+Use the [measured examples](../blueprint/scale.md) as a reference. Rehearse with the target infrastructure and representative distributions before setting service objectives.
 
 ## Inspect an installation
 
