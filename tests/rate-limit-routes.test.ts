@@ -79,6 +79,7 @@ describe("/api/webhooks/clerk", () => {
   };
 
   it("refuses bad signatures from an address past the limit, and serves a signed delivery from it", async () => {
+    vi.stubEnv("SCALAR_LEGACY_SYNC", "1");
     const { POST } = await import("@/app/api/webhooks/clerk/route");
     vi.setSystemTime(Date.UTC(2026, 11, 8, 13, 2, 10));
     for (let i = 0; i < CREDENTIAL_FAILURES.limit; i++) expect((await POST(delivery("203.0.113.41", false))).status).toBe(401);

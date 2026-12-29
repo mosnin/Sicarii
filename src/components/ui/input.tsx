@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 // combobox) can reuse the exact same skin. `default` matches the original
 // single-class input pixel for pixel.
 const inputVariants = cva(
-  "flex w-full rounded-[4px] border border-input bg-background text-sm text-foreground transition-[border-color,box-shadow] duration-100 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-fg-light hover:border-border-strong focus-visible:outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-50",
+  "flex w-full rounded-[var(--scalar-control-radius)] border border-input bg-background text-sm text-foreground transition-[border-color,box-shadow] duration-(--ads-motion-fast) motion-reduce:transition-none file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-fg-light hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50",
   {
     variants: {
       size: {

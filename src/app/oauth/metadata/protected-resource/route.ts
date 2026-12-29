@@ -14,9 +14,12 @@ export function GET(req: Request) {
     authServerUrls: [origin],
     resourceUrl: `${origin}/api/mcp/mcp`,
   });
-  return Response.json(metadata, {
-    headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" },
-  });
+  return Response.json(
+    { ...metadata, scopes_supported: ["mcp"] },
+    {
+      headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" },
+    },
+  );
 }
 
 export const OPTIONS = metadataCorsOptionsRequestHandler();

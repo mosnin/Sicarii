@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { removeWithDeals } from "@/lib/admetos/outbox";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 
@@ -29,7 +30,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     const { id } = await params;
     const p = await prisma.pipeline.findUnique({ where: { id } });
     if (!p || p.userId !== user.id) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    await prisma.pipeline.delete({ where: { id } });
+    await removeWithDeals(prisma, user.id, { pipelineId: id }, tx => tx.pipeline.delete({ where: { id, userId: user.id } }));
     return NextResponse.json({ ok: true });
   } catch (e) {
     if (e instanceof NextResponse) return e;

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { OpError } from "@/lib/op-error";
+import { beginFunding,closeFunding,topUpChallenge } from "@/lib/wallet/fund";
 import { resolveRequestUser } from "@/lib/auth-utils";
 import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { addCredits, alreadyCredited } from "@/lib/credits";
@@ -29,6 +31,11 @@ const DEFAULT_CREDITS = 1_000; // $10.00
 export async function GET(req: NextRequest) {
   const user = await resolveRequestUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if(user.walletState!=="local")return NextResponse.json({
+    wallet:user.walletState==="shared"?"admetos":"frozen",
+    available:user.walletState==="shared",
+    protocol:"x402",usdPerCredit:USD_PER_CREDIT,minCredits:MIN_CREDITS,maxCredits:MAX_CREDITS,help:"Request a challenge. Pay its resource directly with an authorized client. Do not forward signed payments to Scalar."
+  },{headers:{"Cache-Control":"no-store"}});
   return NextResponse.json({
     protocol: "x402",
     configured: isX402Configured(),
@@ -55,7 +62,9 @@ export async function POST(req: NextRequest) {
       return refusal(rate);
     }
 
-    if (!isX402Configured()) {
+    if(user.walletState==="frozen")return NextResponse.json({error:"A wallet transfer is in progress."},{status:409});
+
+    if (user.walletState==="local"&&!isX402Configured()) {
       return NextResponse.json(
         { error: "Agent payments are not configured yet." },
         { status: 501 },
@@ -71,6 +80,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if(user.walletState==="shared"){
+      const challenge=await topUpChallenge(user.id,requested,req.headers.has("x-payment")||req.headers.has("payment-signature"));
+      return NextResponse.json(challenge,{status:402,headers:{"Cache-Control":"no-store"}});
+    }
     const priceUsd = Math.round(requested * USD_PER_CREDIT * 100) / 100;
     const resource = new URL(req.url).origin + "/api/x402/topup";
     const requirements = buildRequirements({
@@ -107,8 +120,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ credited: 0, balance: prior, duplicate: true });
     }
 
+    const funding=await beginFunding(user.id,"x402",ref);
     const settled = await settlePayment(payload, requirements);
     if (!settled.ok) {
+      await closeFunding(user.id,funding.id,"x402");
       return NextResponse.json(
         paymentRequiredBody(requirements, `Settlement failed: ${settled.reason}`),
         { status: 402 },
@@ -121,6 +136,7 @@ export async function POST(req: NextRequest) {
       () => addCredits(user.id, requested, { action: "topup_x402", ref }),
       { transaction: settled.transaction, userId: user.id, ref, amount: String(requested) },
     );
+    await closeFunding(user.id,funding.id,"x402");
     return NextResponse.json(
       {
         credited: requested,
@@ -131,7 +147,8 @@ export async function POST(req: NextRequest) {
       { headers: { "X-PAYMENT-RESPONSE": settled.responseHeader } },
     );
   } catch (e) {
-    console.error("POST /api/x402/topup", e);
+    if(e instanceof OpError)return NextResponse.json({error:e.message},{status:e.status});
+    console.error("Payment status unavailable");
     return NextResponse.json({ error: "Top-up failed" }, { status: 500 });
   }
 }

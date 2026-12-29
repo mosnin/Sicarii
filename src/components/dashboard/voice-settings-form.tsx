@@ -1,151 +1,104 @@
 "use client";
 
-/**
- * VoiceSettingsForm - the Settings control for voice-native CRM. Turning it
- * on requires a connected AgentPhone key (mirrors the webhook route's own
- * gate) and mints a per-user secret; the resulting URL is what the operator
- * pastes into AgentPhone's inbound-webhook config. That secret is the whole
- * authentication boundary for /api/webhooks/agentphone, so "New link" (a
- * rotate) is a real security control, not a cosmetic reset.
- */
-
 import { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { ArrowSync, Checkmark, Copy, SpinnerArc } from "@/components/jiggicons";
-import { playIconSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { api, CopyField, ConfirmDialog, Note } from "@/components/settings/kit";
 
+type VoiceStatus = { enabled: boolean; connected: boolean; secret: string | null };
+
+// Keep the inbound secret out of the server-rendered page. Fetch it only for
+// a human who asks for it. Changing the provider resets this entire form.
 export function VoiceSettingsForm({
   initialEnabled,
   connected,
-  initialSecret,
   webhookBase,
 }: {
   initialEnabled: boolean;
   connected: boolean;
-  initialSecret: string | null;
-  /** e.g. "https://www.tryscalar.xyz/api/webhooks/agentphone" - secret is
-   *  appended client side as ?key=. */
   webhookBase: string;
 }) {
   const [enabled, setEnabled] = useState(initialEnabled);
-  const [secret, setSecret] = useState(initialSecret);
-  const [saving, setSaving] = useState(false);
-  const [rotating, setRotating] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const url = secret ? `${webhookBase}?key=${secret}` : null;
-
-  async function patch(body: { enabled?: boolean; rotate?: boolean }) {
-    const res = await fetch("/api/settings/voice", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data?.error ?? "Couldn't save.");
-    return data as { enabled: boolean; connected: boolean; secret: string | null };
-  }
-
-  async function toggle() {
-    if (saving || !connected) return;
-    const next = !enabled;
-    setSaving(true);
-    setError(null);
-    try {
-      const data = await patch({ enabled: next });
-      setEnabled(data.enabled);
-      setSecret(data.secret);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save.");
-    } finally {
-      setSaving(false);
+  const [show, setShow] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  async function request(op: "show" | "rotate" | "toggle") {
+    if (busy || !connected) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    const res = await api<VoiceStatus>(
+      "/api/settings/voice",
+      op === "show"
+        ? {}
+        : {
+            method: "PATCH",
+            json: op === "rotate" ? { rotate: true } : { enabled: !enabled },
+          },
+    );
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.error);
+      return res.error;
     }
+    const active = res.data.enabled && res.data.connected;
+    setEnabled(active);
+    setShow(active && op !== "toggle" ? res.data.secret : null);
+    if (op === "toggle")
+      setNotice(
+        active ? "Voice enabled. Add the private link to your AgentPhone number." : "Voice disabled.",
+      );
+    if (op === "rotate") setNotice("Link replaced. Update the inbound webhook in AgentPhone.");
+    if (op === "show" && !active) setNotice("The provider settings changed. Reload before continuing.");
   }
-
-  async function rotate() {
-    if (rotating) return;
-    setRotating(true);
-    setError(null);
-    try {
-      const data = await patch({ rotate: true });
-      setSecret(data.secret);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't rotate the link.");
-    } finally {
-      setRotating(false);
-    }
-  }
-
-  async function copy() {
-    if (!url) return;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      playIconSound(Copy);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* clipboard unavailable */
-    }
-  }
-
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-foreground">Voice-native CRM</p>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Call your AgentPhone number and ask Scalar out loud who to follow
-            up with, what&apos;s hot in your pipeline, or what your agent did
-            while you were away.
-          </p>
-        </div>
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm">
+          {connected ? "Allow inbound voice access" : "Save an AgentPhone key to enable voice."}
+        </p>
         <Switch
           checked={enabled}
-          onCheckedChange={toggle}
+          onCheckedChange={() => void request("toggle")}
           aria-label="Voice-native CRM"
-          disabled={!connected}
-          aria-busy={saving}
+          disabled={!connected || busy}
+          aria-busy={busy}
         />
       </div>
-
-      {!connected && (
-        <p className="text-xs text-muted-foreground">
-          Connect your AgentPhone account above to enable voice.
-        </p>
+      {enabled && (
+        <>
+          <p className="text-xs leading-relaxed text-fg-secondary">
+            Only share this link with your AgentPhone number. Anyone with it can request CRM information.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => (show ? setShow(null) : void request("show"))}
+            >
+              {show ? "Hide link" : "Show link"}
+            </Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setOpen(true)}>
+              Replace link
+            </Button>
+          </div>
+          {show && <CopyField value={webhookBase + "?key=" + show} label="voice webhook URL" />}
+        </>
       )}
-
-      <AnimatePresence>
-        {enabled && url && (
-          <motion.div
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.15 }}
-            className="space-y-2"
-          >
-            <p className="text-xs text-muted-foreground">
-              Paste this as the inbound-call webhook in your AgentPhone
-              number&apos;s config. It is unique to your account - anyone with
-              this link can hear your CRM read back over the phone, so treat
-              it like a password and rotate it if it ever leaks.
-            </p>
-            <div className="flex h-8 items-center gap-1 rounded-[4px] border border-border bg-muted/40 pl-2.5 pr-0.5">
-              <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{url}</code>
-              <Button variant="ghost" size="icon-xs" onClick={copy} aria-label="Copy voice webhook URL">
-                {copied ? <Checkmark animate="mount" className="size-4 text-success" /> : <Copy className="size-4" />}
-              </Button>
-              <Button variant="ghost" size="icon-xs" onClick={rotate} disabled={rotating} aria-label="Generate a new link">
-                {rotating ? <SpinnerArc animate="none" className="size-4 animate-spin" /> : <ArrowSync className="size-4" />}
-              </Button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {error && <p className="text-xs font-medium text-destructive">{error}</p>}
+      {error && !open && <Note tone="error">{error}</Note>}
+      {notice && <Note tone="ok">{notice}</Note>}
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Replace the voice link?"
+        description="The current webhook will stop working immediately. You will need to update the number in AgentPhone."
+        confirmLabel="Replace"
+        destructive
+        onConfirm={() => request("rotate")}
+      />
     </div>
   );
 }

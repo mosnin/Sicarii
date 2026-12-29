@@ -1,4 +1,12 @@
-import { bodyTooLarge, cappedRequest, checkRateLimit, clientAddress, OAUTH_BODY_CAP, refusal } from "@/lib/rate-limit";
+import { observed } from "@/lib/admetos/observability";
+import {
+  bodyTooLarge,
+  cappedRequest,
+  checkRateLimit,
+  clientAddress,
+  OAUTH_BODY_CAP,
+  refusal,
+} from "@/lib/rate-limit";
 import { revokeByPresentedToken } from "@/lib/oauth-server";
 
 const cors = {
@@ -8,7 +16,6 @@ const cors = {
   "Cache-Control": "no-store",
 };
 
-
 /**
  * Token revocation (RFC 7009). Takes client_id and token as
  * application/x-www-form-urlencoded, revokes the token and everything issued
@@ -16,7 +23,11 @@ const cors = {
  * existed. An unknown token must never become an oracle, and a disconnect must
  * never fail because it already happened.
  */
-export async function POST(original: Request) {
+export async function POST(req: Request) {
+  return observed("scalar.oauth.revoke", () => handle(req), req.headers.get("traceparent"), 2);
+}
+
+async function handle(original: Request) {
   const ok = new Response(null, { status: 200, headers: cors });
 
   const limited = await checkRateLimit(`oauth-revoke:${clientAddress(original)}`, 120, 60_000);

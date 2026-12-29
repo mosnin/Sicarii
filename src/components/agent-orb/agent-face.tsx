@@ -224,6 +224,7 @@ export function AgentColorPicker({
                 margin: 0,
                 opacity: 0,
                 position: "absolute",
+                zIndex: 1,
               }}
             />
             <AgentFace seed={seed} color={swatch.name} size={size} live={false} />

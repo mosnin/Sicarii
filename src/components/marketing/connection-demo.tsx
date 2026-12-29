@@ -21,7 +21,7 @@ type Client = {
   lang: string;
 };
 
-const ENDPOINT = "https://app.tryscalar.xyz/api/mcp";
+const ENDPOINT = "https://www.tryscalar.xyz/api/mcp/mcp";
 
 const clients: Client[] = [
   {

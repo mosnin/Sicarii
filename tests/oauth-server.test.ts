@@ -110,6 +110,8 @@ function hydrate(row: Row, include: Row): Row {
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    $transaction<T>(fn: (tx: unknown) => T) { return fn(this); },
+    $executeRaw: async () => 0,
     oauthClient: table("oauthClient"),
     oauthGrant: table("oauthGrant"),
     oauthAuthCode: table("oauthAuthCode"),
@@ -117,6 +119,24 @@ vi.mock("@/lib/prisma", () => ({
     user: table("user"),
     teamMember: table("teamMember"),
     apiKey: table("apiKey"),
+  },
+}));
+
+// The PostgreSQL suite exercises the joined access query. This in-memory
+// fixture supplies the same columns for protocol-level tests.
+vi.mock("@/lib/oauth-client/access", () => ({
+  accessSnapshot: async (tokenHash: string) => {
+    const token = store.oauthToken.find((t) => t.tokenHash === tokenHash);
+    const grant = store.oauthGrant.find((g) => g.id === token?.grantId);
+    const client = store.oauthClient.find((c) => c.id === grant?.clientRowId);
+    if (!token || !grant || !client) return;
+    const member = store.teamMember.find((m) => m.userId === grant.userId && m.workspaceId === grant.accountId);
+    return {
+      ...token, tokenId: token.id, accountId: grant.accountId, userId: grant.userId,
+      grantRevokedAt: grant.revokedAt, clientId: client.clientId, disabledAt: client.disabledAt,
+      clientName: grant.reviewedName ?? client.name, workspaceRole: member?.role ?? null,
+      workspaceIssuer: null, endedAt: null, erasedAt: null,
+    };
   },
 }));
 
@@ -141,6 +161,7 @@ import {
   verifyConsentTicket,
   verifyPkceS256,
 } from "@/lib/oauth-server";
+import { POST as registerRoute } from "@/app/oauth/register/route";
 import { POST as revokeRoute } from "@/app/oauth/revoke/route";
 import { POST as decideRoute } from "@/app/oauth/authorize/decide/route";
 import { GET as authorizationServerMetadata } from "@/app/oauth/metadata/authorization-server/route";
@@ -478,6 +499,7 @@ describe("revocation", () => {
     });
     if (!first.ok) throw new Error("expected the exchange to succeed");
 
+    if (!first.tokens.refresh_token) throw new Error("This registration includes refresh tokens");
     const one = await revokeRoute(form({ client_id: client.clientId, token: first.tokens.refresh_token }));
     expect(one.status).toBe(200);
     expect(await one.text()).toBe("");
@@ -509,6 +531,7 @@ describe("revocation", () => {
     if (!first.ok) throw new Error("expected the exchange to succeed");
     const other = await seedClient();
 
+    if (!first.tokens.refresh_token) throw new Error("This registration includes refresh tokens");
     await revokeByPresentedToken(first.tokens.refresh_token, other.clientId);
     const stillWorks = await rotateRefreshToken({
       refreshToken: first.tokens.refresh_token,
@@ -708,6 +731,7 @@ describe("scopes", () => {
   it("never grants a scope the client is not allowed, or one this server does not know", () => {
     expect(narrowScopes(["openid", "crm:write", "admin"], ["openid", "crm:read"])).toEqual(["openid"]);
     expect(narrowScopes(["not-a-scope"], ["openid"])).toEqual([]);
+    expect(narrowScopes(["mcp"], [])).toEqual([]);
   });
 });
 
@@ -781,5 +805,34 @@ describe("issuer identification (RFC 9207)", () => {
     const back = await decide("deny");
     expect(back.searchParams.get("error")).toBe("access_denied");
     expect(back.searchParams.get("iss")).toBe(ISSUER);
+  });
+});
+
+describe("public dynamic registration", () => {
+  const send = (body: unknown) => registerRoute(new Request("https://sales.fixture.test/oauth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }));
+  const base = { client_name: "Editor", redirect_uris: [REDIRECT_URI] };
+  it("permits explicit MCP consent after registration and honors a code-only request", async () => {
+    const response = await send({ ...base, grant_types: ["authorization_code"] });
+    expect(response.status).toBe(201);
+    const client = await response.json();
+    expect(client.grant_types).toEqual(["authorization_code"]);
+    expect(client.scope.split(" ")).toContain("mcp");
+    const limited = await (await send({ ...base, scope: "profile" })).json();
+    expect(limited.scope).toBe("profile");
+  });
+  it("rejects unsupported clients without creating a partial registration", async () => {
+    for (const bad of [
+      null,
+      { ...base, scope: "unknown" },
+      { ...base, client_name: "A\u202e" },
+      { ...base, redirect_uris: [REDIRECT_URI, REDIRECT_URI + "#"] },
+      { ...base, token_endpoint_auth_method: "client_secret_basic" },
+      { ...base, grant_types: ["refresh_token"] },
+      { ...base, response_types: ["token"] },
+    ]) expect((await send(bad)).status).toBe(400);
   });
 });

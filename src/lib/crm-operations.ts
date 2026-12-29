@@ -3,14 +3,18 @@
 // server, the in-app agent) goes through here so behavior and ownership checks
 // stay identical everywhere. All functions are scoped to a userId.
 
+import { checkOutreach, eligibleContacts, outreachHistory } from "@/lib/outreach-permissions";
+import { classifyReply, isEngaged } from "@/lib/signals/reply";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { cardChanged, queueContactEvent, withEvents } from "@/lib/admetos/outbox";
+import { cardChanged, queueContactEvent, removeWithDeals, withEvents } from "@/lib/admetos/outbox";
 import { enrichDomain, isExploriumConfigured } from "@/lib/explorium";
 import { exaFindCompanies, isExaConfigured } from "@/lib/exa";
 import { googleMapsLeads, scrapeSiteContacts, apifyGoogleSearch, isApifyConfigured } from "@/lib/apify";
-import { spendCredits, ensureCredits, ensureCreditsForCount, CREDIT_COSTS } from "@/lib/credits";
+import { withCredits, CREDIT_COSTS } from "@/lib/credits";
 import { recordProvenanceBulk, CONFIDENCE, type ProvenanceInput } from "@/lib/provenance";
+import { usesGloveGate } from "@/lib/admetos/glove-phone";
+import { isPhoneSuppressed, requirePhone } from "@/lib/channels/consent";
 import { placeCall, getCall } from "@/lib/agentphone";
 import { assertVariantOwned, attributeReply } from "@/lib/variant-operations";
 import {
@@ -97,10 +101,21 @@ export function listEntities(userId: string, q?: string, limit?: number) {
   });
 }
 
+// A supervisor comparing two conditions needs no contact list or sales notes.
+// Bind to the owner in SQL, even for an ID found through another product.
+export async function getEntitySummary(userId: string, id: string) {
+  const entity = await prisma.entity.findFirst({
+    where: { id, userId },
+    select: { id: true, status: true, updatedAt: true },
+  });
+  if (!entity) throw new OpError("Entity not found", 404);
+  return entity;
+}
+
 export async function getEntity(userId: string, id: string) {
   const entity = await prisma.entity.findUnique({
-    where: { id },
-    include: { contacts: { orderBy: { updatedAt: "desc" }, take: 100 } },
+    where: { id, userId },
+    include: { contacts: { where: { userId }, orderBy: { updatedAt: "desc" }, take: 100 } },
   });
   if (!entity || entity.userId !== userId) throw new OpError("Entity not found", 404);
   return entity;
@@ -164,53 +179,54 @@ export async function enrichEntity(userId: string, id: string) {
   }
 
   // Gate before the paid Explorium call; debit only on a hit below.
-  await ensureCredits(userId, "company_aspect");
+  return withCredits(userId, "company_aspect", async (pay) => {
 
-  const enriched = await enrichDomain(entity.domain);
-  if (!enriched) throw new OpError(`No enrichment data found for ${entity.domain}`, 404);
+    const enriched = await enrichDomain(entity.domain!);
+    if (!enriched) throw new OpError(`No enrichment data found for ${entity.domain}`, 404);
 
-  const { raw, fields } = enriched;
-  const data: Prisma.EntityUncheckedUpdateInput = {
-    status: "ENRICHED",
-    enrichment: { ...already, firmographics: raw } as Prisma.InputJsonValue,
-  };
-  if (fields) {
-    if (!entity.industry && fields.industry) data.industry = fields.industry;
-    if (!entity.location && fields.address) data.location = fields.address;
-    if (!entity.phone && fields.phone) data.phone = fields.phone;
-    if (!entity.description && fields.description) data.description = fields.description;
-    if (!entity.website && fields.website) data.website = fields.website;
-  }
-  const updated = await prisma.entity.update({ where: { id }, data });
-
-  // Debit only after the enrichment is PERSISTED (a DB failure above must not
-  // charge), only on a hit (the not-found path throws first), and never on the
-  // idempotent short-circuit when firmographics already exist.
-  await spendCredits(userId, "company_aspect", { ref: id });
-
-  // Record provenance for the firmographics blob and any columns filled.
-  const provenanceRows: ProvenanceInput[] = [
-    { recordType: "entity", recordId: id, field: "firmographics", source: "explorium",
-      confidence: CONFIDENCE.explorium },
-  ];
-  if (fields) {
-    const colMap: Record<string, string | null | undefined> = {
-      industry: fields.industry,
-      location: fields.address,
-      phone: fields.phone,
-      description: fields.description,
-      website: fields.website,
+    const { raw, fields } = enriched;
+    const data: Prisma.EntityUncheckedUpdateInput = {
+      status: "ENRICHED",
+      enrichment: { ...already, firmographics: raw } as Prisma.InputJsonValue,
     };
-    for (const [col, val] of Object.entries(colMap)) {
-      if (val) {
-        provenanceRows.push({ recordType: "entity", recordId: id, field: col,
-          source: "explorium", confidence: CONFIDENCE.explorium, value: val });
+    if (fields) {
+      if (!entity.industry && fields.industry) data.industry = fields.industry;
+      if (!entity.location && fields.address) data.location = fields.address;
+      if (!entity.phone && fields.phone) data.phone = fields.phone;
+      if (!entity.description && fields.description) data.description = fields.description;
+      if (!entity.website && fields.website) data.website = fields.website;
+    }
+    const updated = await prisma.entity.update({ where: { id,userId,updatedAt:entity.updatedAt }, data });
+
+    // Debit only after the enrichment is PERSISTED (a DB failure above must not
+    // charge), only on a hit (the not-found path throws first), and never on the
+    // idempotent short-circuit when firmographics already exist.
+    await pay({ ref: id });
+
+    // Record provenance for the firmographics blob and any columns filled.
+    const provenanceRows: ProvenanceInput[] = [
+      { recordType: "entity", recordId: id, field: "firmographics", source: "explorium",
+        confidence: CONFIDENCE.explorium },
+    ];
+    if (fields) {
+      const colMap: Record<string, string | null | undefined> = {
+        industry: fields.industry,
+        location: fields.address,
+        phone: fields.phone,
+        description: fields.description,
+        website: fields.website,
+      };
+      for (const [col, val] of Object.entries(colMap)) {
+        if (val) {
+          provenanceRows.push({ recordType: "entity", recordId: id, field: col,
+            source: "explorium", confidence: CONFIDENCE.explorium, value: val });
+        }
       }
     }
-  }
-  await recordProvenanceBulk(provenanceRows);
+    await recordProvenanceBulk(provenanceRows);
 
-  return updated;
+    return updated;
+  });
 }
 
 // Filter a batch of discovered companies down to the ones that are new, both
@@ -262,35 +278,31 @@ export async function findCompanies(
   if (!isExaConfigured())
     throw new OpError("Discovery is not configured (EXA_API_KEY missing)", 501);
   // Gate before the paid Exa call; debit below only when it returns companies.
-  await ensureCredits(userId, "find_companies");
-  const count = Math.min(Math.max(input.count ?? 10, 1), 25);
-  const found = await exaFindCompanies(input.query, count);
+  return withCredits(userId, "find_companies", async (pay) => {
+    const count = Math.min(Math.max(input.count ?? 10, 1), 25);
+    const found = await exaFindCompanies(input.query, count);
 
-  // Debit only when the discovery actually returned companies - a dry query
-  // costs nothing.
-  if (found.length > 0) {
-    await spendCredits(userId, "find_companies");
-  }
-
-  // Filter first, insert once: a single batched INSERT instead of one round
-  // trip per company (the old loop was N sequential inserts).
-  const { fresh, skipped } = await dedupeAgainstCrm(userId, found);
-  const rows = await prisma.entity.createManyAndReturn({
-    data: fresh.map((c) => ({
-      userId,
-      name: c.companyName,
-      domain: c.domain ?? null,
-      website: c.website ?? null,
-      phone: c.phone ?? null,
-      industry: c.industry ?? null,
-      location: c.address ?? null,
-      description: c.description ?? null,
-      source: "agent:exa",
-      status: "NEW" as const,
-    })),
-    select: { id: true, name: true, domain: true },
+    // Filter first, insert once: a single batched INSERT instead of one round
+    // trip per company (the old loop was N sequential inserts).
+    const { fresh, skipped } = await dedupeAgainstCrm(userId, found);
+    const rows = await prisma.entity.createManyAndReturn({
+      data: fresh.map((c) => ({
+        userId,
+        name: c.companyName,
+        domain: c.domain ?? null,
+        website: c.website ?? null,
+        phone: c.phone ?? null,
+        industry: c.industry ?? null,
+        location: c.address ?? null,
+        description: c.description ?? null,
+        source: "agent:exa",
+        status: "NEW" as const,
+      })),
+      select: { id: true, name: true, domain: true },
+    });
+    if (found.length > 0) await pay();
+    return { query: input.query, added: rows.length, skipped, created: rows };
   });
-  return { query: input.query, added: rows.length, skipped, created: rows };
 }
 
 // Discover local businesses via Apify's Google Maps Actor and add the new ones
@@ -304,31 +316,29 @@ export async function discoverLocalLeads(
   if (!isApifyConfigured())
     throw new OpError("Local lead discovery is not configured (APIFY_TOKEN missing)", 501);
   // Gate before the paid Apify run; debit below only when it returns leads.
-  await ensureCredits(userId, "maps_leads");
-  const count = Math.min(Math.max(input.count ?? 12, 1), 20);
-  const found = await googleMapsLeads(input.query, { location: input.location, limit: count });
+  return withCredits(userId, "maps_leads", async (pay) => {
+    const count = Math.min(Math.max(input.count ?? 12, 1), 20);
+    const found = await googleMapsLeads(input.query, { location: input.location, limit: count });
 
-  if (found.length > 0) {
-    await spendCredits(userId, "maps_leads");
-  }
-
-  // Filter first, insert once (same shared dedupe as findCompanies).
-  const { fresh, skipped } = await dedupeAgainstCrm(userId, found);
-  const rows = await prisma.entity.createManyAndReturn({
-    data: fresh.map((c) => ({
-      userId,
-      name: c.companyName,
-      domain: c.domain ?? null,
-      website: c.website ?? null,
-      phone: c.phone ?? null,
-      industry: c.industry ?? null,
-      location: c.address ?? null,
-      source: "agent:apify-maps",
-      status: "NEW" as const,
-    })),
-    select: { id: true, name: true, domain: true },
+    // Filter first, insert once (same shared dedupe as findCompanies).
+    const { fresh, skipped } = await dedupeAgainstCrm(userId, found);
+    const rows = await prisma.entity.createManyAndReturn({
+      data: fresh.map((c) => ({
+        userId,
+        name: c.companyName,
+        domain: c.domain ?? null,
+        website: c.website ?? null,
+        phone: c.phone ?? null,
+        industry: c.industry ?? null,
+        location: c.address ?? null,
+        source: "agent:apify-maps",
+        status: "NEW" as const,
+      })),
+      select: { id: true, name: true, domain: true },
+    });
+    if (found.length > 0) await pay();
+    return { query: input.query, location: input.location ?? null, added: rows.length, skipped, created: rows };
   });
-  return { query: input.query, location: input.location ?? null, added: rows.length, skipped, created: rows };
 }
 
 /* --------------------------- Swarm discovery ------------------------- */
@@ -344,9 +354,8 @@ export async function discoverLocalLeads(
 //
 // CREDIT MODEL (see docs/decisions/0011-swarm-discovery.md): gated up front
 // for the worst case - every angle hits, billed at the find_companies rate
-// each (ensureCreditsForCount) - so a caller always knows the ceiling before
-// any paid work starts. The real debit is still per angle, only on a hit
-// (spendCredits inside the loop below): an angle that comes back empty costs
+// each. Reserve before deriving angles. One capture pays only for hits.
+// An angle that comes back empty costs
 // nothing, so a swarm never silently costs more than it gated for, and a
 // caller who only needed 2 of 6 angles to hit is only ever billed for those 2.
 
@@ -375,24 +384,20 @@ export async function swarmDiscover(userId: string, input: SwarmDiscoverInput) {
   if (!isExaConfigured())
     throw new OpError("Discovery is not configured (EXA_API_KEY missing)", 501);
 
-  // Resolve angles first (validation only - no paid work yet) so we know N
-  // before gating credits.
+  const explicit=input.angles?.length ? [...new Set(input.angles.map((a)=>a.trim()).filter(Boolean))].slice(0,MAX_ANGLES) : null;
+  if(explicit && !explicit.length)throw new OpError("Provide at least one non-empty angle.",400);
+  const ceiling=explicit?.length??clampAngleCount(input.anglesN??DEFAULT_ANGLES);
+  if(!explicit&&!isAngleDerivationConfigured())throw new OpError("Auto-deriving angles needs OPENAI_API_KEY configured. Pass angles explicitly instead.",501);
+  return withCredits(userId,"find_companies",async pay=>{
   let angles: string[];
   let angleSource: "explicit" | "derived";
-  if (input.angles && input.angles.length > 0) {
-    const cleaned = [...new Set(input.angles.map((a) => a.trim()).filter(Boolean))];
-    if (cleaned.length === 0) throw new OpError("Provide at least one non-empty angle.", 400);
-    angles = cleaned.slice(0, MAX_ANGLES);
-    angleSource = "explicit";
+  if (explicit) {
+    angles=explicit;
+    angleSource="explicit";
   } else {
-    if (!isAngleDerivationConfigured())
-      throw new OpError(
-        "Auto-deriving angles needs OPENAI_API_KEY configured. Pass angles explicitly instead.",
-        501,
-      );
-    const n = clampAngleCount(input.anglesN ?? DEFAULT_ANGLES);
+    const n=ceiling;
     try {
-      angles = await deriveAngles(input.goal, n);
+      angles = (await deriveAngles(input.goal, n)).slice(0,ceiling);
     } catch (e) {
       throw new OpError(
         `Could not derive search angles: ${e instanceof Error ? e.message : "unknown error"}`,
@@ -403,9 +408,7 @@ export async function swarmDiscover(userId: string, input: SwarmDiscoverInput) {
     angleSource = "derived";
   }
 
-  // Gate up front for the worst case (see credit-model note above). Nothing
-  // paid has happened yet - this only bounds the ceiling.
-  await ensureCreditsForCount(userId, "find_companies", angles.length);
+
 
   const count = Math.min(Math.max(input.count ?? 10, 1), 25);
 
@@ -417,8 +420,8 @@ export async function swarmDiscover(userId: string, input: SwarmDiscoverInput) {
       try {
         const companies = await exaFindCompanies(angle, count);
         return { angle, companies };
-      } catch (e) {
-        console.error(`[swarm] angle failed: "${angle}"`, e);
+      } catch {
+        console.error("[swarm] search angle failed");
         return { angle, companies: [] };
       }
     }),
@@ -430,7 +433,6 @@ export async function swarmDiscover(userId: string, input: SwarmDiscoverInput) {
   for (const r of results) {
     const credited = r.companies.length > 0;
     if (credited) {
-      await spendCredits(userId, "find_companies");
       creditsSpent += CREDIT_COSTS.find_companies;
     }
     perAngle.push({ angle: r.angle, found: r.companies.length, credited });
@@ -494,6 +496,8 @@ export async function swarmDiscover(userId: string, input: SwarmDiscoverInput) {
     },
   });
 
+  const units=perAngle.filter(a=>a.credited).length;
+  if(units)await pay({units,ref:run.id});
   return {
     runId: run.id,
     goal: input.goal,
@@ -507,6 +511,7 @@ export async function swarmDiscover(userId: string, input: SwarmDiscoverInput) {
     perAngle,
     companies,
   };
+  },{count:ceiling});
 }
 
 /** Recent swarm runs (newest first) - the audit trail for what was searched
@@ -533,10 +538,11 @@ export async function getSwarmRun(userId: string, id: string) {
 export async function extractSiteContacts(userId: string, url: string) {
   if (!isApifyConfigured())
     throw new OpError("Contact extraction is not configured (APIFY_TOKEN missing)", 501);
-  await ensureCredits(userId, "contact_extract");
-  const contacts = await scrapeSiteContacts(url);
-  if (contacts.length > 0) await spendCredits(userId, "contact_extract");
-  return { url, found: contacts.length, contacts };
+  return withCredits(userId, "contact_extract", async (pay) => {
+    const contacts = await scrapeSiteContacts(url);
+    if (contacts.length > 0) await pay();
+    return { url, found: contacts.length, contacts };
+  });
 }
 
 // Organic Google results for a query via Apify. Self-metering: 4 credits per
@@ -547,10 +553,11 @@ export async function searchGoogle(
 ) {
   if (!isApifyConfigured())
     throw new OpError("Web search via Apify is not configured (APIFY_TOKEN missing)", 501);
-  await ensureCredits(userId, "serp_search");
-  const results = await apifyGoogleSearch(input.query, input.limit ?? 15);
-  if (results.length > 0) await spendCredits(userId, "serp_search");
-  return { query: input.query, count: results.length, results };
+  return withCredits(userId, "serp_search", async (pay) => {
+    const results = await apifyGoogleSearch(input.query, input.limit ?? 15);
+    if (results.length > 0) await pay();
+    return { query: input.query, count: results.length, results };
+  });
 }
 
 /* ----------------------------- Contacts ----------------------------- */
@@ -674,7 +681,7 @@ export async function deleteContact(userId: string, id: string) {
   const existing = await prisma.contact.findUnique({ where: { id } });
   if (!existing || existing.userId !== userId)
     throw new OpError("Contact not found", 404);
-  await prisma.contact.delete({ where: { id } });
+  await removeWithDeals(prisma, userId, { contactId: id }, tx => tx.contact.delete({ where: { id, userId } }));
   return { ok: true };
 }
 
@@ -730,10 +737,8 @@ export interface SocialMessageInput {
  *
  *  Self-optimizing outreach hook: an OUTBOUND message carrying variantId
  *  records a VariantSend (and bumps that variant's sends counter) so the
- *  bandit has data to learn from. An INBOUND message that flips the contact
- *  to REPLIED attributes the reply to that contact's most-recent unreplied
- *  variant send, if any - this is the one place a reply is detected, so it
- *  is the one place attribution can happen honestly. */
+ *  bandit has data to learn from. A buying request can credit the latest
+ *  send even when a neutral acknowledgement arrived first. */
 export async function saveSocialMessage(userId: string, input: SocialMessageInput) {
   const contact = await prisma.contact.findUnique({ where: { id: input.contactId } });
   if (!contact || contact.userId !== userId) throw new OpError("Contact not found", 404);
@@ -742,7 +747,8 @@ export async function saveSocialMessage(userId: string, input: SocialMessageInpu
   if (recordsSend) await assertVariantOwned(userId, input.variantId!);
 
   const { contactId, variantId, ...rest } = input;
-  const becomesReplied = input.direction === "INBOUND" && contact.status === "CONTACTED";
+  const intent = input.direction === "INBOUND" ? classifyReply(input) : null;
+  const becomesReplied = contact.status === "CONTACTED" && intent && isEngaged(intent);
   const touch: Prisma.ContactUncheckedUpdateInput =
     input.direction === "OUTBOUND"
       ? {
@@ -769,7 +775,7 @@ export async function saveSocialMessage(userId: string, input: SocialMessageInpu
   // Attribution reads/writes its own row atomically (see attributeReply) and
   // runs after the message is durably saved; it must never block or fail the
   // reply itself just because there's nothing to attribute.
-  if (becomesReplied) await attributeReply(contactId);
+  if (intent === "buying" && (becomesReplied || contact.status === "REPLIED")) await attributeReply(contactId);
 
   return message;
 }
@@ -954,7 +960,7 @@ export async function listDueFollowups(
   const status = (input.status ?? "CONTACTED") as ContactStatus;
   const staleDays = input.staleDays ?? 7;
   const cutoff = new Date(Date.now() - staleDays * 24 * 60 * 60 * 1000);
-  return prisma.contact.findMany({
+  return eligibleContacts(await prisma.contact.findMany({
     where: {
       userId,
       status,
@@ -963,6 +969,7 @@ export async function listDueFollowups(
     orderBy: { lastContactedAt: { sort: "asc", nulls: "first" } },
     take: Math.min(Math.max(input.limit ?? 50, 1), 200),
     select: {
+      ...outreachHistory,
       id: true,
       name: true,
       email: true,
@@ -970,7 +977,7 @@ export async function listDueFollowups(
       status: true,
       lastContactedAt: true,
     },
-  });
+  }));
 }
 
 // ─── Phone calls (AgentPhone) ────────────────────────────────────────────────
@@ -1021,10 +1028,16 @@ export async function placeContactCall(
   const contact = await prisma.contact.findUnique({ where: { id: input.contactId } });
   if (!contact || contact.userId !== userId) throw new OpError("Contact not found", 404);
 
-  const toNumber = (input.toNumber || contact.phone || "").trim();
-  if (!toNumber)
+  const requestedNumber = (input.toNumber || contact.phone || "").trim();
+  if (!requestedNumber)
     throw new OpError("No phone number for this contact - add one or pass toNumber in E.164 form.", 400);
 
+  await checkOutreach(contact.id);
+  if (await usesGloveGate(prisma, userId))
+    throw new OpError("Use Glove for verified opt-in and AI call screening in this workspace.", 409);
+  const toNumber = await requirePhone(userId, requestedNumber);
+  if (await isPhoneSuppressed(userId, toNumber))
+    throw new OpError("This number is on the never-contact list.", 409);
   const placed = await placeCall(user.agentPhoneApiKey, {
     toNumber,
     systemPrompt: input.systemPrompt,

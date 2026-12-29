@@ -14,6 +14,7 @@ const update = vi.fn();
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     user: {
+      findUniqueOrThrow: () => getAuthenticatedUserMock(),
       findFirst: (...args: unknown[]) => findFirst(...(args as [never])),
       update: (...args: unknown[]) => update(...(args as [never])),
     },
@@ -27,7 +28,11 @@ const AUTH_USER = {
 };
 const getAuthenticatedUserMock = vi.fn(async () => AUTH_USER);
 vi.mock("@/lib/auth-utils", () => ({
-  getAuthenticatedUser: (...args: unknown[]) => getAuthenticatedUserMock(...(args as [])),
+  getWorkspaceAdmin: async () => ({ account: AUTH_USER }),
+}));
+vi.mock("@/lib/admetos/admin", () => ({
+  adminChange: async (_: unknown, apply: (tx: unknown) => unknown) =>
+    apply((await import("@/lib/prisma")).prisma),
 }));
 
 const secretQueue: string[] = [];
@@ -59,7 +64,11 @@ describe("PATCH /api/settings/voice - application-level secret uniqueness", () =
     secretQueue.push(collidingSecret, uniqueSecret);
     findFirst.mockResolvedValueOnce({ id: "some-other-user" }); // first candidate collides
     findFirst.mockResolvedValueOnce(null); // second candidate is clear
-    update.mockResolvedValue({ voiceEnabled: true, agentPhoneApiKey: "sk_live_x", voiceInboundSecret: uniqueSecret });
+    update.mockResolvedValue({
+      voiceEnabled: true,
+      agentPhoneApiKey: "sk_live_x",
+      voiceInboundSecret: uniqueSecret,
+    });
 
     const res = await PATCH(req({ enabled: true }));
     const body = await res.json();
@@ -81,7 +90,11 @@ describe("PATCH /api/settings/voice - application-level secret uniqueness", () =
     const uniqueSecret = "c".repeat(64);
     secretQueue.push(uniqueSecret);
     findFirst.mockResolvedValueOnce(null);
-    update.mockResolvedValue({ voiceEnabled: true, agentPhoneApiKey: "sk_live_x", voiceInboundSecret: uniqueSecret });
+    update.mockResolvedValue({
+      voiceEnabled: true,
+      agentPhoneApiKey: "sk_live_x",
+      voiceInboundSecret: uniqueSecret,
+    });
 
     const res = await PATCH(req({ enabled: true }));
 
@@ -91,7 +104,11 @@ describe("PATCH /api/settings/voice - application-level secret uniqueness", () =
   });
 
   it("refuses to enable voice without a connected AgentPhone key (no secret minted, no DB write)", async () => {
-    getAuthenticatedUserMock.mockResolvedValueOnce({ id: "user-2", agentPhoneApiKey: null, voiceInboundSecret: null });
+    getAuthenticatedUserMock.mockResolvedValueOnce({
+      id: "user-2",
+      agentPhoneApiKey: null,
+      voiceInboundSecret: null,
+    });
 
     const res = await PATCH(req({ enabled: true }));
 
@@ -100,11 +117,21 @@ describe("PATCH /api/settings/voice - application-level secret uniqueness", () =
     expect(update).not.toHaveBeenCalled();
   });
 
+  it("refuses rotation after the provider was disconnected", async () => {
+    getAuthenticatedUserMock.mockResolvedValueOnce({ ...AUTH_USER, agentPhoneApiKey: null });
+    expect((await PATCH(req({ rotate: true }))).status).toBe(400);
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it("rotate mints a fresh unique secret the same way as first enabling", async () => {
     const uniqueSecret = "d".repeat(64);
     secretQueue.push(uniqueSecret);
     findFirst.mockResolvedValueOnce(null);
-    update.mockResolvedValue({ voiceEnabled: true, agentPhoneApiKey: "sk_live_x", voiceInboundSecret: uniqueSecret });
+    update.mockResolvedValue({
+      voiceEnabled: true,
+      agentPhoneApiKey: "sk_live_x",
+      voiceInboundSecret: uniqueSecret,
+    });
 
     const res = await PATCH(req({ rotate: true }));
     const body = await res.json();

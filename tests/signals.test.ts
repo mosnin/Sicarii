@@ -83,7 +83,7 @@ describe("scoring and admission", () => {
 });
 
 describe("the Scalar detector", () => {
-  it("reads inbound messages, completed calls and deals being worked; never outbound or short calls", () => {
+  it("counts inbound messages and completed calls, ignores seller edits, outbound and short calls", () => {
     const out = detectFromScalar(ada, {
       emails: [
         { id: "m1", direction: "INBOUND", sentAt: days(2), createdAt: days(2) },
@@ -104,7 +104,6 @@ describe("the Scalar detector", () => {
       ["REPLY", "Replied by email", "email:m1"],
       ["REPLY", "Replied on LinkedIn", "social:s1"],
       ["MEETING", "Spoke on a call", "call:k1"],
-      ["INTENT", "Engaged in Q1 outbound", `deal:d1:${days(1).toISOString().slice(0, 10)}`],
     ]);
     expect(out.every((c) => c.detector === "scalar")).toBe(true);
     expect(detectFromScalar(acme, { emails: [], social: [], calls: [], deals: [] })).toEqual([]);

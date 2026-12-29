@@ -1,22 +1,15 @@
 ---
 name: scalar-link-contacts
-description: Keep Scalar tidy: link people to companies, dedupe, bulk-enrich.
+description: Resolve CRM duplicates, verify company assignments and preserve contact history.
 ---
 
-# Keep the CRM clean
+# Link people to companies
 
-Scalar is built around the contact-to-entity relationship. A contact is most
-useful when it belongs to a company.
+Work in one confirmed workspace. Ask for the scope of a batch before making changes.
 
-## Steps
-1. For any unassigned contact, use "Match to company". Scalar finds where they
-   work and links them, creating the company if needed (never a duplicate).
-2. Use search + sort on the CRM page to find records fast. "Smart sort" ranks by
-   how well results match your query; "Score fit" rates each record 0-100 against
-   your Product Context.
-3. To enrich many at once, select records and use Bulk enrich. Confirm the usage
-   prompt first; already-filled fields are skipped.
-
-## Rules
-- Match by domain first, then name. Never create a second company for the same
-  domain.
+1. Use `list_contacts` or `list_entities` with query and a small limit. Use `search_crm` for known work emails or domains. Lists are partial. Fetch candidate details with `get_contact` and `get_entity`.
+2. Compare the person's full name AND verified current employer domain. Inspect `get_provenance`. Validate subsidiaries and changes of employer separately. Names, free email domains and similar logos cannot establish a match.
+3. If multiple records match, stop and send the IDs and conflicts for human reconciliation. Preserve activities, conversation history, suppressions and references. Never delete a duplicate automatically.
+4. For a verified unlinked contact, refresh the record and link the confirmed entityId with `update_contact` only with write authority. Check the link after saving. Keep source attribution on new contacts with `create_contact`.
+5. Use `add_activity` for a factual note with a record ID and evidence reference when permitted. Use `log_social_message` only for a real exchange. It can advance the contact's outreach state.
+6. Report linked IDs, unchanged records, conflicts and pending reviews. Reconcile a timeout before another write.

@@ -1,0 +1,195 @@
+---
+import Shell from "../components/Shell.astro";
+export function getStaticPaths() {
+  const guides = [
+    [
+      "product/discover",
+      "Find accounts that fit.",
+      "Describe the market in plain language and inspect the companies your agent finds.",
+      [
+        "Define the search",
+        "Give your agent a location, company type and the role you want to reach. Try “Find design studios in Miami with an operations lead.”",
+      ],
+      [
+        "Inspect the shortlist",
+        "Review names, domains and evidence before saving a company. A search result is a lead to investigate.",
+      ],
+      [
+        "Keep the work",
+        "Save the account and its relationships so another agent can pick up where you left off.",
+      ],
+    ],
+    [
+      "product/enrich",
+      "Get the right person.",
+      "A familiar name alone is a poor match. Scalar checks the company too.",
+      [
+        "Match identity",
+        "Use both the contact and the employer. A matching company domain helps distinguish people with the same name.",
+      ],
+      [
+        "Leave gaps visible",
+        "When the evidence cannot identify the person confidently, leave the field empty and review the source.",
+      ],
+      [
+        "Return to the record",
+        "Keep verified contact details with the company so future research starts with what you already know.",
+      ],
+    ],
+    [
+      "product/signals",
+      "Read the reply in context.",
+      "A request for a quote is different from an objection to the price.",
+      [
+        "Read the source",
+        "Review the buyer’s own email or social reply. Quoted sales copy can distort what the person actually said.",
+      ],
+      [
+        "Check what changed",
+        "A new decline or an opt out takes priority over earlier interest. Incomplete message history needs review.",
+      ],
+      [
+        "Choose a next step",
+        "Confirm the fit, evidence and agreed date before qualifying a deal. The review itself sends nothing.",
+      ],
+    ],
+    [
+      "product/agent",
+      "Bring your own agent.",
+      "Let your agent work with the same contacts, companies and deals that you see.",
+      [
+        "Connect through MCP",
+        "In an MCP client, add Scalar and complete the authorization flow for your account. Review access before approving.",
+      ],
+      [
+        "Start with a read",
+        "Ask for a summary of one account, its contacts and any open deals. Check it against the dashboard.",
+      ],
+      [
+        "Make a precise change",
+        "Ask the agent to update one record and check the result in Scalar. Keep outreach and approval decisions explicit.",
+      ],
+    ],
+    [
+      "product/how-it-works",
+      "Review the pipeline.",
+      "Work from the buyer’s latest reply to an agreed next step and a defensible forecast.",
+      [
+        "Open the evidence",
+        "Use the field view to review the conversation and record whether the buyer is a fit. A qualification needs evidence and a due date.",
+      ],
+      [
+        "Review priorities",
+        "Check overdue steps and replies that arrived after qualification. An opt out or incomplete evidence excludes a deal from the estimate.",
+      ],
+      [
+        "Read the estimate",
+        "For each eligible deal, Scalar looks at opportunities still open at the same age and counts wins within 30 days of first qualification. It requires 20 examples and reports each currency separately.",
+      ],
+    ],
+    [
+      "product/why",
+      "Keep the context between sessions.",
+      "Your next agent should be able to inspect yesterday’s work before repeating it.",
+      [
+        "One account",
+        "A company can have several contacts and deals. Store those relationships in the CRM instead of burying them in a transcript.",
+      ],
+      [
+        "One history",
+        "Buyer replies and review decisions stay connected to the opportunity. Corrections can change the current assessment.",
+      ],
+      [
+        "One place to check",
+        "Open the record your agent changed. Correct it before the next conversation.",
+      ],
+    ],
+    [
+      "integrations",
+      "Connect your tools.",
+      "Choose where the work starts. Keep the customer record in Scalar.",
+      [
+        "AI agents",
+        "Use MCP with compatible clients such as Claude or Codex. Authorize the account and confirm a read before making changes.",
+      ],
+      [
+        "Conversations",
+        "Review inbound email and social messages alongside the contact. The same buyer can answer on a different channel.",
+      ],
+      [
+        "Campaign evidence",
+        "Where campaign tracking is configured, a response with a valid reference and attribution permission can inform Marketer. A sale can be corrected or reopened.",
+      ],
+    ],
+    [
+      "about",
+      "Why we built Scalar.",
+      "Research should still be useful after the conversation ends.",
+      [
+        "The problem",
+        "An agent can research a market and find the right buyer in one session. The next session often begins with a search through notes.",
+      ],
+      [
+        "The product",
+        "Scalar gives the work a home. Companies, people, messages and deals are linked records that a person can inspect and an agent can update.",
+      ],
+      [
+        "The standard",
+        "When a buyer changes direction, the CRM should show what changed and let you decide what to do next.",
+      ],
+    ],
+    [
+      "faq",
+      "Using Scalar.",
+      "A few practical questions before you start.",
+      [
+        "Can I use the dashboard on its own?",
+        "Yes. You can review companies, people, buyer replies and deals directly in Scalar.",
+      ],
+      [
+        "Does a reply qualify a lead?",
+        "A reply provides evidence. Check fit and agree on a next step before recording a qualification.",
+      ],
+      [
+        "Can I use my own agent?",
+        "Yes. Use an MCP client with your Scalar account. Review the requested permissions when connecting.",
+      ],
+      [
+        "Why is the forecast blank?",
+        "Check deal values, the latest replies and due dates. Scalar also needs 20 comparable opportunities in the same pipeline before it estimates bookings.",
+      ],
+      [
+        "How much does it cost?",
+        "There is a free plan. The pricing page lists current paid plans, usage allowances and a cost estimator.",
+      ],
+    ],
+  ];
+  return guides.map(([path, title, description, ...items]) => ({
+    params: { path },
+    props: { title, description, items },
+  }));
+}
+const { title, description, items } = Astro.props;
+---
+
+<Shell title={title + " | Scalar"} description={description}>
+  <article class="guide wrap">
+    <a href="/#product" class="more">
+      Explore Scalar
+    </a>
+    <h1>{title}</h1>
+    <p>{description}</p>
+    {items.map(([heading, copy]) => (
+      <section class="split">
+        <h2>{heading}</h2>
+        <p>{copy}</p>
+      </section>
+    ))}
+    <a class="pill solid" href="/sign-up">
+      Start free
+    </a>{" "}
+    <a class="pill" href="/pricing">
+      See pricing
+    </a>
+  </article>
+</Shell>

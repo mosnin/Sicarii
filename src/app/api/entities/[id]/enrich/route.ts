@@ -13,7 +13,7 @@ import {
 } from "@/lib/explorium";
 import { getCompanyOverview, getCompanyNews, isPipe0Configured } from "@/lib/pipe0";
 import { OpError } from "@/lib/crm-operations";
-import { spendCredits, ensureCredits } from "@/lib/credits";
+import { withCredits } from "@/lib/credits";
 import { recordProvenanceBulk, CONFIDENCE, type ProvenanceInput } from "@/lib/provenance";
 
 type Aspect = "firmographics" | "tech-stack" | "funding" | "traffic" | "overview" | "news";
@@ -79,91 +79,92 @@ export async function POST(
     }
 
     // Gate before the paid provider call; the debit on success happens below.
-    await ensureCredits(user.id, "company_aspect");
+    return await withCredits(user.id, "company_aspect", async (pay) => {
 
-    // Column fills only apply to firmographics (which extracts fields).
-    const data: Prisma.EntityUncheckedUpdateInput = { status: "ENRICHED" };
-    let payload: unknown;
-    let storeKey: string = type;
+      // Column fills only apply to firmographics (which extracts fields).
+      const data: Prisma.EntityUncheckedUpdateInput = { status: "ENRICHED" };
+      let payload: unknown;
+      let storeKey: string = type;
 
-    switch (type) {
-      case "firmographics": {
-        const enriched = await enrichDomain(domain);
-        if (!enriched) {
-          return NextResponse.json({ error: `No firmographics found for ${domain}.` }, { status: 404 });
+      switch (type) {
+        case "firmographics": {
+          const enriched = await enrichDomain(domain);
+          if (!enriched) {
+            return NextResponse.json({ error: `No firmographics found for ${domain}.` }, { status: 404 });
+          }
+          payload = enriched.raw;
+          const f = enriched.fields;
+          if (f) {
+            if (!entity.industry && f.industry) data.industry = f.industry;
+            if (!entity.location && f.address) data.location = f.address;
+            if (!entity.phone && f.phone) data.phone = f.phone;
+            if (!entity.description && f.description) data.description = f.description;
+            if (!entity.website && f.website) data.website = f.website;
+          }
+          break;
         }
-        payload = enriched.raw;
-        const f = enriched.fields;
-        if (f) {
-          if (!entity.industry && f.industry) data.industry = f.industry;
-          if (!entity.location && f.address) data.location = f.address;
-          if (!entity.phone && f.phone) data.phone = f.phone;
-          if (!entity.description && f.description) data.description = f.description;
-          if (!entity.website && f.website) data.website = f.website;
-        }
-        break;
+        case "tech-stack":
+          payload = await getCompanyTechStack(domain);
+          storeKey = "techStack";
+          break;
+        case "funding":
+          payload = await getCompanyFunding(domain);
+          break;
+        case "traffic":
+          payload = await getCompanyTraffic(domain);
+          storeKey = "websiteTraffic";
+          break;
+        case "overview":
+          payload = await getCompanyOverview(domain);
+          break;
+        case "news":
+          payload = await getCompanyNews(domain, entity.name);
+          break;
       }
-      case "tech-stack":
-        payload = await getCompanyTechStack(domain);
-        storeKey = "techStack";
-        break;
-      case "funding":
-        payload = await getCompanyFunding(domain);
-        break;
-      case "traffic":
-        payload = await getCompanyTraffic(domain);
-        storeKey = "websiteTraffic";
-        break;
-      case "overview":
-        payload = await getCompanyOverview(domain);
-        break;
-      case "news":
-        payload = await getCompanyNews(domain, entity.name);
-        break;
-    }
 
-    if (isEmpty(payload)) {
-      return NextResponse.json({ error: `No ${LABELS[type].toLowerCase()} found for ${domain}.` }, { status: 404 });
-    }
+      if (isEmpty(payload)) {
+        return NextResponse.json({ error: `No ${LABELS[type].toLowerCase()} found for ${domain}.` }, { status: 404 });
+      }
 
-    const existing =
-      entity.enrichment && typeof entity.enrichment === "object" && !Array.isArray(entity.enrichment)
-        ? (entity.enrichment as Record<string, unknown>)
-        : {};
-    data.enrichment = { ...existing, [storeKey]: payload } as Prisma.InputJsonValue;
+      const existing =
+        entity.enrichment && typeof entity.enrichment === "object" && !Array.isArray(entity.enrichment)
+          ? (entity.enrichment as Record<string, unknown>)
+          : {};
+      data.enrichment = { ...existing, [storeKey]: payload } as Prisma.InputJsonValue;
 
-    const updated = await prisma.entity.update({ where: { id }, data });
+      const updated = await prisma.entity.update({ where: { id }, data });
 
-    // Debit only after a non-empty payload was stored - a miss costs nothing.
-    await spendCredits(user.id, "company_aspect", { ref: id });
+      // Debit only after a non-empty payload was stored - a miss costs nothing.
+      await pay({ ref: id });
 
-    // Record provenance for column-level fields filled by firmographics.
-    // The enrichment blob itself is tracked under a synthetic field name
-    // matching the storeKey (e.g. "firmographics", "techStack").
-    const provenanceSource = usesExplorium ? "explorium" : "pipe0";
-    const provenanceRows: ProvenanceInput[] = [
-      { recordType: "entity", recordId: id, field: storeKey, source: provenanceSource,
-        confidence: CONFIDENCE[provenanceSource as keyof typeof CONFIDENCE] },
-    ];
-    // Also record individual columns that were filled (only for firmographics).
-    if (type === "firmographics" && data) {
-      const colMap: Record<string, string | undefined> = {
-        industry: typeof data.industry === "string" ? data.industry : undefined,
-        location: typeof data.location === "string" ? data.location : undefined,
-        phone: typeof data.phone === "string" ? data.phone : undefined,
-        description: typeof data.description === "string" ? data.description : undefined,
-        website: typeof data.website === "string" ? data.website : undefined,
-      };
-      for (const [col, val] of Object.entries(colMap)) {
-        if (val) {
-          provenanceRows.push({ recordType: "entity", recordId: id, field: col,
-            source: "explorium", confidence: CONFIDENCE.explorium, value: val });
+      // Record provenance for column-level fields filled by firmographics.
+      // The enrichment blob itself is tracked under a synthetic field name
+      // matching the storeKey (e.g. "firmographics", "techStack").
+      const provenanceSource = usesExplorium ? "explorium" : "pipe0";
+      const provenanceRows: ProvenanceInput[] = [
+        { recordType: "entity", recordId: id, field: storeKey, source: provenanceSource,
+          confidence: CONFIDENCE[provenanceSource as keyof typeof CONFIDENCE] },
+      ];
+      // Also record individual columns that were filled (only for firmographics).
+      if (type === "firmographics" && data) {
+        const colMap: Record<string, string | undefined> = {
+          industry: typeof data.industry === "string" ? data.industry : undefined,
+          location: typeof data.location === "string" ? data.location : undefined,
+          phone: typeof data.phone === "string" ? data.phone : undefined,
+          description: typeof data.description === "string" ? data.description : undefined,
+          website: typeof data.website === "string" ? data.website : undefined,
+        };
+        for (const [col, val] of Object.entries(colMap)) {
+          if (val) {
+            provenanceRows.push({ recordType: "entity", recordId: id, field: col,
+              source: "explorium", confidence: CONFIDENCE.explorium, value: val });
+          }
         }
       }
-    }
-    await recordProvenanceBulk(provenanceRows);
+      await recordProvenanceBulk(provenanceRows);
 
-    return NextResponse.json({ entity: updated, enriched: type });
+      return NextResponse.json({ entity: updated, enriched: type });
+    });
   } catch (e) {
     if (e instanceof NextResponse) return e;
     if (e instanceof OpError) {

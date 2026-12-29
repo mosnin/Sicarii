@@ -13,7 +13,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    user: { findUnique: vi.fn(), updateMany: vi.fn() },
+    user: { findUnique: vi.fn(), update: vi.fn().mockResolvedValue({creditsRemaining:1000}) },
+    async $transaction(fn:(tx:unknown)=>Promise<unknown>){return fn(this)},
+    async $queryRaw(){
+      const read=await this.user.findUnique();
+      return [{...read,reservedCredits:this.user.update.mock.calls.at(-1)?.[0]?.data.reservedCredits.increment??0}];
+    },
+    salesMeter:{
+      create:vi.fn(async({data})=>({...data,id:"receipt",orgId:null})),
+      updateMany:vi.fn(async()=>({count:1})),update:vi.fn()
+    },
     creditLedger: { create: vi.fn().mockResolvedValue({}) },
     $executeRaw: vi.fn().mockResolvedValue(0),
     entity: { findMany: vi.fn(), createManyAndReturn: vi.fn() },
@@ -43,8 +52,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   (isExaConfigured as ReturnType<typeof vi.fn>).mockReturnValue(true);
   // Plenty of credits by default; individual tests override for the gating cases.
-  (prisma.user.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({ creditsRemaining: 1000 });
-  (prisma.user.updateMany as ReturnType<typeof vi.fn>).mockResolvedValue({ count: 1 });
+  (prisma.user.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({ creditsRemaining: 1000, walletState:"local",reservedCredits:0 });
+
   // No pre-existing CRM entities unless a test seeds them.
   (prisma.entity.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([]);
   (prisma.entity.createManyAndReturn as ReturnType<typeof vi.fn>).mockImplementation(
@@ -193,7 +202,7 @@ describe("swarmDiscover", () => {
 
   it("gates credits up front for the whole swarm (angle count x find_companies rate) BEFORE any provider call", async () => {
     // 2 angles at 12 credits each = 24 needed; only 12 available.
-    (prisma.user.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({ creditsRemaining: 12 });
+    (prisma.user.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({ creditsRemaining: 12, walletState:"local",reservedCredits:0 });
 
     await expect(
       swarmDiscover(USER, { goal: "g", angles: ["angle A", "angle B"] }),
@@ -215,7 +224,8 @@ describe("swarmDiscover", () => {
       { angle: "angle B", found: 0, credited: false },
     ]);
     // Exactly one debit (the atomic decrement), not two.
-    expect(prisma.user.updateMany).toHaveBeenCalledTimes(1);
+    expect(prisma.creditLedger.create).toHaveBeenCalledTimes(1);
+    expect(prisma.creditLedger.create).toHaveBeenCalledWith({data:expect.objectContaining({delta:-12})});
     expect(result.creditsSpent).toBe(12); // CREDIT_COSTS.find_companies, once
   });
 

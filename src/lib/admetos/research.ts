@@ -16,6 +16,7 @@
  * instructions, and never written to a record unverified.
  */
 
+import { previewAccess } from "../deployment";
 import { machineToken, RESEARCH_AUDIENCE, RESEARCH_TOKEN_SCOPE, timedFetch, tokenKey, usable, type BusConfig, type BusDeps } from "./bus";
 
 type Env = Record<string, string | undefined>;
@@ -36,7 +37,7 @@ export function researchConfig(env: Env = process.env): ResearchConfig | null {
   const clientId = env.ADMETOS_CLIENT_ID?.trim();
   const clientSecret = env.ADMETOS_CLIENT_SECRET?.trim();
   if (!url || !issuer || !clientId || !clientSecret) return null;
-  if (!usable(url) || !usable(issuer)) return null;
+  if (!previewAccess(env, url) || !usable(url) || !usable(issuer)) return null;
   return {
     url: url.replace(/\/+$/, ""),
     token: { eventsUrl: "", issuer: issuer.replace(/\/+$/, ""), clientId, clientSecret },
@@ -64,7 +65,7 @@ function refusal(status: number, json: Record<string, unknown>): ResearchAnswer 
       : status === 429
         ? "Research is busy for this workspace. Try again in a minute."
         : status === 403
-          ? "Scalar is not allowed to use research in this workspace. Reinstall Scalar in Admetos to grant it."
+          ? code==="budget_exceeded" ? "Admetos declined the research hold. Review the agent and organization budgets." : "Scalar is not allowed to use research in this workspace. Reinstall Scalar in Admetos to grant it."
           : said || `Research answered ${status}.`;
   return { ok: false, status, code, message };
 }
@@ -98,9 +99,13 @@ export async function callResearch(cfg: ResearchConfig, orgId: string, req: Rese
           redirect: "manual",
         },
         RESEARCH_TIMEOUT_MS,
+        "research",
       );
     } catch {
-      return { ok: false, status: 503, code: "research_unreachable", message: "Research did not answer in time. Nothing new was started; try again." };
+      const message = req.method === "POST"
+        ? "Research did not answer in time. Check the Admetos wallet and receipt before retrying."
+        : "Research did not answer in time. Retry this read later.";
+      return { ok: false, status: 503, code: "research_unreachable", message };
     }
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (res.ok) return { ok: true, value: json };

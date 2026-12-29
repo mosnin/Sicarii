@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthContext } from "@/lib/auth-utils";
+import { OpError } from "@/lib/op-error";
+import { beginFunding,closeFunding,noPlans } from "@/lib/wallet/fund";
+import { getWorkspaceAdmin } from "@/lib/auth-utils";
 import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { createCheckoutSession, priceIdFor, stripeConfigured } from "@/lib/stripe";
 import type { PaidPlanName } from "@/lib/credits";
@@ -12,7 +14,7 @@ const PAID_PLANS = ["starter", "pro", "business", "team"] as const;
 // show "Billing launches soon".
 export async function POST(req: NextRequest) {
   try {
-    const ctx = await getAuthContext();
+    const ctx = await getWorkspaceAdmin();
     const user = ctx.account;
 
     const rate = await checkRateLimit(`billing-checkout:${user.id}`, 10, 60_000);
@@ -37,14 +39,9 @@ export async function POST(req: NextRequest) {
           { status: 400 },
         );
       }
-      if (ctx.workspaceRole !== "admin") {
-        return NextResponse.json(
-          { error: "Only a team admin can manage the team plan." },
-          { status: 403 },
-        );
-      }
     }
 
+    if(user.walletState!=="local")throw noPlans();
     if (!stripeConfigured()) {
       return NextResponse.json({ error: "Billing is not configured yet." }, { status: 501 });
     }
@@ -58,7 +55,9 @@ export async function POST(req: NextRequest) {
     }
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://tryscalar.xyz";
+    const pending=await beginFunding(user.id,"stripe");
     const result = await createCheckoutSession({
+      fundingId:pending.id,
       priceId,
       userId: user.id,
       plan,
@@ -67,12 +66,14 @@ export async function POST(req: NextRequest) {
     });
 
     if ("error" in result) {
+      if(result.declined)await closeFunding(user.id,pending.id,"stripe");
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
     return NextResponse.json({ url: result.url });
   } catch (e) {
     if (e instanceof NextResponse) return e;
-    console.error("POST /api/billing/checkout", e);
+    if(e instanceof OpError)return NextResponse.json({error:e.message},{status:e.status});
+    console.error("Checkout could not be confirmed");
     return NextResponse.json({ error: "Checkout failed" }, { status: 500 });
   }
 }

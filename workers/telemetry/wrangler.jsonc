@@ -1,0 +1,14 @@
+{
+  "name": "admetos-scalar-telemetry",
+  "main": "index.ts",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [
+    { "binding": "SERVICE_SAMPLES", "database_name": "scalar-service-checks", "database_id": "5a312819-a402-4096-8173-eecfc0d4cb74" }
+  ],
+  "observability": { "enabled": false },
+  "analytics_engine_datasets": [
+    { "binding": "TRACES", "dataset": "admetos_scalar_traces" }
+  ]
+}

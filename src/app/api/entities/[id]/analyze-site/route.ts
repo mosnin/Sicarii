@@ -8,7 +8,7 @@ import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { analyzeSite, isFirecrawlConfigured } from "@/lib/firecrawl";
 import { isMeaningful } from "@/lib/exa";
 import { OpError } from "@/lib/crm-operations";
-import { spendCredits, ensureCredits } from "@/lib/credits";
+import { withCredits } from "@/lib/credits";
 
 function host(input?: string | null): string | undefined {
   if (!input) return undefined;
@@ -53,84 +53,85 @@ export async function POST(
     }
 
     // Gate before the paid Firecrawl call; the debit on success is below.
-    await ensureCredits(user.id, "analyze_site");
+    return await withCredits(user.id, "analyze_site", async (pay) => {
 
-    const analysis = await analyzeSite(url);
+      const analysis = await analyzeSite(url);
 
-    // ── Merge company context (fill empties; store raw under enrichment) ──
-    const existing =
-      entity.enrichment && typeof entity.enrichment === "object" && !Array.isArray(entity.enrichment)
-        ? (entity.enrichment as Record<string, unknown>)
-        : {};
-    const { markdown: _markdown, ...analysisForStore } = analysis;
-    void _markdown;
-    const data: Prisma.EntityUncheckedUpdateInput = {
-      status: "ENRICHED",
-      enrichment: { ...existing, website_analysis: analysisForStore } as unknown as Prisma.InputJsonValue,
-    };
-    if (!entity.industry && analysis.industry) data.industry = analysis.industry;
-    if (!entity.location && analysis.location) data.location = analysis.location;
-    if (!entity.phone && analysis.phone) data.phone = analysis.phone;
-    if (!entity.description && analysis.description) data.description = analysis.description;
-    if (!entity.logoUrl && isHttpUrl(analysis.logoUrl)) data.logoUrl = analysis.logoUrl;
-    await prisma.entity.update({ where: { id }, data });
+      // ── Merge company context (fill empties; store raw under enrichment) ──
+      const existing =
+        entity.enrichment && typeof entity.enrichment === "object" && !Array.isArray(entity.enrichment)
+          ? (entity.enrichment as Record<string, unknown>)
+          : {};
+      const { markdown: _markdown, ...analysisForStore } = analysis;
+      void _markdown;
+      const data: Prisma.EntityUncheckedUpdateInput = {
+        status: "ENRICHED",
+        enrichment: { ...existing, website_analysis: analysisForStore } as unknown as Prisma.InputJsonValue,
+      };
+      if (!entity.industry && analysis.industry) data.industry = analysis.industry;
+      if (!entity.location && analysis.location) data.location = analysis.location;
+      if (!entity.phone && analysis.phone) data.phone = analysis.phone;
+      if (!entity.description && analysis.description) data.description = analysis.description;
+      if (!entity.logoUrl && isHttpUrl(analysis.logoUrl)) data.logoUrl = analysis.logoUrl;
+      await prisma.entity.update({ where: { id }, data });
 
-    // ── Create contacts found on the site (deduped, company-fit emails) ──
-    const entityDomain = host(entity.website) ?? entity.domain ?? undefined;
-    const existingContacts = await prisma.contact.findMany({
-      where: { userId: user.id, OR: [{ entityId: id }, { email: { not: null } }] },
-      select: { email: true, name: true, entityId: true },
-    });
-    const existingEmails = new Set(existingContacts.map((c) => c.email?.toLowerCase()).filter(Boolean));
-    const namesOnEntity = new Set(
-      existingContacts.filter((c) => c.entityId === id).map((c) => c.name?.trim().toLowerCase()).filter(Boolean)
-    );
-
-    let created = 0;
-    let skipped = 0;
-    const seen = new Set<string>();
-    for (const p of analysis.contacts) {
-      const name = p.name?.trim();
-      if (!isMeaningful(name)) { skipped++; continue; }
-      const nameKey = name.toLowerCase();
-      // Email only if it fits the company's domain (never a wrong-company email).
-      const emailRaw = isMeaningful(p.email) ? p.email.trim().toLowerCase() : undefined;
-      const email = emailRaw && emailRaw.includes("@") &&
-        (!entityDomain || sameCompany(emailRaw.split("@")[1], entityDomain)) ? emailRaw : undefined;
-
-      if ((email && existingEmails.has(email)) || namesOnEntity.has(nameKey) || seen.has(nameKey)) { skipped++; continue; }
-      seen.add(nameKey);
-
-      await withEvents(
-        // The contact and its event commit together (Admetos ADR 0060).
-        (tx) =>
-          tx.contact.create({
-            select: { id: true },
-            data: {
-              userId: user.id,
-              entityId: id,
-              name,
-              email: email ?? null,
-              title: isMeaningful(p.title) ? p.title : null,
-              linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
-              imageUrl: isHttpUrl(p.photo) ? p.photo : null,
-              company: entity.name,
-              website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
-              status: "NEW",
-              source: "firecrawl",
-              tags: ["website"],
-            },
-          }),
-        (tx, made, cfg) => queueContactEvent(tx, cfg, made.id, "contact.created"),
-        prisma,
+      // ── Create contacts found on the site (deduped, company-fit emails) ──
+      const entityDomain = host(entity.website) ?? entity.domain ?? undefined;
+      const existingContacts = await prisma.contact.findMany({
+        where: { userId: user.id, OR: [{ entityId: id }, { email: { not: null } }] },
+        select: { email: true, name: true, entityId: true },
+      });
+      const existingEmails = new Set(existingContacts.map((c) => c.email?.toLowerCase()).filter(Boolean));
+      const namesOnEntity = new Set(
+        existingContacts.filter((c) => c.entityId === id).map((c) => c.name?.trim().toLowerCase()).filter(Boolean)
       );
-      created++;
-    }
 
-    // Debit only after the analysis succeeded and was stored - a miss is free.
-    await spendCredits(user.id, "analyze_site", { ref: id });
+      let created = 0;
+      let skipped = 0;
+      const seen = new Set<string>();
+      for (const p of analysis.contacts) {
+        const name = p.name?.trim();
+        if (!isMeaningful(name)) { skipped++; continue; }
+        const nameKey = name.toLowerCase();
+        // Email only if it fits the company's domain (never a wrong-company email).
+        const emailRaw = isMeaningful(p.email) ? p.email.trim().toLowerCase() : undefined;
+        const email = emailRaw && emailRaw.includes("@") &&
+          (!entityDomain || sameCompany(emailRaw.split("@")[1], entityDomain)) ? emailRaw : undefined;
 
-    return NextResponse.json({ ok: true, created, skipped, logo: Boolean(data.logoUrl) });
+        if ((email && existingEmails.has(email)) || namesOnEntity.has(nameKey) || seen.has(nameKey)) { skipped++; continue; }
+        seen.add(nameKey);
+
+        await withEvents(
+          // The contact and its event commit together (Admetos ADR 0060).
+          (tx) =>
+            tx.contact.create({
+              select: { id: true },
+              data: {
+                userId: user.id,
+                entityId: id,
+                name,
+                email: email ?? null,
+                title: isMeaningful(p.title) ? p.title : null,
+                linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
+                imageUrl: isHttpUrl(p.photo) ? p.photo : null,
+                company: entity.name,
+                website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
+                status: "NEW",
+                source: "firecrawl",
+                tags: ["website"],
+              },
+            }),
+          (tx, made, cfg) => queueContactEvent(tx, cfg, made.id, "contact.created"),
+          prisma,
+        );
+        created++;
+      }
+
+      // Debit only after the analysis succeeded and was stored - a miss is free.
+      await pay({ ref: id });
+
+      return NextResponse.json({ ok: true, created, skipped, logo: Boolean(data.logoUrl) });
+    });
   } catch (e) {
     if (e instanceof NextResponse) return e;
     if (e instanceof OpError) {

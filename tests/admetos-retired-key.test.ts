@@ -69,7 +69,7 @@ async function accepted(k: Key): Promise<boolean> {
 
 /** Only what receiveDelivery reads before a retired key is handled: the org's subscriptions. */
 function db(orgWithSubscription = ORG): PrismaClient {
-  const rows = [{ orgId: orgWithSubscription, subscriptionId: "sub_keys", sealedSecret: sealSecret(CFG.secretKey, SECRET, secretAad(orgWithSubscription, "sub_keys")) }];
+  const rows = [{ orgId: orgWithSubscription, filter: ACCOUNTS_SIGNING_KEY_RETIRED, subscriptionId: "sub_keys", sealedSecret: sealSecret(CFG.secretKey, SECRET, secretAad(orgWithSubscription, "sub_keys")) }];
   return {
     admetosSubscription: { findMany: async ({ where }: { where: { orgId: string } }) => rows.filter((r) => r.orgId === where.orgId) },
     ...retiredStore,

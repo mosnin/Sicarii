@@ -15,12 +15,29 @@
 // `node scripts/agentphone-smoke.mjs` to verify these shapes against the
 // live API and update this file if they differ.
 import { fetchWithTimeout } from "@/lib/http";
+import { open } from "@/lib/outreach/secret-box";
 import { randomBytes } from "node:crypto";
 
 const BASE = "https://api.agentphone.ai";
 
+// Existing installations can keep using their original key. All new saves
+// use the same authenticated encryption as mailbox credentials.
+function phoneCredential(key: string) {
+  const value = key.trim();
+  return value.startsWith("v1:") ? open(value) : value;
+}
+
+export function agentPhoneLast4(key?: string | null) {
+  if (!key) return null;
+  try {
+    return phoneCredential(key).slice(-4);
+  } catch {
+    return null;
+  }
+}
+
 export function isAgentPhoneConfigured(key?: string | null): boolean {
-  return Boolean(key && key.trim());
+  return Boolean(agentPhoneLast4(key));
 }
 
 /** A high-entropy, per-user secret for the INBOUND voice webhook
@@ -58,7 +75,7 @@ async function ap(key: string, path: string, init?: RequestInit): Promise<unknow
   const res = await fetchWithTimeout(`${BASE}${path}`, {
     ...init,
     headers: {
-      Authorization: `Bearer ${key.trim()}`,
+      Authorization: `Bearer ${phoneCredential(key)}`,
       "Content-Type": "application/json",
       ...(init?.headers ?? {}),
     },

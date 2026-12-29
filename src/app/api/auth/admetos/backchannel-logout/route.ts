@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { isAdmetosEnabled } from "@/lib/admetos/config";
 import { backchannelLogout } from "@/lib/admetos/flow";
 import { admetosRuntime, jwksFor } from "@/lib/admetos/server";
-import { currentTraceparent, TRACEPARENT_HEADER, traceIdOf, withTraceparent } from "@/lib/admetos/trace";
+import { currentTraceparent, TRACEPARENT_HEADER, traceIdOf } from "@/lib/admetos/trace";
+import { observed } from "@/lib/admetos/observability";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
  * token is refused. Runs inside the issuer's trace (traceparent).
  */
 export function POST(request: Request) {
-  return withTraceparent(request.headers.get(TRACEPARENT_HEADER), () => handle(request));
+  return observed("scalar.session.logout", () => handle(request), request.headers.get(TRACEPARENT_HEADER), 2);
 }
 
 async function handle(request: Request) {

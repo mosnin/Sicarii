@@ -1,3 +1,22 @@
 # Operations
 
-_Empty - grows as the product does. Index entries live in `docs/README.md`._
+- [Agent connections, skills and recovery](agents.md)
+- [Workspace controls and incident response](workspace-access.md)
+- [CRM views, custom fields and CSV review](records.md)
+- [Research workbooks, evaluation and reviewed changes](workbooks.md)
+- [Prepare campaigns and review evidence](campaigns.md)
+- [Review sales mail, check failed delivery and repair CRM history](delivery.md)
+- [Monitor and recover mail queues](delivery.md#check-queue-health)
+- [Sales knowledge, AI SDR and sender capacity](sales-development.md)
+- [Workspace analytics, reply evidence and costs](analytics.md)
+- [Campaign outcomes and planning](outcomes.md)
+- [Sales projects, dispatch and receipts](projects.md)
+- [Service connections and readiness](connections.md)
+- [Rehearse migration, compare restored data and recover](migration.md)
+- [Rate limits and release schema](rate-limits.md)
+- [Admetos research, review and reconciliation](research.md)
+- [Recurring Treg plans and recovery](schedules.md)
+- [Shared wallets, imports and settlement](shared-wallet.md)
+- [Domains and agent inboxes](mailboxes.md)
+- [Admetos traces and operational monitoring](telemetry.md)
+- [Platform release gates](../blueprint/README.md#release-gates)

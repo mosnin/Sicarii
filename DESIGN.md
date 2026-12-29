@@ -17,6 +17,15 @@ pattern here, change it everywhere it's used, and update this file.
 
 ---
 
+## Workspace precedence
+
+Use the [Admetos workspace guide](docs/design/design.md) for any page mounting
+`.app-shell`, including dialogs rendered outside the shell. The neutral Admetos
+action, local Inter headings, compact sizes, focus outline and input radius
+take precedence there. The Scalar mark, blue accents for links and selection,
+Jiggicons and the navigation hierarchy remain. Keep the public wordmark,
+typography, page imagery, marketing effects and brand palette independent.
+
 ## 1. Voice & posture
 
 **The CRM your agents run.** Calm, dense, tool-like. The UI should feel like a
@@ -28,7 +37,10 @@ Never "vibe-coded": no glows, gradients, hover lifts, or decorative icons.
 
 ## 2. Color - baby blue is the only accent
 
-Tokens live in `src/app/globals.css` (`:root` light / `.dark` dark, exposed via `@theme`).
+The table below records the brand palette in `src/app/globals.css`. The signed
+app maps the shared roles in `src/app/workspace-theme.css` to a checked subset
+of `@admetos/tokens` in `vendor/admetos/tokens.css`. Check the
+[workspace role table](docs/design/colors.md) before adding a surface.
 
 | Token (Tailwind) | Light | Dark | Use |
 | --- | --- | --- | --- |
@@ -77,12 +89,13 @@ Rules:
 
 ## 3. Type
 
-- **Headings / wordmark / big numerals:** `.font-brand` = Space Grotesk. Body:
-  Inter. Mono: DM Mono. All loaded in `globals.css`.
+- Public pages use Space Grotesk for the wordmark and headings, Inter for body
+  and DM Mono for code. The workspace uses local Inter Variable for both headings
+  and body and the Admetos system monospace role for code.
 - **Accent word:** `.text-gradient-orange` (baby-blue gradient, bg-clip-text).
 - **App scale:** any page that mounts `.app-shell` (dashboard shell, auth, OAuth
-  consent) re-tunes the Tailwind ramp to Twenty's 13px body via `:root:has(.app-shell)`:
-  `text-xs` 11 · `text-sm` 13 · `text-base` 14 · `text-lg` 16 · `text-xl` 18 ·
+  consent) uses a 13px body via `:root:has(.app-shell)`. The app scale is
+  `text-xs` 12 · `text-sm` 13 · `text-base` 14 · `text-lg` 16 · `text-xl` 18 ·
   `text-2xl` 20 · `text-3xl` 24. `text-sm` is the default body size in the app.
   Marketing pages keep the stock ramp.
 - Weights: 400 body, 500 labels/nav/buttons, 600 headings. No 700+ in the app.
@@ -95,7 +108,7 @@ Rules:
 
 ## 4. Reusable patterns
 
-**Radius:** `rounded-[4px]` for controls, chips, rows, buttons, inputs;
+**Radius.** Use `--scalar-control-radius` for shared controls. Legacy chips and rows use `rounded-[4px]`,
 `rounded-[8px]` for panels, cards, popovers, modals. `rounded-full` only for
 avatars (people), spinners, progress, switches. (The global radius scale is
 also shrunk, so legacy `rounded-2xl` lands near 8px.)
@@ -147,13 +160,15 @@ px-1.5 text-sm`, with a 14px avatar (companies square, people round).
 **Tags:** `Badge` (`ui/badge.tsx`) is the Twenty tag: 20px, 4px radius, medium
 weight, tinted by meaning (`primary`, `success`, `warning`, `destructive`, `secondary`).
 
-**Buttons** (`ui/button.tsx`): 4px radius, 13px medium. `default` = blue accent
-(one per surface), `outline` = Twenty "secondary" (the everyday bordered button),
-`ghost` = Twenty "tertiary", `secondary` = gray fill. Sizes `sm` 28px, `default` 32px.
-Focus = blue border + 3px soft blue halo.
+**Buttons.** Use `ui/button.tsx` at 13px medium. The default action resolves
+to the neutral Admetos action in a workspace and the Scalar accent on public
+pages. Use `outline` for a secondary action, `ghost` for utility actions and
+`destructive` for real consequences. Sizes `sm` 28px and `default` 32px.
 
-**Inputs** (`ui/input.tsx`, `ui/textarea.tsx`): 32px, 4px radius, hairline that
-darkens on hover, blue border + halo on focus.
+**Inputs.** Shared controls use a compact 6px inner radius in the workspace.
+Use `ui/input.tsx` or `ui/textarea.tsx` for text and `ui/choice.tsx` for a
+keyboard-operated choice list in sheets. Preserve the focus outline, visible
+labels, explicit units and the unambiguous empty option.
 
 **Tabs:** underline tabs, `border-b-2 border-foreground` when active, counts in
 `text-fg-light`.
@@ -248,7 +263,7 @@ MCP-client logos) is the only social-proof band until then.
   `jiggicons.icons.json`; `scripts/sync-jiggicons.mjs` builds the folder before
   dev, build, typecheck and test (`pnpm icons` by hand). The folder is
   gitignored: the drawings are licensed to the key holder, and without
-  `JIGGICONS_LICENSE_KEY` paid icons build as a neutral placeholder square.
+  `JIGGICONS_LICENSE_KEY`, use the listed free Jiggicons and short text controls in `scripts/sync-jiggicons.mjs`. Keep text readable at 16px, preserve screen reader labels and use free Jiggicons audio only on confirmed actions. Never draw a substitute for a paid asset.
   Swap a lucide name through the shared Admetos icon map, never by eye
   (`check` is a bank cheque, use `checkmark`; `phone` is a smartphone, use `call`).
 - **Banned:** sparkle, magic, wand and lightning icons, in any set, and the emoji
@@ -292,7 +307,9 @@ drawer and page panel). Geometry is the `.shell-*` block in globals.css. Root
   12px/500 tertiary, padded `20px 8px 6px`. Nav rows (`.nav-row`) 30px, 4px
   radius, 10px gap, `0 8px` padding, 13px/500 `fg-secondary`, 16px icons;
   hover `bg-hover`, current `bg-pressed` + `text-foreground` + the solid icon.
-  Footer: Apps (launchpad), Settings, then the 44px account row (`.side-me`,
+  The Admetos picker moves to the header in rail mode or with the sidebar hidden.
+  Keep the footer outside the scrolling navigation. Reduce section gaps on short screens.
+  The footer holds Apps (launchpad), Settings, then the 44px account row (`.side-me`,
   8px radius: account control + `ThemeToggle`).
 - **Hiding the sidebar** slides it out (`margin-left: -width`) over 0.25s on
   Scalar's curve and the card takes its width; the choice persists in
@@ -329,14 +346,33 @@ drawer and page panel). Geometry is the `.shell-*` block in globals.css. Root
   custom `DATABASE_URL`. The build no longer pushes schema - run `pnpm db:deploy`
   deliberately before releasing a schema-dependent feature; prefer
   additive/idempotent schema changes.
-- **Auth:** Clerk via `proxy.ts`; the DB `User` row **auto-provisions** on first
-  authenticated request (`getDbUser` / `getAuthenticatedUser`) - no hard webhook
-  dependency. Roles `member` / `team` / `admin`; `isStaff = admin || team`.
-- **CSP** (`next.config.ts`) must whitelist the production Clerk Frontend API
-  (`*.tryscalar.xyz`) + Cloudflare Turnstile, or the sign-in/up widget renders blank.
+- **Auth** uses Admetos Accounts. The callback verifies membership claims before
+  opening a Scalar session. A switch always goes through the issuer. Preserve the
+  link to the full Accounts chooser even when local membership suggestions fail.
+  Never copy sales record identifiers into another workspace.
+- **Sales records** use flat grouped lists and tables, opaque sticky headers,
+  right-aligned tabular decimal values, user-selectable density, and expanded
+  rows for the complete evidence. On phones keep the amount intact and move
+  secondary fields into the expanded row.
 - **Degrade gracefully:** optional integrations (Synthoz, Tavily, OpenAI, AgentMail)
   must no-op cleanly when their env keys are unset.
 - **Per-user settings** on `User`: `productContext` (injected into the agent's system
   prompt) and `agentMailApiKey` (stored, shown masked in Settings).
 - **Verify before commit:** `./node_modules/.bin/eslint <files>` and
   `./node_modules/.bin/next build` (plain `pnpm build` runs a DB push preflight).
+
+## 10. Public site
+
+The Astro project in `website` owns only the routes in `website/routes.json`. Keep the opening and closing laptop scenes, ASCII field, lambda image variants, baby blue accent, and light and charcoal palettes in sync with the product. Space Grotesk sets headlines and Inter sets body text. Use examples explicitly labeled as sample data. The demo is local and must never call CRM or outbound APIs.
+
+The shared domain serves the generated HTML via exact Next rewrites enabled at build time with `SCALAR_ASTRO=1`. Vercel builds and checks the static pages first. Preserve the site prefix for generated assets. Contact forms, pricing logic, the manifesto, legal pages, sign in, workspace routes, MCP and OAuth stay in Next. Running a Next build without the flag restores the prior public pages. No DNS changes are needed.
+
+To reproduce the public build locally from the repository root, run the commands below before starting the built Next server.
+
+```sh
+npm --prefix website ci
+npm --prefix website run build
+npm --prefix website test
+npm --prefix website run integrate
+SCALAR_ASTRO=1 pnpm build
+```

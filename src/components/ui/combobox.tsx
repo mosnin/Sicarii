@@ -19,6 +19,8 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 
+export { createListCollection } from "@ark-ui/react/combobox";
+
 export const useCombobox = useArkComboboxContext;
 
 export const ComboboxContext = ArkCombobox.Context;

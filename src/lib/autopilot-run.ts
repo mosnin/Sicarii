@@ -55,6 +55,7 @@ export async function runAutopilotPlanOnce(
       const step = await runAutopilotStep({
         userId: plan.userId,
         planId: plan.id,
+        windowStart:plan.windowStart,
         category: "discovery" as Category,
         action: "find_companies",
         cost: CREDIT_COSTS.find_companies,
@@ -89,6 +90,7 @@ export async function runAutopilotPlanOnce(
       const step = await runAutopilotStep({
         userId: plan.userId,
         planId: plan.id,
+        windowStart:plan.windowStart,
         category: "enrichment" as Category,
         action: "company_aspect",
         cost: CREDIT_COSTS.company_aspect,
@@ -110,6 +112,7 @@ export async function runAutopilotPlanOnce(
       await runAutopilotStep({
         userId: plan.userId,
         planId: plan.id,
+        windowStart:plan.windowStart,
         category: "outreach" as Category,
         action: "list_due_followups",
         cost: 0, // reading the CRM is free; this step only surfaces what to act on

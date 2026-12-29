@@ -10,7 +10,7 @@ export default function SubprocessorsPage() {
   return (
     <LegalDoc
       title="Subprocessors"
-      updated="June 9, 2026"
+      updated="December 29, 2026"
       intro={
         <>
           To run Scalar we rely on a focused set of trusted providers. Each
@@ -25,7 +25,9 @@ export default function SubprocessorsPage() {
           heading: "Infrastructure",
           bullets: [
             "Vercel: application hosting and serverless compute.",
-            "Supabase: managed Postgres database and vector memory (pgvector) where your CRM is stored.",
+            "Supabase provides managed PostgreSQL storage and vector memory for installations connected to it.",
+            "Neon hosts the separate Scalar rehearsal database. Use only synthetic data in that environment.",
+            "Cloudflare hosts the Admetos telemetry receiver and handles domain registration for approved mailbox requests.",
             "Upstash: rate limiting and ephemeral queues.",
             "Inngest: scheduled and background jobs (intent monitors and research runs).",
             "Uploadthing: file uploads.",
@@ -34,7 +36,8 @@ export default function SubprocessorsPage() {
         {
           heading: "Identity and payments",
           bullets: [
-            "Clerk: authentication and account management.",
+            "Admetos Accounts confirms identity and workspace membership. Admetos handles access decisions, shared spending and cross-product coordination.",
+            "Clerk can confirm verified addresses on older profiles during account linking.",
             "Stripe: subscription billing and payment processing.",
           ],
         },
@@ -44,13 +47,15 @@ export default function SubprocessorsPage() {
             "These power discovery, enrichment, and research. Scalar orchestrates them, applies its accuracy rule, and writes only verified results into your CRM. We orchestrate providers; we do not sell data.",
           ],
           bullets: [
+            "Admetos Research routes selected people and company searches to Treg for sourcing and enrichment.",
+            "A workspace can connect its own Neo4j database for a pseudonymous project and task graph.",
             "Exa: prospecting and intent discovery.",
             "Explorium: company firmographics and people data.",
             "Pipe0: contact enrichment (work email and phone).",
             "Bright Data: web search and structured extraction.",
             "Tavily: web search and crawl.",
             "Linkup: sourced deep research.",
-            "AgentMail: per-user email sending and threading.",
+            "AgentMail provides managed inboxes and message threads. Workspaces can also connect Gmail or Microsoft 365 for mail.",
             "OpenAI: the model behind the built-in agent and the small model that refines noisy results.",
           ],
         },

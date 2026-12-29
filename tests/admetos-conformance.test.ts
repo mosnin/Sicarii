@@ -15,8 +15,8 @@
  * Every rule of the kit applies to Scalar, the AI client profiles (ADR 0058)
  * included, against Scalar's own endpoint in process. Supplying notApplicable
  * turns on the kit's full accounting, so a rule Scalar's adapters stopped
- * reaching would fail rather than drop out of the results. One client profile
- * is a known gap, asserted to fail only for its reason (KNOWN_CLIENT_GAPS).
+ * reaching would fail rather than drop out of the results. Every client
+ * profile must pass, including the metadata document flow.
  */
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -36,7 +36,9 @@ import * as authorizationServerMetadata from "@/app/oauth/metadata/authorization
 import * as protectedResourceMetadata from "@/app/oauth/metadata/protected-resource/route";
 import { resolveAdmetosBearer } from "@/lib/admetos/bearer";
 import { busConfig, consumerConfig, TokenCache, type BusDeps } from "@/lib/admetos/bus";
-import { admetosConfig } from "@/lib/admetos/config";
+import { admetosConfig, siteOrigin } from "@/lib/admetos/config";
+import { GET as discovery } from "@/app/api/auth/admetos/manifest/route";
+import { SALES_PREVIEW } from "@/lib/deployment";
 import { SCALAR_MCP_TOOLS } from "@/lib/admetos/mcp-tools";
 import { buildEnvelope, dealEventData } from "@/lib/admetos/objects";
 import { publishEnrichmentCorrection, withActingAgent } from "@/lib/admetos/corrections";
@@ -70,8 +72,8 @@ import {
 const live = vi.hoisted(() => ({ db: {} as object }));
 vi.mock("@/lib/prisma", () => ({ prisma: new Proxy({}, { get: (_t, key) => Reflect.get(live.db, key) }) }));
 
-const SITE = "https://tryscalar.xyz";
-const MCP_URL = `${SITE}/api/mcp/mcp`;
+const SITE = "https://www.tryscalar.xyz";
+const mcpUrl = () => `${siteOrigin()}/api/mcp/mcp`;
 const EVENTS_URL = "https://events.conformance.invalid";
 const AUDIENCE = "urn:admetos:app:scalar";
 
@@ -139,7 +141,7 @@ const platformBus = () => recordingBus({ app: "scalar", issuer: iss.issuer, even
  */
 function mcpEndpoint(token: () => Promise<string>): kit.McpEndpoint {
   return {
-    url: MCP_URL,
+    url: mcpUrl(),
     authorizationServer: true,
     async fetch(req) {
       const { pathname } = new URL(req.url);
@@ -163,7 +165,7 @@ function mcpEndpoint(token: () => Promise<string>): kit.McpEndpoint {
 /** An MCP session on Scalar's endpoint, through the route handler, with this bearer. */
 async function mcp<T>(token: string, session: (client: Client) => Promise<T>): Promise<T> {
   const client = new Client({ name: "conformance", version: "1" });
-  const transport = new StreamableHTTPClientTransport(new URL(MCP_URL), {
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl()), {
     requestInit: { headers: { authorization: `Bearer ${token}` } },
     fetch: async (input, init) => mcpPost(new Request(input, init)),
   });
@@ -183,6 +185,21 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
 
 const accountsUrn = (userId: string) => `urn:admetos:accounts:person:${userId}`;
 
+/** Models the in-memory fake does not hold (the outbound loop's tables) answer as empty, as for a new workspace. */
+function withEmptyTables(base: Record<string, unknown>): object {
+  const empty = {
+    findMany: async () => [],
+    findFirst: async () => null,
+    findUnique: async () => null,
+    count: async () => 0,
+    aggregate: async () => ({ _sum: {}, _count: 0, _avg: {}, _max: {}, _min: {} }),
+    groupBy: async () => [],
+    upsert: async (args: { create?: object }) => ({ ...(args?.create ?? {}) }),
+    create: async (args: { data?: object }) => ({ ...(args?.data ?? {}) }),
+  };
+  return new Proxy(base, { get: (t, key) => (key in t ? t[key as string] : typeof key !== "string" || key.startsWith("$") ? undefined : empty) });
+}
+
 /**
  * Runs the suite against Scalar. With `personRowOldest`, the first reaction's drain finds a person's MCP contact
  * as its oldest due row, so it mints its token on a trace no delivery started.
@@ -192,7 +209,7 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
   resetKeyCaches();
   const db = new FakeDb();
   const client = db.client();
-  live.db = client;
+  live.db = withEmptyTables(client as unknown as Record<string, unknown>);
   const cfg = consumerConfig()!;
   const store = prismaAdmetosStore(client);
 
@@ -270,7 +287,7 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
   });
 
   const webhook = async (body: string, headers: Record<string, string>) =>
-    webhookPost(new NextRequest(`${SITE}/api/webhooks/admetos`, { method: "POST", headers, body }));
+    webhookPost(new NextRequest(`${siteOrigin()}/api/webhooks/admetos`, { method: "POST", headers, body }));
 
   // The outbox drain is the Inngest cron's: each run is ten minutes after the last, past any retry delay.
   let clock = Date.now();
@@ -295,7 +312,7 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
 
   const { ok, results } = await runConformance(
     {
-      manifest: JSON.parse(readFileSync(path.join(__dirname, "../public/.well-known/admetos-app.json"), "utf8")),
+      manifest: await discovery().json(),
       webhookSecret: subscribing.secretFor,
       receiveWebhook: async (body, headers) => (await webhook(body, headers)).status,
       // Everything Scalar holds, as JSON. The (org, event id) ledger is delivery bookkeeping.
@@ -404,7 +421,7 @@ async function conformance(opts: { personRowOldest?: boolean } = {}) {
       receiveLogout: async (token) =>
         (
           await logoutPost(
-            new Request(`${SITE}/api/auth/admetos/backchannel-logout`, {
+            new Request(`${siteOrigin()}/api/auth/admetos/backchannel-logout`, {
               method: "POST",
               headers: { "content-type": "application/x-www-form-urlencoded" },
               body: new URLSearchParams({ logout_token: token }).toString(),
@@ -493,32 +510,11 @@ interface RoundTrip {
 }
 const withRoundTrip = (roundTrip: RoundTrip): object => ({ roundTrip });
 
-/**
- * AI client profiles (ADR 0058) Scalar's endpoint does not meet yet, each with
- * why. A decision, not a regression:
- * - chatgpt-cimd: Scalar's authorization server registers clients dynamically
- *   and reads no client ID metadata documents, so ChatGPT registers there
- *   (clients.chatgpt and clients.chatgpt-callback pass).
- */
-const KNOWN_CLIENT_GAPS: Record<string, RegExp> = {
-  "clients.chatgpt-cimd": /\/\.well-known\/(oauth-authorization-server|openid-configuration): does not advertise client_id_metadata_document_supported, so this client cannot name itself/g,
-};
-
-/** Every rule passes except a known client gap, and each gap fails for its stated reason and nothing else. */
-function expectPassingBesidesKnownGaps(results: CheckResult[]) {
-  expect(results.filter((r) => !r.ok && !(r.id in KNOWN_CLIENT_GAPS))).toEqual([]);
-  for (const [id, problem] of Object.entries(KNOWN_CLIENT_GAPS)) {
-    const result = results.find((r) => r.id === id);
-    expect(result?.ok, id).toBe(false);
-    expect(result!.detail!.replace(problem, "").replace(/[;\s]/g, ""), id).toBe("");
-  }
-}
-
 describe("Admetos conformance", { timeout: 120_000 }, () => {
   it("passes every rule, and runs every rule", async () => {
     const { results } = await conformance();
     if (process.env.CONFORMANCE_VERBOSE) console.log(formatResults(results));
-    expectPassingBesidesKnownGaps(results);
+    expect(results.filter((r: CheckResult) => !r.ok)).toEqual([]);
     // Every AI client profile and client tool rule runs against Scalar's own endpoint.
     for (const id of [...CLIENT_TOOL_RULES, ...CLIENT_PROFILE_RULES]) expect(results.find((r: CheckResult) => r.id === id)?.notApplicable, id).toBeUndefined();
     // The kit itself rules these out from the manifest: Scalar publishes no proposals, declares no quiet
@@ -537,10 +533,46 @@ describe("Admetos conformance", { timeout: 120_000 }, () => {
     expect(results.map((r: CheckResult) => r.id)).toEqual(RULE_IDS);
   });
 
+  it("runs the same rules and lifecycle against the isolated site and its own issuer", async () => {
+    const original = iss;
+    const preview = await mockIssuer("https://accounts.preview.example");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", SALES_PREVIEW);
+    vi.stubEnv("SCALAR_PREVIEW_ISSUER", preview.issuer);
+    vi.stubEnv("ADMETOS_ISSUER", preview.issuer);
+    vi.stubEnv("VERCEL_PROJECT_ID", undefined);
+    iss = preview;
+    const request = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.origin !== preview.issuer) throw new Error("Unexpected request outside the preview");
+      if (url.pathname === "/.well-known/jwks.json") return Response.json(preview.publicJwks);
+      if (url.pathname !== "/.well-known/openid-configuration") return new Response(null, {status:404});
+      return Response.json({
+        issuer: url.origin,
+        authorization_endpoint: url.origin + "/oauth2/authorize",
+        token_endpoint: url.origin + "/oauth2/token",
+        jwks_uri: url.origin + "/.well-known/jwks.json",
+        end_session_endpoint: url.origin + "/oauth2/end-session",
+      });
+    });
+    try {
+      const { results } = await conformance();
+      expect(results.filter((r: CheckResult) => !r.ok)).toEqual([]);
+      expect(results.map((r) => r.id)).toEqual(RULE_IDS);
+      expect(request).toHaveBeenCalled();
+    } finally {
+      request.mockRestore();
+      iss = original;
+      vi.stubEnv("SCALAR_PREVIEW_ISSUER", undefined);
+      vi.stubEnv("NEXT_PUBLIC_APP_URL", SITE);
+      vi.stubEnv("ADMETOS_ISSUER", original.issuer);
+      resetKeyCaches();
+    }
+  });
+
   it("passes the reaction's trace rules when the oldest due row is a person's, not a delivery's", async () => {
     const { results, tokenTraces, personRow } = await conformance({ personRowOldest: true });
     if (process.env.CONFORMANCE_VERBOSE) console.log(formatResults(results));
-    expectPassingBesidesKnownGaps(results);
+    expect(results.filter((r: CheckResult) => !r.ok)).toEqual([]);
     // The drain minted its token for that row, on the trace of the person's MCP call, which no delivery started.
     expect(personRow?.trace).toMatch(/^[0-9a-f]{32}$/);
     expect(tokenTraces.length).toBeGreaterThan(0);

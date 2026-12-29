@@ -11,7 +11,7 @@
 // unchanged.
 export class OpError extends Error {
   status: number;
-  constructor(message: string, status = 400) {
+  constructor(message: string, status = 400, public readonly wallet?: "admetos") {
     super(message);
     this.name = "OpError";
     this.status = status;

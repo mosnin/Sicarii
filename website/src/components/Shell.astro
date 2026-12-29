@@ -1,0 +1,167 @@
+---
+import "@fontsource-variable/inter";
+import "@fontsource-variable/space-grotesk";
+import "../styles/site.css";
+const { title, description } = Astro.props;
+const canonical = new URL(
+  Astro.url.pathname.replace(/(index)?\.html$/, "").replace(/\/$/, "") || "/",
+  Astro.site,
+);
+const navigation = [
+  ["Product", "/#product"],
+  ["How it works", "/product/how-it-works"],
+  ["Connect an agent", "/product/agent"],
+  ["Integrations", "/integrations"],
+  ["Pricing", "/pricing"],
+  ["About Scalar", "/about"],
+  ["Questions", "/faq"],
+  ["Contact", "/contact"],
+  ["Open dashboard", "/dashboard"],
+  ["Sign in", "/sign-in"],
+];
+const groups = [
+  [
+    "Product",
+    [
+      ["Discovery", "/product/discover"],
+      ["Enrichment", "/product/enrich"],
+      ["Buyer signals", "/product/signals"],
+      ["Your agent", "/product/agent"],
+      ["Pricing", "/pricing"],
+    ],
+  ],
+  [
+    "Scalar",
+    [
+      ["About", "/about"],
+      ["Why Scalar", "/product/why"],
+      ["Manifesto", "/manifesto"],
+      ["Contact", "/contact"],
+      ["FAQ", "/faq"],
+    ],
+  ],
+  [
+    "Trust",
+    [
+      ["Security", "/security"],
+      ["Privacy", "/privacy"],
+      ["Terms", "/terms"],
+      ["Cookies", "/cookies"],
+      ["Data processing", "/dpa"],
+      ["Subprocessors", "/subprocessors"],
+      ["Acceptable use", "/acceptable-use"],
+      ["Refund policy", "/refund-policy"],
+    ],
+  ],
+];
+---
+
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/logo-icon-light.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta
+      property="og:image"
+      content="https://www.tryscalar.xyz/logo-icon-light.png"
+    />
+    <script is:inline>
+      try {
+        const pref = localStorage.getItem("theme");
+        document.documentElement.classList.toggle(
+          "dark",
+          pref === "system"
+            ? matchMedia("(prefers-color-scheme: dark)").matches
+            : pref !== "light",
+        );
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <a href="#main" class="skip">
+      Skip to content
+    </a>
+    <header>
+      <a class="pill logo" href="/" aria-label="Scalar home">
+        <img
+          class="night"
+          src="/logo-icon-dark.png"
+          alt=""
+          width="24"
+          height="24"
+        />
+        <img
+          class="day"
+          src="/logo-icon-light.png"
+          alt=""
+          width="24"
+          height="24"
+        />
+        Scalar
+      </a>
+      <nav aria-label="Main">
+        <a class="pill login" href="/sign-in">
+          Sign in
+        </a>
+        <a class="pill solid" href="/sign-up">
+          Start free
+        </a>
+        <details id="menu">
+          <summary class="pill">
+            Menu <span aria-hidden="true"></span>
+          </summary>
+          <div>
+            {navigation.map(([label, href]) => (
+              <a href={href}>{label}</a>
+            ))}
+            <button id="theme">Switch theme</button>
+          </div>
+        </details>
+      </nav>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer class="sheet">
+      <div class="wrap foot">
+        <div>
+          <a class="logo" href="/">
+            <img
+              class="night"
+              src="/logo-icon-dark.png"
+              width="26"
+              height="26"
+              alt=""
+            />
+            <img
+              class="day"
+              src="/logo-icon-light.png"
+              width="26"
+              height="26"
+              alt=""
+            />{" "}
+            Scalar
+          </a>
+          <p>The CRM your agents run.</p>
+          <button id="color">Switch theme</button>
+        </div>
+        {groups.map(([label, links]) => (
+          <section>
+            <h3>{label}</h3>
+            {Array.isArray(links) &&
+              links.map(([name, href]) => <a href={href}>{name}</a>)}
+          </section>
+        ))}
+      </div>
+    </footer>
+    <script src="../scripts/site.js"></script>
+  </body>
+</html>

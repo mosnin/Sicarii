@@ -23,7 +23,7 @@ export function priceIdFor(plan: PaidPlanName): string | undefined {
  *  webhook can tell which plan a subscription switched to. */
 export function planForPriceId(priceId: string | undefined): PaidPlanName | undefined {
   if (!priceId) return undefined;
-  for (const plan of ["starter", "pro", "business"] as const) {
+  for (const plan of ["starter", "pro", "business", "team"] as const) {
     if (priceIdFor(plan) === priceId) return plan;
   }
   return undefined;
@@ -35,7 +35,7 @@ function encodeForm(params: Record<string, string>): string {
     .join("&");
 }
 
-type CheckoutResult = { url: string } | { error: string; status: number };
+type CheckoutResult = { url: string } | { error: string; status: number; declined?: boolean };
 
 /**
  * Create a hosted Stripe Checkout session in subscription mode. userId and plan
@@ -45,6 +45,7 @@ type CheckoutResult = { url: string } | { error: string; status: number };
  */
 export async function createCheckoutSession(opts: {
   priceId: string;
+  fundingId: string;
   userId: string;
   plan: string;
   successUrl: string;
@@ -61,6 +62,7 @@ export async function createCheckoutSession(opts: {
     cancel_url: opts.cancelUrl,
     client_reference_id: opts.userId,
     allow_promotion_codes: "true",
+    "metadata[fundingId]": opts.fundingId,
     "metadata[userId]": opts.userId,
     "metadata[plan]": opts.plan,
     "subscription_data[metadata][userId]": opts.userId,
@@ -71,20 +73,24 @@ export async function createCheckoutSession(opts: {
     method: "POST",
     headers: {
       Authorization: `Bearer ${key}`,
+      "Idempotency-Key": "scalar." + opts.fundingId,
       "Content-Type": "application/x-www-form-urlencoded",
     },
     body: encodeForm(params),
   });
 
   if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    console.error("Stripe checkout failed", res.status, detail.slice(0, 500));
-    return { error: "Couldn't start checkout. Please try again.", status: 502 };
+    console.error("Stripe checkout failed", res.status);
+    return {
+      error: "Checkout could not be confirmed.",
+      status: 502,
+      declined: res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 409,
+    };
   }
 
   const data = (await res.json().catch(() => null)) as { url?: string } | null;
   if (!data?.url) {
-    console.error("Stripe checkout returned no URL", data);
+    console.error("Stripe checkout returned no URL");
     return { error: "Couldn't start checkout. Please try again.", status: 502 };
   }
   return { url: data.url };

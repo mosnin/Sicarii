@@ -10,12 +10,15 @@
 // and every column a populated table can take without a backfill is added with
 // ADD COLUMN IF NOT EXISTS, so a database built from an older copy of this file
 // catches up. Columns that are NOT NULL without a default cannot be added to a
-// table that has rows; for those, run `pnpm db:push` against the database.
+// table with rows. Plan and test a reviewed backfill separately.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { queueIndexes,verifyQueueIndexes } from "./mail-indexes.mjs";
+import { finishDealIndex } from "./opportunity-index.mjs";
+import { recordSql } from "./record-constraints.mjs";
 import { lockdownSql, tablesFromSchema } from "./lockdown-sql.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -79,7 +82,7 @@ const header = `-- Scalar: complete Supabase/Postgres schema.
 -- Run it in the Supabase SQL Editor. On a fresh database it builds everything;
 -- re-running it is safe, and on a database built from an older copy it adds the
 -- tables, indexes, foreign keys and backfillable columns that are missing.
--- Columns that are NOT NULL without a default need \`pnpm db:push\` instead.
+-- Review any required field without a default and plan its backfill separately.
 -- It ends by locking every table away from Supabase's Data API roles
 -- (scripts/lockdown-sql.mjs).
 -- The app generates row ids (uuid) and updatedAt itself, as Prisma expects.
@@ -93,7 +96,9 @@ const middle = `-- Columns added to tables after they were first created: a no-o
 ${catchUp.join("\n")}
 `;
 
-const tail = `-- Vector similarity index for memory recall. Without it every agent turn scans
+const tail = `${finishDealIndex()}
+
+-- Vector similarity index for memory recall. Without it every agent turn scans
 -- the user's memory_chunks sequentially. Raw pgvector SQL, not in schema.prisma:
 -- a plain \`prisma db push\` drops it, \`pnpm db:deploy\` keeps it. HNSW over
 -- ivfflat: better recall, no list tuning, and it holds up under inserts.
@@ -104,7 +109,7 @@ CREATE INDEX IF NOT EXISTS "memory_chunks_embedding_hnsw_idx"
 
 const tidy = (lines) => lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 const tables = tablesFromSchema(readFileSync(path.join(root, "prisma/schema.prisma"), "utf8"));
-const next = `${header}\n${tidy(out)}\n\n${middle}\n${tidy(later)}\n\n${tail}\n${lockdownSql(tables)}`;
+const next = `${header}\n${tidy(out)}\n\n${middle}\n${tidy(later)}\n\n${tail}\n${queueIndexes().join("\n")}\n${verifyQueueIndexes}\n${recordSql}\n${lockdownSql(tables)}`;
 
 if (process.argv.includes("--check")) {
   const current = readFileSync(target, "utf8");

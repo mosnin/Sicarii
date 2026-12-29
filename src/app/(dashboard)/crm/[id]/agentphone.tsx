@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Call, Key } from "@/components/jiggicons";
@@ -37,7 +39,7 @@ export function ContactAgentPhone({ contactId }: { contactId: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/contacts/${contactId}/calls`)
+    workspaceFetch(`/api/contacts/${contactId}/calls`)
       .then((r) => r.json())
       .then((d: Resp) => {
         if (!cancelled) setData(d);

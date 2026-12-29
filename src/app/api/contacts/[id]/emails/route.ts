@@ -1,3 +1,4 @@
+import { open } from "@/lib/outreach/secret-box";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
@@ -18,7 +19,7 @@ export async function GET(
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    const key = user.agentMailApiKey;
+    const key = user.agentMailApiKey?.startsWith("v1:") ? open(user.agentMailApiKey) : user.agentMailApiKey;
     if (!isAgentMailConfigured(key)) {
       return NextResponse.json({ connected: false });
     }

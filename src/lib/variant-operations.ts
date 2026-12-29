@@ -135,27 +135,18 @@ export async function listVariantStats(userId: string, opts: { segmentId?: strin
 }
 
 /**
- * Attribute an inbound reply from `contactId` to the most-recent unreplied
- * outbound send for that contact, incrementing that variant's reply count
- * exactly once. A single atomic UPDATE ... WHERE id = (SELECT ... LIMIT 1)
- * closes the race a separate read-then-write would leave open: Postgres
- * row-locks the targeted send row, so a second concurrent reply's subquery
- * re-evaluates against replied = true and finds nothing left to update -
- * the same "conditional atomic update, zero rows means already handled"
- * shape as spendCredits' balance-guarded decrement in credits.ts.
- *
- * No-op when there is no unreplied send (the contact was never sent a
- * variant, or every send is already attributed) - reply detection must never
- * fail just because there's nothing to attribute.
+ * Only the latest send can earn a buying reply. Keep the guard on the
+ * outer UPDATE so concurrent replies cannot count twice or fall through
+ * to a previous send.
  */
 export async function attributeReply(contactId: string): Promise<void> {
   const rows = await prisma.$queryRaw<{ variantId: string }[]>(Prisma.sql`
     UPDATE variant_sends
     SET replied = true, "repliedAt" = NOW()
-    WHERE id = (
+    WHERE replied = false AND id = (
       SELECT id FROM variant_sends
-      WHERE "contactId" = ${contactId} AND replied = false
-      ORDER BY "sentAt" DESC
+      WHERE "contactId" = ${contactId}
+      ORDER BY "sentAt" DESC, id DESC
       LIMIT 1
     )
     RETURNING "variantId"

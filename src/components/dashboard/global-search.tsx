@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
@@ -27,7 +29,7 @@ export function GlobalSearch() {
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(term)}`, {
+        const res = await workspaceFetch(`/api/search?q=${encodeURIComponent(term)}`, {
           signal: ctrl.signal,
         });
         const data = await res.json().catch(() => ({}));

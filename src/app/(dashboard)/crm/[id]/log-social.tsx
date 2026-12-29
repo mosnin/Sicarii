@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 /**
  * LogSocialMessage - inline form to record a social media message (DM, comment,
  * connection note) on the contact, keeping social conversations tracked next to
@@ -38,7 +40,7 @@ export function LogSocialMessage({ contactId }: { contactId: string }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/contacts/${contactId}/social-messages`, {
+      const res = await workspaceFetch(`/api/contacts/${contactId}/social-messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

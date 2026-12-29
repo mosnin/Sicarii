@@ -1,11 +1,8 @@
 # OAuth 2.1 at Scalar
 
-Status: shipped. Owner: the engineer. Last updated 2026-09-02.
+Release candidate reviewed on 29 December 2026. Use the [installation checks](operations/connections.md) to verify the deployment you are connecting to.
 
-Scalar is its own authorization server. An external app (an MCP client, an agent
-runtime, a partner integration) sends a person here, they sign in with the Clerk
-session they already have, they approve a named set of scopes for a named
-account, and the app walks away with an access token and a refresh token.
+Admetos Accounts authenticates the person and confirms workspace membership. Scalar issues scoped credentials to external applications after a person approves an account, the client and its permissions. The separate Admetos MCP gateway enforces its own workspace policies, approval and spend controls. Registering a direct client grants no gateway privileges.
 
 Everything lives under `/oauth/*`. Discovery is at the standard well known
 paths, so a client that speaks RFC 8414 needs nothing but the origin.
@@ -32,7 +29,7 @@ Query parameters:
 | Parameter | Value |
 | --- | --- |
 | `response_type` | `code` (the only supported value) |
-| `client_id` | the identifier from registration |
+| `client_id` | a registered ID or the URL of the public client metadata document |
 | `redirect_uri` | must match a registered URI byte for byte |
 | `scope` | space separated, see below |
 | `state` | opaque, echoed back unchanged |
@@ -52,7 +49,7 @@ Behaviour:
   the client may not have) go back to the client as `error` plus `state`.
 - The screen names the client, lists each scope in plain words, and lets the
   person choose which account they are exposing: their personal account, or a
-  team workspace they belong to. The grant is bound to that choice.
+  workspace identified by the active Admetos session. The grant is bound to that choice.
 - Approving posts an HMAC signed consent ticket back to
   `/oauth/authorize/decide`, which mints the code server side. The ticket pins
   every parameter and the human it was rendered for, so a cross site POST cannot
@@ -92,11 +89,9 @@ Success is 200 with:
 }
 ```
 
-Access tokens live one hour, refresh tokens thirty days, and every refresh
-returns a new refresh token. A refresh that handed back the same token forever
-could not tell a theft from ordinary use.
+Access tokens expire in one hour. A renewable client also receives a refresh token that expires in 30 days. Each successful refresh rotates it. An app registered for authorization codes alone receives no refresh token.
 
-**Replay is a security event, not an error.** Both cases answer HTTP 400:
+**Replaying a code or refresh token returns HTTP 400 and stops access.**
 
 - An authorization code presented twice revokes the whole grant, which kills
   every token it issued:
@@ -161,9 +156,7 @@ revoked token gets 401 with a `WWW-Authenticate` header.
 }
 ```
 
-- `sub` is the Scalar `users.id` of the human who approved. It is stable
-  forever: not the Clerk id, which can be re-pointed, and not the email, which
-  changes.
+- `sub` is the stable Scalar `users.id` of the person who approved access. Keep it as the reference when their email changes.
 - `email` is present only with the `email` scope; the profile claims only with
   `profile`.
 - `workspace` is a Scalar claim, not a standard one. It names the account the
@@ -192,14 +185,50 @@ path (Admetos ADR 0058); it is the same document.
 | `email` | See your email address |
 | `crm:read` | Read your contacts, companies, activities and pipelines |
 | `crm:write` | Create and update records in your CRM |
-| `mcp` | Run Scalar's agent tools on your behalf, over `/api/mcp` |
+| `mcp` | Run Scalar's agent tools on your behalf, over `/api/mcp/mcp` |
 
-A client asking for nothing gets `openid profile crm:read`. A client can never
-be granted a scope outside the set it registered, and an unknown scope is
-dropped rather than granted. Scope is enforced at each endpoint, not only at
-issue time.
+Outside MCP, default authorization scopes are `openid profile crm:read` narrowed to the registered ceiling. For direct MCP, request `scope=mcp` and use the exact resource URL from discovery, including `/api/mcp/mcp`. A client registered without a list of scopes can ask for `mcp` later. A client that limits registration to a smaller set must stay inside it. An empty ceiling grants no access.
+
+## Connect a client using a public metadata document
+
+Discover `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server` on the same approved Scalar origin. Check for `client_id_metadata_document_supported` and `token_endpoint_auth_methods_supported` containing `none`. Only a public authorization-code flow with PKCE S256 is available. Send a fresh verifier, challenge and state for each attempt. Do not send a client secret, Basic authorization or a client assertion.
+
+A client can use the URL of its JSON registration as `client_id`. The document needs a canonical public HTTPS address on port 443 with a path. The address must have no query, fragment or credentials. An example for a hosted editor follows.
+
+```json
+{
+  "client_id": "https://editor.example.org/oauth/client.json",
+  "client_name": "Example editor",
+  "redirect_uris": ["https://editor.example.org/return"],
+  "response_types": ["code"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "token_endpoint_auth_method": "none"
+}
+```
+
+- Clients use the same origin for callbacks. Installed apps can register an exact HTTP loopback address with a numeric host and an explicit port. For `https://chatgpt.com/oauth/client.json` the only accepted callback is `https://chatgpt.com/connector_platform_oauth_redirect`. A document that advertises several authentication methods must include `none`. Scalar never downloads a client's signing keys.
+- The user must be signed in before Scalar fetches a client document. Per actor, at most 30 attempts are allowed per five minutes. The fetch has a five-second deadline and a 5 KiB JSON limit. It pins the resolved public IP, verifies the hostname over TLS and follows no redirects. Freshness is capped at five minutes. An expired document requires successful revalidation.
+- A named client gets only `mcp`. It has no saved registration until someone approves. Each grant retains the reviewed name and a digest of the exact callback set, renewal choice and client identity. Changing those terms requires fresh approval. An existing one-hour grant cannot become renewable when another connection is approved.
+- `POST /oauth/token` requires each parameter exactly once. Redirect callbacks return the issuer in `iss`. Compare it to the issuer from discovery and confirm that `state` belongs to the current attempt.
+
+## Review or disconnect an app
+
+Open **Settings > Agent > Connected apps**. Choose **Workspace** for connections to your active workspace or **Personal** for your own account. Admins can also manage connections approved by teammates in that workspace. Expand **Permissions and expiry** to check the scopes, registration method, approval time and renewal deadline. Confirm the app and return host before disconnecting.
+
+Disconnecting ends that single approval, consumes any unredeemed codes, invalidates tokens and puts work delegated through the grant on hold. Check the work history before releasing a hold. A provider may already have acted. Other approvals, API keys and the Admetos installation keep their own access. An admin who needs to pause all agent calls should use the workspace Agent access switch.
+
+The settings requests use the signed Admetos session with the rendered workspace marker. API keys, agent tokens and connector access tokens cannot administer grants. The UI requests ten active or pending approvals at a time. OAuth telemetry records operation, timing and outcome without ticket contents, callback data or account names.
 
 ---
+
+## What happens when access changes
+
+- A removed Admetos installation pauses direct workspace approval, code exchange, refresh and access. The workspace retains its members and records. A different issuer cannot operate its grants. If the same installation is restored, check existing approvals before resuming held work. Expired credentials still expire.
+- Removing a member revokes that person's workspace grants. An erasure also revokes their personal approvals. Deleting an organization revokes its workspace grants. Reinstating a membership cannot restore revoked grants.
+- The metadata lookup finishes before the database transaction. Scalar then checks the installation, member, client, grant and expiry again. Spending the prior credential and saving its successors commit together. A failed commit leaves the prior credential unspent. A replay after a committed exchange revokes the family. If the client lost a successful response, reconnect.
+- Each direct request reads the current token, grant, registration, membership, identity and installation in one indexed PostgreSQL statement. The activity time updates at most once a minute. It is an approximate usage indicator. Decisions always use current state.
+
+To repeat the role-change and concurrency check, run `pnpm db:rehearse --suite`. The [connector tests](../tests/connector-postgres.test.ts) exercise a failure at commit, a disconnect during network discovery, concurrent renewal, erasure and an installation pause. The timing comparison uses 16 simultaneous reads and alternates the order of the two implementations. The release check asserts one statement and correct authorization for all 1,920 reads per implementation. Latencies depend on the connection pool, data and host.
 
 ## Security properties
 
@@ -225,9 +254,7 @@ issue time.
   exposed is re-checked against `TeamMember` before the grant is written.
 - **A workspace grant ends with the membership.** Code exchange, refresh and
   every token lookup check that the person still has a `TeamMember` row in the
-  workspace the grant reads. Once they are removed (in Clerk, in Admetos or
-  here) the grant is revoked with reason `membership_ended` and its tokens stop
-  at once, instead of living out the 30 day refresh lifetime.
+  workspace the grant reads. A missing membership revokes the grant with reason `membership_ended` and its tokens stop working.
 - The token, revoke and register endpoints are rate limited per IP.
 
 ---
@@ -243,9 +270,7 @@ Four tables, in `prisma/schema.prisma`:
 | `OauthAuthCode` | `oauth_auth_codes` | the code hash, challenge, bound redirect URI and resource, expiry, consumption |
 | `OauthToken` | `oauth_tokens` | access and refresh token hashes, rotation family, expiry, rotation and revocation |
 
-Schema changes ship the way every other one here does: `pnpm build` runs
-`prisma db push`, so the tables appear on deploy. There is no migration file to
-apply by hand.
+A build does not modify the database. Apply the reviewed [storage upgrade](operations/migration.md) before rolling out this code. Verify `oauth_grants.reviewedName`, `documentRevision`, `revokedBy` and the two indexes for account and personal grant lists. Older grants keep their token families. The new columns are nullable.
 
 ---
 
@@ -253,19 +278,20 @@ apply by hand.
 
 | Variable | Required | What it is for |
 | --- | --- | --- |
-| `OAUTH_CONSENT_SECRET` | recommended | Signs the consent tickets the authorize page hands to `/oauth/authorize/decide`. Falls back to `MCP_OAUTH_SECRET`, then `CLERK_SECRET_KEY`. Generate with `openssl rand -hex 32`. |
-| `MCP_OAUTH_SECRET` | recommended | Signing material for the older stateless MCP OAuth layer, and the fallback above. |
-| `CLERK_SECRET_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | yes | The session behind the consent screen. |
-| `POSTGRES_PRISMA_URL`, `POSTGRES_URL_NON_POOLING` | yes | Where clients, grants, codes and tokens live. |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | in production | Durable rate limiting for the token, revoke and register endpoints. Without them the limits are per serverless instance. |
+| `OAUTH_CONSENT_SECRET` | yes | Signs short-lived consent tickets. Use 32 independent random bytes or more. |
+| `MCP_OAUTH_SECRET` | yes | Validates older signed registration IDs. Preserve the existing value on upgrades. Use a separate value on isolated rehearsals. |
+| `ADMETOS_ISSUER`, `ADMETOS_CLIENT_ID`, `ADMETOS_CLIENT_SECRET` | yes | [Admetos sign-in](admetos.md) for the reviewed site and callback. |
+| `NEXT_PUBLIC_APP_URL` | yes | The exact public origin used for the resource and redirect URLs. |
+| `POSTGRES_PRISMA_URL` | yes | Pooled runtime database for clients, approvals and hashed tokens. |
+| `SCALAR_RATE_LIMIT_BACKEND` | yes | [Shared quotas](operations/rate-limits.md) across application instances. |
 
-`pnpm doctor` reports on all of these.
+Run `pnpm run doctor --profile=gateway` before rollout. Keep each deployment’s keys in its own secret store.
 
 ---
 
 ## Registering a client
 
-Either register dynamically:
+For a dynamic registration, send a request like this to the approved site.
 
 ```bash
 curl -sX POST https://www.tryscalar.xyz/oauth/register \
@@ -279,7 +305,7 @@ curl -sX POST https://www.tryscalar.xyz/oauth/register \
 
 The response carries the `client_id`. There is no client secret: these are
 public clients, and PKCE is what secures the exchange. Redirect URIs must be
-`https`, or `http` on `localhost` / `127.0.0.1` for local development. At most
+`https`, or `http` on `localhost`, `127.0.0.1` or `[::1]` for local development. At most
 ten per client, and each is matched byte for byte later, so register the exact
 string the client will send.
 

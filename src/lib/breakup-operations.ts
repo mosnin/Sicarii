@@ -16,10 +16,12 @@
 import { generateObject } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
+import { checkOutreach, eligibleContacts, outreachHistory } from "@/lib/outreach-permissions";
 import { prisma } from "@/lib/prisma";
 import { Prisma, type BreakupDraftStatus, type ContactStatus, type ConversationStatus } from "@/generated/prisma/client";
-import { OpError, logOutreach, clampListLimit } from "@/lib/crm-operations";
-import { ensureCredits, spendCredits } from "@/lib/credits";
+import { OpError, clampListLimit } from "@/lib/crm-operations";
+import { withCredits } from "@/lib/credits";
+import { isSecretBoxConfigured } from "@/lib/outreach/secret-box";
 
 const MODEL = process.env.OPENAI_BREAKUP_MODEL ?? "gpt-5-mini";
 
@@ -59,13 +61,13 @@ export interface StalledDeal {
  *  without a touch, excluding anything already resolved (WON/LOST/ARCHIVED) or
  *  whose pipeline entry is already CLOSED. Oldest touch first - the coldest
  *  deal is the most overdue for a breakup. */
-export function listStalledDeals(
+export async function listStalledDeals(
   userId: string,
   input: { staleDays?: number; limit?: number } = {},
 ): Promise<StalledDeal[]> {
   const staleDays = clampStaleDays(input.staleDays);
   const cutoff = new Date(Date.now() - staleDays * 24 * 60 * 60 * 1000);
-  return prisma.contact.findMany({
+  return eligibleContacts(await prisma.contact.findMany({
     where: {
       userId,
       // A breakup email needs a real last-touch to reference; a contact that
@@ -81,8 +83,8 @@ export function listStalledDeals(
     },
     orderBy: { lastContactedAt: "asc" },
     take: clampListLimit(input.limit),
-    select: { id: true, name: true, email: true, company: true, status: true, lastContactedAt: true },
-  });
+    select: { ...outreachHistory, id: true, name: true, email: true, company: true, status: true, lastContactedAt: true },
+  }));
 }
 
 /* ---------------------------- Draft generation ------------------------ */
@@ -164,6 +166,7 @@ export async function generateBreakupDraft(
   contactId: string,
 ): Promise<BreakupDraftResult> {
   const contact = await assertContactOwned(userId, contactId);
+  await checkOutreach(contactId);
 
   const existing = await prisma.breakupDraft.findFirst({
     where: { userId, contactId, status: "PENDING" },
@@ -187,68 +190,69 @@ export async function generateBreakupDraft(
 
   // Gate before the paid OpenAI call; debit below only on a successful,
   // persisted draft (never charge a miss).
-  await ensureCredits(userId, "breakup_draft");
+  return withCredits(userId, "breakup_draft", async (pay) => {
 
-  const history = await groundingHistory(contactId);
-  const historyText = formatHistoryForPrompt(history);
-  const staleFor = contact.lastContactedAt
-    ? Math.floor((Date.now() - contact.lastContactedAt.getTime()) / (24 * 60 * 60 * 1000))
-    : null;
+    const history = await groundingHistory(contactId);
+    const historyText = formatHistoryForPrompt(history);
+    const staleFor = contact.lastContactedAt
+      ? Math.floor((Date.now() - contact.lastContactedAt.getTime()) / (24 * 60 * 60 * 1000))
+      : null;
 
-  const { object: draft } = await generateObject({
-    model: openai(MODEL),
-    schema: draftSchema,
-    prompt: `You are Scalar's outreach agent, writing a "breakup" email for a stalled sales conversation. A breakup email is a polite pattern-interrupt: something like "I'll assume the timing isn't right and I'll close this out on my end - if that's wrong, just let me know" - it should sound human, brief, and low-pressure, never desperate or pushy.
+    const { object: draft } = await generateObject({
+      model: openai(MODEL),
+      schema: draftSchema,
+      prompt: `You are Scalar's outreach agent, writing a "breakup" email for a stalled sales conversation. A breakup email is a polite pattern-interrupt: something like "I'll assume the timing isn't right and I'll close this out on my end - if that's wrong, just let me know" - it should sound human, brief, and low-pressure, never desperate or pushy.
 
-HARD RULE: ground the email ONLY in the real stored history below. Never invent facts, meetings, promises, product names, or details that are not present in the history or the contact record. If the history is sparse, write a short, general breakup email rather than inventing specifics. Prefer omitting a detail over guessing it.
+  HARD RULE: ground the email ONLY in the real stored history below. Never invent facts, meetings, promises, product names, or details that are not present in the history or the contact record. If the history is sparse, write a short, general breakup email rather than inventing specifics. Prefer omitting a detail over guessing it.
 
-Contact: ${contact.name ?? "(no name on file)"}${contact.title ? `, ${contact.title}` : ""}${contact.company ? ` at ${contact.company}` : ""}
-Contact status: ${contact.status}
-Days since last contact: ${staleFor ?? "unknown"}
+  Contact: ${contact.name ?? "(no name on file)"}${contact.title ? `, ${contact.title}` : ""}${contact.company ? ` at ${contact.company}` : ""}
+  Contact status: ${contact.status}
+  Days since last contact: ${staleFor ?? "unknown"}
 
-Stored history with this contact (most recent first):
-${historyText}
+  Stored history with this contact (most recent first):
+  ${historyText}
 
-Write a short, specific, non-generic breakup email (subject + body) grounded in the above. Sign off simply (no invented sender name unless one appears in the history).`,
+  Write a short, specific, non-generic breakup email (subject + body) grounded in the above. Sign off simply (no invented sender name unless one appears in the history).`,
+    });
+
+    const generatedFrom = {
+      staleDays: staleFor,
+      lastContactedAt: contact.lastContactedAt ? contact.lastContactedAt.toISOString() : null,
+      contactStatus: contact.status,
+      reasoning: draft.reasoning,
+      groundedIn: {
+        activityIds: history.activities.map((a) => a.id),
+        emailIds: history.emails.map((e) => e.id),
+        socialMessageIds: history.socialMessages.map((s) => s.id),
+      },
+      model: MODEL,
+      generatedAt: new Date().toISOString(),
+    } satisfies Prisma.InputJsonValue;
+
+    const created = await prisma.breakupDraft.create({
+      data: {
+        userId,
+        contactId,
+        status: "PENDING",
+        subject: draft.subject,
+        body: draft.body,
+        generatedFrom,
+      },
+    });
+
+    // Debit only after the draft is generated AND persisted.
+    await pay({ ref: contactId });
+
+    return {
+      id: created.id,
+      contactId: created.contactId,
+      status: created.status,
+      subject: created.subject,
+      body: created.body,
+      createdAt: created.createdAt,
+      alreadyExisted: false,
+    };
   });
-
-  const generatedFrom = {
-    staleDays: staleFor,
-    lastContactedAt: contact.lastContactedAt ? contact.lastContactedAt.toISOString() : null,
-    contactStatus: contact.status,
-    reasoning: draft.reasoning,
-    groundedIn: {
-      activityIds: history.activities.map((a) => a.id),
-      emailIds: history.emails.map((e) => e.id),
-      socialMessageIds: history.socialMessages.map((s) => s.id),
-    },
-    model: MODEL,
-    generatedAt: new Date().toISOString(),
-  } satisfies Prisma.InputJsonValue;
-
-  const created = await prisma.breakupDraft.create({
-    data: {
-      userId,
-      contactId,
-      status: "PENDING",
-      subject: draft.subject,
-      body: draft.body,
-      generatedFrom,
-    },
-  });
-
-  // Debit only after the draft is generated AND persisted.
-  await spendCredits(userId, "breakup_draft", { ref: contactId });
-
-  return {
-    id: created.id,
-    contactId: created.contactId,
-    status: created.status,
-    subject: created.subject,
-    body: created.body,
-    createdAt: created.createdAt,
-    alreadyExisted: false,
-  };
 }
 
 export interface DraftBreakupsResult {
@@ -349,30 +353,45 @@ export async function updateBreakupDraft(
  *  a Clerk session - never an agent API key), so a prompt-injected agent can
  *  never approve, and thereby send, its own drafts.
  *
- *  AgentMail (src/lib/agentmail.ts) exposes no send capability today - it is
- *  read-only (getThreadsForContact). So approval always takes the honest
- *  fallback: mark the draft SENT and logOutreach (channel email) so the
- *  contact's pipeline state (status, lastContactedAt) advances for real. Once
- *  a live AgentMail send capability exists, this is the one seam to change:
- *  attempt the live send first, and only fall back to the logOutreach path on
- *  failure or when no send capability is configured. */
+ *  Queue only. Delivery is recorded by the provider path. */
 export async function approveBreakupDraft(userId: string, id: string) {
   const draft = await getOwnedDraft(userId, id);
   if (draft.status !== "PENDING") throw new OpError("This draft has already been decided", 409);
 
-  // Owed to reality: no AgentMail send capability exists yet (see comment
-  // above) - mark it ready and log the outreach honestly rather than
-  // pretending it was delivered.
-  await logOutreach(userId, {
-    contactId: draft.contactId,
-    summary: `Breakup email sent: "${draft.subject}"`,
-    channel: "email",
-  });
+  await assertContactOwned(userId, draft.contactId);
+  await checkOutreach(draft.contactId);
+  // With a connected inbox (Card 0020), approval queues a real send: an
+  // OutboundEmail (kind BREAKUP, already human-APPROVED) that the send engine
+  // gates and delivers. The draft becomes APPROVED; the CRM is updated when
+  // the email actually goes out. Without an inbox the draft remains pending.
+  if (isSecretBoxConfigured()) {
+    const contact = await prisma.contact.findUnique({ where: { id: draft.contactId }, select: { email: true } });
+    const inbox = contact?.email
+      ? await prisma.mailbox.findFirst({ where: { userId, status: "ACTIVE" }, select: { id: true } })
+      : null;
+    if (contact?.email && inbox) {
+      const [, updated] = await prisma.$transaction([
+        prisma.outboundEmail.create({
+          data: {
+            userId,
+            contactId: draft.contactId,
+            kind: "BREAKUP",
+            status: "APPROVED",
+            toAddr: contact.email.trim().toLowerCase(),
+            subject: draft.subject,
+            body: draft.body,
+            approvedBy: userId,
+            approvedAt: new Date(),
+            createdBy: "scalar",
+          },
+        }),
+        prisma.breakupDraft.update({ where: { id, userId, status: "PENDING" }, data: { status: "APPROVED", decidedAt: new Date() } }),
+      ]);
+      return updated;
+    }
+  }
 
-  return prisma.breakupDraft.update({
-    where: { id },
-    data: { status: "SENT", decidedAt: new Date() },
-  });
+  throw new OpError("Connect an active mailbox and verify a recipient before approval.", 409);
 }
 
 /** Dismiss a pending draft: human-session-gated ONLY, same reasoning as

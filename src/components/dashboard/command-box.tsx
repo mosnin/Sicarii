@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 /**
  * CommandBox - the one thing. Type what you want in plain language ("find
  * fintech founders in NYC", "enrich stripe.com", "who's raising in climate")
@@ -46,7 +48,7 @@ export function CommandBox({ className }: { className?: string }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/discover/route-intent", {
+      const res = await workspaceFetch("/api/discover/route-intent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ intent: q }),

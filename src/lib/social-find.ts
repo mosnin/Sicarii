@@ -9,7 +9,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/crm-operations";
-import { spendCredits, ensureCredits } from "@/lib/credits";
+import { withCredits } from "@/lib/credits";
 import { tavilySearch, isTavilyConfigured, type TavilyResult } from "@/lib/tavily";
 import { recordProvenanceBulk, type ProvenanceInput } from "@/lib/provenance";
 
@@ -152,79 +152,80 @@ export async function findContactSocials(
     toDomain(contact.website) || toDomain(contact.entity?.website) || contact.entity?.domain || undefined;
 
   // Gate before the paid search; debit below only when something comes back.
-  await ensureCredits(userId, "find_socials");
+  return withCredits(userId, "find_socials", async (pay) => {
 
-  const missing: SocialField[] = (
-    [
-      !contact.linkedin ? "linkedin" : null,
-      !contact.twitter ? "twitter" : null,
-      !contact.instagram ? "instagram" : null,
-      !contact.facebook ? "facebook" : null,
-    ] as const
-  ).filter((f): f is SocialField => f !== null);
-  if (missing.length === 0) {
-    return { contactId, saved: {}, candidates: [], message: "All social fields are already set." };
-  }
+    const missing: SocialField[] = (
+      [
+        !contact.linkedin ? "linkedin" : null,
+        !contact.twitter ? "twitter" : null,
+        !contact.instagram ? "instagram" : null,
+        !contact.facebook ? "facebook" : null,
+      ] as const
+    ).filter((f): f is SocialField => f !== null);
+    if (missing.length === 0) {
+      return { contactId, saved: {}, candidates: [], message: "All social fields are already set." };
+    }
 
-  const q = [
-    `"${contact.name}"`,
-    company ? `"${company}"` : "",
-    "profile (site:linkedin.com/in OR site:x.com OR site:twitter.com OR site:instagram.com OR site:facebook.com)",
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const results: TavilyResult[] = await tavilySearch(q, { maxResults: 12 });
+    const q = [
+      `"${contact.name}"`,
+      company ? `"${company}"` : "",
+      "profile (site:linkedin.com/in OR site:x.com OR site:twitter.com OR site:instagram.com OR site:facebook.com)",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const results: TavilyResult[] = await tavilySearch(q, { maxResults: 12 });
 
-  const candidates: SocialCandidate[] = [];
-  for (const r of results) {
-    const field = fieldForUrl(r.url);
-    if (!field || !missing.includes(field)) continue;
-    const haystack = `${r.title} ${r.url} ${r.content}`;
-    const nameOk = nameMatches(contact.name, haystack);
-    const companyOk = companyMatches(company, companyDomain, haystack);
-    candidates.push({
-      field,
-      url: r.url,
-      title: r.title,
-      snippet: r.content.slice(0, 280),
-      nameMatch: nameOk,
-      companyMatch: companyOk,
-      verified: nameOk && companyOk,
-    });
-  }
+    const candidates: SocialCandidate[] = [];
+    for (const r of results) {
+      const field = fieldForUrl(r.url);
+      if (!field || !missing.includes(field)) continue;
+      const haystack = `${r.title} ${r.url} ${r.content}`;
+      const nameOk = nameMatches(contact.name!, haystack);
+      const companyOk = companyMatches(company, companyDomain, haystack);
+      candidates.push({
+        field,
+        url: r.url,
+        title: r.title,
+        snippet: r.content.slice(0, 280),
+        nameMatch: nameOk,
+        companyMatch: companyOk,
+        verified: nameOk && companyOk,
+      });
+    }
 
-  if (candidates.length > 0) {
-    await spendCredits(userId, "find_socials", { ref: contactId });
-  }
+    if (candidates.length > 0) {
+      await pay({ ref: contactId });
+    }
 
-  // Save the best verified candidate per field, never overwriting a set value.
-  const saved: Partial<Record<SocialField, string>> = {};
-  const provenanceRows: ProvenanceInput[] = [];
-  for (const field of missing) {
-    const hit = candidates.find((c) => c.field === field && c.verified);
-    if (!hit) continue;
-    saved[field] = hit.url;
-    provenanceRows.push({
-      recordType: "contact",
-      recordId: contactId,
-      field,
-      source: "tavily",
-      confidence: 75,
-      value: hit.url,
-    });
-  }
-  if (Object.keys(saved).length > 0) {
-    await prisma.contact.update({ where: { id: contactId }, data: saved });
-    await recordProvenanceBulk(provenanceRows);
-  }
+    // Save the best verified candidate per field, never overwriting a set value.
+    const saved: Partial<Record<SocialField, string>> = {};
+    const provenanceRows: ProvenanceInput[] = [];
+    for (const field of missing) {
+      const hit = candidates.find((c) => c.field === field && c.verified);
+      if (!hit) continue;
+      saved[field] = hit.url;
+      provenanceRows.push({
+        recordType: "contact",
+        recordId: contactId,
+        field,
+        source: "tavily",
+        confidence: 75,
+        value: hit.url,
+      });
+    }
+    if (Object.keys(saved).length > 0) {
+      await prisma.contact.update({ where: { id: contactId }, data: saved });
+      await recordProvenanceBulk(provenanceRows);
+    }
 
-  const unverified = candidates.filter((c) => !c.verified);
-  const message =
-    Object.keys(saved).length > 0
-      ? `Saved ${Object.keys(saved).length} verified profile(s).${unverified.length ? ` ${unverified.length} unverified candidate(s) returned for review - only save one if you can confirm it is this exact person.` : ""}`
-      : candidates.length > 0
-        ? "No profile could be verified against both name and company. Candidates returned for review - only save one if you can confirm it is this exact person."
-        : "No social profiles found. Nothing was charged or saved.";
+    const unverified = candidates.filter((c) => !c.verified);
+    const message =
+      Object.keys(saved).length > 0
+        ? `Saved ${Object.keys(saved).length} verified profile(s).${unverified.length ? ` ${unverified.length} unverified candidate(s) returned for review - only save one if you can confirm it is this exact person.` : ""}`
+        : candidates.length > 0
+          ? "No profile could be verified against both name and company. Candidates returned for review - only save one if you can confirm it is this exact person."
+          : "No social profiles found. Nothing was charged or saved.";
 
-  return { contactId, saved, candidates, message };
+    return { contactId, saved, candidates, message };
+  });
 }

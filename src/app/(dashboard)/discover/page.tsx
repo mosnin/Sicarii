@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useReducer, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -602,7 +604,7 @@ function RecentResults() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/discover/recent")
+    workspaceFetch("/api/discover/recent")
       .then((r) => r.json())
       .then((data) => { if (!cancelled && data.results) setItems(data.results); })
       .catch(() => {})
@@ -675,7 +677,7 @@ function ScheduleMonitorPanel({ query, toolId, onClose }: { query: string; toolI
       const body = isIntent
         ? { name: name || query.slice(0, 60), query, frequency }
         : { name: name || query.slice(0, 60), query, provider: "linkup", depth: "deep", frequency };
-      const res = await fetch(endpoint, {
+      const res = await workspaceFetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -764,7 +766,7 @@ function CrmPicker({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(type === "entity" ? "/api/entities" : "/api/contacts");
+      const res = await workspaceFetch(type === "entity" ? "/api/entities" : "/api/contacts");
       const d = await res.json().catch(() => ({}));
       setItems(type === "entity" ? d.entities ?? [] : d.contacts ?? []);
     } catch {
@@ -870,7 +872,7 @@ export default function DiscoverPage() {
     setShowSchedule(false);
     dispatch({ type: "RUN" });
     try {
-      const res = await fetch("/api/discover", {
+      const res = await workspaceFetch("/api/discover", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tool: active.id, ...values }),
@@ -1339,7 +1341,7 @@ function normalizeSwarmResult(raw: Record<string, unknown>): SwarmSummary {
 // list simply stays as it was.
 async function fetchSwarmHistory(): Promise<SwarmSummary[] | null> {
   try {
-    const res = await fetch("/api/discover/swarm?limit=10");
+    const res = await workspaceFetch("/api/discover/swarm?limit=10");
     const data = await res.json().catch(() => ({}));
     return Array.isArray(data.runs) ? (data.runs as Record<string, unknown>[]).map(normalizeSwarmResult) : null;
   } catch {
@@ -1392,7 +1394,7 @@ function SwarmPanel() {
         setRunning(false);
         return;
       }
-      const res = await fetch("/api/discover/swarm", {
+      const res = await workspaceFetch("/api/discover/swarm", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1768,7 +1770,7 @@ function EnrichmentResult({ env }: { env: Record<string, unknown> }) {
     setState("saving");
     setMsg(null);
     try {
-      const res = await fetch("/api/entities/upsert-enrichment", {
+      const res = await workspaceFetch("/api/entities/upsert-enrichment", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ domain, key: subject.label ?? "enrichment", data }),
@@ -1872,7 +1874,7 @@ function EntityFinderResults({ companies }: { companies: Record<string, unknown>
   async function addOne(i: number) {
     setAdded((s) => ({ ...s, [i]: "saving" }));
     try {
-      const res = await fetch("/api/entities", {
+      const res = await workspaceFetch("/api/entities", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(companyToEntityPayload(list[i])),
@@ -1890,7 +1892,7 @@ function EntityFinderResults({ companies }: { companies: Record<string, unknown>
     try {
       const payload = addableIdx.map(({ c }) => companyToEntityPayload(c));
       if (payload.length === 0) { setBulk("done"); return; }
-      const res = await fetch("/api/entities/bulk", {
+      const res = await workspaceFetch("/api/entities/bulk", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ entities: payload }),
@@ -2174,7 +2176,7 @@ function CrmAction({ rec, extracted, saveAs }: { rec: Record<string, unknown>; e
     const params = new URLSearchParams();
     if (email) params.set("email", email);
     if (domain) params.set("domain", domain);
-    fetch(`/api/discover/match?${params.toString()}`)
+    workspaceFetch(`/api/discover/match?${params.toString()}`)
       .then((r) => r.json())
       .then((data: MatchResult) => { if (live) setAnswer({ key, state: { status: "ready", match: data } }); })
       .catch(() => { if (live) setAnswer({ key, state: { status: "error" } }); });
@@ -2235,7 +2237,7 @@ function AddAction({
         const payload = saveAs === "entity"
           ? stripEmpty({ name: x.company || x.name || x.domain || "Unknown", domain: x.domain, website: x.website, location: x.location, source: "discover", enrichment: rec })
           : stripEmpty({ name: x.name, email: x.email, phone: x.phone, company: x.company, title: x.title, website: x.website, linkedin: x.linkedin, location: x.location, source: "discover", enrichment: rec });
-        const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        const res = await workspaceFetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) { setErrMsg(data?.error ?? "Could not save."); setActionState("error"); return; }
         setActionState("done-added");
@@ -2254,7 +2256,7 @@ function AddAction({
         }
         newFields.enrichment = { ...(isObj(existing.enrichment) ? existing.enrichment : {}), ...rec };
         if (existing.status === "NEW") newFields.status = "ENRICHED";
-        const res = await fetch(endpoint, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(stripEmpty(newFields)) });
+        const res = await workspaceFetch(endpoint, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(stripEmpty(newFields)) });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) { setErrMsg(data?.error ?? "Could not update."); setActionState("error"); return; }
         setAddedFields(fieldLog);

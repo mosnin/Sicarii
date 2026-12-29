@@ -1,0 +1,379 @@
+[
+  {
+    "slug": "scalar-mcp-agent",
+    "name": "Connect through Admetos",
+    "group": "Access",
+    "terms": "gateway auth setup tokens api keys discover connect",
+    "primary": [],
+    "tools": [
+      "admetos_search",
+      "admetos_describe",
+      "admetos_call",
+      "sales_guide",
+      "sales_work",
+      "admetos_approval"
+    ]
+  },
+  {
+    "slug": "scalar-records",
+    "name": "Work with typed records",
+    "group": "Projects",
+    "terms": "crm fields types values records history filters sort saved private views edit columns",
+    "primary": [
+      "sales_records"
+    ],
+    "tools": [
+      "sales_views",
+      "sales_records",
+      "sales_fields",
+      "sales_field_history",
+      "sales_set_fields",
+      "sales_save_view",
+      "sales_remove_view"
+    ]
+  },
+  {
+    "slug": "scalar-fleet",
+    "name": "Coordinate a sales project",
+    "group": "Projects",
+    "terms": "team dag coordinator task planning worker renew hold retry",
+    "primary": [
+      "sales_work",
+      "sales_enqueue",
+      "sales_run_research"
+    ],
+    "tools": [
+      "sales_work",
+      "sales_project",
+      "sales_enqueue",
+      "sales_plan",
+      "sales_budget",
+      "sales_run_research",
+      "sales_claim",
+      "sales_task",
+      "sales_renew",
+      "sales_report",
+      "sales_finish"
+    ]
+  },
+  {
+    "slug": "scalar-controls",
+    "name": "Reconcile spend and approvals",
+    "group": "Access",
+    "terms": "credits receipt wallet cost limit billing policy payment grant operations monitoring latency queues",
+    "primary": [
+      "sales_operations",
+      "sales_budget",
+      "admetos_approval"
+    ],
+    "tools": [
+      "sales_operations",
+      "sales_work",
+      "sales_outbox",
+      "get_balance",
+      "get_usage",
+      "sales_budget",
+      "sales_prospects",
+      "admetos_approval"
+    ]
+  },
+  {
+    "slug": "scalar-discover",
+    "name": "Build an account shortlist",
+    "group": "Research",
+    "terms": "icp segment company organization find leads fit",
+    "primary": [
+      "search_crm"
+    ],
+    "tools": [
+      "search_crm",
+      "list_segments",
+      "list_prospecting_signals",
+      "build_cohort",
+      "get_entity_signals",
+      "get_provenance",
+      "fit_score",
+      "sales_accounts",
+      "sales_prospects",
+      "estimate_discovery",
+      "create_entity",
+      "save_cohort_as_segment"
+    ]
+  },
+  {
+    "slug": "scalar-prospect",
+    "name": "Source with Treg",
+    "group": "Research",
+    "terms": "sourcing contacts people data lookup enrichment domain role",
+    "primary": [
+      "sales_prospects",
+      "sales_accounts",
+      "sales_email"
+    ],
+    "tools": [
+      "search_crm",
+      "sales_budget",
+      "sales_accounts",
+      "sales_prospects",
+      "sales_email",
+      "admetos_approval",
+      "get_provenance"
+    ]
+  },
+  {
+    "slug": "scalar-sales-development",
+    "name": "Review sales development setups",
+    "group": "Research",
+    "terms": "AI SDR setup sales development knowledge brief review evidence claim shared capacity warmup fleet",
+    "primary": [
+      "sales_sdr",
+      "sales_sdr_capacity",
+      "sales_knowledge",
+      "sales_check_claims",
+      "sales_propose_sdr"
+    ],
+    "tools": [
+      "sales_sdr",
+      "sales_sdr_capacity",
+      "sales_knowledge",
+      "sales_sources",
+      "sales_check_claims",
+      "sales_budget",
+      "sales_propose_sdr"
+    ]
+  },
+  {
+    "slug": "scalar-schedules",
+    "name": "Schedule Treg research",
+    "group": "Research",
+    "terms": "autopilot recurring scheduled routine approval budget ceiling pause plan",
+    "primary": [],
+    "tools": [
+      "sales_budget",
+      "sales_research_plans",
+      "sales_propose_research_plan",
+      "sales_work",
+      "sales_pause_research_plan"
+    ]
+  },
+  {
+    "slug": "scalar-workbooks",
+    "name": "Run a workbook",
+    "group": "Research",
+    "terms": "workbooks formula spreadsheet DAG calculation lookup Wilson Jeffreys scoring provenance review",
+    "primary": [],
+    "tools": [
+      "sales_records",
+      "sales_workbooks",
+      "sales_evaluate_workbook",
+      "sales_save_workbook",
+      "sales_workbook_plan",
+      "sales_queue_workbook",
+      "sales_run_research",
+      "sales_capture_workbook",
+      "sales_workbook_runs"
+    ]
+  },
+  {
+    "slug": "scalar-enrich",
+    "name": "Verify a contact",
+    "group": "Research",
+    "terms": "match accuracy email provenance identity contact",
+    "primary": [
+      "get_provenance",
+      "get_contact",
+      "get_entity",
+      "update_contact"
+    ],
+    "tools": [
+      "get_contact",
+      "get_entity",
+      "get_provenance",
+      "sales_prospects",
+      "update_contact",
+      "sales_email",
+      "verify_email",
+      "compliance_check"
+    ]
+  },
+  {
+    "slug": "scalar-link-contacts",
+    "name": "Link people to companies",
+    "group": "Research",
+    "terms": "merge dedupe hygiene duplicates entity crm",
+    "primary": [],
+    "tools": [
+      "list_contacts",
+      "list_entities",
+      "search_crm",
+      "get_contact",
+      "get_entity",
+      "get_provenance",
+      "update_contact",
+      "create_contact",
+      "add_activity",
+      "log_social_message"
+    ]
+  },
+  {
+    "slug": "scalar-intent-monitors",
+    "name": "Monitor buying signals",
+    "group": "Research",
+    "terms": "monitoring intent monitor signals webhook events alert",
+    "primary": [
+      "get_entity_signals"
+    ],
+    "tools": [
+      "list_signals",
+      "get_entity_signals",
+      "detect_signals",
+      "sales_prospects",
+      "research_start",
+      "research_get",
+      "sales_enqueue"
+    ]
+  },
+  {
+    "slug": "scalar-mailboxes",
+    "name": "Set up a sender",
+    "group": "Outreach",
+    "terms": "mailbox agentmail domain cloudflare dns warmup warm up",
+    "primary": [
+      "list_mailboxes",
+      "sending_status"
+    ],
+    "tools": [
+      "sales_mailboxes",
+      "sales_operations",
+      "list_mailboxes",
+      "sales_request_mailbox",
+      "check_domain",
+      "sales_provision_mailbox",
+      "sending_status",
+      "pause_sending"
+    ]
+  },
+  {
+    "slug": "scalar-outbound",
+    "name": "Prepare a campaign",
+    "group": "Outreach",
+    "terms": "playbook email copy sequence campaign outreach cold compliance",
+    "primary": [
+      "compliance_check",
+      "sales_sources",
+      "lint_email",
+      "review_email"
+    ],
+    "tools": [
+      "sending_status",
+      "list_mailboxes",
+      "compliance_check",
+      "never_email_list",
+      "sales_sources",
+      "get_provenance",
+      "list_playbooks",
+      "get_playbook",
+      "lint_email",
+      "review_email",
+      "create_campaign",
+      "get_campaign",
+      "enroll_contacts",
+      "get_outbound_email",
+      "pause_campaign",
+      "pause_sending"
+    ]
+  },
+  {
+    "slug": "scalar-outbox",
+    "name": "Review delivery",
+    "group": "Outreach",
+    "terms": "dispatch outbox delivery uncertain held replay approve sender decision stale page copy evidence source quotation claim",
+    "primary": [
+      "sales_outbox",
+      "sales_review_copy",
+      "get_outbound_email",
+      "pause_sending"
+    ],
+    "tools": [
+      "sales_outbox",
+      "sales_review_copy",
+      "sales_knowledge",
+      "get_outbound_email",
+      "sending_status",
+      "pause_sending"
+    ]
+  },
+  {
+    "slug": "scalar-inbox",
+    "name": "Handle replies and opt-outs",
+    "group": "Outreach",
+    "terms": "suppression opt out objections unsubscribe replies triage inbound",
+    "primary": [],
+    "tools": [
+      "list_needs_you",
+      "get_conversation",
+      "list_awaiting_reply",
+      "add_suppression",
+      "unenroll_contact",
+      "sales_sources",
+      "draft_reply",
+      "get_outbound_email",
+      "list_leads"
+    ]
+  },
+  {
+    "slug": "scalar-outcomes",
+    "name": "Measure campaign outcomes",
+    "group": "Outcomes",
+    "terms": "activity workspace analytics comparison settled costs task completion direct campaign outcomes reply rate cohort forecast evidence predictive opt-outs attribution confidence",
+    "primary": [
+      "sales_analytics",
+      "sales_campaign_outcomes",
+      "numbers_summary"
+    ],
+    "tools": [
+      "sales_analytics",
+      "list_campaigns",
+      "sales_campaign_outcomes",
+      "numbers_summary",
+      "pipeline_metrics"
+    ]
+  },
+  {
+    "slug": "scalar-experiments",
+    "name": "Evaluate message variants",
+    "group": "Outcomes",
+    "terms": "analytics metrics measurement variant attribution bandit thompson test",
+    "primary": [],
+    "tools": [
+      "list_variant_stats",
+      "sales_sources",
+      "lint_email",
+      "review_email",
+      "create_variant",
+      "select_variant",
+      "log_outreach",
+      "sales_campaign_outcomes",
+      "numbers_summary",
+      "pipeline_metrics"
+    ]
+  },
+  {
+    "slug": "scalar-pipeline",
+    "name": "Review a deal and forecast",
+    "group": "Outcomes",
+    "terms": "opportunity close forecast committee revenue bookings handoff marketer",
+    "primary": [
+      "pipeline_metrics"
+    ],
+    "tools": [
+      "list_pipelines",
+      "pipeline_metrics",
+      "get_pipeline",
+      "get_opportunity_review",
+      "get_opportunity_committee",
+      "update_pipeline_entry",
+      "pipeline_forecast"
+    ]
+  }
+]

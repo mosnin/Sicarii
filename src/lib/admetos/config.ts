@@ -8,11 +8,12 @@
  * (see ./flow.ts and ./session.ts).
  *
  * On only when ADMETOS_ISSUER, ADMETOS_CLIENT_ID and ADMETOS_CLIENT_SECRET are
- * all set. On means Admetos is the ONLY sign-in: Clerk's forms are not shown
- * and Clerk sessions are not accepted. Off means nothing changes.
+ * all set. Without them the human application remains closed.
  *
  * No Prisma and no Node-only imports: the proxy reads this too.
  */
+
+import { previewAccess } from "../deployment";
 
 /** This app's id in its manifest (public/.well-known/admetos-app.json). */
 export const ADMETOS_APP_ID = "scalar";
@@ -59,7 +60,7 @@ export function admetosConfig(source: EnvSource = process.env): AdmetosConfig | 
   const issuer = source.ADMETOS_ISSUER?.trim().replace(/\/+$/, "");
   const clientId = source.ADMETOS_CLIENT_ID?.trim();
   const clientSecret = source.ADMETOS_CLIENT_SECRET?.trim();
-  if (!issuer || !clientId || !clientSecret) return null;
+  if (!issuer || !clientId || !clientSecret || !previewAccess(source)) return null;
   const site = siteOrigin(source);
   return {
     issuer,

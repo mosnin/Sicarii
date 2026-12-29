@@ -4,8 +4,8 @@
  * from the ports, so each runs offline against a fake (tests/signals.test.ts).
  *
  *   scalar      Scalar's own activity on a contact: inbound email and social
- *               messages (reply), completed calls (meeting), a deal being
- *               worked (intent). Already the contact's own records, so the
+ *               messages (reply), completed calls (meeting).
+ *               Already the contact's own records, so the
  *               identity is not in question.
  *   graph       The Admetos Graph (ADR 0067): records other products hold
  *               about the same person or company. A record joins only by a
@@ -28,6 +28,8 @@ import {
   type SignalTarget,
 } from "./core";
 
+import { classifyReply } from "./reply";
+
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 export function targetUrn(t: SignalTarget): string {
@@ -37,28 +39,34 @@ export function targetUrn(t: SignalTarget): string {
 // ── Scalar's own data ────────────────────────────────────────────────────
 
 export interface ContactActivity {
-  emails: { id: string; direction: "INBOUND" | "OUTBOUND"; sentAt: Date | null; createdAt: Date }[];
-  social: { id: string; channel: string; direction: "INBOUND" | "OUTBOUND"; sentAt: Date | null; createdAt: Date }[];
+  emails: { subject?: string | null; body?: string | null; id: string; direction: "INBOUND" | "OUTBOUND"; sentAt: Date | null; createdAt: Date }[];
+  social: { body?: string | null; id: string; channel: string; direction: "INBOUND" | "OUTBOUND"; sentAt: Date | null; createdAt: Date }[];
   calls: { id: string; status: string | null; durationSec: number | null; startedAt: Date | null; createdAt: Date }[];
-  deals: { id: string; stage: string; lastActivityAt: Date | null; pipelineName: string }[];
+  /** Legacy snapshots can include seller activity. Never score it. */
+  deals?: { id: string; stage: string; lastActivityAt: Date | null; pipelineName: string }[];
 }
 
 const CHANNEL_WORDS: Record<string, string> = { LINKEDIN: "LinkedIn", X: "X", INSTAGRAM: "Instagram", FACEBOOK: "Facebook", OTHER: "a social channel" };
 
-/** Replies, meetings and deals being worked, from the contact's own records. */
+/** Replies and meetings, from the contact's own records. */
 export function detectFromScalar(target: SignalTarget, a: ContactActivity): SignalCandidate[] {
   if (target.type !== "contact") return [];
   const conversation = formatUrn("conversation", target.id);
   const out: SignalCandidate[] = [];
   for (const e of a.emails) {
     if (e.direction !== "INBOUND") continue;
-    out.push({ kind: "REPLY", title: "Replied by email", source: conversation, detector: "scalar", observedAt: e.sentAt ?? e.createdAt, ref: `email:${e.id}` });
+    const replyIntent = classifyReply(e);
+    if (replyIntent !== "buying" && replyIntent !== "neutral") continue;
+    out.push({ kind: "REPLY", replyIntent, title: replyIntent === "buying" ? "Buyer request by email" : "Replied by email", source: conversation, detector: "scalar", observedAt: e.sentAt ?? e.createdAt, ref: `email:${e.id}` });
   }
   for (const m of a.social) {
     if (m.direction !== "INBOUND") continue;
+    const replyIntent = classifyReply(m);
+    if (replyIntent !== "buying" && replyIntent !== "neutral") continue;
     out.push({
       kind: "REPLY",
-      title: `Replied on ${CHANNEL_WORDS[m.channel] ?? "a social channel"}`,
+      replyIntent,
+      title: `${replyIntent === "buying" ? "Buyer request" : "Replied"} on ${CHANNEL_WORDS[m.channel] ?? "a social channel"}`,
       source: conversation,
       detector: "scalar",
       observedAt: m.sentAt ?? m.createdAt,
@@ -68,18 +76,6 @@ export function detectFromScalar(target: SignalTarget, a: ContactActivity): Sign
   for (const c of a.calls) {
     if ((c.status ?? "").toLowerCase() !== "completed" || !c.durationSec || c.durationSec < 60) continue;
     out.push({ kind: "MEETING", title: "Spoke on a call", source: conversation, detector: "scalar", observedAt: c.startedAt ?? c.createdAt, ref: `call:${c.id}` });
-  }
-  for (const d of a.deals) {
-    if ((d.stage !== "ENGAGING" && d.stage !== "REPLYING") || !d.lastActivityAt) continue;
-    out.push({
-      kind: "INTENT",
-      title: clip(`Engaged in ${d.pipelineName.trim() || "a pipeline"}`, 200),
-      source: formatUrn("deal", d.id),
-      detector: "scalar",
-      observedAt: d.lastActivityAt,
-      // One per deal per day of activity, so a deal worked all month is not one signal per edit.
-      ref: `deal:${d.id}:${d.lastActivityAt.toISOString().slice(0, 10)}`,
-    });
   }
   return out;
 }

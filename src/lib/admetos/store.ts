@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
+import { withdrawAdmin } from "../sales/authority";
 import { admitMembershipChange } from "./membership";
 import { AdmetosError, type LogoutTarget, type OrgClaim } from "./tokens";
 
@@ -220,6 +221,7 @@ export function prismaAdmetosStore(
       });
       return mapped.workspaceId;
     }
+    const shared=process.env.SCALAR_SHARED_WALLETS==="1";
     const workspace = await tx.user.create({
       data: {
         clerkId: admetosClerkId(),
@@ -227,13 +229,21 @@ export function prismaAdmetosStore(
         email: "",
         workspaceName: input.org.name,
         plan: "free",
-        creditsRemaining: 200,
+        creditsRemaining: shared?0:200,
+        walletState: shared?"shared":"local",
       },
       select: { id: true },
     });
     await tx.admetosWorkspace.create({
       data: { issuer: input.issuer, orgId: input.org.id, workspaceId: workspace.id },
     });
+    if(shared){
+      const time=clock();
+      await tx.salesWalletTransfer.create({data:{
+        userId:workspace.id,issuer:input.issuer,orgId:input.org.id,approvedBy:"admetos:installation",credits:0,
+        frozenAt:time,migratedAt:time
+      }});
+    }
     return workspace.id;
   }
 
@@ -244,11 +254,16 @@ export function prismaAdmetosStore(
       // The token's role is only as current as its membership version: one
       // older than a removal or role change already applied would put back
       // what Accounts took away. Refusing rolls back everything below.
+      // Use the same lock order as an Accounts role event. A downgraded
+      // session also ends any spending authority delegated by this person.
+      if (input.org.role === "member")
+        await tx.$executeRaw`SELECT 1 FROM admetos_workspaces WHERE issuer=${input.issuer} AND "orgId"=${input.org.id} FOR UPDATE`;
       const admitted = await admitMembershipChange(tx, { issuer: input.issuer, orgId: input.org.id, subject: input.subject }, input.org.membershipVersion, now);
       if (!admitted) throw new AdmetosError(MEMBERSHIP_STALE);
       const userId = await resolveUser(tx, input, link, now);
       const workspaceId = await resolveWorkspace(tx, input);
       const role = mapOrgRole(input.org.role);
+      if (role === "member") await withdrawAdmin(tx, workspaceId, userId);
       await tx.teamMember.upsert({
         where: { workspaceId_userId: { workspaceId, userId } },
         update: { role },

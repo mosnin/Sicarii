@@ -1,0 +1,137 @@
+{
+  "skills": [
+    {
+      "name": "scalar-mcp-agent",
+      "description": "Find a Scalar tool, check its scope and handle approvals without loading every schema.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-records",
+      "description": "Query contacts and companies, edit custom values and keep private views.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-fleet",
+      "description": "Plan dependencies, claim leased work and return evidence from one or many workers.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-controls",
+      "description": "Check Admetos authority, track billable operations and recover safely after ambiguous outcomes.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-discover",
+      "description": "Use company signals to define a cohort, prioritize prospects and avoid duplicate records.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-prospect",
+      "description": "Source companies and buyers, check a work address and verify identities under an approved research budget.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-sales-development",
+      "description": "Check saved AI SDR targets, share sender capacity, ground claims in approved evidence and request a bounded research plan.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-schedules",
+      "description": "Propose bounded recurring research, inspect runs and stop new reservations.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-workbooks",
+      "description": "Calculate typed sales metrics and queue bounded research by exact CRM record.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-enrich",
+      "description": "Check a person against their current employer, preserve provenance and resolve uncertain matches.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-link-contacts",
+      "description": "Resolve CRM duplicates, verify company assignments and preserve contact history.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-intent-monitors",
+      "description": "Review fresh intent, schedule recurring discovery in the app and route qualified changes to a project.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-mailboxes",
+      "description": "Request an agent inbox, verify its domain and inspect sending limits before use.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-outbound",
+      "description": "Draft a relevant message, check recipient eligibility and review a campaign before activation.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-outbox",
+      "description": "Triage pending drafts, held messages and uncertain delivery without sending or retrying.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-inbox",
+      "description": "Triage inbound mail, record objections, stop sequences and route a draft for review.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-outcomes",
+      "description": "Review workspace activity, costs, direct replies, campaign interest and opt-outs. Forecast comparable first sends with explicit limits for incomplete evidence.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-experiments",
+      "description": "Compare subjects and openers, preserve reply attribution and avoid optimizing for noise.",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "scalar-pipeline",
+      "description": "Inspect buying roles, validate booking evidence and summarize a 30-day pipeline forecast by currency.",
+      "files": [
+        "SKILL.md"
+      ]
+    }
+  ]
+}

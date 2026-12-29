@@ -6,7 +6,7 @@
 //
 // Usage:
 //   node scripts/doctor.mjs            # reads .env.local (if present) + process.env
-//   pnpm doctor
+//   pnpm run doctor
 //
 // This runs standalone via plain `node`, not through Next.js, so it does its
 // own tiny .env.local parsing below (Next.js normally does this for you).
@@ -19,7 +19,8 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-import { runEnvDoctor, formatDoctorReport } from "../src/lib/env-doctor.ts";
+import { deploymentPlan, profileNames } from "../src/lib/deployment.ts";
+import { runEnvDoctor, formatDoctorReport, rateLimitBackend } from "../src/lib/env-doctor.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
@@ -35,10 +36,7 @@ function parseEnvFile(contents) {
     const key = line.slice(0, eq).trim();
     if (!key) continue;
     let value = line.slice(eq + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
       value = value.slice(1, -1);
     }
     out[key] = value;
@@ -60,10 +58,39 @@ function loadDotEnvLocal() {
 
 loadDotEnvLocal();
 
-const report = runEnvDoctor(process.env);
-console.log(formatDoctorReport(report));
-
-// Non-zero exit when anything is missing/partial makes this usable as a CI
-// gate later, without forcing that today (deploys can still proceed with
-// optional integrations off).
-process.exitCode = report.summary.missing > 0 || report.summary.partial > 0 ? 1 : 0;
+const args = process.argv.slice(2);
+if (args.length === 0) {
+  // Preserve the full integration inventory and its original exit code.
+  const report = runEnvDoctor(process.env);
+  console.log(formatDoctorReport(report));
+  process.exitCode = report.summary.missing > 0 || report.summary.partial > 0 ? 1 : 0;
+} else {
+  const params = args.filter((s) => s !== "--json");
+  const profile = params[0]?.startsWith("--profile=") ? params[0].slice(10) : undefined;
+  if (params.length !== 1 || args.length > 2 || !profileNames.includes(profile)) {
+    console.error("Usage: pnpm run doctor --profile=<name> [--json]");
+    console.error(profileNames.join(", "));
+    process.exitCode = 2;
+  } else {
+    const env = { ...process.env, NODE_ENV: "production" };
+    const app = JSON.parse(readFileSync(path.join(repoRoot, "public/.well-known/admetos-app.json"), "utf8"));
+    const plan = deploymentPlan(env, rateLimitBackend(env), app.homepage);
+    const result = plan.profiles[profile];
+    const issues = plan.issues.filter((i) => result.missing.includes(i.id));
+    if (args.includes("--json"))
+      console.log(JSON.stringify({ profile, scope: "configuration", ...result, issues }));
+    else {
+      console.log("Scalar " + profile + " configuration. No service calls or permission checks.");
+      for (const issue of issues) {
+        console.log("  [CHECK] " + issue.id + " (" + issue.variables.join(", ") + ")");
+        console.log("          " + issue.guidance);
+      }
+      console.log(
+        result.configured
+          ? "Configured. Verify the running deployment and workspace receipts."
+          : "Configuration incomplete.",
+      );
+    }
+    process.exitCode = result.configured ? 0 : 1;
+  }
+}

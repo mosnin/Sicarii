@@ -1,0 +1,342 @@
+.desk {
+  --row-space: 12px;
+  --edge: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.5;
+  padding-bottom: 30px;
+  font-variant-numeric: tabular-nums;
+}
+.desk[data-density="compact"] {
+  --row-space: 6px;
+}
+.desk :is(h1, h2, strong) {
+  font-weight: 550;
+  color: var(--foreground);
+}
+.desk h1 {
+  font-size: 20px;
+  letter-spacing: -0.03em;
+  margin-right: auto;
+}
+.desk h2 {
+  font-size: 15px;
+  margin-right: auto;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.015em;
+}
+.desk p,
+.meta {
+  color: var(--fg-secondary);
+  overflow-wrap: anywhere;
+}
+.desk [role="alert"] {
+  color: var(--destructive);
+  padding-block: 10px;
+}
+.desk :is(button:not([role="switch"]), input, select, textarea, summary) {
+  border: var(--edge);
+  border-radius: 5px;
+  padding: 5px 9px;
+  background: var(--background);
+  color: var(--foreground);
+  min-width: 0;
+  line-height: 18px;
+  max-width: 100%;
+  font: inherit;
+}
+.desk :is(button:not([role="switch"]), summary, select) {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+}
+.desk :is(button:not([role="switch"]), summary):hover,
+.record:hover {
+  background: var(--hover);
+}
+.desk button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.desk button.primary {
+  background: var(--foreground);
+  color: var(--background);
+  border-color: transparent;
+}
+.desk button.primary:not([role="switch"]):hover {
+  background: var(--foreground);
+  color: var(--background);
+  opacity: 0.89;
+}
+.desk button.primary:disabled:hover {
+  opacity: 0.5;
+}
+.desk a:hover {
+  text-decoration: underline;
+}
+.desk :is(button:not([role="switch"]), input, select, summary, a, textarea):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.row,
+.bar,
+.item,
+.notice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.row .meta {
+  font-size: 12px;
+  margin-right: 6px;
+}
+.bar {
+  padding: 18px 0 12px;
+}
+.notice {
+  padding: 8px 0;
+  border-bottom: var(--edge);
+  justify-content: space-between;
+}
+.notice button {
+  border-color: transparent;
+}
+.desk nav {
+  display: flex;
+  gap: 20px;
+  margin-top: 10px;
+  border-bottom: var(--edge);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.desk nav a {
+  color: var(--fg-secondary);
+  padding: 8px 0;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+.desk nav a:hover {
+  text-decoration:none;
+  color:var(--foreground);
+}
+.desk nav a[aria-current] {
+  border-color: var(--foreground);
+  color: var(--foreground);
+  font-weight: 550;
+}
+.desk nav span {
+  margin-left: 3px;
+  font-size: 12px;
+  color: var(--fg-tertiary);
+}
+.desk fieldset {
+  min-width: 0;
+}
+.desk fieldset > p {
+  max-width: 75ch;
+  margin-bottom: 14px;
+}
+.desk fieldset p a,
+.desk fieldset > a,
+.row > a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.preferences {
+  position: relative;
+}
+.preferences summary {
+  list-style: none;
+}
+.preferences > div {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 10;
+  width: 178px;
+  padding: 10px 14px;
+  display: grid;
+  gap: 12px;
+  border: var(--edge);
+  border-radius: 6px;
+  background: var(--background);
+  box-shadow: 0 6px 12px #0001;
+}
+.preferences label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.list {
+  border-block: var(--edge);
+  margin-bottom: 14px;
+}
+.desk nav + .list {
+  border-top: 0;
+}
+.list > * + * {
+  border-top: var(--edge);
+}
+.list > p {
+  padding: 20px 8px;
+}
+.head,
+.record {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14% 14% 16%;
+  align-items: center;
+  gap: 6px;
+  padding: var(--row-space) 8px;
+  overflow-wrap: anywhere;
+}
+.head {
+  font-size: 12px;
+  color: var(--fg-secondary);
+  padding-block: 7px;
+  background: var(--muted);
+}
+.desk a.record:hover {
+  text-decoration: none;
+}
+.record:hover strong {
+  text-decoration: underline;
+}
+.item {
+  padding: var(--row-space) 8px;
+  gap: 12px;
+}
+.item > div {
+  flex: 1;
+  min-width: 140px;
+  overflow-wrap: anywhere;
+}
+.item :is(p, .meta) {
+  font-size: 12px;
+}
+.status {
+  width: 105px;
+  color: var(--fg-secondary);
+  font-size: 12px;
+}
+.status[data-state="held"] {
+  color: var(--destructive);
+}
+.status[data-state="leased"] {
+  color: var(--primary-ink);
+}
+.form {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  border-bottom: var(--edge);
+  padding: 16px 0;
+  margin-bottom: 12px;
+}
+.form label {
+  display: grid;
+  min-width: min(150px, 100%);
+  flex: 1;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+.form :is(input, textarea, select) {
+  font-size: 13px;
+}
+.form :is(h2, p, .full) {
+  flex: 0 0 100%;
+}
+.form textarea {
+  width: 100%;
+  resize: vertical;
+}
+@media (max-width: 620px) {
+  .desk {
+    --row-space: 10px;
+  }
+  .row > .meta {
+    flex: 1 1 100%;
+    order: 4;
+  }
+  .desk nav {
+    gap: 14px;
+  }
+  .desk nav[aria-label="Filter tasks"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 6px;
+    row-gap: 0;
+    font-size: 12px;
+  }
+  .desk nav[aria-label="Filter tasks"] a {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 8px 4px;
+    white-space: normal;
+  }
+  .desk nav[aria-label="Filter tasks"] a[aria-current] {
+    background: var(--surface-2);
+  }
+  .desk h1 {
+    font-size: 18px;
+  }
+  .bar h2 {
+    flex-basis: 100%;
+  }
+  .item {
+    gap: 5px 10px;
+    padding-inline: 0;
+  }
+  .item .status {
+    width: auto;
+    order: 1;
+  }
+  .item > div {
+    flex: 1 1 100%;
+  }
+  .item button {
+    order: 3;
+    margin-left: auto;
+  }
+  .item .meta {
+    order: 2;
+  }
+  .form label {
+    flex: 1 1 100%;
+  }
+  .form :is(input, select, textarea) {
+    font-size: 16px;
+  }
+  .head,
+  .record {
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 560px) {
+  .desk nav[aria-label="Sales desk"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 6px;
+    font-size: 12px;
+  }
+  .desk nav[aria-label="Sales desk"] a {
+    text-align: center;
+    padding-block: 7px;
+  }
+}
+@media (max-width: 380px) {
+  .desk .row[data-project-controls] {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .desk .row[data-project-controls] :is(button:not([role="switch"]), select) {
+    padding-inline: 6px;
+  }
+  .desk .row[data-project-controls] > a {
+    margin-inline-end: auto;
+  }
+}

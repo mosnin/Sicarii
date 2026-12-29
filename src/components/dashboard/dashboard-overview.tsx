@@ -153,6 +153,9 @@ interface DashboardOverviewProps {
   /** Pending breakup drafts awaiting human review, oldest first. Empty/omitted
    *  renders nothing - the card only appears when there's a real decision to make. */
   breakupDrafts?: PendingDraftItem[];
+  /** The outbound loop card (a server component Home renders and passes in).
+   *  It renders nothing itself when nothing waits. */
+  outreach?: React.ReactNode;
 }
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────
@@ -169,6 +172,7 @@ export function DashboardOverview({
   isEmpty = false,
   needs = { replied: 0, dueFollowup: 0, toEnrich: 0, radarSignals: 0 },
   breakupDrafts = [],
+  outreach = null,
 }: DashboardOverviewProps) {
   const reduce = useReducedMotion();
 
@@ -529,6 +533,9 @@ export function DashboardOverview({
           </div>
         </motion.div>
       </div>
+
+      {/* ── The outbound loop: emails waiting, replies that need you, sending. ── */}
+      {outreach && <motion.div variants={cardVariants}>{outreach}</motion.div>}
 
       {/* ── Breakup drafts: stalled deals Scalar drafted a close-out for.
           Renders nothing when the queue is empty - never a dead card. ── */}

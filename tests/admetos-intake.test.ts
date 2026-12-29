@@ -15,7 +15,7 @@ import {
 } from "@/lib/admetos/intake";
 import { cardChanged, drainOutbox, redriveDeadLetter, writeOutbox } from "@/lib/admetos/outbox";
 import { buildEnvelope, idempotencyKey, type Envelope } from "@/lib/admetos/objects";
-import { ensureSubscriptions } from "@/lib/admetos/subscriptions";
+import { ensureSubscriptions, inspectSubscriptions, mappedOrgs } from "@/lib/admetos/subscriptions";
 
 /**
  * A TellMe response becoming a Scalar contact, under the enrichment accuracy
@@ -517,7 +517,7 @@ describe("the outbox", () => {
 
 describe("subscriptions", () => {
   const CONSUMER: ConsumerConfig = { ...CFG, secretKey: Buffer.alloc(32, 5) };
-  const ENDPOINT = "https://tryscalar.xyz/api/webhooks/admetos";
+  const ENDPOINT = "https://www.tryscalar.xyz/api/webhooks/admetos";
   const SUBS = CONSUMED_EVENT_TYPES.map((_, i) => `sub_${i + 1}`);
 
   function remoteBus(initial: { id: string; filter: string; endpoint: string }[]) {
@@ -532,7 +532,9 @@ describe("subscriptions", () => {
         return Response.json({ access_token: "tok", expires_in: 600 });
       }
       calls.push(`${method} ${url.pathname}`);
-      if (method === "GET") return Response.json({ subscriptions: remote });
+      if (method === "GET") return Response.json({subscriptions:remote.map(s=>({
+        status:"active",lag:{held:0,inFlight:0},...s
+      }))});
       if (method === "POST") {
         const body = JSON.parse(String(init?.body));
         const sub = { id: `sub_${next++}`, ...body };
@@ -545,6 +547,14 @@ describe("subscriptions", () => {
     };
     return { remote, calls, deps: { fetch: f, now: () => 0, cache: new TokenCache() } };
   }
+
+  it("does not renew a subscription for a withdrawn workspace", async () => {
+    db.t.admetosWorkspace!.push(
+      { orgId: "org_terminated", issuer: CONSUMER.issuer, endedAt: new Date() },
+      { orgId: "org_unrelated", issuer: "https://another.test", endedAt: null },
+    );
+    expect(await mappedOrgs(db.client, CONSUMER)).toEqual([ORG]);
+  });
 
   it("creates one subscription per consumed type and keeps its secret sealed", async () => {
     const b = remoteBus([]);
@@ -559,9 +569,70 @@ describe("subscriptions", () => {
     const b = remoteBus([{ id: "sub_lost", filter: TELLME_RESPONSE_SUBMITTED, endpoint: ENDPOINT }]);
     const first = await ensureSubscriptions(db.client, CONSUMER, ORG, { deps: b.deps, endpoint: ENDPOINT });
     expect(first).toEqual({ ok: true, kept: [], created: SUBS, removed: ["sub_lost"] });
+    expect(b.calls.indexOf("POST /v1/subscriptions")).toBeLessThan(b.calls.indexOf("DELETE /v1/subscriptions/sub_lost"));
     const again = await ensureSubscriptions(db.client, CONSUMER, ORG, { deps: b.deps, endpoint: ENDPOINT });
     expect(again).toEqual({ ok: true, kept: SUBS, created: [], removed: [] });
     expect(b.remote).toHaveLength(CONSUMED_EVENT_TYPES.length);
+  });
+
+  it("checks active matches without sending remote rows, customer URLs or keys to the browser",async()=>{
+    const b=remoteBus([]);
+    const opts={deps:b.deps,endpoint:ENDPOINT};
+    await ensureSubscriptions(db.client,CONSUMER,ORG,opts);
+    b.calls.length=0;
+    Object.assign(b.remote[0]!,{status:"paused",lag:{held:8,inFlight:1}});
+    Object.assign(b.remote[1]!,{status:"disabled",consecutiveFailures:5});
+    Object.assign(b.remote[2]!,{endpoint:"https://other.private.invalid"});
+    const report=await inspectSubscriptions(CONSUMER,ORG,()=>db.client.admetosSubscription.findMany({where:{orgId:ORG}}),opts);
+    expect(report).toEqual({required:SUBS.length, active:SUBS.length-3,paused:1,disabled:1,unmatched:1,
+      repeated:0,held:8,inFlight:1,failing:1});
+    expect(b.calls).toEqual(["GET /v1/subscriptions"]);
+    expect(await ensureSubscriptions(db.client,CONSUMER,ORG,opts)).toMatchObject({ok:false});
+    expect(b.calls).toEqual(["GET /v1/subscriptions","GET /v1/subscriptions"]);
+    expect(db.t.admetosSubscription!).toHaveLength(SUBS.length);
+  });
+
+  it("stops for key rotation, a foreign target or a quiet watch without changing it",async()=>{
+    const b=remoteBus([]);
+    const opts={deps:b.deps,endpoint:ENDPOINT};
+    await ensureSubscriptions(db.client,CONSUMER,ORG,opts);
+    b.calls.length=0;
+    const rotated={...CONSUMER,secretKey:Buffer.alloc(32,9)};
+    expect(await ensureSubscriptions(db.client,rotated,ORG,opts)).toMatchObject({ok:false});
+    Object.assign(b.remote[0]!,{quiet:{after_seconds:300}});
+    b.remote.push({id:"sub_else",filter:TELLME_RESPONSE_SUBMITTED,endpoint:"https://other.invalid"});
+    expect(await ensureSubscriptions(db.client,CONSUMER,ORG,opts)).toMatchObject({ok:false});
+    expect(b.calls).toEqual(["GET /v1/subscriptions","GET /v1/subscriptions"]);
+    expect(db.t.admetosSubscription!).toHaveLength(SUBS.length);
+  });
+
+  it("keeps the previous delivery path until a confirmed replacement and an empty queue",async()=>{
+    const b=remoteBus([]);
+    const opts={deps:b.deps,endpoint:ENDPOINT};
+    await ensureSubscriptions(db.client,CONSUMER,ORG,opts);
+    Object.assign(b.remote[0]!,{lag:{held:0,inFlight:1}});
+    b.calls.length=0;
+    const moved={...opts,endpoint:"https://new.invalid"};
+    expect(await ensureSubscriptions(db.client,CONSUMER,ORG,moved)).toMatchObject({ok:false});
+    expect(b.calls).not.toContain("DELETE /v1/subscriptions/sub_1");
+    expect(b.remote).toHaveLength(SUBS.length+1);
+    Object.assign(b.remote[0]!,{lag:{held:0,inFlight:0}});
+    expect(await ensureSubscriptions(db.client,CONSUMER,ORG,moved)).toMatchObject({ok:true,created:[],removed:["sub_1"]});
+    expect(b.remote).toHaveLength(SUBS.length);
+  });
+
+  it("does not treat a malformed listing or failed replacement as permission to unsubscribe",async()=>{
+    const b=remoteBus([]);
+    const opts={deps:b.deps,endpoint:ENDPOINT};
+    await ensureSubscriptions(db.client,CONSUMER,ORG,opts);
+    b.calls.length=0;
+    const deps={...b.deps,fetch:async()=>Response.json({})};
+    expect(await ensureSubscriptions(db.client,CONSUMER,ORG,{...opts,deps})).toMatchObject({ok:false});
+    const noCreate:typeof fetch=(url,init)=>init?.method==="POST"?Promise.resolve(new Response(null,{status:403})):b.deps.fetch(url,init);
+    const changed={endpoint:"https://new.invalid",deps:{...b.deps,fetch:noCreate}};
+    expect(await ensureSubscriptions(db.client,CONSUMER,ORG,changed)).toMatchObject({ok:false});
+    expect(db.t.admetosSubscription!).toHaveLength(SUBS.length);
+    expect(b.calls).toEqual(["GET /v1/subscriptions"]);
   });
 
   it("forgets rows for subscriptions the bus no longer lists", async () => {

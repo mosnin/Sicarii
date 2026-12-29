@@ -6,7 +6,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { exaIntentSearch } from "@/lib/exa";
 import { extractAndAddToCrm, type CreatedItem } from "@/lib/radar-extract";
-import { spendCredits } from "@/lib/credits";
+import { withCredits } from "@/lib/credits";
 
 export interface RunItem { title: string; url: string; summary?: string }
 export type { CreatedItem };
@@ -16,12 +16,8 @@ export async function runIntentMonitorOnce(monitor: {
   userId: string;
   query: string;
   autoAdd: boolean;
-}): Promise<{ found: number; added: number; runId: string; created: CreatedItem[] }> {
-  // Each run consumes an Exa search; debit before running. When the user is
-  // out of credits, skip gracefully - the caller (cron or "Run now") logs the
-  // OpError and the monitor simply doesn't fire this cycle.
-  await spendCredits(monitor.userId, "monitor_run", { ref: monitor.id });
-
+},requestKey?:string): Promise<{ found: number; added: number; runId: string; created: CreatedItem[] }> {
+  return withCredits(monitor.userId,"monitor_run",async pay=>{
   const results = await exaIntentSearch(monitor.query, {
     numResults: 10,
     includeHighlights: true,
@@ -59,5 +55,7 @@ export async function runIntentMonitorOnce(monitor: {
     },
   });
 
+  if(items.length)await pay({ref:monitor.id});
   return { found: items.length, added, runId: run.id, created };
+  },{requestKey});
 }

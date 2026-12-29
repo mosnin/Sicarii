@@ -60,7 +60,13 @@ export default async function CrmPage({
               <span className="text-muted-foreground/60 tabular-nums">{entityCount}</span>
             </TabLink>
           </div>
-          <div className="flex items-center gap-2 pb-1.5">
+          <div className="flex flex-wrap items-center gap-2 pb-1.5">
+            <Button variant="outline" size="sm" asChild>
+              <Link href={tab === "entities" ? "/crm/views?kind=company" : "/crm/views"}>Views</Link>
+            </Button>
+            <Button variant="outline" size="sm" asChild>
+              <Link href={tab === "entities" ? "/crm/research?kind=company" : "/crm/research"}>Workbooks</Link>
+            </Button>
             <Button variant="outline" size="sm" asChild>
               <Link href="/discover">Discover</Link>
             </Button>

@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Edit, SpinnerArc } from "@/components/jiggicons";
@@ -43,7 +45,7 @@ export function EntityEditor({ entityId, initial }: { entityId: string; initial:
         size: v.size.trim() || null,
         description: v.description.trim() || null,
       };
-      const res = await fetch(`/api/entities/${entityId}`, {
+      const res = await workspaceFetch(`/api/entities/${entityId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

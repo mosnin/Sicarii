@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useRouter } from "next/navigation";
 import { useReducer, useState } from "react";
 import { Agents, ArrowSync, Call, Checkmark, Link, Mail } from "@/components/jiggicons";
@@ -29,7 +31,7 @@ export function ContactEnrichAll({ contactId, missing }: { contactId: string; mi
     let found = 0;
     for (const field of targets) {
       try {
-        const res = await fetch(`/api/contacts/${contactId}/enrich`, {
+        const res = await workspaceFetch(`/api/contacts/${contactId}/enrich`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ field }),
@@ -97,7 +99,7 @@ export function ContactEnrich({
     setBusy({ k: field, v: true });
     setErr(null);
     try {
-      const res = await fetch(`/api/contacts/${contactId}/enrich`, {
+      const res = await workspaceFetch(`/api/contacts/${contactId}/enrich`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ field }),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { mailIndexes, queueIndexes } from "../scripts/mail-indexes.mjs";
 import { hasStatements, isDestructive, withoutIndexDrop } from "../scripts/db-deploy.mjs";
 
 // What `prisma migrate diff` prints against a database that holds the HNSW
@@ -22,8 +23,20 @@ describe("pnpm db:deploy", () => {
     expect(hasStatements(sql)).toBe(false);
   });
 
+  it("keeps the queue indexes across schema upgrades and builds each independently", () => {
+    for (const name of Object.keys(mailIndexes)) {
+      expect(hasStatements(withoutIndexDrop(`DROP INDEX "${name}";`))).toBe(false);
+      expect(hasStatements(withoutIndexDrop(`DROP INDEX "public"."${name}";`))).toBe(false);
+      expect(hasStatements(withoutIndexDrop(`DROP INDEX "${name}_old";`))).toBe(true);
+    }
+    expect(queueIndexes(true).map((s) => s.replace("CONCURRENTLY ", ""))).toEqual(queueIndexes());
+    expect(queueIndexes(true).every((s) => s.split(";").length === 2)).toBe(true);
+  });
+
   it("keeps any other index drop", () => {
-    expect(withoutIndexDrop('-- DropIndex\nDROP INDEX "contacts_userId_idx";\n')).toContain('DROP INDEX "contacts_userId_idx"');
+    expect(withoutIndexDrop('-- DropIndex\nDROP INDEX "contacts_userId_idx";\n')).toContain(
+      'DROP INDEX "contacts_userId_idx"',
+    );
   });
 
   it("applies additive changes and refuses ones that can lose data", () => {

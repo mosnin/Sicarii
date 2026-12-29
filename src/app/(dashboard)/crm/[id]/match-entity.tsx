@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowSync, Building } from "@/components/jiggicons";
@@ -17,7 +19,7 @@ export function MatchEntity({ contactId }: { contactId: string }) {
     setBusy(true);
     setErr(null);
     try {
-      const res = await fetch(`/api/contacts/${contactId}/match-entity`, { method: "POST" });
+      const res = await workspaceFetch(`/api/contacts/${contactId}/match-entity`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
       if (res.ok) router.refresh();
       else setErr(data.error || "Couldn't match a company.");

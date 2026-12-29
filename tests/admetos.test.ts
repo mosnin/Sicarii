@@ -271,6 +271,7 @@ async function signInOnce(
   opts: {
     query?: (state: string, code: string) => Record<string, string>;
     flowToken?: (real: string) => string | undefined;
+    targetOrg?:string;
   } = {},
 ) {
   const { url, flowToken } = await startSignIn({
@@ -278,6 +279,7 @@ async function signInOnce(
     discovery: DISCOVERY as Discovery,
     key: h.key,
     redirectTo: "/crm",
+    targetOrg:opts.targetOrg,
   });
   const authorize = new URL(url);
   const code = h.issuer.issueCode(authorize.searchParams);
@@ -378,6 +380,15 @@ describe("completeSignIn", () => {
       ok: false,
       reason: "token_exchange_failed",
     });
+  });
+
+  it("sends a workspace hint but only accepts an issuer token for that exact organization",async()=>{
+    const h=await harness();
+    const {authorize,result}=await signInOnce(h,{targetOrg:"org_unavailable1"});
+    expect(authorize.searchParams.get("org_hint")).toBe("org_unavailable1");
+    expect(authorize.searchParams.get("prompt")).toBe("select_account");
+    expect(result).toEqual({ok:false,reason:"workspace_mismatch"});
+    expect(h.db.t.sessions).toHaveLength(0);
   });
 
   it("refuses ID and access tokens that name different subjects", async () => {

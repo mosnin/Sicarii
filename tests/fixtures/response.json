@@ -1,0 +1,126 @@
+[
+  {
+    "shareRespondent": false,
+    "grant": false,
+    "event": {
+      "subject": "urn:admetos:tellme:response:one",
+      "data": {
+        "object": {
+          "is": "document",
+          "title": "Response to Demo"
+        },
+        "links": [
+          {
+            "rel": "part_of",
+            "urn": "urn:admetos:tellme:form:form",
+            "is": "document",
+            "title": "Demo"
+          }
+        ],
+        "submittedAt": "2026-12-09T10:00:00.000Z"
+      },
+      "id": "response01",
+      "time": "2026-12-09T10:00:00.000Z",
+      "orgid": "org1",
+      "source": "adm://tellme",
+      "type": "com.admetos.tellme.response.submitted"
+    }
+  },
+  {
+    "shareRespondent": false,
+    "grant": true,
+    "event": {
+      "subject": "urn:admetos:tellme:response:one",
+      "data": {
+        "object": {
+          "is": "document",
+          "title": "Response to Demo"
+        },
+        "links": [
+          {
+            "rel": "part_of",
+            "urn": "urn:admetos:tellme:form:form",
+            "is": "document",
+            "title": "Demo"
+          }
+        ],
+        "submittedAt": "2026-12-09T10:00:00.000Z"
+      },
+      "id": "response01",
+      "time": "2026-12-09T10:00:00.000Z",
+      "orgid": "org1",
+      "source": "adm://tellme",
+      "type": "com.admetos.tellme.response.submitted"
+    }
+  },
+  {
+    "shareRespondent": true,
+    "grant": false,
+    "event": {
+      "subject": "urn:admetos:tellme:response:one",
+      "data": {
+        "object": {
+          "is": "document",
+          "title": "Response to Demo"
+        },
+        "links": [
+          {
+            "rel": "part_of",
+            "urn": "urn:admetos:tellme:form:form",
+            "is": "document",
+            "title": "Demo"
+          }
+        ],
+        "submittedAt": "2026-12-09T10:00:00.000Z",
+        "respondent": {
+          "email": "buyer@example.test",
+          "name": "Test Buyer",
+          "company": "Sample Works"
+        }
+      },
+      "id": "response01",
+      "time": "2026-12-09T10:00:00.000Z",
+      "orgid": "org1",
+      "source": "adm://tellme",
+      "type": "com.admetos.tellme.response.submitted"
+    }
+  },
+  {
+    "shareRespondent": true,
+    "grant": true,
+    "event": {
+      "subject": "urn:admetos:tellme:response:one",
+      "data": {
+        "object": {
+          "is": "document",
+          "title": "Response to Demo"
+        },
+        "links": [
+          {
+            "rel": "part_of",
+            "urn": "urn:admetos:tellme:form:form",
+            "is": "document",
+            "title": "Demo"
+          }
+        ],
+        "submittedAt": "2026-12-09T10:00:00.000Z",
+        "respondent": {
+          "email": "buyer@example.test",
+          "name": "Test Buyer",
+          "company": "Sample Works"
+        },
+        "attribution": {
+          "purpose": "attribution",
+          "granted": true,
+          "reference": "11111111-1111-4111-8111-111111111111",
+          "policyVersion": "v1"
+        }
+      },
+      "id": "response01",
+      "time": "2026-12-09T10:00:00.000Z",
+      "orgid": "org1",
+      "source": "adm://tellme",
+      "type": "com.admetos.tellme.response.submitted"
+    }
+  }
+]

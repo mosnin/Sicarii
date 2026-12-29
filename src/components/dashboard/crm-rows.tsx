@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 /*
  * The CRM lists as one grouped list per tab: a group per pipeline stage, in
  * pipeline order, each with a sticky header that folds. Rows carry one
@@ -269,7 +271,7 @@ function CrmBrowser<T extends { id: string }>({
     if (!q) { setSmartErr("Type what you're looking for, then Smart sort."); return; }
     setSmartLoading(true); setSmartErr(null);
     try {
-      const res = await fetch("/api/crm/semantic-sort", {
+      const res = await workspaceFetch("/api/crm/semantic-sort", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -287,7 +289,7 @@ function CrmBrowser<T extends { id: string }>({
   async function runFit() {
     setFitLoading(true); setSmartErr(null);
     try {
-      const res = await fetch("/api/crm/fit-score", {
+      const res = await workspaceFetch("/api/crm/fit-score", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -306,7 +308,7 @@ function CrmBrowser<T extends { id: string }>({
     if (selected.size === 0) return;
     setDeleting(true);
     try {
-      const res = await fetch(deleteEndpoint, {
+      const res = await workspaceFetch(deleteEndpoint, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: [...selected] }),
@@ -319,7 +321,7 @@ function CrmBrowser<T extends { id: string }>({
     const count = selected.size;
     setModalState("running");
     try {
-      const res = await fetch(enrichEndpoint, {
+      const res = await workspaceFetch(enrichEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: [...selected] }),

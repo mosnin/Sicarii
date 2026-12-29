@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { randomUUID } from "node:crypto";
+import { authorizationClient, mcpResource } from "@/lib/oauth-client/registration";
+import { clientDocumentUrl } from "@/lib/oauth-client/transport";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getPublicOrigin } from "mcp-handler";
@@ -47,8 +50,7 @@ function AuthorizeError({ title, detail }: { title: string; detail: string }) {
       <h1 className="mt-1 text-xl font-semibold text-foreground">{title}</h1>
       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{detail}</p>
       <p className="mt-4 text-sm text-muted-foreground">
-        Nothing was shared. Close this window and start the connection again from the app that sent
-        you here.
+        Nothing was shared. Close this window and start the connection again from the app that sent you here.
       </p>
     </Shell>
   );
@@ -56,7 +58,7 @@ function AuthorizeError({ title, detail }: { title: string; detail: string }) {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="app-shell flex min-h-screen flex-col items-center justify-center bg-muted/40 px-4 py-16">
+    <div className="app-shell flex min-h-screen flex-col items-center justify-center bg-muted/40 px-4 py-6 sm:py-12">
       <div className="flex w-full max-w-sm flex-col items-center">
         <Link
           href="/"
@@ -72,17 +74,21 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The consent screen. Identity is the product's own Clerk session: a signed-out
+ * The consent screen uses the current Admetos session: a signed-out
  * visitor is sent to /sign-in and returns to this exact URL. Nothing is minted
  * here; approving POSTs a signed ticket to /oauth/authorize/decide, which mints
  * the code server side.
  */
-export default async function AuthorizePage({
-  searchParams,
-}: {
-  searchParams: Promise<SearchParams>;
-}) {
+export default async function AuthorizePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
+  if (Object.values(params).some(Array.isArray)) {
+    return (
+      <AuthorizeError
+        title="Check this connection"
+        detail="The request repeats an authorization parameter."
+      />
+    );
+  }
 
   const clientId = one(params, "client_id");
   const redirectUri = one(params, "redirect_uri");
@@ -90,16 +96,45 @@ export default async function AuthorizePage({
   const responseType = one(params, "response_type");
   const codeChallenge = one(params, "code_challenge");
   const challengeMethod = one(params, "code_challenge_method");
-  const resource = one(params, "resource");
+  const named = !!clientId && !!clientDocumentUrl(clientId);
+  const requestedResource = one(params, "resource");
+  const resource = named ? (requestedResource ?? mcpResource()) : requestedResource;
+
+  // URL clients are read only after a real sign-in, with a small per-person
+  // allowance. A token request alone can never cause a new registration.
+  const signedIn = named ? await getAuthContextOrNull() : null;
+  if (named && !signedIn) redirect(`/sign-in?redirect_url=${encodeURIComponent(selfUrl(params))}`);
+  if (
+    named &&
+    (responseType !== "code" ||
+      challengeMethod !== "S256" ||
+      !/^[A-Za-z0-9_-]{43}$/.test(codeChallenge ?? "") ||
+      !redirectUri ||
+      resource !== mcpResource())
+  ) {
+    return (
+      <AuthorizeError
+        title="Check this connection"
+        detail="The client needs an exact callback, the Scalar MCP resource and an S256 challenge."
+      />
+    );
+  }
 
   // The client and its redirect URI are settled BEFORE anything is redirected
   // anywhere. An unregistered URI renders an error page; it is never used.
-  const client = await resolveClient(clientId);
+  const client =
+    signedIn && clientId
+      ? await authorizationClient(clientId, signedIn.actor.id)
+      : await resolveClient(clientId);
   if (!client) {
     return (
       <AuthorizeError
         title="Unknown application"
-        detail="The client_id in this link is not registered with Scalar."
+        detail={
+          named
+            ? "Scalar could not confirm this client’s public metadata. Check its address and try again."
+            : "The client_id in this link is not registered with Scalar."
+        }
       />
     );
   }
@@ -127,7 +162,8 @@ export default async function AuthorizePage({
   };
 
   if (responseType !== "code") bounce("unsupported_response_type", "Only response_type=code is supported");
-  if (!codeChallenge) bounce("invalid_request", "PKCE is required: send code_challenge");
+  if (!/^[A-Za-z0-9_-]{43}$/.test(codeChallenge ?? ""))
+    bounce("invalid_request", "PKCE is required: send an S256 code_challenge");
   if (challengeMethod !== "S256") {
     bounce("invalid_request", "code_challenge_method must be S256; plain is not accepted");
   }
@@ -137,17 +173,22 @@ export default async function AuthorizePage({
   // with the default (an MCP client that only ever holds "mcp", say) gets its
   // own set rather than an empty grant it cannot use.
   const requested = parseScopes(one(params, "scope"));
-  const defaults = narrowScopes(DEFAULT_SCOPES, client.scopes);
+  const defaults = narrowScopes(resource === mcpResource() ? ["mcp"] : DEFAULT_SCOPES, client.scopes);
   const scopes = requested.length
     ? narrowScopes(requested, client.scopes)
     : defaults.length
       ? defaults
       : narrowScopes(client.scopes, client.scopes);
-  if (scopes.length === 0) bounce("invalid_scope", "None of the requested scopes are available to this client");
+  if (resource && scopes.includes("mcp") && resource !== mcpResource())
+    bounce("invalid_target", "Use the Scalar MCP resource from discovery");
+  if (resource === mcpResource() && !scopes.includes("mcp"))
+    bounce("invalid_scope", "This client needs the mcp scope for Scalar tools");
+  if (scopes.length === 0)
+    bounce("invalid_scope", "None of the requested scopes are available to this client");
 
   // Identity: the product's own session. Signed out means sign in and come back
   // to the same authorization request.
-  const ctx = await getAuthContextOrNull();
+  const ctx = signedIn ?? (await getAuthContextOrNull());
   if (!ctx) {
     redirect(`/sign-in?redirect_url=${encodeURIComponent(selfUrl(params))}`);
   }
@@ -169,12 +210,19 @@ export default async function AuthorizePage({
       label: [actor.firstName, actor.lastName].filter(Boolean).join(" ") || actor.email || "Personal",
       kind: "Personal account",
     },
-    ...workspaces.map((w) => ({ id: w.workspaceId, label: w.name, kind: `Workspace, you are ${w.role}` })),
+    ...workspaces.map((w) => ({
+      id: w.workspaceId,
+      label: w.name,
+      kind: w.role === "admin" ? "Workspace admin" : "Workspace member",
+    })),
   ];
 
   const ticket = signConsentTicket({
     userId: actor.id,
     clientRowId: client.rowId,
+    contextId: ctx.account.id,
+    decisionId: randomUUID(),
+    ...(client.document ? { documentId: client.clientId } : {}),
     redirectUri: redirectUri as string,
     scopes,
     codeChallenge: codeChallenge as string,
@@ -184,11 +232,19 @@ export default async function AuthorizePage({
 
   return (
     <Shell>
-      <p className="twenty-label">Authorize</p>
-      <h1 className="mt-1 text-xl font-semibold leading-snug text-foreground">
-        {client.name} wants access to your Scalar data
+      <p className="twenty-label">Connect application</p>
+      <h1 className="mt-1 text-xl font-semibold leading-snug wrap-anywhere text-foreground">
+        Connect <bdi>{client.name}</bdi> to Scalar
       </h1>
-      <p className="mt-1 text-sm text-muted-foreground">
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-y border-border py-3 text-sm">
+        <dt className="text-muted-foreground">Client</dt>
+        <dd className="wrap-anywhere text-right">
+          {client.document ? new URL(client.clientId).host : "Self-registered app"}
+        </dd>
+        <dt className="text-muted-foreground">Return to</dt>
+        <dd className="wrap-anywhere text-right">{new URL(redirectUri as string).host}</dd>
+      </dl>
+      <p className="mt-3 text-sm text-muted-foreground wrap-anywhere">
         Signed in as {actor.email || actor.firstName || "your Scalar account"}.
       </p>
 
@@ -196,10 +252,13 @@ export default async function AuthorizePage({
         <input type="hidden" name="ticket" value={ticket} />
 
         <div>
-          <p className="text-sm font-medium text-foreground">It will be able to</p>
+          <p className="text-sm font-medium text-foreground">Requested permissions</p>
           <ul className="mt-2 divide-y divide-border rounded-[8px] border border-border">
             {scopes.map((scope) => (
-              <li key={scope} className="flex items-start justify-between gap-3 px-3 py-2 text-sm leading-relaxed text-foreground">
+              <li
+                key={scope}
+                className="flex items-start justify-between gap-3 px-3 py-2 text-sm leading-relaxed text-foreground"
+              >
                 <span>{SCOPE_DESCRIPTIONS[scope] ?? scope}</span>
                 <span className="mt-0.5 shrink-0 font-mono text-xs text-muted-foreground">{scope}</span>
               </li>
@@ -212,11 +271,11 @@ export default async function AuthorizePage({
             {accounts.length > 1 ? "Which account are you sharing?" : "Account"}
           </p>
           {accounts.length > 1 ? (
-            <div className="mt-2 divide-y divide-border rounded-[8px] border border-border">
+            <div className="mt-2 divide-y divide-border overflow-hidden rounded-[8px] border border-border wrap-anywhere">
               {accounts.map((account, index) => (
                 <label
                   key={account.id}
-                  className="flex cursor-pointer items-start gap-2.5 px-3 py-2 text-sm transition-colors hover:bg-accent"
+                  className="flex cursor-pointer items-start gap-2.5 px-3 py-2 text-sm transition-colors hover:bg-accent has-checked:bg-accent"
                 >
                   <input
                     type="radio"
@@ -243,8 +302,10 @@ export default async function AuthorizePage({
         </div>
 
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Access lasts until you revoke it. {client.name} never sees your password, your API keys or
-          any other account.
+          {client.refresh === false
+            ? "Access expires in one hour."
+            : "This app can renew access. Disconnect it in Settings under Agent."}{" "}
+          Approve only if you trust the app and its return address.
         </p>
 
         <div className="flex gap-2">

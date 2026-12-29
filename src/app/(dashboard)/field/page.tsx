@@ -1,14 +1,18 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ArrowLeft, Delete, SpinnerArc } from "@/components/jiggicons";
 import { playIconSound } from "@/lib/sounds";
+import { PipelineOutlook } from "@/components/dashboard/pipeline-outlook";
+import { OpportunityCommittee } from "@/components/dashboard/opportunity-committee";
+import { OpportunityReview } from "@/components/dashboard/opportunity-review";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { FloatIn } from "@/components/ui/float-in";
-import { AsciiField } from "@/components/dashboard/ascii-field";
 import { cn } from "@/lib/utils";
 
 type Tab = "segments" | "pipelines";
@@ -43,8 +47,6 @@ export default function FieldPage() {
     <div className="space-y-5">
       <FloatIn>
         <div className="relative overflow-hidden rounded-[8px] border border-border bg-card">
-          <AsciiField className="pointer-events-none absolute inset-0 size-full opacity-[0.12] dark:opacity-30" />
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_30%_0%,rgba(90,176,232,0.10),transparent_60%)]" />
           <div className="relative z-10 px-4 py-6 sm:px-6 sm:py-8">
             <p className="text-xs font-medium text-primary/80">Scalar // Field</p>
             <h1 className="mt-1 text-2xl font-semibold text-foreground">Field</h1>
@@ -84,7 +86,7 @@ export default function FieldPage() {
 type Segment = { id: string; name: string; goal: string | null; source: string | null; _count: { members: number } };
 
 function fetchSegments(): Promise<{ segments?: Segment[] }> {
-  return fetch("/api/segments").then((r) => r.json()).catch(() => ({}));
+  return workspaceFetch("/api/segments").then((r) => r.json()).catch(() => ({}));
 }
 
 function SegmentsPanel() {
@@ -114,7 +116,7 @@ function SegmentsPanel() {
     if (!name.trim()) return;
     setBusy(true); setMsg(null);
     try {
-      const res = await fetch("/api/segments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      const res = await workspaceFetch("/api/segments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
       if (res.ok) { setName(""); setMode("none"); load(); }
     } finally { setBusy(false); }
   }
@@ -123,7 +125,7 @@ function SegmentsPanel() {
     if (!goal.trim()) return;
     setBusy(true); setMsg(null);
     try {
-      const res = await fetch("/api/segments/build", {
+      const res = await workspaceFetch("/api/segments/build", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ goal, quantity: Number(quantity) || 20 }),
       });
@@ -137,12 +139,12 @@ function SegmentsPanel() {
   async function remove(id: string) {
     if (!confirm("Delete this segment?")) return;
     playIconSound(Delete);
-    await fetch(`/api/segments/${id}`, { method: "DELETE" });
+    await workspaceFetch(`/api/segments/${id}`, { method: "DELETE" });
     load();
   }
 
   async function startPipeline(seg: Segment) {
-    const res = await fetch("/api/pipelines", {
+    const res = await workspaceFetch("/api/pipelines", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: seg.name, segmentId: seg.id }),
     });
@@ -299,7 +301,7 @@ function VariantStatsPanel({ segments }: { segments: Segment[] }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/variants")
+    workspaceFetch("/api/variants")
       .then((r) => r.json())
       .then((d) => setStats(d.variants ?? []))
       .catch(() => {})
@@ -358,8 +360,8 @@ type SegmentOpt = { id: string; name: string; _count: { members: number } };
 
 function fetchPipelinesAndSegments(): Promise<[{ pipelines?: Pipeline[] }, { segments?: SegmentOpt[] }]> {
   return Promise.all([
-    fetch("/api/pipelines").then((r) => r.json()).catch(() => ({})),
-    fetch("/api/segments").then((r) => r.json()).catch(() => ({})),
+    workspaceFetch("/api/pipelines").then((r) => r.json()).catch(() => ({})),
+    workspaceFetch("/api/segments").then((r) => r.json()).catch(() => ({})),
   ]);
 }
 
@@ -391,7 +393,7 @@ function PipelinesPanel() {
     if (!name.trim() || !segmentId) { setErr("Name and a segment are required."); return; }
     setCreating(true); setErr(null);
     try {
-      const res = await fetch("/api/pipelines", {
+      const res = await workspaceFetch("/api/pipelines", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, goal: objective, segmentId }),
       });
@@ -454,6 +456,7 @@ function PipelinesPanel() {
 }
 
 type Entry = {
+  opportunityName: string | null;
   id: string; stage: Stage; dealScore: number | null; conversationStatus: string;
   contact: { id: string; name: string | null; email: string | null; title: string | null; company: string | null };
 };
@@ -462,10 +465,12 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
   const [name, setName] = useState("");
   const [goal, setGoal] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [revision, setRevision] = useState(0);
+  const [failure, setFailure] = useState("");
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const d = await fetch(`/api/pipelines/${id}`).then((r) => r.json()).catch(() => ({}));
+    const d = await workspaceFetch(`/api/pipelines/${id}`).then((r) => r.json()).catch(() => ({}));
     setName(d.pipeline?.name ?? "Pipeline");
     setGoal(d.pipeline?.goal ?? null);
     setEntries(d.pipeline?.entries ?? []);
@@ -476,9 +481,15 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
 
   async function patch(entryId: string, body: Record<string, unknown>) {
     setEntries((es) => es.map((e) => (e.id === entryId ? { ...e, ...body } as Entry : e)));
-    await fetch(`/api/pipelines/${id}/entries`, {
+    setFailure("");
+    const result = await workspaceFetch(`/api/pipelines/${id}/entries`, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ entryId, ...body }),
-    });
+    }).catch(() => null);
+    setRevision(n => n + 1);
+    if (!result?.ok) {
+      setFailure("Change was not confirmed. Refresh and verify the entry.");
+      await load();
+    }
   }
 
   const move = (e: Entry, dir: -1 | 1) => {
@@ -508,6 +519,8 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
         {goal && <p className="mt-1 text-sm text-muted-foreground">Objective: {goal}</p>}
       </div>
 
+      {failure && <p role="alert" className="text-sm">{failure}</p>}
+      {!loading && entries.length > 0 && <PipelineOutlook key={id + revision} id={id} entries={entries} />}
       {loading ? null : entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">No one in this pipeline yet. It is seeded from the assigned segment on creation.</p>
       ) : (
@@ -534,6 +547,7 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
                   {col.map((e) => (
                     <div
                       key={e.id}
+                      id={"deal-" + e.id} tabIndex={-1}
                       draggable
                       onDragStart={() => setDragId(e.id)}
                       onDragEnd={() => { setDragId(null); setOverStage(null); }}
@@ -549,6 +563,10 @@ function PipelineBoard({ id, onBack }: { id: string; onBack: () => void }) {
                         </div>
                         <DealScore value={e.dealScore} onChange={(v) => patch(e.id, { dealScore: v })} />
                       </div>
+                      {e.opportunityName && <p className="mt-1 text-sm font-medium">{e.opportunityName}</p>}
+                      <OpportunityCommittee entryId={e.id} contactId={e.contact.id} pipelineId={id}
+                        onCreated={async () => { await load(); setRevision(n => n + 1); }} />
+                      <OpportunityReview entryId={e.id} onSaved={() => setRevision(n => n + 1)} />
                       <select value={e.conversationStatus} onChange={(ev) => patch(e.id, { conversationStatus: ev.target.value })}
                         className="mt-2 h-7 w-full rounded-[4px] border border-border bg-background px-2 text-xs text-muted-foreground focus:border-primary focus:outline-none">
                         {CONVO.map((c) => <option key={c} value={c}>{c.replace("_", " ").toLowerCase()}</option>)}

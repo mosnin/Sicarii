@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 /**
  * AutoRadarToggle - the visible consent control for the away-window Radar. On by
  * default so The Pulse guarantee holds; turning it off PATCHes /api/settings,
@@ -20,7 +22,7 @@ export function AutoRadarToggle({ initialOn }: { initialOn: boolean }) {
     setOn(next); // optimistic
     setSaving(true);
     try {
-      const res = await fetch("/api/settings", {
+      const res = await workspaceFetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ autoRadar: next }),

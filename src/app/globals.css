@@ -1,8 +1,13 @@
 @layer theme, base, clerk, components, utilities;
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
+@import "@fontsource-variable/inter/index.css";
+@import "@fontsource-variable/space-grotesk/index.css";
+@import "@fontsource/dm-mono/400.css";
+@import "@fontsource/dm-mono/500.css";
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./squircle.css";
+@import "../../vendor/admetos/tokens.css";
+@import "./workspace-theme.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -320,9 +325,9 @@
   --color-orange-dark: #5AB0E8;
   --color-orange-glow: rgba(90, 176, 232, 0.4);
 
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "DM Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-  --font-brand: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-brand: "Space Grotesk Variable", "Space Grotesk", "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
   /* Manifesto page (/manifesto) typefaces */
   --font-manrope: "Manrope", sans-serif;
   --font-italiana: "Italiana", serif;
@@ -508,13 +513,7 @@ h1,
    Tailwind type ramp so existing utilities land on Twenty's sizes; `:has`
    reaches portalled menus and dialogs too. Spacing is untouched. */
 :root:has(.app-shell) {
-  --text-xs: 0.6875rem;   /* 11px */
-  --text-sm: 0.8125rem;   /* 13px */
-  --text-base: 0.875rem;  /* 14px */
-  --text-lg: 1rem;        /* 16px */
-  --text-xl: 1.125rem;    /* 18px */
   --text-2xl: 1.25rem;    /* 20px */
-  --text-3xl: 1.5rem;     /* 24px */
   --text-4xl: 1.75rem;    /* 28px */
   --text-5xl: 2rem;       /* 32px */
   --text-6xl: 2.25rem;    /* 36px */
@@ -522,7 +521,7 @@ h1,
 }
 :root:has(.app-shell) body {
   background: var(--surface);
-  font-size: 0.8125rem;
+  font-size: var(--ads-type-sm);
 }
 .app-shell ::selection {
   background: var(--primary-soft-strong);
@@ -530,7 +529,7 @@ h1,
 
 /* Twenty-style section label: small, medium weight, tertiary gray. */
 .twenty-label {
-  font-size: 0.6875rem;
+  font-size: var(--ads-type-xs);
   font-weight: 500;
   color: var(--fg-tertiary);
   letter-spacing: 0.01em;
@@ -585,7 +584,7 @@ h1,
   --skeleton-shine: color-mix(in oklab, var(--foreground) 8%, var(--surface-2));
 }
 .shell-win {
-  --shell-inset: 8px;
+  --shell-inset: var(--ads-space-2);
   --side-w: 236px;
   --view-head-h: 52px;
   /* Sticky group headers sit under the view header on the phone (the window
@@ -634,6 +633,18 @@ h1,
 .side-head { display: flex; height: var(--view-head-h); align-items: center; gap: 4px; padding: 0 2px 0 8px; }
 .side-brand { display: flex; min-width: 0; align-items: center; gap: 9px; font-size: 0.875rem; font-weight: 600; letter-spacing: -0.02em; }
 .side-ws { margin-bottom: 4px; }
+.view-workspace { display: none; }
+@media(min-width:768px) and (max-width:979.98px) {
+  .view-workspace {display: flex;}
+}
+@media(min-width:980px) {
+  .shell-win[data-side="hidden"] .view-workspace {display:flex;}
+}
+@media(min-width:768px) and (max-height:900px) {
+  .shell-side .side-sec {padding-top:12px;}
+  .shell-side .side-me {margin-top:2px;}
+}
+
 .side-sec { padding: 20px 8px 6px; font-size: 0.75rem; font-weight: 500; color: var(--fg-tertiary); }
 .nav-row {
   display: flex;
@@ -693,6 +704,11 @@ h1,
 @media (min-width: 980px) { .view-head { padding: 0 14px 0 24px; } }
 @media (min-width: 768px) { .view-head { position: static; } }
 .view-title { font-size: 0.875rem; font-weight: 600; letter-spacing: -0.02em; color: var(--foreground); }
+.view-trail > a:not(:hover, :focus-visible) { color: var(--fg-tertiary); }
+@media (width < 40rem) {
+  .view-trail { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.25; }
+  .view-trail > a { font-size: 0.75rem; font-weight: 500; }
+}
 .view-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; color: var(--fg-tertiary); }
 
 /* ── Grouped list: sticky 36px group headers that fold ── */
@@ -714,7 +730,7 @@ h1,
 }
 @media (min-width: 640px) { .glist-head { padding: 0 14px 0 24px; } }
 .glist-toggle { display: flex; min-width: 0; flex: 1; align-items: center; justify-content: flex-start; gap: 10px; height: 100%; padding: 0; border: 0; text-align: left; font-size: inherit; font-weight: inherit; color: var(--foreground); }
-.glist-toggle:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--primary); border-radius: 4px; }
+.glist-toggle:focus-visible { outline: var(--ads-focus-width) solid var(--ads-focus-color); outline-offset: calc(-1 * var(--ads-focus-width)); border-radius: var(--scalar-control-radius); }
 .glist-chev { width: 12px; height: 12px; flex: none; margin-left: -4px; color: var(--fg-tertiary); transition: transform var(--t-dur-quick) var(--t-ease-out); }
 .glist-group[data-open="false"] .glist-chev { transform: rotate(-90deg); }
 .glist-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -733,7 +749,7 @@ h1,
 .glist-act svg { width: 14px; height: 14px; }
 .glist-head:hover .glist-act, .glist-head:focus-within .glist-act { opacity: 1; }
 .glist-act:hover { background: var(--pressed); color: var(--foreground); }
-.glist-act:focus-visible { outline: none; opacity: 1; box-shadow: inset 0 0 0 2px var(--primary); }
+.glist-act:focus-visible { outline: var(--ads-focus-width) solid var(--ads-focus-color); opacity: 1; }
 @media (hover: none) { .glist-act { opacity: 1; } }
 .glist-rows { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--t-dur-fast) var(--t-ease-out); }
 .glist-rows > div { min-height: 0; overflow: hidden; }
@@ -769,7 +785,7 @@ h1,
 .glist-item > .glist-row { min-width: 0; flex: 1; }
 .glist-pickbox + .glist-row { padding-left: 10px; }
 @media (min-width: 640px) { .glist-pickbox { padding-left: 24px; } }
-.glist-row:focus-visible { outline: none; box-shadow: inset 2px 0 0 var(--primary); background: var(--hover); }
+.glist-row:focus-visible { outline: var(--ads-focus-width) solid var(--ads-focus-color); outline-offset: calc(-1 * var(--ads-focus-width)); background: var(--hover); }
 .glist-main { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .glist-line { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .glist-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }

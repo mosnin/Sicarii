@@ -1,8 +1,11 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { Button } from "@/components/ui/button";
 import { Delete } from "@/components/jiggicons";
 import { InsightPanel } from "@/components/dashboard/insight-panel";
 import { playIconSound } from "@/lib/sounds";
@@ -29,7 +32,7 @@ export function InsightsView({ builtIn, saved }: { builtIn: InsightItem[]; saved
     if (!item.id || !confirm(`Remove "${item.title}"?`)) return;
     playIconSound(Delete);
     setRemoved((s) => new Set(s).add(item.id!));
-    const res = await fetch(`/api/panels/${item.id}`, { method: "DELETE" }).catch(() => null);
+    const res = await workspaceFetch(`/api/panels/${item.id}`, { method: "DELETE" }).catch(() => null);
     if (!res?.ok) {
       setRemoved((s) => {
         const next = new Set(s);
@@ -64,14 +67,13 @@ export function InsightsView({ builtIn, saved }: { builtIn: InsightItem[]; saved
                 definition={p.definition}
                 answer={p.answer}
                 action={
-                  <button
+                  <Button variant="ghost" size="icon-sm"
                     type="button"
                     onClick={() => remove(p)}
                     aria-label={`Remove ${p.title}`}
-                    className="flex size-7 shrink-0 items-center justify-center rounded-[4px] text-fg-tertiary transition-colors hover:bg-hover hover:text-foreground"
                   >
                     <Delete className="size-4" />
-                  </button>
+                  </Button>
                 }
               />
             ))}

@@ -26,7 +26,7 @@ const dockItems: DockItem[] = [
   { label: "Discover", href: "/discover", icon: Radar },
   { label: "CRM", href: "/crm", icon: People },
   { label: "Agent", href: "/agent", icon: Bot, accent: true },
-  { label: "Context", href: "/product-context", icon: BookOpen },
+  { label: "Knowledge", href: "/knowledge", icon: BookOpen },
 ];
 
 // ── Launchpad tiles ─────────────────────────────────────────────────────────
@@ -40,7 +40,9 @@ const launchpadTiles: Tile[] = [
   { label: "Radar", href: "/radar", description: "Scheduled scans that watch for new prospects and intent signals while you sleep." },
   { label: "Field", href: "/field", description: "Build segments and run outreach pipelines - track every deal from new to won." },
   { label: "Skills", href: "/skills", description: "Ready-made agent playbooks - discover, enrich, clean, and monitor on demand." },
-  { label: "Product Context", href: "/product-context", description: "Ground your agents in your product - positioning, ICP, and message fit." },
+  { label: "AI SDR", href: "/ai-sdr", description: "Plan targets and submit research for review." },
+  { label: "Knowledge", href: "/knowledge", description: "Manage the sales brief and approved evidence." },
+  { label: "Product notes", href: "/product-context", description: "Review original onboarding notes." },
   { label: "Settings", href: "/settings", description: "Account, API keys, workspace, and integration preferences." },
 ];
 

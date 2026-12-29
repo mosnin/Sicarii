@@ -10,6 +10,9 @@ vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
 import { RESEARCH_AUDIENCE, RESEARCH_TOKEN_SCOPE, TokenCache, type BusDeps } from "@/lib/admetos/bus";
 import { callResearch, researchConfig, type ResearchConfig } from "@/lib/admetos/research";
+import { withActingAgent } from "@/lib/admetos/corrections";
+import { opErrorMessage } from "@/lib/mcp/helpers";
+import { OpError } from "@/lib/op-error";
 import { BILLING_TOOLS, SCALAR_MCP_TOOLS } from "@/lib/admetos/mcp-tools";
 import manifest from "../public/.well-known/admetos-app.json";
 import {
@@ -158,6 +161,30 @@ describe("the tools' calls", () => {
     await expect(researchWeb(user, { objective: "x", queries: ["x"] }, opsWith(a.deps, null))).rejects.toMatchObject({ status: 409 });
     await expect(researchWeb(user, { objective: "x", queries: ["x"] }, { ...opsWith(a.deps), cfg: null })).rejects.toMatchObject({ status: 501 });
     expect(a.seen).toHaveLength(0);
+  });
+
+  it("names only the authenticated actor on the hold, even with simultaneous calls", async () => {
+    const a = fakeAdmetos();
+    const ops = opsWith(a.deps);
+    const fake = { objective: "Research", queries: ["first"], agentId: "agt_invalid_1234" };
+    await Promise.all([
+      withActingAgent("admetos:agt_verified_1234", () => catalogCall(user, { tool: "treg.people.search" }, ops)),
+      withActingAgent("admetos:agt_verified_5678", () => startResearch(user, { question: "x" }, ops)),
+      researchWeb(user, fake, ops),
+    ]);
+    const body = (part: string) => JSON.parse(a.seen.find((r) => r.url.endsWith(part))!.body);
+    expect(body("/v1/catalog/call").agentId).toBe("agt_verified_1234");
+    expect(body("/v1/tasks").agentId).toBe("agt_verified_5678");
+    expect(body("/v1/search")).not.toHaveProperty("agentId");
+  });
+
+  it("does not direct an agent to buy Scalar credits for a different wallet", async () => {
+    const a = fakeAdmetos(() => ({ status: 402, json: { error: "insufficient_funds" } }));
+    const error = await catalogCall(user, { tool: "treg.people.search" }, opsWith(a.deps)).catch((e) => e);
+    expect(error).toBeInstanceOf(OpError);
+    const answer = JSON.parse(opErrorMessage(error as OpError));
+    expect(answer).toMatchObject({ wallet: "admetos", code: 402, retryAfterPurchase: false });
+    expect(answer).not.toHaveProperty("remedy");
   });
 
   it("turn an empty wallet into a sentence the operator can act on", async () => {

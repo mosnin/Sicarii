@@ -10,7 +10,7 @@ import { checkRateLimit, refusal } from "@/lib/rate-limit";
 import { analyzeSite, firecrawlSearch, isFirecrawlConfigured } from "@/lib/firecrawl";
 import { isMeaningful } from "@/lib/exa";
 import { OpError } from "@/lib/crm-operations";
-import { spendCredits, ensureCredits } from "@/lib/credits";
+import { withCredits } from "@/lib/credits";
 
 export const maxDuration = 60;
 
@@ -89,108 +89,109 @@ export async function POST(
     }
 
     // Gate before the paid Firecrawl + LLM work; the debit on success is below.
-    await ensureCredits(user.id, "deep_report");
+    return await withCredits(user.id, "deep_report", async (pay) => {
 
-    const site = entity.website || (entity.domain ? `https://${entity.domain}` : null);
-    const entityDomain = host(entity.website) ?? entity.domain ?? undefined;
+      const site = entity.website || (entity.domain ? `https://${entity.domain}` : null);
+      const entityDomain = host(entity.website) ?? entity.domain ?? undefined;
 
-    // ── Gather: analyze the site + search the web (each best-effort) ──
-    const [analysis, news, signals] = await Promise.all([
-      site ? analyzeSite(site).catch(() => null) : Promise.resolve(null),
-      firecrawlSearch(`${entity.name} news`, 5).catch(() => []),
-      firecrawlSearch(`${entity.name} hiring OR funding OR acquisition OR expansion OR launch OR partnership`, 6).catch(() => []),
-    ]);
+      // ── Gather: analyze the site + search the web (each best-effort) ──
+      const [analysis, news, signals] = await Promise.all([
+        site ? analyzeSite(site).catch(() => null) : Promise.resolve(null),
+        firecrawlSearch(`${entity.name} news`, 5).catch(() => []),
+        firecrawlSearch(`${entity.name} hiring OR funding OR acquisition OR expansion OR launch OR partnership`, 6).catch(() => []),
+      ]);
 
-    const knownContacts = entity.contacts.map((c) => c.name).filter(Boolean).join(", ") || "none";
-    const knownEnrichment = entity.enrichment && typeof entity.enrichment === "object" && !Array.isArray(entity.enrichment)
-      ? Object.keys(entity.enrichment as object).join(", ") : "none";
+      const knownContacts = entity.contacts.map((c) => c.name).filter(Boolean).join(", ") || "none";
+      const knownEnrichment = entity.enrichment && typeof entity.enrichment === "object" && !Array.isArray(entity.enrichment)
+        ? Object.keys(entity.enrichment as object).join(", ") : "none";
 
-    // ── Synthesize one coherent, non-overlapping report ──
-    const { object: report } = await generateObject({
-      model: openai(MODEL),
-      schema: reportSchema,
-      prompt: `You are Scalar's research agent. Assemble ONE coherent intelligence report on this company for a CRM. Do NOT repeat or overlap information we already have, keep each section distinct, and only include facts supported by the sources below. Cite URLs in news/intent sources where possible.
+      // ── Synthesize one coherent, non-overlapping report ──
+      const { object: report } = await generateObject({
+        model: openai(MODEL),
+        schema: reportSchema,
+        prompt: `You are Scalar's research agent. Assemble ONE coherent intelligence report on this company for a CRM. Do NOT repeat or overlap information we already have, keep each section distinct, and only include facts supported by the sources below. Cite URLs in news/intent sources where possible.
 
-Our product / ideal customer profile (judge icpFit against this):
-"""
-${(user.productContext ?? "Not provided - infer a reasonable B2B ICP.").slice(0, 3000)}
-"""
+  Our product / ideal customer profile (judge icpFit against this):
+  """
+  ${(user.productContext ?? "Not provided - infer a reasonable B2B ICP.").slice(0, 3000)}
+  """
 
-Company: ${entity.name}
-Website: ${site ?? "unknown"}
-Already known (avoid overlap): industry=${entity.industry ?? "?"}, location=${entity.location ?? "?"}, description=${entity.description ?? "?"}, existing enrichment sections=${knownEnrichment}, existing contacts=${knownContacts}
+  Company: ${entity.name}
+  Website: ${site ?? "unknown"}
+  Already known (avoid overlap): industry=${entity.industry ?? "?"}, location=${entity.location ?? "?"}, description=${entity.description ?? "?"}, existing enrichment sections=${knownEnrichment}, existing contacts=${knownContacts}
 
-Website analysis:
-${analysis ? JSON.stringify({ description: analysis.description, industry: analysis.industry, services: analysis.services, contacts: analysis.contacts }).slice(0, 3500) : "unavailable"}
-${analysis?.markdown ? `\nSite content excerpt:\n${analysis.markdown.slice(0, 3500)}` : ""}
+  Website analysis:
+  ${analysis ? JSON.stringify({ description: analysis.description, industry: analysis.industry, services: analysis.services, contacts: analysis.contacts }).slice(0, 3500) : "unavailable"}
+  ${analysis?.markdown ? `\nSite content excerpt:\n${analysis.markdown.slice(0, 3500)}` : ""}
 
-Recent news results:
-${news.map((n) => `- ${n.title ?? ""} (${n.url}) ${n.description ?? ""}`).join("\n").slice(0, 2500) || "none"}
+  Recent news results:
+  ${news.map((n) => `- ${n.title ?? ""} (${n.url}) ${n.description ?? ""}`).join("\n").slice(0, 2500) || "none"}
 
-Intent-signal search results:
-${signals.map((n) => `- ${n.title ?? ""} (${n.url}) ${n.description ?? ""}`).join("\n").slice(0, 2500) || "none"}
+  Intent-signal search results:
+  ${signals.map((n) => `- ${n.title ?? ""} (${n.url}) ${n.description ?? ""}`).join("\n").slice(0, 2500) || "none"}
 
-For keyDecisionMakers, include only real named people (executives/leaders) with their title; include email/linkedin only if shown in the sources.`,
+  For keyDecisionMakers, include only real named people (executives/leaders) with their title; include email/linkedin only if shown in the sources.`,
+      });
+
+      // ── Persist the report + fill empty entity fields ──
+      const existing = entity.enrichment && typeof entity.enrichment === "object" && !Array.isArray(entity.enrichment)
+        ? (entity.enrichment as Record<string, unknown>) : {};
+      const data: Prisma.EntityUncheckedUpdateInput = {
+        status: "ENRICHED",
+        enrichment: { ...existing, deepReport: { ...report, generatedAt: new Date().toISOString() } } as unknown as Prisma.InputJsonValue,
+      };
+      if (!entity.description && report.summary) data.description = report.summary;
+      if (!entity.industry && analysis?.industry) data.industry = analysis.industry;
+      if (!entity.location && analysis?.location) data.location = analysis.location;
+      if (!entity.phone && analysis?.phone) data.phone = analysis.phone;
+      if (!entity.logoUrl && analysis?.logoUrl && /^https?:\/\//.test(analysis.logoUrl)) data.logoUrl = analysis.logoUrl;
+      await prisma.entity.update({ where: { id }, data });
+
+      // ── Verify + add new decision makers as contacts ──
+      const existingEmails = new Set(entity.contacts.map((c) => c.email?.toLowerCase()).filter(Boolean));
+      const existingNames = new Set(entity.contacts.map((c) => c.name?.trim().toLowerCase()).filter(Boolean));
+      let created = 0;
+      const seen = new Set<string>();
+      for (const p of report.keyDecisionMakers) {
+        const name = p.name?.trim();
+        if (!isMeaningful(name)) continue;
+        const nameKey = name.toLowerCase();
+        if (existingNames.has(nameKey) || seen.has(nameKey)) continue;
+        seen.add(nameKey);
+        const emailRaw = isMeaningful(p.email) ? p.email.trim().toLowerCase() : undefined;
+        const email = emailRaw && emailRaw.includes("@") &&
+          (!entityDomain || sameCompany(emailRaw.split("@")[1], entityDomain)) ? emailRaw : undefined;
+        if (email && existingEmails.has(email)) continue;
+        await withEvents(
+          // The contact and its event commit together (Admetos ADR 0060).
+          (tx) =>
+            tx.contact.create({
+              select: { id: true },
+              data: {
+                userId: user.id,
+                entityId: id,
+                name,
+                email: email ?? null,
+                title: isMeaningful(p.title) ? p.title : null,
+                linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
+                company: entity.name,
+                website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
+                status: "NEW",
+                source: "deep-report",
+                tags: ["report"],
+              },
+            }),
+          (tx, made, cfg) => queueContactEvent(tx, cfg, made.id, "contact.created"),
+          prisma,
+        );
+        created++;
+      }
+
+      // Debit only after the report was built and stored - a failed run is free.
+      await pay({ ref: id });
+
+      return NextResponse.json({ ok: true, created, report });
     });
-
-    // ── Persist the report + fill empty entity fields ──
-    const existing = entity.enrichment && typeof entity.enrichment === "object" && !Array.isArray(entity.enrichment)
-      ? (entity.enrichment as Record<string, unknown>) : {};
-    const data: Prisma.EntityUncheckedUpdateInput = {
-      status: "ENRICHED",
-      enrichment: { ...existing, deepReport: { ...report, generatedAt: new Date().toISOString() } } as unknown as Prisma.InputJsonValue,
-    };
-    if (!entity.description && report.summary) data.description = report.summary;
-    if (!entity.industry && analysis?.industry) data.industry = analysis.industry;
-    if (!entity.location && analysis?.location) data.location = analysis.location;
-    if (!entity.phone && analysis?.phone) data.phone = analysis.phone;
-    if (!entity.logoUrl && analysis?.logoUrl && /^https?:\/\//.test(analysis.logoUrl)) data.logoUrl = analysis.logoUrl;
-    await prisma.entity.update({ where: { id }, data });
-
-    // ── Verify + add new decision makers as contacts ──
-    const existingEmails = new Set(entity.contacts.map((c) => c.email?.toLowerCase()).filter(Boolean));
-    const existingNames = new Set(entity.contacts.map((c) => c.name?.trim().toLowerCase()).filter(Boolean));
-    let created = 0;
-    const seen = new Set<string>();
-    for (const p of report.keyDecisionMakers) {
-      const name = p.name?.trim();
-      if (!isMeaningful(name)) continue;
-      const nameKey = name.toLowerCase();
-      if (existingNames.has(nameKey) || seen.has(nameKey)) continue;
-      seen.add(nameKey);
-      const emailRaw = isMeaningful(p.email) ? p.email.trim().toLowerCase() : undefined;
-      const email = emailRaw && emailRaw.includes("@") &&
-        (!entityDomain || sameCompany(emailRaw.split("@")[1], entityDomain)) ? emailRaw : undefined;
-      if (email && existingEmails.has(email)) continue;
-      await withEvents(
-        // The contact and its event commit together (Admetos ADR 0060).
-        (tx) =>
-          tx.contact.create({
-            select: { id: true },
-            data: {
-              userId: user.id,
-              entityId: id,
-              name,
-              email: email ?? null,
-              title: isMeaningful(p.title) ? p.title : null,
-              linkedin: isMeaningful(p.linkedin) ? p.linkedin : null,
-              company: entity.name,
-              website: entity.website || (entity.domain ? `https://${entity.domain}` : null),
-              status: "NEW",
-              source: "deep-report",
-              tags: ["report"],
-            },
-          }),
-        (tx, made, cfg) => queueContactEvent(tx, cfg, made.id, "contact.created"),
-        prisma,
-      );
-      created++;
-    }
-
-    // Debit only after the report was built and stored - a failed run is free.
-    await spendCredits(user.id, "deep_report", { ref: id });
-
-    return NextResponse.json({ ok: true, created, report });
   } catch (e) {
     if (e instanceof NextResponse) return e;
     if (e instanceof OpError) {

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { queueContactEvent, withEvents } from "@/lib/admetos/outbox";
+import { queueContactEvent, removeWithDeals, withEvents } from "@/lib/admetos/outbox";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 import { checkRateLimit, refusal } from "@/lib/rate-limit";
 
@@ -148,9 +148,9 @@ export async function DELETE(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: "Provide ids: string[]" }, { status: 400 });
     }
-    const result = await prisma.contact.deleteMany({
-      where: { userId: user.id, id: { in: parsed.data.ids } },
-    });
+    const ids = { in: parsed.data.ids };
+    const result = await removeWithDeals(prisma, user.id, { contactId: ids },
+      tx => tx.contact.deleteMany({ where: { userId: user.id, id: ids } }));
     return NextResponse.json({ deleted: result.count });
   } catch (e) {
     if (e instanceof NextResponse) return e;

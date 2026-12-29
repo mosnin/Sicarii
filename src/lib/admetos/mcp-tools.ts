@@ -16,6 +16,8 @@
  *                provider, a phone call, a payment
  */
 
+import { EXTRA_TOOL_DECLARATIONS } from "@/lib/mcp/tools";
+
 export type ToolEffect = "read" | "write" | "destructive" | "external";
 
 /** Another of Scalar's tools, called with arguments pointed at the original call (`/arguments/...`, `/result/...`). */
@@ -36,9 +38,10 @@ export interface ToolDeclaration {
   observe?: ToolCallTemplate;
 }
 
-const tools = (effect: ToolEffect, names: string[]): ToolDeclaration[] => names.map((name) => ({ name, effect }));
+const tools = (effect: ToolEffect, names: string[]): ToolDeclaration[] =>
+  names.map((name) => ({ name, effect }));
 
-export const SCALAR_MCP_TOOLS: readonly ToolDeclaration[] = [
+const base: readonly ToolDeclaration[] = [
   ...tools("read", [
     "list_entities",
     "get_entity",
@@ -54,6 +57,9 @@ export const SCALAR_MCP_TOOLS: readonly ToolDeclaration[] = [
     "list_pipelines",
     "get_pipeline",
     "pipeline_metrics",
+    "get_opportunity_review",
+    "get_opportunity_committee",
+    "pipeline_forecast",
     "get_autopilot_status",
     "recall",
     "get_balance",
@@ -138,12 +144,45 @@ export const SCALAR_MCP_TOOLS: readonly ToolDeclaration[] = [
     observe: { tool: "get_panel", arguments: { id: "/result/id" } },
   },
   { name: "delete_panel", effect: "destructive", compensation: "none" },
+  // The outbound loop (Card 0020): sending, replies, campaigns, channels.
+  ...EXTRA_TOOL_DECLARATIONS,
   { name: "buy_credits", effect: "external", areas: ["billing"] },
   { name: "buy_plan", effect: "external", areas: ["billing"] },
 ];
 
+// Conditional provider calls still require the spending policy. The gateway
+// makes its approval decision before any untrusted tool arguments are run.
+const metered = new Set([
+  "remember",
+  "enrich_entity",
+  "enrich_contact",
+  "find_socials",
+  "search_web",
+  "find_companies",
+  "maps_leads",
+  "swarm_discover",
+  "extract_contact_details",
+  "google_search",
+  "build_smart_segment",
+  "place_call",
+  "draft_breakups",
+  "detect_signals",
+  "add_lead",
+  "draft_reply",
+  "write_email",
+  "suggest_offers",
+  "preview_email",
+  "draft_mention_reply",
+  "verify_email",
+]);
+export const SCALAR_MCP_TOOLS: readonly ToolDeclaration[] = base.map((t) =>
+  metered.has(t.name) ? { ...t, areas: ["billing"] } : t,
+);
+
 /** Tools an Admetos token with `context:read` alone may call. */
-export const READ_TOOLS: ReadonlySet<string> = new Set(SCALAR_MCP_TOOLS.filter((t) => t.effect === "read").map((t) => t.name));
+export const READ_TOOLS: ReadonlySet<string> = new Set(
+  SCALAR_MCP_TOOLS.filter((t) => t.effect === "read").map((t) => t.name),
+);
 
 /** Tools that spend money (credits, a plan, the Admetos wallet): a workspace admin's, as checkout is in the app. */
 export const BILLING_TOOLS: ReadonlySet<string> = new Set(

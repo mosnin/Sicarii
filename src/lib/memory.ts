@@ -8,7 +8,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { embedText, toVectorLiteral } from "@/lib/embeddings";
-import { ensureCredits, spendCredits } from "@/lib/credits";
+import { withCredits } from "@/lib/credits";
 
 export type MemoryKind = "message" | "entity" | "contact" | "email";
 
@@ -33,7 +33,7 @@ export async function storeMemory(
   opts: { chargeCredits?: boolean } = {},
 ): Promise<boolean> {
   // Gate BEFORE the paid OpenAI call when this write is billable.
-  if (opts.chargeCredits) await ensureCredits(userId, "remember");
+  const store=async()=>{
   const embedding = await embedText(content);
   if (!embedding) return false;
   const id = randomUUID();
@@ -44,12 +44,18 @@ export async function storeMemory(
       VALUES (${id}, ${userId}, ${kind}, ${refId ?? null}, ${content}, ${literal}::vector, now())
     `;
     // Debit only now - the memory was actually persisted. Never charge a miss.
-    if (opts.chargeCredits) await spendCredits(userId, "remember", { ref: refId });
     return true;
   } catch (e) {
     console.error("storeMemory failed", e);
     return false;
   }
+  };
+  if(!opts.chargeCredits)return store();
+  return withCredits(userId,"remember",async pay=>{
+    const stored=await store();
+    if(stored)await pay({ref:refId});
+    return stored;
+  });
 }
 
 export interface RecalledChunk {

@@ -8,12 +8,15 @@ import { CLIENT_ID, CLIENT_SECRET, FakeDb, ISSUER, ORG } from "./admetos-fakes";
  * session is never consulted, and a revoked or foreign session is signed out.
  */
 
+import { workspaceMarker } from "@/lib/admetos/scope";
+const viewHeaders = new Headers();
 const db = new FakeDb();
 const jar = new Map<string, string>();
 const clerkAuth = vi.fn(async () => ({ userId: "user_clerk", orgId: null, orgRole: null }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: db.client() }));
 vi.mock("next/headers", () => ({
+  headers: async () => viewHeaders,
   cookies: async () => ({
     get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined),
   }),
@@ -60,6 +63,7 @@ describe("getAuthContext with Admetos on", () => {
   beforeEach(() => {
     for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v);
     jar.clear();
+    viewHeaders.delete("x-scalar-view");
     clerkAuth.mockClear();
   });
   afterEach(() => vi.unstubAllEnvs());
@@ -72,6 +76,16 @@ describe("getAuthContext with Admetos on", () => {
     expect(ctx.account.accountType).toBe("workspace");
     expect(ctx.workspaceRole).toBe("admin");
     expect(clerkAuth).not.toHaveBeenCalled();
+  });
+
+  it("matches the rendered workspace and the signed-in person before using a switched cookie", async () => {
+    const s = await signedIn();
+    viewHeaders.set("x-scalar-view", workspaceMarker(s.workspaceId, s.userId));
+    expect((await getAuthContext()).actor.id).toBe(s.userId);
+    for (const other of [workspaceMarker("other", s.userId), workspaceMarker(s.workspaceId, "other"), ""]) {
+      viewHeaders.set("x-scalar-view", other);
+      await expect(getAuthContextOrNull()).rejects.toMatchObject({ status: 403 });
+    }
   });
 
   it("treats a Clerk session as signed out", async () => {
@@ -101,19 +115,18 @@ describe("getAuthContext with Admetos off", () => {
   beforeEach(() => {
     vi.stubEnv("ADMETOS_CLIENT_SECRET", "");
     jar.clear();
+    viewHeaders.delete("x-scalar-view");
     clerkAuth.mockClear();
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it("ignores an Admetos cookie and asks Clerk, as before", async () => {
+  it("fails closed even when a legacy session exists", async () => {
     vi.stubEnv("ADMETOS_ISSUER", ISSUER);
     vi.stubEnv("ADMETOS_CLIENT_ID", CLIENT_ID);
     vi.stubEnv("ADMETOS_CLIENT_SECRET", CLIENT_SECRET);
     await signedIn();
     vi.stubEnv("ADMETOS_CLIENT_SECRET", "");
-    db.addUser({ clerkId: "user_clerk", email: "clerk@example.com" });
-    const ctx = await getAuthContext();
-    expect(clerkAuth).toHaveBeenCalledOnce();
-    expect(ctx.actor.clerkId).toBe("user_clerk");
+    await expect(getAuthContext()).rejects.toMatchObject({ status: 401 });
+    expect(clerkAuth).not.toHaveBeenCalled();
   });
 });

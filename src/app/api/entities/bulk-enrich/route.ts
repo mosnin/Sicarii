@@ -1,13 +1,11 @@
 export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 import { checkRateLimit, refusal } from "@/lib/rate-limit";
-import { enrichDomain, isExploriumConfigured } from "@/lib/explorium";
-import { OpError } from "@/lib/crm-operations";
-import { spendCredits, hasCredits } from "@/lib/credits";
+import { isExploriumConfigured } from "@/lib/explorium";
+import { OpError, enrichEntity } from "@/lib/crm-operations";
 
 const schema = z.object({ ids: z.array(z.string().uuid()).min(1).max(25) });
 
@@ -34,52 +32,28 @@ export async function POST(req: NextRequest) {
     let outOfCredits = false;
     for (const entity of entities) {
       if (!entity.domain) { skipped++; continue; }
-      // Block before the paid Explorium call once out of credits.
-      if (!(await hasCredits(user.id, "company_aspect"))) { outOfCredits = true; break; }
+      const existing=entity.enrichment;
+      if(existing&&typeof existing==="object"&&!Array.isArray(existing)&&existing.firmographics){skipped++;continue;}
       try {
-        const result = await enrichDomain(entity.domain);
-        if (!result) { skipped++; continue; }
-        // Debit only on a hit; out of credits stops the batch cleanly.
-        try {
-          await spendCredits(user.id, "company_aspect", { ref: entity.id });
-        } catch (err) {
-          if (err instanceof OpError && err.status === 402) { outOfCredits = true; break; }
-          throw err;
-        }
-        const existing =
-          entity.enrichment && typeof entity.enrichment === "object" && !Array.isArray(entity.enrichment)
-            ? (entity.enrichment as Record<string, unknown>)
-            : {};
-        const data: Prisma.EntityUncheckedUpdateInput = {
-          status: "ENRICHED",
-          enrichment: { ...existing, firmographics: result.raw } as Prisma.InputJsonValue,
-        };
-        const f = result.fields;
-        if (f) {
-          if (!entity.industry && f.industry) data.industry = f.industry;
-          if (!entity.location && f.address) data.location = f.address;
-          if (!entity.phone && f.phone) data.phone = f.phone;
-          if (!entity.description && f.description) data.description = f.description;
-          if (!entity.website && f.website) data.website = f.website;
-        }
-        await prisma.entity.update({ where: { id: entity.id }, data });
+        await enrichEntity(user.id,entity.id);
         enriched++;
-      } catch (e) {
-        console.error(`[bulk-enrich] entity ${entity.id} failed`, e);
-        skipped++;
+      }catch(error){
+        if(error instanceof OpError&&error.status===402){outOfCredits=true;break;}
+        if(error instanceof OpError&&error.status===404){skipped++;continue;}
+        throw error;
       }
     }
-
     if (outOfCredits && enriched === 0) {
       return NextResponse.json(
-        { error: "Out of credits. Upgrade your plan or wait for your monthly reset." },
+        { error: "Insufficient available credits. Review the workspace wallet." },
         { status: 402 },
       );
     }
     return NextResponse.json({ enriched, skipped, outOfCredits });
   } catch (e) {
     if (e instanceof NextResponse) return e;
-    console.error("POST /api/entities/bulk-enrich", e);
+    if (e instanceof OpError) return NextResponse.json({error:e.message},{status:e.status});
+    console.error("Bulk entities enrichment failed");
     return NextResponse.json({ error: "Bulk enrichment failed" }, { status: 500 });
   }
 }

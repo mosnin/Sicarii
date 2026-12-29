@@ -1,0 +1,218 @@
+---
+import Shell from "../components/Shell.astro";
+import Stage from "../components/Stage.astro";
+const views = [
+  {
+    title: "Find accounts",
+    link: "discover",
+    head: "Start with a market.",
+    body: "Give your agent a description of the companies you want to reach. Review the shortlist before adding anyone to the CRM.",
+    question: "Find design studios in Miami with an operations lead.",
+    rows: [
+      ["Juniper Studio", "Miami, FL", "Design"],
+      ["Folio Labs", "Miami, FL", "Product"],
+      ["Field & Co.", "Miami, FL", "Brand"],
+    ],
+  },
+  {
+    title: "Verify contacts",
+    link: "enrich",
+    head: "Know who you found.",
+    body: "Match the person to the company. If two people share a name and the company cannot be verified, Scalar leaves the field blank.",
+    question: "Which Mara Wells works at Helix Works?",
+    rows: [
+      ["Mara Wells", "Helix Works", "Match"],
+      ["Mara Wells", "Field & Co.", "Excluded"],
+      ["Direct phone", "No verified source", "Blank"],
+    ],
+  },
+  {
+    title: "Read replies",
+    link: "signals",
+    head: "See the words behind a signal.",
+    body: "A request for pricing and a complaint about price call for different responses. Open the buyer’s message and check which one you received.",
+    question: "“Can we see a demo with our operations team on Friday?”",
+    rows: [
+      ["Intent", "Demo requested", "Email"],
+      ["Concern", "None stated", "Review"],
+      ["Next step", "Confirm a time", "Open"],
+    ],
+  },
+  {
+    title: "Review deals",
+    link: "how-it-works",
+    head: "Decide what needs attention.",
+    body: "Review overdue commitments first. Check the buyer evidence, deal value and agreed date. When comparable deals are scarce, the forecast stays blank.",
+    question: "What changed since the last review?",
+    rows: [
+      ["Helix Works", "New buyer reply", "Review"],
+      ["Juniper Studio", "Next step overdue", "Today"],
+      ["Folio Labs", "Agreed date", "Friday"],
+    ],
+  },
+];
+const questions = [
+  [
+    "Can I bring my own agent?",
+    "Yes. Connect an MCP client to Scalar and authorize the tools it can use. The dashboard and agent work with the same contacts and deals.",
+  ],
+  [
+    "What qualifies a deal?",
+    "Review the buyer’s own words, confirm fit and record an agreed next step with a due date. A positive reply on its own is only a signal.",
+  ],
+  [
+    "When does a forecast appear?",
+    "An eligible deal needs a value, current evidence and at least 20 comparable opportunities in its pipeline. Estimates use the share won within 30 days of first qualification and keep currencies separate.",
+  ],
+  [
+    "What happens if someone opts out?",
+    "The conversation review flags the opt out and excludes the deal from the forecast. An earlier positive message cannot override it.",
+  ],
+  [
+    "How does campaign attribution work?",
+    "A campaign reference and an explicit attribution grant can link a response to a deal. A correction or withdrawal changes which outcomes count. Attribution alone does not authorize outreach.",
+  ],
+];
+---
+
+<Shell
+  title="Scalar | The CRM your agents run"
+  description="Discover accounts, check buyer replies and review deals with your agent in Scalar. Connect through MCP or use the dashboard."
+>
+  <Stage />
+  <div class="sheet">
+    <section class="wrap tools">
+      <p>Connect the agent you already use through MCP</p>
+      <div>
+        {["Claude", "Codex", "OpenClaw", "Hermes", "Google ADK"].map((name) => (
+          <strong>{name}</strong>
+        ))}
+      </div>
+    </section>
+    <section id="product" class="wrap section">
+      <div class="split">
+        <h2>One record from first contact to close.</h2>
+        <p>
+          Follow a sample account through Scalar. Switch views to see what the
+          agent finds and where you make the call.
+        </p>
+      </div>
+      <div class="selectors" role="group" aria-label="Sample workspace">
+        {views.map((v, i) => (
+          <button
+            aria-controls={"panel" + i}
+            aria-pressed={i === 0 ? "true" : "false"}
+          >
+            {v.title}
+          </button>
+        ))}
+      </div>
+      <div class="drum">
+        {views.map((v, i) => (
+          <article id={"panel" + i} class="demo" hidden={i !== 0}>
+            <div>
+              <h3>{v.head}</h3>
+              <p>{v.body}</p>
+              <a class="more" href={"/product/" + v.link}>
+                Explore this workflow
+              </a>
+            </div>
+            <div class="sample">
+              <div class="line">
+                <strong>Scalar</strong>
+                <small>Sample data</small>
+              </div>
+              <p>{v.question}</p>
+              {v.rows.map((row) => (
+                <div class="record">
+                  {row.map((text) => (
+                    <span>{text}</span>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+    <section class="wrap section layers">
+      <div>
+        <h2>Show me why.</h2>
+        <p>
+          A deal can look ready until the buyer adds one condition. Keep the
+          message, the decision and the next step together.
+        </p>
+        <a href="/product/signals" class="more">
+          How buyer signals work
+        </a>
+      </div>
+      <div class="plates">
+        <article>
+          <small>Buyer reply · Example</small>
+          <h3>“Can you send the security review before Friday?”</h3>
+        </article>
+        <article>
+          <small>Evidence</small>
+          <h3>Security review requested</h3>
+        </article>
+        <article>
+          <small>Next step</small>
+          <h3>Confirm which documents the buyer needs</h3>
+        </article>
+      </div>
+    </section>
+    <section class="wrap section">
+      <div class="split">
+        <h2>Your agent works where you do.</h2>
+        <p>
+          Research an account in your agent, then open the same record in
+          Scalar. You can see the contact, the conversation and the deal without
+          asking the agent to reconstruct its work.
+        </p>
+      </div>
+      <div class="circuit">
+        <div>
+          <span>Agent</span>
+          <span>Dashboard</span>
+        </div>
+        <i></i>
+        <div class="hub">
+          <img src="/logo-icon-dark.png" width="62" height="62" alt="Scalar" />
+        </div>
+        <i></i>
+        <div>
+          <span>Contacts</span>
+          <span>Deals</span>
+        </div>
+      </div>
+      <a class="more" href="/integrations">
+        Explore connections
+      </a>
+    </section>
+    <section class="wrap section plans">
+      <h2>Start with a real account.</h2>
+      <p>
+        Try Scalar for free. Check plan limits and estimate the cost of your
+        research before upgrading.
+      </p>
+      <a href="/pricing" class="pill solid">
+        See plans and usage
+      </a>
+    </section>
+    <section class="wrap section split questions">
+      <h2>Questions, answered.</h2>
+      <div>
+        {questions.map(([q, a]) => (
+          <details>
+            <summary>{q}</summary>
+            <p>{a}</p>
+          </details>
+        ))}
+        <a href="/faq" class="more">
+          More questions
+        </a>
+      </div>
+    </section>
+  </div>
+  <Stage closing />
+</Shell>

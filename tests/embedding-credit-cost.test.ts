@@ -8,12 +8,24 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/prisma", () => {
-  const state = { balance: 100 };
+  const state = { balance: 100, held:0 };
   return {
     prisma: {
       $executeRaw: vi.fn(async () => undefined),
+      async $transaction(fn:(tx:unknown)=>Promise<unknown>){return fn(this)},
+      $queryRaw:vi.fn(async()=>[{id:"user-1",walletState:"local",creditsRemaining:state.balance,reservedCredits:state.held}]),
+      salesMeter:{
+        create:vi.fn(async({data})=>({...data,id:"receipt",orgId:null})),
+        updateMany:vi.fn(async()=>({count:1})),update:vi.fn()
+      },
       user: {
-        findUnique: vi.fn(async () => ({ creditsRemaining: state.balance })),
+        findUnique: vi.fn(async () => ({ creditsRemaining:state.balance, walletState:"local",reservedCredits:state.held })),
+        update:vi.fn(async({data})=>{
+          const held=data.reservedCredits;
+          state.held+=(held.increment??0)-(held.decrement??0);
+          state.balance-=data.creditsRemaining?.decrement??0;
+          return {creditsRemaining:state.balance};
+        }),
         updateMany: vi.fn(
           async ({
             where,

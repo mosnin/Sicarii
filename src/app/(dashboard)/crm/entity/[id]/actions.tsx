@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceFetch } from "@/lib/workspace-fetch";
+
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowSync, Checkmark, ChevronDown, Delete } from "@/components/jiggicons";
@@ -41,7 +43,7 @@ export function EntityActions({
     setAnalyzing(true);
     setMsg(null);
     try {
-      const res = await fetch(`/api/entities/${entityId}/analyze-site`, { method: "POST" });
+      const res = await workspaceFetch(`/api/entities/${entityId}/analyze-site`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         const bits = [];
@@ -62,7 +64,7 @@ export function EntityActions({
     setRunning(type);
     setMsg(null);
     try {
-      const res = await fetch(`/api/entities/${entityId}/enrich`, {
+      const res = await workspaceFetch(`/api/entities/${entityId}/enrich`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type }),
@@ -87,7 +89,7 @@ export function EntityActions({
     setReporting(true);
     setMsg("Researching the company, this can take up to a minute…");
     try {
-      const res = await fetch(`/api/entities/${entityId}/deep-report`, { method: "POST" });
+      const res = await workspaceFetch(`/api/entities/${entityId}/deep-report`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setMsg(
@@ -110,7 +112,7 @@ export function EntityActions({
     setSpawning(true);
     setMsg(null);
     try {
-      const res = await fetch(`/api/entities/${entityId}/spawn-contacts`, { method: "POST" });
+      const res = await workspaceFetch(`/api/entities/${entityId}/spawn-contacts`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setMsg(
@@ -132,7 +134,7 @@ export function EntityActions({
     playIconSound(Delete);
     setBusy(true);
     try {
-      const res = await fetch(`/api/entities/${entityId}`, { method: "DELETE" });
+      const res = await workspaceFetch(`/api/entities/${entityId}`, { method: "DELETE" });
       if (res.ok) router.push("/crm?tab=entities");
     } finally {
       setBusy(false);

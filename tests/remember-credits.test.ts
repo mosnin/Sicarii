@@ -20,7 +20,7 @@ const { ensureCredits, spendCredits, callOrder } = vi.hoisted(() => {
     }),
   };
 });
-vi.mock("@/lib/credits", () => ({ ensureCredits, spendCredits }));
+vi.mock("@/lib/credits", async () => (await import("./wallet-doubles")).fakeCredits(ensureCredits, spendCredits));
 
 const { embedText } = vi.hoisted(() => ({ embedText: vi.fn() }));
 vi.mock("@/lib/embeddings", () => ({

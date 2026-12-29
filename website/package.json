@@ -1,0 +1,16 @@
+{
+  "name": "scalar-public-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "test": "node --test test/*.mjs",
+    "integrate": "node integrate.mjs"
+  },
+  "dependencies": {
+    "astro": "7.5.0",
+    "@fontsource-variable/inter": "^5.2.5",
+    "@fontsource-variable/space-grotesk": "^5.2.5"
+  }
+}
