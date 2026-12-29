@@ -30,7 +30,8 @@ Search by recipient, company, subject or exact message, campaign or contact ID. 
 1. Select a message. Use J and K to move through the list, Enter to expand, E to edit, A to approve and R to reject. Check the actual sender or workspace pool and inspect the footer. While reading or editing, live updates leave the open version in place. Load changes when ready. Discarding edits loses unsaved work.
 2. To review a group, open **Review batch**, expand individual messages, select the intended recipients and confirm the number. Selection applies only to the page shown. New arrivals cannot join the batch. The signed human API accepts up to 200 explicit versions. A stale or duplicate selection stops the whole request. For a current set, messages with policy issues are held individually.
 3. Approval records an actor and version. Before provider contact, Scalar rechecks the Admetos binding, membership, mailbox, reply backlog, active campaign, sequence step, suppression, recipient evidence, hours and available capacity as applicable. An addressed reply must still refer to the original inbound message. AgentMail remains limited to eligible direct replies.
-4. If the purpose, recipient or policy changes, pause first and withdraw any reversible approval. Pause stops new reservations. It cannot recall a provider request already underway.
+4. At reservation, Scalar also checks the contact's current inbound email and social history, including replies that arrived after approval. A recognized opt-out, more than 200 messages in either channel, or a subject or body over 8,192 characters puts the draft on hold. Resolve the permission question before any new approval. The Glove phone check uses the same limits.
+5. If the purpose, recipient or policy changes, pause first and withdraw any reversible approval. Pause stops new reservations. It cannot recall a provider request already underway.
 
 ## Delegate a campaign
 

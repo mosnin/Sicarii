@@ -11,6 +11,7 @@ import { isInsideWindow, isWindowExempt, resolveZone, startOfLocalDay } from "./
 import { capacityFilter, countsTowardCap, inboxRoomToday } from "./warmup";
 import { candidates, matchesLead } from "./lead-intake";
 import { stamp } from "./review-proof";
+import { historyBlock } from "@/lib/outreach-permissions";
 import { autopilotReview, reviewCorpus } from "./autopilot-review";
 
 type Tx = Prisma.TransactionClient;
@@ -332,6 +333,7 @@ export async function reserveInTransaction(
   });
   if (gateEmail({ ...row, contact: c, sendToRisky: s.sendToRisky, suppressed: !!denied }).length)
     return hold(denied ? "suppressed" : "gate");
+  if (await historyBlock(tx, userId, row.contactId)) return hold("history");
   const res = await tx.outboundEmail.updateMany({
     where: {
       userId,

@@ -40,3 +40,11 @@ export function pgConnection(url: string | undefined): { pool: PoolConfig; schem
   pool.connectionString = parsed.toString();
   return { pool, schema };
 }
+
+// Prisma can submit sibling relation reads at once on one transaction.
+// pg 8.23 supports ordered pipelining for these complete statements.
+// Cursor-based exports, migrations and LISTEN keep their own clients.
+export function runtimeConnection(url: string | undefined, pipeline: string | undefined) {
+  const { pool, schema } = pgConnection(url);
+  return { pool: { ...pool, pipeline: pipeline !== "0" }, schema };
+}

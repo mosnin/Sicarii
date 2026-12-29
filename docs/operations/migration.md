@@ -43,6 +43,12 @@ Read the [scale report](../../scripts/release/scale.mjs) only on exit 0 and afte
 
 Use the [measured examples](../blueprint/scale.md) as a reference. Rehearse with the target infrastructure and representative distributions before setting service objectives.
 
+### Check the runtime connection
+
+The application uses ordered query pipelining in node-postgres 8.23 for concurrent relation reads on one Prisma connection. Statements still execute in order and share the transaction's failure state. The [connection test](../../tests/pg-pipeline.test.ts) sends 64 writes, forces a duplicate key, checks the next statement failed and confirms the same backend can be reused after rollback. This checks a direct PostgreSQL connection. Repeat representative reads and rollbacks through the intended pooler before promotion.
+
+For a pooler that requires the older behavior, set `SCALAR_PG_PIPELINE=0` and restart application instances. Migration, comparison, streaming and notification connections do not inherit this application setting.
+
 ## Inspect an installation
 
 Obtain a complete, attributable export of the serving application and its current storage contract. Restore one approved snapshot twice in isolation. Leave the original restore unchanged. Use direct sessions on trusted hosts with separate database identities and no scheduled jobs, webhook delivery, domain purchases, research or mailbox provider access. Disable all writers and take both restores out of rotation.

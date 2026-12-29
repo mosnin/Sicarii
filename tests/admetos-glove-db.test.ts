@@ -98,6 +98,35 @@ it.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")(
       });
       expect(await send("check", identity)).toMatchObject({ clear: false });
       await prisma.suppression.deleteMany({ where: { userId } });
+      // A message can arrive after an earlier identity or permission check.
+      await prisma.contactEmail.create({
+        data: { contactId, direction: "INBOUND", subject: "Re: please unsubscribe", body: "Thanks" },
+      });
+      expect(await send("check", identity)).toMatchObject({ clear: false });
+      await prisma.contactEmail.deleteMany({ where: { contactId } });
+      await prisma.contactSocialMessage.create({
+        data: { contactId, direction: "INBOUND", channel: "LINKEDIN", body: "Please stop reaching out." },
+      });
+      expect(await send("check", identity)).toMatchObject({ clear: false });
+      await prisma.contactSocialMessage.deleteMany({ where: { contactId } });
+      await prisma.contactEmail.createMany({
+        data: Array.from({ length: 200 }, () => ({
+          contactId,
+          direction: "INBOUND" as const,
+          body: "Hello",
+        })),
+      });
+      expect(await send("check", identity)).toMatchObject({ clear: true });
+      await prisma.contactEmail.create({
+        data: { contactId, direction: "INBOUND", body: "Thanks" },
+      });
+      expect(await send("check", identity)).toMatchObject({ clear: false });
+      await prisma.contactEmail.deleteMany({ where: { contactId } });
+      await prisma.contactSocialMessage.create({
+        data: { contactId, direction: "INBOUND", channel: "LINKEDIN", body: "z".repeat(8193) },
+      });
+      expect(await send("check", identity)).toMatchObject({ clear: false });
+      await prisma.contactSocialMessage.deleteMany({ where: { contactId } });
       await prisma.consentRecord.create({ data: { userId, phone, state: "revoked", source: "reply_stop" } });
       expect(await send("check", identity)).toMatchObject({ clear: false });
       await prisma.consentRecord.deleteMany({ where: { userId } });

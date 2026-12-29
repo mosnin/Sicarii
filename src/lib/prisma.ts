@@ -1,5 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
-import { pgConnection } from "./postgres-options";
+import { pgConnection, runtimeConnection } from "./postgres-options";
 import { PrismaClient } from "@/generated/prisma/client";
 
 export { pgConnection };
@@ -11,7 +11,7 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 function createClient() {
-  const { pool, schema } = pgConnection(process.env.POSTGRES_PRISMA_URL);
+  const { pool, schema } = runtimeConnection(process.env.POSTGRES_PRISMA_URL, process.env.SCALAR_PG_PIPELINE);
   return new PrismaClient({
     adapter: new PrismaPg(pool, schema ? { schema } : undefined),
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],

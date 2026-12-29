@@ -5,7 +5,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import { outreachBlock, outreachHistory } from "@/lib/outreach-permissions";
+import { historyBlock } from "@/lib/outreach-permissions";
 import { matchesGloveBuyer } from "./glove";
 import { formatUrn } from "./objects";
 
@@ -117,10 +117,10 @@ async function inspect(tx: Prisma.TransactionClient, userId: string, input: Comm
     where: { userId, id: ids[0].id },
     select: {
       id: true, email: true, name: true, phone: true, company: true, updatedAt: true,
-      entity: { select: { userId: true, name: true } }, ...outreachHistory,
+      entity: { select: { userId: true, name: true } },
     },
   });
-  if (!buyer || outreachBlock(buyer)) return blocked;
+  if (!buyer || (await historyBlock(tx, userId, buyer.id))) return blocked;
   if (buyer.email) {
     const addr = buyer.email.trim().toLowerCase();
     const emailVeto = await tx.suppression.findFirst({

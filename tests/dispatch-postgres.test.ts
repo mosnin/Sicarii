@@ -273,6 +273,20 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")(
       expect(fixture.deliver).not.toHaveBeenCalled();
     });
 
+    it.each(["email", "social"])("checks a late %s opt-out inside the reservation", async (source) => {
+      const row = await approve((await draft()).id);
+      const now = new Date();
+      expect(await claimRow(userId, row.id, now)).toBe(true);
+      const data = { contactId, direction: "INBOUND" as const, body: "Please unsubscribe me." };
+      if (source === "email") await prisma.contactEmail.create({ data });
+      else await prisma.contactSocialMessage.create({ data: { ...data, channel: "LINKEDIN" } });
+      expect(await attemptReservation(userId, row, mailboxId, now)).toEqual({
+        state: "hold",
+        code: "history",
+      });
+      expect((await get(row.id)).sentAt).toBeNull();
+      expect(fixture.deliver).not.toHaveBeenCalled();
+    });
     it("applies the latest mailbox, proof, office window, capacity and stop before reserving", async () => {
       const row = await approve((await draft()).id),
         now = new Date();

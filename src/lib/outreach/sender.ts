@@ -282,6 +282,7 @@ function holdMessage(code: string) {
     sequence: "The enrollment stopped or moved to another step.",
     follow_ups: "Check the follow-up policy and enrollment.",
     suppressed: "The recipient or domain is suppressed.",
+    history: "Check recent replies and contact permissions before sending.",
     campaign: "The campaign is unavailable or archived.",
     contact: "The recipient is no longer available in this workspace.",
     compliance: "Current eligibility could not be confirmed.",
