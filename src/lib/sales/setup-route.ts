@@ -10,6 +10,7 @@ type Action =
   | "knowledge.read"
   | "knowledge.change"
   | "knowledge.verify"
+  | "campaign.review"
   | "sdr.read"
   | "sdr.change"
   | "sdr.simulate";

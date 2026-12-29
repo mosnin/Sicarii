@@ -1710,6 +1710,8 @@ model Campaign {
   user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   name           String
   status         CampaignStatus @default(DRAFT)
+  // A change to the brief, sequence, segment or lifecycle invalidates prior reviews.
+  revision       Int            @default(1)
   // Optional audience source; enrollment can also be by hand or by agent.
   segmentId      String?
   // Steps: number of emails and the days to wait before each follow-up.
@@ -1722,9 +1724,29 @@ model Campaign {
 
   enrollments CampaignEnrollment[]
   outbound    OutboundEmail[]
+  changes     SalesCampaignChange[]
 
   @@index([userId, status])
   @@map("campaigns")
+}
+
+// A transition receipt never copies the brief, email text or address.
+model SalesCampaignChange {
+  id         String         @id @default(uuid())
+  campaignId String
+  campaign   Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  revision   Int
+  actor      String
+  previous   CampaignStatus?
+  status     CampaignStatus
+  fields     String[]       @default([])
+  held       Int            @default(0)
+  cancelled  Int            @default(0)
+  stopped    Int            @default(0)
+  createdAt  DateTime       @default(now())
+
+  @@unique([campaignId, revision])
+  @@map("scalar_campaign_changes")
 }
 
 enum EnrollmentStatus {
@@ -1845,6 +1867,7 @@ model OutboundEmail {
   @@index([contactId])
   @@index([mailboxId, sentAt])
   @@index([userId, campaignId, kind, status, step, sentAt], map: "outbound_cohort_sends")
+  @@index([userId, campaignId, createdAt, id], map: "outbound_campaign_review")
   @@index([campaignId, contactId, sentAt])
   @@index([providerMessageId], type: Hash)
   @@index([enrollmentId])
@@ -1862,6 +1885,8 @@ model SalesMailDecision {
   action       String
   status       OutboundStatus
   reasonCodes  String[]       @default([])
+  // Exact seller evidence referenced on the reviewed version. No message content.
+  sourceIds    String[]       @default([])
   createdAt    DateTime       @default(now())
 
   @@unique([emailId, revision])

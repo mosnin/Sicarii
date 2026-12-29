@@ -10,6 +10,7 @@ import { requestedReply } from "./providers/agentmail-policy";
 import { isInsideWindow, isWindowExempt, resolveZone, startOfLocalDay } from "./send-window";
 import { capacityFilter, countsTowardCap, inboxRoomToday } from "./warmup";
 import { candidates, matchesLead } from "./lead-intake";
+import { dispatchEvidence } from "./copy-check";
 import { stamp } from "./review-proof";
 import { historyBlock } from "@/lib/outreach-permissions";
 import { autopilotReview, reviewCorpus } from "./autopilot-review";
@@ -145,8 +146,6 @@ async function responseAllowed(tx: Tx, row: OutboundEmail, box: Mailbox, now: Da
 
 async function validApproval(tx: Tx, row: OutboundEmail, s: OutreachSettings, box: Mailbox) {
   if (!row.approvedAt || !row.approvedBy || !row.approvalStamp || !row.reviewRevision) return false;
-  if (row.approvalStamp !== stamp(row, s, row.approvedBy, row.approvedAt, row.reviewRevision, box))
-    return false;
   const auto = row.approvedBy === "autopilot";
   const person = auto ? s.autopilotBy : row.approvedBy;
   if (!person) return false;
@@ -334,6 +333,14 @@ export async function reserveInTransaction(
   if (gateEmail({ ...row, contact: c, sendToRisky: s.sendToRisky, suppressed: !!denied }).length)
     return hold(denied ? "suppressed" : "gate");
   if (await historyBlock(tx, userId, row.contactId)) return hold("history");
+  const checked = await dispatchEvidence(tx, userId, row);
+  if (!checked.evidence || checked.evidence.state === "needs_proof") return hold("evidence");
+  if (
+    !row.approvedBy ||
+    !row.approvedAt ||
+    row.approvalStamp !== stamp(checked, s, row.approvedBy, row.approvedAt, row.reviewRevision, box)
+  )
+    return hold("approval");
   const res = await tx.outboundEmail.updateMany({
     where: {
       userId,

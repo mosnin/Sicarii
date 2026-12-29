@@ -9,6 +9,7 @@ import { runGate } from "./gate";
 import { commitReview, receipt } from "./review-decisions";
 import { changed, stamp, type Reviewer, type Review } from "./review-proof";
 import { reserveInTransaction } from "./reservation";
+import { evidenceIssues } from "./copy-evidence";
 import { canUseGmail } from "./review-handoff";
 
 // Produce a single compose link after a deliberate human handoff. The
@@ -54,6 +55,8 @@ export async function prepareGmail(
         select: { id: true, email: true, displayName: true, provider: true, userId: true, status: true },
       });
       if (!box) throw new OpError("Reconnect this Gmail inbox or choose another sending method.", 409);
+      const [issue] = evidenceIssues(row.evidence);
+      if (issue) throw new OpError(issue.message, 409);
       const now = new Date();
       const revision = row.reviewRevision + 1;
       const seal = stamp({ ...row, mailboxId: box.id }, s, actorId, now, revision, box);

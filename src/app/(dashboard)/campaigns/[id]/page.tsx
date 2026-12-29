@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
-import { getDbUser } from "@/lib/server-user";
-import { getCampaign, listEnrollments } from "@/lib/outreach/campaign-operations";
+import { getAuthContextOrNull } from "@/lib/auth-utils";
+import { workspaceMarker } from "@/lib/admetos/scope";
+import { CampaignReview, CampaignHistory } from "@/components/outreach/campaign-review";
+import { campaignHistory, getCampaign, listEnrollments } from "@/lib/outreach/campaign-operations";
 import { listSegments } from "@/lib/field-operations";
 import { OpError } from "@/lib/op-error";
 import { FloatIn } from "@/components/ui/float-in";
@@ -21,11 +23,17 @@ async function load(userId: string, id: string) {
 // Server component: one campaign, its stats and its people, through the ops layer.
 export default async function CampaignPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const user = await getDbUser();
-  if (!user) {
+  const ctx = await getAuthContextOrNull();
+  if (!ctx) {
     return <p className="text-sm text-fg-tertiary">Your account is being set up. Refresh in a moment.</p>;
   }
-  const [loaded, segments] = await Promise.all([load(user.id, id), listSegments(user.id)]);
+  const { account: user, actor } = ctx;
+  const [loaded, segments, changes] = await Promise.all([
+    load(user.id, id),
+    listSegments(user.id),
+    campaignHistory(user.id, id, actor.id),
+  ]);
+  const marker = workspaceMarker(user.id, actor.id);
   if (!loaded) notFound();
   const [campaign, enrollments] = loaded;
   const segmentOptions = segments.map((s) => ({ id: s.id, name: s.name, members: s._count.members }));
@@ -48,6 +56,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
         <CampaignsDetail
           campaign={{
             id: campaign.id,
+            revision: campaign.revision,
             name: campaign.name,
             status: campaign.status,
             brief: campaign.brief,
@@ -59,6 +68,16 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
           segments={segmentOptions}
         />
       </FloatIn>
+      {campaign.status !== "ARCHIVED" && (
+        <CampaignReview
+          key={JSON.stringify([marker, id, campaign.revision])}
+          id={id}
+          revision={campaign.revision}
+          marker={marker}
+          stream={!!process.env.SCALAR_LIVE_POSTGRES_URL}
+        />
+      )}
+      <CampaignHistory changes={changes} revision={campaign.revision} />
       <FloatIn delay={0.04}>
         <CampaignsEnrollments
           campaignId={campaign.id}

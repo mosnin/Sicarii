@@ -270,6 +270,7 @@ function useBreadcrumb(pathname: string) {
     const named = rest.map((seg) => SEGMENT_LABELS[seg]).filter(Boolean);
     if (rest.includes("new")) leaf = named.join(" / ") || "New";
     else if (rest[0] === "entity") leaf = "Company";
+    else if (root.href === "/campaigns") leaf = "Overview";
     else if (root.href === "/crm" && rest[0] === "research") leaf = "Workbooks";
     else if (root.href === "/crm" && rest[0] === "views") leaf = "Views";
     else if (rest[0] === "map") leaf = "Map";

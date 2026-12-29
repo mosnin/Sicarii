@@ -1056,6 +1056,7 @@ CREATE TABLE IF NOT EXISTS "campaigns" (
     "userId" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "status" "CampaignStatus" NOT NULL DEFAULT 'DRAFT',
+    "revision" INTEGER NOT NULL DEFAULT 1,
     "segmentId" TEXT,
     "sequenceLength" INTEGER NOT NULL DEFAULT 3,
     "followUpDays" INTEGER[] DEFAULT ARRAY[3, 5]::INTEGER[],
@@ -1064,6 +1065,23 @@ CREATE TABLE IF NOT EXISTS "campaigns" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "campaigns_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_campaign_changes" (
+    "id" TEXT NOT NULL,
+    "campaignId" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "actor" TEXT NOT NULL,
+    "previous" "CampaignStatus",
+    "status" "CampaignStatus" NOT NULL,
+    "fields" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "held" INTEGER NOT NULL DEFAULT 0,
+    "cancelled" INTEGER NOT NULL DEFAULT 0,
+    "stopped" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_campaign_changes_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1134,6 +1152,7 @@ CREATE TABLE IF NOT EXISTS "scalar_mail_decisions" (
     "action" TEXT NOT NULL,
     "status" "OutboundStatus" NOT NULL,
     "reasonCodes" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "sourceIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "scalar_mail_decisions_pkey" PRIMARY KEY ("id")
@@ -2274,11 +2293,18 @@ ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "confirmedSignals" TEXT
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "customPlaybooks" JSONB;
 ALTER TABLE "outreach_settings" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "campaigns" ADD COLUMN IF NOT EXISTS "status" "CampaignStatus" NOT NULL DEFAULT 'DRAFT';
+ALTER TABLE "campaigns" ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE "campaigns" ADD COLUMN IF NOT EXISTS "segmentId" TEXT;
 ALTER TABLE "campaigns" ADD COLUMN IF NOT EXISTS "sequenceLength" INTEGER NOT NULL DEFAULT 3;
 ALTER TABLE "campaigns" ADD COLUMN IF NOT EXISTS "followUpDays" INTEGER[] DEFAULT ARRAY[3, 5]::INTEGER[];
 ALTER TABLE "campaigns" ADD COLUMN IF NOT EXISTS "brief" TEXT;
 ALTER TABLE "campaigns" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_campaign_changes" ADD COLUMN IF NOT EXISTS "previous" "CampaignStatus";
+ALTER TABLE "scalar_campaign_changes" ADD COLUMN IF NOT EXISTS "fields" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "scalar_campaign_changes" ADD COLUMN IF NOT EXISTS "held" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_campaign_changes" ADD COLUMN IF NOT EXISTS "cancelled" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_campaign_changes" ADD COLUMN IF NOT EXISTS "stopped" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "scalar_campaign_changes" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "status" "EnrollmentStatus" NOT NULL DEFAULT 'ACTIVE';
 ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "stopReason" TEXT;
 ALTER TABLE "campaign_enrollments" ADD COLUMN IF NOT EXISTS "nextStep" INTEGER NOT NULL DEFAULT 0;
@@ -2314,6 +2340,7 @@ ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "deliveryFooter" TEXT;
 ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "mirrorPending" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "outbound_emails" ADD COLUMN IF NOT EXISTS "mirroredAt" TIMESTAMP(3);
 ALTER TABLE "scalar_mail_decisions" ADD COLUMN IF NOT EXISTS "reasonCodes" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "scalar_mail_decisions" ADD COLUMN IF NOT EXISTS "sourceIds" TEXT[] DEFAULT ARRAY[]::TEXT[];
 ALTER TABLE "scalar_mail_decisions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "contactId" TEXT;
 ALTER TABLE "scalar_outreach_messages" ADD COLUMN IF NOT EXISTS "threadId" TEXT;
@@ -2919,6 +2946,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "outreach_settings_twilioWebhookKey_key" ON "o
 CREATE INDEX IF NOT EXISTS "campaigns_userId_status_idx" ON "campaigns"("userId", "status");
 
 -- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_campaign_changes_campaignId_revision_key" ON "scalar_campaign_changes"("campaignId", "revision");
+
+-- CreateIndex
 CREATE INDEX IF NOT EXISTS "campaign_enrollments_userId_status_nextDueAt_idx" ON "campaign_enrollments"("userId", "status", "nextDueAt");
 
 -- CreateIndex
@@ -2953,6 +2983,9 @@ CREATE INDEX IF NOT EXISTS "outbound_emails_mailboxId_sentAt_idx" ON "outbound_e
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "outbound_cohort_sends" ON "outbound_emails"("userId", "campaignId", "kind", "status", "step", "sentAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "outbound_campaign_review" ON "outbound_emails"("userId", "campaignId", "createdAt", "id");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "outbound_emails_campaignId_contactId_sentAt_idx" ON "outbound_emails"("campaignId", "contactId", "sentAt");
@@ -3579,6 +3612,11 @@ EXCEPTION WHEN duplicate_object THEN null; END $$;
 
 -- AddForeignKey
 DO $$ BEGIN
+  ALTER TABLE "scalar_campaign_changes" ADD CONSTRAINT "scalar_campaign_changes_campaignId_fkey" FOREIGN KEY ("campaignId") REFERENCES "campaigns"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
   ALTER TABLE "campaign_enrollments" ADD CONSTRAINT "campaign_enrollments_campaignId_fkey" FOREIGN KEY ("campaignId") REFERENCES "campaigns"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
@@ -4047,6 +4085,7 @@ ALTER TABLE "scalar_sales_rotations" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_mail_waves" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "outreach_settings" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "campaigns" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_campaign_changes" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "campaign_enrollments" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "outbound_emails" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_mail_decisions" ENABLE ROW LEVEL SECURITY;

@@ -38,6 +38,7 @@ const STOP_REASONS: Record<string, string> = {
   reply_from_company: "Someone at their company replied",
   meeting_booked: "Meeting booked",
   opt_out: "Opted out",
+  permission: "Contact permission requires review",
   bounce: "Bounced",
   no_tip: "Nothing worth writing about yet",
   write_failed: "Scalar couldn't write a good email",

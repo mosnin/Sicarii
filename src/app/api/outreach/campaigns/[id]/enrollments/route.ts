@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { humanRoute } from "@/lib/outreach/writing-routes";
+import { campaignRoute } from "@/lib/outreach/campaign-routes";
 import { listEnrollments } from "@/lib/outreach/campaign-operations";
 
 const STATUSES = ["ACTIVE", "COMPLETED", "STOPPED"] as const;
@@ -10,7 +10,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const s = req.nextUrl.searchParams.get("status");
   const status = STATUSES.find((x) => x === s);
   const limit = Number(req.nextUrl.searchParams.get("limit") ?? "100") || 100;
-  return humanRoute("GET /api/outreach/campaigns/[id]/enrollments", "campaigns-read", 120, async (userId) => ({
-    enrollments: await listEnrollments(userId, id, { status, limit }),
+  return campaignRoute(req, "read", async (c) => ({
+    enrollments: await listEnrollments(c.userId, id, { status, limit }),
   }));
 }

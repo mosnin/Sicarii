@@ -8,6 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
 import { authorizeWork } from "@/lib/sales/authority";
 import { announceMail } from "@/lib/sales/live";
+import { withEvidence, type Checked } from "./copy-check";
+import { sourceIds } from "./copy-evidence";
 import { reviewEligibility } from "./review-eligibility";
 import { normalizeEmail } from "./suppression";
 import type { GateIssue } from "./gate";
@@ -38,7 +40,7 @@ type Patch = { subject?: string; body?: string; toAddr?: string };
 const editable = (r: OutboundEmail) => r.status === "PENDING_APPROVAL" || r.status === "HELD";
 
 export function receipt(
-  row: Pick<OutboundEmail, "id" | "reviewRevision">,
+  row: Pick<OutboundEmail, "id" | "reviewRevision"> & Checked,
   actor: string,
   action: Action,
   status: OutboundStatus,
@@ -50,23 +52,20 @@ export function receipt(
     actor,
     action,
     status,
+    sourceIds: sourceIds(row.evidence),
     reasonCodes: [...new Set(issues.map((i) => i.code))].slice(0, 40),
   };
 }
 
-async function fetchRows(
-  db: Pick<Tx, "outboundEmail">,
-  ctx: Reviewer,
-  requested: Request[],
-  s: OutreachSettings,
-) {
+async function fetchRows(db: Tx, ctx: Reviewer, requested: Request[], s: OutreachSettings) {
   const rows = await db.outboundEmail.findMany({
     where: { userId: ctx.userId, id: { in: requested.map((r) => r.id) } },
     include: reviewRelations,
     orderBy: { id: "asc" },
   });
   if (rows.length !== requested.length) changed();
-  const index = new Map(rows.map((r) => [r.id, r]));
+  const checked = await withEvidence(db, ctx.userId, rows);
+  const index = new Map(checked.map((r) => [r.id, r]));
   return requested.map((q) => {
     const row = index.get(q.id);
     if (!row) changed();

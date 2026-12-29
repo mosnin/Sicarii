@@ -16,13 +16,26 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { api, plural } from "@/components/outreach/outbox-format";
 import { CAMPAIGN_STATUS, STAT_LABELS, type CampaignStatsView } from "@/components/outreach/campaigns-format";
-import { SELECT_CLASS, StepsFields, padDays, type SegmentOption } from "@/components/outreach/campaigns-create-dialog";
+import {
+  SELECT_CLASS,
+  StepsFields,
+  padDays,
+  type SegmentOption,
+} from "@/components/outreach/campaigns-create-dialog";
 
 export type CampaignDetailData = {
   id: string;
+  revision: number;
   name: string;
   status: string;
   brief: string | null;
@@ -32,7 +45,13 @@ export type CampaignDetailData = {
   stats: CampaignStatsView;
 };
 
-export function CampaignsDetail({ campaign, segments }: { campaign: CampaignDetailData; segments: SegmentOption[] }) {
+export function CampaignsDetail({
+  campaign,
+  segments,
+}: {
+  campaign: CampaignDetailData;
+  segments: SegmentOption[];
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,17 +69,22 @@ export function CampaignsDetail({ campaign, segments }: { campaign: CampaignDeta
     setNotice(null);
     const r =
       next === "ARCHIVED"
-        ? await api(`/api/outreach/campaigns/${campaign.id}`, { method: "DELETE" })
-        : await api(`/api/outreach/campaigns/${campaign.id}`, { method: "PATCH", body: { status: next } });
+        ? await api(`/api/outreach/campaigns/${campaign.id}?expectedRevision=${campaign.revision}`, {
+            method: "DELETE",
+          })
+        : await api(`/api/outreach/campaigns/${campaign.id}`, {
+            method: "PATCH",
+            body: { status: next, expectedRevision: campaign.revision },
+          });
     setBusy(null);
     if (!r.ok) return setError(r.error ?? "That didn't work. Try again.");
     setArchiveOpen(false);
     setNotice(
       next === "ACTIVE"
-        ? "Active. Scalar writes each step when it's due; drafts wait in the Outbox for you."
+        ? "Active. Monitor drafts and delivery decisions in the Outbox."
         : next === "PAUSED"
           ? "Paused. Nothing new is written until you resume."
-          : "Archived. Sequences stopped and unsent drafts cancelled; the history stays.",
+          : "Archived. Sequences stopped and open drafts cancelled. Delivery history is preserved.",
     );
     router.refresh();
   }
@@ -68,27 +92,41 @@ export function CampaignsDetail({ campaign, segments }: { campaign: CampaignDeta
   const spinner = <SpinnerArc animate="none" className="size-4 animate-spin" />;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <Link href="/campaigns" className="inline-flex items-center gap-1 text-xs text-fg-tertiary hover:text-foreground">
+        <div className="min-w-0 max-w-full">
+          <Link
+            href="/campaigns"
+            className="inline-flex items-center gap-1 text-xs text-fg-tertiary hover:text-foreground"
+          >
             <ArrowLeft className="size-3.5" /> Campaigns
           </Link>
           <div className="mt-1 flex min-w-0 items-center gap-2">
             <h2 className="truncate text-xl font-semibold text-foreground">{campaign.name}</h2>
             <Badge variant={status.variant}>{status.label}</Badge>
-            <Link href={"/numbers?view=outcomes&campaign="+encodeURIComponent(campaign.id)} className="shrink-0 text-xs text-fg-secondary underline underline-offset-2">Outcomes</Link>
+            <Link
+              href={"/numbers?view=outcomes&campaign=" + encodeURIComponent(campaign.id)}
+              className="shrink-0 text-xs text-fg-secondary underline underline-offset-2"
+            >
+              Outcomes
+            </Link>
           </div>
-          <p className="mt-0.5 text-sm text-fg-tertiary">
+          <p className="mt-0.5 wrap-anywhere text-sm text-fg-tertiary">
             {plural(campaign.sequenceLength, "email")}
-            {campaign.sequenceLength > 1 && `, follow-ups after ${padDays(campaign.followUpDays, campaign.sequenceLength).join(", ")} days`}
+            {campaign.sequenceLength > 1 &&
+              `, follow-ups after ${padDays(campaign.followUpDays, campaign.sequenceLength).join(", ")} days`}
             {segment ? ` · segment ${segment.name}` : ""}
           </p>
         </div>
         {!archived && (
           <div className="flex flex-wrap items-center gap-1.5">
             {campaign.status === "ACTIVE" ? (
-              <Button size="sm" variant="outline" onClick={() => void setStatus("PAUSED")} disabled={busy !== null}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void setStatus("PAUSED")}
+                disabled={busy !== null}
+              >
                 {busy === "PAUSED" ? spinner : <Pause className="size-4" />}
                 Pause
               </Button>
@@ -107,8 +145,7 @@ export function CampaignsDetail({ campaign, segments }: { campaign: CampaignDeta
 
       {campaign.status === "DRAFT" && (
         <p className="text-sm text-fg-secondary">
-          This campaign is a draft. Enroll people, then activate it: Scalar writes each step when it&apos;s due and every email waits in the
-          Outbox for you unless autopilot is on.
+          Activation starts drafting for enrolled contacts. Autopilot can send eligible drafts.
         </p>
       )}
       {(error || notice) && (
@@ -119,9 +156,23 @@ export function CampaignsDetail({ campaign, segments }: { campaign: CampaignDeta
 
       <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-4 lg:grid-cols-7">
         {STAT_LABELS.map((s) => (
-          <div key={s.key} className="bg-card px-3 py-2.5 last:max-lg:col-span-2 last:max-sm:col-span-2">
-            <dt className="twenty-label">{s.label}</dt>
-            <dd className="mt-0.5 text-xl font-semibold tabular-nums text-foreground">{campaign.stats[s.key].toLocaleString("en-US")}</dd>
+          <div
+            key={s.key}
+            className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-1 bg-card px-2.5 py-2 last:max-lg:col-span-2 sm:block sm:px-3 sm:py-2.5"
+          >
+            <dt className="twenty-label">
+              {s.key === "waitingApproval" ? (
+                <>
+                  <span className="sm:hidden">Waiting</span>
+                  <span className="hidden sm:inline">{s.label}</span>
+                </>
+              ) : (
+                s.label
+              )}
+            </dt>
+            <dd className="text-sm font-medium tabular-nums text-foreground sm:mt-0.5 sm:text-xl sm:font-semibold">
+              {campaign.stats[s.key].toLocaleString("en-US")}
+            </dd>
           </div>
         ))}
       </dl>
@@ -150,10 +201,11 @@ export function CampaignsDetail({ campaign, segments }: { campaign: CampaignDeta
         ) : (
           <div className="p-3">
             {campaign.brief ? (
-              <p className="whitespace-pre-wrap text-sm text-foreground">{campaign.brief}</p>
+              <p className="whitespace-pre-wrap wrap-anywhere text-sm text-foreground">{campaign.brief}</p>
             ) : (
               <p className="text-sm text-fg-tertiary">
-                No brief yet. Scalar writes from your offer and what it knows about each person; a brief sharpens the angle.
+                No brief yet. Scalar writes from your offer and what it knows about each person; a brief
+                sharpens the angle.
               </p>
             )}
           </div>
@@ -165,14 +217,20 @@ export function CampaignsDetail({ campaign, segments }: { campaign: CampaignDeta
           <DialogHeader>
             <DialogTitle>Archive this campaign?</DialogTitle>
             <DialogDescription>
-              Every sequence in it stops and unsent drafts are cancelled. The history stays. An archived campaign can&apos;t be reactivated.
+              Every sequence in it stops and unsent drafts are cancelled. The history stays. An archived
+              campaign can&apos;t be reactivated.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button size="sm" variant="outline" onClick={() => setArchiveOpen(false)}>
               Keep it
             </Button>
-            <Button size="sm" variant="destructive" onClick={() => void setStatus("ARCHIVED")} disabled={busy !== null}>
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={() => void setStatus("ARCHIVED")}
+              disabled={busy !== null}
+            >
               {busy === "ARCHIVED" && spinner}
               Archive
             </Button>
@@ -183,7 +241,15 @@ export function CampaignsDetail({ campaign, segments }: { campaign: CampaignDeta
   );
 }
 
-function EditForm({ campaign, segments, onDone }: { campaign: CampaignDetailData; segments: SegmentOption[]; onDone: (saved: boolean) => void }) {
+function EditForm({
+  campaign,
+  segments,
+  onDone,
+}: {
+  campaign: CampaignDetailData;
+  segments: SegmentOption[];
+  onDone: (saved: boolean) => void;
+}) {
   const [name, setName] = useState(campaign.name);
   const [brief, setBrief] = useState(campaign.brief ?? "");
   const [length, setLength] = useState(Math.min(6, campaign.sequenceLength));
@@ -197,7 +263,14 @@ function EditForm({ campaign, segments, onDone }: { campaign: CampaignDetailData
     setError(null);
     const r = await api(`/api/outreach/campaigns/${campaign.id}`, {
       method: "PATCH",
-      body: { name: name.trim(), brief: brief.trim() || null, sequenceLength: length, followUpDays: padDays(days, length), segmentId: segmentId || null },
+      body: {
+        expectedRevision: campaign.revision,
+        name: name.trim(),
+        brief: brief.trim() || null,
+        sequenceLength: length,
+        followUpDays: padDays(days, length),
+        segmentId: segmentId || null,
+      },
     });
     setBusy(false);
     if (!r.ok) return setError(r.error ?? "Couldn't save.");
@@ -214,12 +287,28 @@ function EditForm({ campaign, segments, onDone }: { campaign: CampaignDetailData
     >
       <label className="block">
         <span className="twenty-label">Name</span>
-        <Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} disabled={busy} />
+        <Input
+          className="mt-1"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={200}
+          disabled={busy}
+        />
       </label>
-      <label className="block">
-        <span className="twenty-label">Brief for the writer</span>
-        <Textarea className="mt-1" rows={6} value={brief} onChange={(e) => setBrief(e.target.value)} maxLength={10000} disabled={busy} />
-      </label>
+      <div>
+        <label className="twenty-label" htmlFor="campaign-brief">
+          Brief for the writer
+        </label>
+        <Textarea
+          id="campaign-brief"
+          className="mt-1"
+          rows={6}
+          value={brief}
+          onChange={(e) => setBrief(e.target.value)}
+          maxLength={10000}
+          disabled={busy}
+        />
+      </div>
       <StepsFields
         length={length}
         days={days}
@@ -231,7 +320,12 @@ function EditForm({ campaign, segments, onDone }: { campaign: CampaignDetailData
       />
       <label className="block">
         <span className="twenty-label">Segment</span>
-        <select className={cn(SELECT_CLASS, "mt-1 block w-full")} value={segmentId} onChange={(e) => setSegmentId(e.target.value)} disabled={busy}>
+        <select
+          className={cn(SELECT_CLASS, "mt-1 block w-full")}
+          value={segmentId}
+          onChange={(e) => setSegmentId(e.target.value)}
+          disabled={busy}
+        >
           <option value="">No segment</option>
           {segments.map((s) => (
             <option key={s.id} value={s.id}>
@@ -240,6 +334,9 @@ function EditForm({ campaign, segments, onDone }: { campaign: CampaignDetailData
           ))}
         </select>
       </label>
+      <p className="text-xs text-fg-secondary">
+        Changing the brief, segment or timing holds open drafts for a new review.
+      </p>
       {error && <p className="text-xs text-destructive">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" size="sm" variant="ghost" onClick={() => onDone(false)} disabled={busy}>

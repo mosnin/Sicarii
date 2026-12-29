@@ -6,7 +6,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDeclaration } from "@/lib/admetos/mcp-tools";
-import { actorFrom, gated, run, userIdFrom } from "@/lib/mcp/helpers";
+import { actorFrom, gated, run, userIdFrom, type McpExtra } from "@/lib/mcp/helpers";
 import {
   campaignInput,
   createCampaign,
@@ -25,6 +25,12 @@ import { getPlaybook, listPlaybooks } from "@/lib/outreach/playbooks";
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 const PAID = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } as const;
+
+function caller(userId:string,extra:McpExtra){
+  const actor=actorFrom(extra);
+  if(!actor) throw new Error("Missing authenticated campaign actor.");
+  return {userId,actor:"mcp:"+actor.id};
+}
 
 const KINDS = Object.keys(WORD_CAPS) as [EmailKind, ...EmailKind[]];
 
@@ -50,7 +56,7 @@ export function registerCampaignTools(server: McpServer): void {
     "Create an outreach campaign. It starts as DRAFT: a person activates it in the app. brief is the writer's angle for this campaign; sequenceLength is the number of emails (1-6); followUpDays are the days to wait before each follow-up.",
     campaignInput.shape,
     WRITE,
-    async (args, extra) => gated(extra, "campaign-create", 20, (userId) => createCampaign(userId, args)),
+    async (args, extra) => gated(extra, "campaign-create", 20, (userId) => createCampaign(caller(userId,extra), args)),
   );
 
   server.tool(
@@ -63,7 +69,7 @@ export function registerCampaignTools(server: McpServer): void {
     },
     WRITE,
     async ({ campaignId, contactIds, fromSegment }, extra) =>
-      gated(extra, "campaign-enroll", 20, (userId) => enrollContacts(userId, campaignId, { contactIds, fromSegment })),
+      gated(extra, "campaign-enroll", 20, (userId) => enrollContacts(caller(userId,extra), campaignId, { contactIds, fromSegment })),
   );
 
   server.tool(
@@ -72,7 +78,7 @@ export function registerCampaignTools(server: McpServer): void {
     { campaignId: z.string(), contactId: z.string() },
     WRITE,
     async ({ campaignId, contactId }, extra) =>
-      gated(extra, "campaign-write", 60, (userId) => unenrollContact(userId, campaignId, contactId)),
+      gated(extra, "campaign-write", 60, (userId) => unenrollContact(caller(userId,extra), campaignId, contactId)),
   );
 
   server.tool(
@@ -80,7 +86,7 @@ export function registerCampaignTools(server: McpServer): void {
     "Pause an active campaign: no new drafts are written for it. Resuming needs a person in the app.",
     { id: z.string() },
     WRITE,
-    async ({ id }, extra) => gated(extra, "campaign-write", 60, (userId) => setCampaignStatus(userId, id, "PAUSED", "agent")),
+    async ({ id }, extra) => gated(extra, "campaign-write", 60, (userId) => setCampaignStatus(caller(userId,extra), id, "PAUSED")),
   );
 
   server.tool(
@@ -94,7 +100,7 @@ export function registerCampaignTools(server: McpServer): void {
     PAID,
     async ({ contactId, campaignId, brief }, extra) =>
       gated(extra, "write-email", 20, (userId) =>
-        writeEmailForContact(userId, contactId, { campaignId, brief, createdBy: actorFrom(extra)?.id ?? "agent" }),
+        writeEmailForContact(userId, contactId, { campaignId, brief, caller:caller(userId,extra),createdBy:actorFrom(extra)!.id }),
       ),
   );
 

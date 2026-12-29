@@ -108,7 +108,7 @@ try {
   );
   await button("Save").click();
   assert.equal((await stale).status(), 409);
-  await page.getByText(/The draft, recipient or sending settings changed/).waitFor();
+  await page.getByText(/The draft, source, recipient or sending settings changed/).waitFor();
   await capture("Outbox-conflict");
   await button("Discard edits and reload").click();
   await page.getByText("Denver opening dates", { exact: true }).first().waitFor();
@@ -209,10 +209,15 @@ try {
       el.scrollIntoView({ block: "start", behavior: "instant" });
       await frame();
       const r = el.getBoundingClientRect();
-      return r.height > 0 && r.width > 0 && r.top >= 0 && r.bottom <= innerHeight &&
+      return (
+        r.height > 0 &&
+        r.width > 0 &&
+        r.top >= 0 &&
+        r.bottom <= innerHeight &&
         [r.left + 2, r.right - 2].every((x) =>
           [r.top + 2, r.bottom - 2].every((y) => el.contains(document.elementFromPoint(x, y))),
-        );
+        )
+      );
     });
     assert.ok(visible, "Queue heading is hidden at " + width);
     const bounds = await queues.evaluate((table) => ({
@@ -225,6 +230,74 @@ try {
   await history.getByRole("link", { name: "CRM updates" }).click();
   await page.waitForURL((url) => url.pathname === "/outbox" && url.searchParams.get("view") === "history");
   await row(7).waitFor();
+  stage = "Prepare isolated campaign";
+  const message = new Promise((resolve) => process.once("message", resolve));
+  process.send("add-campaign");
+  const { copyCampaign } = await message;
+  assert.ok(copyCampaign);
+  const goToCampaign = async () => {
+    await page.goto(origin + "/campaigns/" + copyCampaign, { waitUntil: "domcontentloaded" });
+    await text("Source matched").waitFor();
+  };
+  const visitDraft = (subject) => page.getByRole("link", { name: new RegExp(subject) }).click();
+  await page.setViewportSize({ width: 1280, height: 920 });
+  await goToCampaign();
+  await text("Needs evidence").waitFor();
+  await text("No claims flagged").waitFor();
+  await capture("Campaign-dark");
+  if (await page.locator("html.dark").count()) await button("Toggle theme").click();
+  await page.locator("html.dark").waitFor({ state: "detached" });
+  await capture("Campaign-review");
+  await capture("Campaign-review-390", 390, 880);
+  await capture("Campaign-review-320", 320, 856);
+  await visitDraft("Pilot timing in Austin");
+  await text("Edit the claim or publish the exact statement in Sales knowledge.").waitFor();
+  assert.ok(await button("Approve").isDisabled());
+  // Sequence drafts use the normal reservation path. A manual Gmail handoff is never offered.
+  assert.equal(await button("Open in Gmail").count(), 0);
+  assert.equal(await page.locator("mark").filter({ hasText: "38%" }).count(), 1);
+  await capture("Campaign-hold-320");
+  await button("Approve").scrollIntoViewIfNeeded();
+  await capture("Campaign-evidence-320");
+  await capture("Campaign-hold", 1280, 910);
+  await goToCampaign();
+  await visitDraft("Pilot results in Denver");
+  const source = page.getByRole("link", { name: "research.example.test" });
+  await source.waitFor();
+  assert.equal(await source.getAttribute("href"), "https://research.example.test/pilot");
+  assert.ok(await button("Approve").isEnabled());
+  await capture("Campaign-source");
+  await page.goto(origin + "/outbox", { waitUntil: "domcontentloaded" });
+  await search.fill("Pilot");
+  await button("Search messages").click();
+  await button("Review batch (3)").click();
+  await text("Review this batch").waitFor();
+  await label("Select this page").check({ force: true });
+  assert.ok(await label("Select buyer2@factory.test").isDisabled());
+  assert.ok(!(await label("Select buyer2@factory.test").isChecked()));
+  await button("Approve selected (2)").waitFor();
+  await capture("Campaign-batch");
+  await page.keyboard.press("Escape");
+  await goToCampaign();
+  await button("Edit").click();
+  stage = "Change the campaign brief";
+  await page
+    .getByRole("textbox", { name: "Brief for the writer" })
+    .fill("Confirm the region and ask whether a rollout workshop would help.");
+  await capture("Campaign-edit");
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === "PATCH" && r.url().endsWith(copyCampaign),
+  );
+  await button("Save").click();
+  assert.equal((await saved).status(), 200);
+  await text("Revision 2").waitFor();
+  await page.locator("summary").filter({ hasText: "Campaign history" }).click();
+  await text("3 drafts held for review").waitFor();
+  await text("Held").first().waitFor();
+  assert.equal(await text("Held").count(), 3);
+  await capture("Campaign-history");
+  await capture("Campaign-history-390", 390, 908);
+  console.log("LAB campaign-browser", JSON.stringify({ flagged: 1, batch: 2, held: 3 }));
   assert.deepEqual(failures, []);
   console.log("LAB outbox-browser", JSON.stringify({ scope: true, batch: 1, stale: 409, errors: 0 }));
 } catch (error) {

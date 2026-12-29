@@ -9,6 +9,9 @@ import { claimRow, sendOne, sendDue } from "@/lib/outreach/sender";
 import { attemptReservation } from "@/lib/outreach/reservation";
 import { mirrorSent, reconcileSent } from "@/lib/outreach/send-history";
 import { lockMembership, withdrawWork, withdrawAdmin } from "@/lib/sales/authority";
+import { publish, revoke } from "@/lib/sales/knowledge";
+import { reviewCampaignGrounding } from "@/lib/outreach/campaign-grounding";
+import { createCampaign } from "@/lib/outreach/campaign-operations";
 import { prepareGmail } from "@/lib/outreach/review-gmail";
 import {
   createLead,
@@ -130,6 +133,117 @@ describe.skipIf(process.env.SCALAR_LOCAL_FIXTURE !== "1")(
       await prisma.user.deleteMany({ where: { id: { in: [userId, actorId, memberId] } } });
     });
 
+    const statement = "Our pilot reduced processing time by 28%.";
+    const source = () => publish(human(), { statement, url: "https://case.example/pilot", days: 2 });
+    it("binds approval to the exact active evidence and holds the draft if a source is withdrawn", async () => {
+      const row = await draft({ body: statement });
+      const missing = await reviewItem(ctx(), row.id);
+      expect(missing.evidence).toMatchObject({ state: "needs_proof", findings: [{ issue: "measurement" }] });
+      const result = await decideBatch(ctx(), { reviews: [{ id: row.id, ...missing.review }] }, true);
+      expect(result).toMatchObject({ approved: 0, skipped: [{ issues: [{ code: "proof_measurement" }] }] });
+      const pending = await req(row.id);
+      const grant = await source();
+      await expect(decideBatch(ctx(), { reviews: [pending] }, true)).rejects.toMatchObject({ status: 409 });
+      const active = await reviewItem(ctx(), row.id);
+      expect(active.evidence).toMatchObject({ state: "matched", findings: [{ quote: { id: grant.id } }] });
+      const approved = await approve(row.id);
+      expect((await reviewItem(ctx(), row.id)).decisions[0].sourceIds).toEqual([grant.id]);
+      const now = new Date();
+      expect(await claimRow(userId, approved.id, now)).toBe(true);
+      await revoke(human(), grant.id!);
+      expect(await attemptReservation(userId, approved, mailboxId, now)).toEqual({
+        state: "hold",
+        code: "evidence",
+      });
+      await source();
+      expect(await attemptReservation(userId, approved, mailboxId, now)).toEqual({
+        state: "hold",
+        code: "approval",
+      });
+      expect((await get(approved.id)).sentAt).toBeNull();
+      expect(fixture.deliver).not.toHaveBeenCalled();
+    });
+    it("keeps an unapproved measured result out of Gmail and holds it in autopilot", async () => {
+      const row = await draft({ kind: "MANUAL", body: statement });
+      const sender = await prisma.mailbox.update({ where: { id: mailboxId }, data: { provider: "GMAIL" } });
+      await expect(
+        prepareGmail(ctx(), await req(row.id), { id: sender.id, email: sender.email }),
+      ).rejects.toMatchObject({ status: 409 });
+      expect((await get(row.id)).status).toBe("PENDING_APPROVAL");
+      const a = await draft({ body: statement });
+      await setAutopilot(userId, { on: true, confirm: "autopilot", includeWaiting: true }, actorId);
+      expect(await autopilotApprovePending(userId)).toEqual({ approved: 0, held: 1 });
+      expect((await get(a.id)).status).toBe("HELD");
+      const grant = await source();
+      const b = await draft({ body: statement });
+      expect(await autopilotApprovePending(userId)).toEqual({ approved: 1, held: 0 });
+      const issued = await get(b.id),
+        now = new Date();
+      expect(await claimRow(userId, b.id, now)).toBe(true);
+      await prisma.salesSource.update({
+        where: { id: grant.id! },
+        data: { expiresAt: new Date(Date.now() - 1000) },
+      });
+      expect(await attemptReservation(userId, issued, mailboxId, now)).toEqual({
+        state: "hold",
+        code: "evidence",
+      });
+      expect(fixture.deliver).not.toHaveBeenCalled();
+    });
+    it("writes only tiny proof reports for current authorized campaign drafts, rejecting mixed or stale selections", async () => {
+      const { id: campaignId } = await createCampaign(human(), { name: "Source check" });
+      const a = await draft({ campaignId, body: statement });
+      const b = await draft({ campaignId, body: statement.replace("28%", "38%") });
+      const other = await draft({ body: statement });
+      const grant = await source();
+      const ref = { schemaVersion: 1, campaignId };
+      const page = await reviewCampaignGrounding(human(), { ...ref, limit: 1 });
+      expect(page.items).toHaveLength(1);
+      const follow = { ...ref, after: page.next, expectedRevision: 1, expectedKnowledgeRevision: 1 };
+      const second = await reviewCampaignGrounding(human(), follow);
+      expect(new Set([...page.items, ...second.items].map((d) => d.id))).toEqual(new Set([a.id, b.id]));
+      expect(second.next).toBeNull();
+      const q = { ...ref, expectedRevision: 1, stepIds: [b.id, a.id], draftRevisions: [0, 0] };
+      const report = await reviewCampaignGrounding({ userId, actor: "internal:" + actorId }, q);
+      expect(report.items).toMatchObject([
+        { id: b.id, state: "needs_proof", issues: ["measurement"] },
+        { id: a.id, state: "matched", sourceIds: [grant.id] },
+      ]);
+      for (const value of [
+        contactId,
+        userId,
+        toAddr,
+        "28%",
+        "case.example",
+        "subject",
+        "body",
+        "proof_measurement",
+      ])
+        expect(JSON.stringify(report)).not.toContain(value);
+      for (const patch of [
+        { stepIds: [other.id, b.id] },
+        { expectedRevision: 2 },
+        { draftRevisions: [0, 1] },
+      ])
+        await expect(reviewCampaignGrounding(human(), { ...q, ...patch })).rejects.toMatchObject({
+          status: 409,
+        });
+      for (const patch of [
+        { stepIds: [a.id, a.id] },
+        { draftRevisions: [1] },
+        { limit: 2 },
+        { userId },
+        { body: "claim" },
+      ])
+        expect(() => reviewCampaignGrounding(human(), { ...q, ...patch })).toThrow();
+      await revoke(human(), grant.id!);
+      await expect(reviewCampaignGrounding(human(), follow)).rejects.toMatchObject({ status: 409 });
+      expect((await reviewCampaignGrounding(human(), q)).items[1].issues).toEqual(["unavailable"]);
+      await prisma.outreachSettings.update({ where: { userId }, data: { agentAccessEnabled: false } });
+      await expect(
+        reviewCampaignGrounding({ userId, actor: "internal:" + actorId }, q),
+      ).rejects.toMatchObject({ status: 403 });
+    });
     it("keeps new arrivals outside the batch, holds defects, refuses stale, repeated and cross-actor selections", async () => {
       const a = await draft(),
         b = await draft({ body: "Hi {{first_name}}" });

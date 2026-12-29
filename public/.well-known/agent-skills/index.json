@@ -104,7 +104,7 @@
       "description": "Triage pending drafts, held messages and uncertain delivery without sending or retrying.",
       "type": "skill-md",
       "url": "./scalar-outbox/SKILL.md",
-      "digest": "sha256:5a8c3b15a3c6a3df814cd3a092807d62a7065283db7b74f0489ff4bb45981aac"
+      "digest": "sha256:45d1b08186822722b3473579b39ada7f237a64b0a9ba65d2ea52b47946a28024"
     },
     {
       "name": "scalar-inbox",

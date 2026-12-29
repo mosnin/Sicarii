@@ -27,6 +27,8 @@ Search by recipient, company, subject or exact message, campaign or contact ID. 
 
 ## Review a version
 
+Open [Draft review](campaigns.md#assess-an-open-draft) to inspect a campaign's exact source matches. Check other claims yourself. A draft that needs evidence cannot be selected for batch approval.
+
 1. Select a message. Use J and K to move through the list, Enter to expand, E to edit, A to approve and R to reject. Check the actual sender or workspace pool and inspect the footer. While reading or editing, live updates leave the open version in place. Load changes when ready. Discarding edits loses unsaved work.
 2. To review a group, open **Review batch**, expand individual messages, select the intended recipients and confirm the number. Selection applies only to the page shown. New arrivals cannot join the batch. The signed human API accepts up to 200 explicit versions. A stale or duplicate selection stops the whole request. For a current set, messages with policy issues are held individually.
 3. Approval records an actor and version. Before provider contact, Scalar rechecks the Admetos binding, membership, mailbox, reply backlog, active campaign, sequence step, suppression, recipient evidence, hours and available capacity as applicable. An addressed reply must still refer to the original inbound message. AgentMail remains limited to eligible direct replies.

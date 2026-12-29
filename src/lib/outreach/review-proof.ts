@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { OutboundEmail, OutreachSettings } from "@/generated/prisma/client";
 import { OpError } from "@/lib/op-error";
+import type { Checked } from "./copy-check";
+import { evidenceParts } from "./copy-evidence";
 import { buildFooter } from "./footer";
 
 export const reviewSchema = z
@@ -80,7 +82,7 @@ type Evidence = Pick<
   import("@/generated/prisma/client").Prisma.OutboundEmailGetPayload<{ include: typeof reviewRelations }>,
   "contact" | "mailbox"
 >;
-export type ReviewedRow = OutboundEmail & Evidence;
+export type ReviewedRow = OutboundEmail & Evidence & Checked;
 
 export function reviewOf(ctx: Reviewer, row: ReviewedRow, s: OutreachSettings): Review {
   const { contact: c, mailbox: m } = row;
@@ -102,6 +104,7 @@ export function reviewOf(ctx: Reviewer, row: ReviewedRow, s: OutreachSettings): 
       row.updatedAt,
       row.notBefore,
       ...content(row, s),
+      ...evidenceParts(row.evidence),
       row.whyPicked,
       row.holdReasons,
       row.approvedBy,
@@ -129,7 +132,7 @@ export function reviewOf(ctx: Reviewer, row: ReviewedRow, s: OutreachSettings): 
 
 export function changed(): never {
   throw new OpError(
-    "The draft, recipient or sending settings changed. Reload and review the current version.",
+    "The draft, source, recipient or sending settings changed. Reload and review the current version.",
     409,
   );
 }
@@ -141,7 +144,7 @@ export function checkReview(ctx: Reviewer, row: ReviewedRow, s: OutreachSettings
 // A reservation rechecks the exact approved message, even if a setting
 // changes while the draft is waiting for a daily limit or an office window.
 export function stamp(
-  row: OutboundEmail & { mailbox?: Evidence["mailbox"] },
+  row: OutboundEmail & Checked & { mailbox?: Evidence["mailbox"] },
   s: OutreachSettings,
   actor: string,
   at: Date,
@@ -154,6 +157,7 @@ export function stamp(
     at,
     revision,
     ...content(row, s),
+    ...evidenceParts(row.evidence),
     row.mailboxId ? [sender?.id, sender?.email, sender?.displayName, sender?.provider] : "workspace pool",
     ...(actor === "autopilot"
       ? [s.autopilotSince, s.autopilotBy, s.autopilotIncludeWaiting, s.allowedLinkDomains, s.allowedPhones]

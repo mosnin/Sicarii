@@ -74,10 +74,10 @@ export async function prepare({ userId, action, price, ceiling, requestKey }: Re
     const approved = await plan(tx, userId);
     const user = await account(tx, userId);
     if (user.walletState !== wallet.walletState) throw changed();
-    // One enrollment step can be retried after a verified zero charge.
+    // A draft or enrollment step can be retried after a verified zero charge.
     // Keep the historical receipt and detach its key. Never supersede a
     // live call, failed capture, paid draft or an ambiguous provider result.
-    if (action === "email_draft" && requestHash && requestKey?.startsWith("enrollment:")) {
+    if (action === "email_draft" && requestHash && (requestKey?.startsWith("enrollment:")||requestKey?.startsWith("one-off:"))) {
       await tx.salesMeter.updateMany({
         where: { userId, action, requestHash, state: { in: ["released", "unstarted"] } },
         data: { requestHash: null },

@@ -1,3 +1,5 @@
+import { campaignGroundingSchema, copyDescription, reviewCampaignGrounding } from "@/lib/outreach/campaign-grounding";
+import { analyticsDescription, analyticsInput, workspaceAnalytics } from "@/lib/analytics";
 import * as outbox from "@/lib/outreach/review-queue";
 import {pageQuery} from "@/lib/outreach/review-query";
 import * as outcomes from "@/lib/sales/outcomes/report";
@@ -142,7 +144,9 @@ How you work:
   on the winner as replies come in, no A/B test to set up. Use the text it
   returns, then pass its id as variantId on log_social_message so a later
   reply is attributed back to it. Check list_variant_stats to see reply rates.
+- Check stored campaign drafts with sales_review_copy. A source match covers only an exact quotation. Never infer authorization from unflagged text.
 - Triage mail with sales_outbox. Leave approval and ambiguous delivery decisions to an operator. Never retry a possibly sent message.
+- Use sales_analytics for workspace trends and cohort counts. Respect date bounds and partial observation windows.
 - Use sales_campaign_outcomes for direct first-send evidence. Report maturity and
   unknowns. Ask for a projection only on confirmed comparable, eligible traffic.
   It never approves a send. numbers_summary reports activity across cohorts.
@@ -293,6 +297,16 @@ async function turn(req: Request) {
       description: operationsDescription,
       inputSchema: operatingWindow,
       execute: (q) => exec(() => operations({userId,actor},q)),
+    }),
+    sales_analytics: tool({
+      description: analyticsDescription,
+      inputSchema: analyticsInput,
+      execute: (q) => exec(() => workspaceAnalytics({userId,actor},q)),
+    }),
+    sales_review_copy: tool({
+      description: copyDescription,
+      inputSchema: campaignGroundingSchema,
+      execute: (q) => exec(() => reviewCampaignGrounding({userId,actor},q)),
     }),
     sales_outbox: tool({
       description: outbox.description,

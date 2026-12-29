@@ -4,6 +4,7 @@
 - [Workspace controls and incident response](workspace-access.md)
 - [CRM views, custom fields and CSV review](records.md)
 - [Research workbooks, evaluation and reviewed changes](workbooks.md)
+- [Prepare campaigns and review evidence](campaigns.md)
 - [Review sales mail, check failed delivery and repair CRM history](delivery.md)
 - [Monitor and recover mail queues](delivery.md#check-queue-health)
 - [Sales knowledge, AI SDR and sender capacity](sales-development.md)

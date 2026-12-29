@@ -19,6 +19,7 @@ export interface HumanCtx {
 
 const personalReads = new Set([
   "setup-read",
+  "campaigns-read",
   "service-checks",
   "outbox-read",
   "outcome-options",

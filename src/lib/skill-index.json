@@ -287,14 +287,17 @@
     "slug": "scalar-outbox",
     "name": "Review delivery",
     "group": "Outreach",
-    "terms": "dispatch outbox delivery uncertain held replay approve sender decision stale page",
+    "terms": "dispatch outbox delivery uncertain held replay approve sender decision stale page copy evidence source quotation claim",
     "primary": [
       "sales_outbox",
+      "sales_review_copy",
       "get_outbound_email",
       "pause_sending"
     ],
     "tools": [
       "sales_outbox",
+      "sales_review_copy",
+      "sales_knowledge",
       "get_outbound_email",
       "sending_status",
       "pause_sending"

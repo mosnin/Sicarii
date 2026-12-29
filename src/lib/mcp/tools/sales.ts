@@ -1,3 +1,4 @@
+import { campaignGroundingSchema, copyDescription, reviewCampaignGrounding } from "@/lib/outreach/campaign-grounding";
 import * as outbox from "@/lib/outreach/review-queue";
 import {pageQuery} from "@/lib/outreach/review-query";
 import { analyticsDescription, analyticsInput, workspaceAnalytics } from "@/lib/analytics";
@@ -31,6 +32,13 @@ const call = (extra: McpExtra, name: string, fn: (c: work.Caller) => Promise<unk
   gated(extra, name, limit, (userId) => fn({ userId, actor: "mcp:" + actorFrom(extra)!.id }));
 
 export function registerSalesTools(server: McpServer) {
+  server.tool(
+    "sales_review_copy",
+    copyDescription,
+    campaignGroundingSchema.shape,
+    READ,
+    (q,e)=>call(e,"sales_review_copy",c=>reviewCampaignGrounding(c,q),60),
+  );
   server.tool("sales_outbox",outbox.description,pageQuery.shape,READ,
     (q,e)=>call(e,"sales_outbox",c=>outbox.compactOutbox(c,q)));
   server.tool(
@@ -289,6 +297,7 @@ export function registerSalesTools(server: McpServer) {
 }
 
 export const SALES_TOOL_DECLARATIONS: ToolDeclaration[] = [
+  { name: "sales_review_copy", effect: "read" },
   { name: "sales_outbox", effect:"read" },
   { name: "sales_analytics", effect: "read" },
   { name: "sales_campaign_outcomes", effect: "read" },

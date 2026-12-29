@@ -1,5 +1,6 @@
 import { pendingPolicy } from "./rotation";
 import { prisma } from "@/lib/prisma";
+import { withEvidence } from "./copy-check";
 import { reviewEligibility } from "./review-eligibility";
 import { OpError } from "@/lib/op-error";
 import { announceMail } from "@/lib/sales/live";
@@ -79,11 +80,12 @@ export async function approveByPolicy(
       WHERE o."userId"=${userId} AND ${pendingPolicy()}
       ORDER BY o."createdAt",o.id LIMIT ${cap}::int FOR UPDATE OF o SKIP LOCKED`;
       if (!selected.length) return none;
-      const rows = await tx.outboundEmail.findMany({
+      const drafts = await tx.outboundEmail.findMany({
         where: { userId, id: { in: selected.map((r) => r.id) } },
         include: reviewRelations,
         orderBy: { id: "asc" },
       });
+      const rows = await withEvidence(tx, userId, drafts);
       const ctx = { userId, actorId };
       for (const row of rows) reviewOf(ctx, row, current);
       const checks = await reviewEligibility(tx, rows, current);

@@ -241,6 +241,7 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
       readTools: readToolsFromManifest(manifest),
       fixtures: {
         sales_outbox:{view:"open",limit:3},
+        sales_review_copy:{campaignId:"camp_none",limit:2},
         sales_campaign_outcomes:{campaignId:"camp_none",from:"2026-01-01",through:"2026-01-31"},
         sales_workbook_plan:{projectId,workbook:{id:workbookId,revision:1},maxCallMicros:500,rows:[{id:contactId}]},
         sales_workbooks:{kind:"contact"},
@@ -297,6 +298,7 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
         pipeline_metrics: "the workspace has no pipelines",
         get_outbound_email: "the workspace has no outbound email",
         sales_campaign_outcomes: "the workspace has no campaigns",
+        sales_review_copy: "the workspace has no campaigns",
         get_campaign: "the workspace has no campaigns",
       },
       snapshot: { path: SNAPSHOT },
@@ -314,6 +316,7 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
     await expect(make(token, "sales_campaign_outcomes", {
       campaignId: "camp_none", from: "2026-01-01", through: "2026-01-31",
     })).rejects.toThrow(/campaign not found/i);
+    await expect(make(token, "sales_review_copy", {campaignId:"camp_none"})).rejects.toThrow(/campaign unavailable/i);
     // Reads stay open to the same token.
     await expect(make(token, "list_entities", {})).resolves.toBeTruthy();
   });

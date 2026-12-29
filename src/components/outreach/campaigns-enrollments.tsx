@@ -44,6 +44,7 @@ type WriteResult =
 
 const BLOCKED: Record<string, string> = {
   enrollment_not_active: "This person isn't in the sequence any more.",
+  enrollment_changed:"Enrollment, permissions or campaign changed. Reload before trying again.",
   step_out_of_range: "Every step in the sequence is already written.",
   previous_step_not_sent: "The previous email hasn't gone out yet. It goes first.",
 };
@@ -114,11 +115,15 @@ export function CampaignsEnrollments({
   async function retryWrites(reason: "no_tip" | "write_failed") {
     setBusy(`retry:${reason}`);
     setNotice(null);
-    const r = await api<{ requeued: number }>("/api/outreach/campaigns/retry-writes", { body: { reason, campaignId } });
+    const r = await api<{ requeued: number; skipped:number; remaining:number }>("/api/outreach/campaigns/retry-writes", { body: { reason, campaignId } });
     setBusy(null);
     if (!r.ok) return setNotice({ text: r.error ?? "Couldn't retry.", error: true });
     const n = r.data?.requeued ?? 0;
-    setNotice({ text: n ? `${plural(n, "person", "people")} back in line. Scalar writes for them on its next run.` : "No one to retry." });
+    const { skipped=0, remaining=0 } = r.data ?? {};
+    const result=n ? `${plural(n, "person", "people")} back in line.` : "No one requeued.";
+    const blocked=skipped ? ` ${skipped} skipped for invalid addresses, suppressions or company limits.` : "";
+    const more=remaining ? ` Retry again to review the next ${remaining}.` : "";
+    setNotice({ text: result + blocked + more });
     refresh();
   }
 

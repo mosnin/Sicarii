@@ -4,6 +4,7 @@ import { OpError } from "@/lib/op-error";
 import { clampListLimit } from "@/lib/crm-operations";
 import { read, type Caller, type Tx } from "@/lib/sales/records/access";
 import { getOutreachSettings } from "./settings";
+import { withEvidence, type Checked } from "./copy-check";
 import { reviewOf, reviewRelations, type Reviewer } from "./review-proof";
 import { pageQuery, states, cursorSchema, type PageQuery } from "./review-query";
 import { startOfLocalDay } from "./send-window";
@@ -17,7 +18,15 @@ const include = {
   decisions: {
     orderBy: { revision: "desc" },
     take: 8,
-    select: { actor: true, revision: true, createdAt: true, action: true, status: true, reasonCodes: true },
+    select: {
+      actor: true,
+      revision: true,
+      createdAt: true,
+      action: true,
+      status: true,
+      reasonCodes: true,
+      sourceIds: true,
+    },
   },
 } as const;
 type Draft = Prisma.OutboundEmailGetPayload<{ include: typeof include }>;
@@ -38,7 +47,7 @@ function by(actor: string, self: string) {
   return "Teammate";
 }
 
-function present(ctx: Reviewer, r: Draft, settings: OutreachSettings, fallback: Sender | null) {
+function present(ctx: Reviewer, r: Draft & Checked, settings: OutreachSettings, fallback: Sender | null) {
   const c = r.contact;
   const delivered =
     r.status === "SENT" || r.status === "MAYBE_SENT" || (r.status === "SENDING" && !!r.sentAt);
@@ -89,6 +98,7 @@ function present(ctx: Reviewer, r: Draft, settings: OutreachSettings, fallback: 
         )
       : [],
     review: reviewOf(ctx, r, settings),
+    evidence: r.evidence ?? null,
     approvedBy:
       r.approvedBy === "autopilot"
         ? "autopilot"
@@ -128,14 +138,15 @@ export function listForReview(ctx: Reviewer, q: { status?: OutboundStatus[]; lim
       include,
     });
     const fallback = await defaultGmail(tx, ctx.userId, rows);
-    return rows.map((r) => present(ctx, r, s, fallback));
+    return (await withEvidence(tx, ctx.userId, rows)).map((r) => present(ctx, r, s, fallback));
   });
 }
 export function reviewItem(ctx: Reviewer, id: string) {
   return signed(ctx, async (tx, s) => {
     const row = await tx.outboundEmail.findFirst({ where: { ...scope(ctx.userId), id }, include });
     if (!row) throw new OpError("Email not found.", 404);
-    return present(ctx, row, s, await defaultGmail(tx, ctx.userId, [row]));
+    const [checked] = await withEvidence(tx, ctx.userId, [row]);
+    return present(ctx, checked, s, await defaultGmail(tx, ctx.userId, [row]));
   });
 }
 
@@ -221,7 +232,9 @@ export async function readQueue(ctx: Reviewer, raw: unknown) {
     const count = await tx.outboundEmail.count({ where: p.countWhere });
     const fallback = await defaultGmail(tx, ctx.userId, rows);
     return {
-      rows: rows.slice(0, p.limit).map((r) => present(ctx, r, s, fallback)),
+      rows: (await withEvidence(tx, ctx.userId, rows.slice(0, p.limit))).map((r) =>
+        present(ctx, r, s, fallback),
+      ),
       next: p.cursor(rows),
       count,
       view: p.view,

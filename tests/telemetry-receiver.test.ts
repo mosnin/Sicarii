@@ -177,6 +177,24 @@ describe("Scalar analytics receiver", () => {
     expect(sink).toHaveBeenCalledTimes(names.length);
     expect(JSON.stringify(sink.mock.calls)).not.toContain("private");
   });
+  it("allows campaign operations without recipient, proof, reviewer or message data",async()=>{
+    sink.mockClear();
+    const names=[
+      "scalar.campaign.review","scalar.campaign.read","scalar.campaign.create",
+      "scalar.campaign.edit","scalar.campaign.archive","scalar.campaign.write",
+      "scalar.campaign.remove","scalar.campaign.retry","scalar.campaign.enroll",
+      "scalar.mcp.sales_review_copy","scalar.agent.sales_review_copy","scalar.agent.sales_analytics"
+    ];
+    const batch=names.map((name,i)=>({...span(i+1),name}));
+    expect((await send(packet(batch))).status).toBe(200);
+    expect(sink.mock.calls.map(([point])=>point.blobs[1])).toEqual(names);
+    for (const key of ["subject","body","contact","recipient","reviewer","sourceIds","campaignId","proof","url"]){
+      const record={...batch[0],attributes:[APP,{key,value:{stringValue:"private"}}]};
+      expect((await send(packet([record as Span]))).status).toBe(400);
+    }
+    expect(sink).toHaveBeenCalledTimes(names.length);
+    expect(JSON.stringify(sink.mock.calls)).not.toContain("private");
+  });
   it("rejects a nonconforming batch before the first write", async () => {
     sink.mockClear();
     const first = span();

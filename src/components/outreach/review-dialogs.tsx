@@ -12,6 +12,7 @@ import {
   DialogBody,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { EvidenceText, EvidenceNotes, needsProof } from "./copy-evidence";
 import type { OutboxRow } from "@/lib/outreach/review-queue";
 import { fmtDateTime, plural } from "./outbox-format";
 
@@ -49,12 +50,14 @@ export function ReviewDialogs(props: Props) {
 function Batch({ rows, disabled, onClose, onBatch }: Props & { rows: OutboxRow[] }) {
   const [selected, choose] = useState(() => new Set<string>());
   const count = selected.size;
+  const selectable = rows.filter((row) => !needsProof(row));
   return (
     <DialogContent size="xl">
       <DialogHeader>
         <DialogTitle>Review this batch</DialogTitle>
         <DialogDescription>
-          Only these {plural(rows.length, "draft")} can be approved. Check the recipient, sender and copy.
+          Check the recipient, sender and copy on {plural(rows.length, "draft")}.
+          {selectable.length < rows.length && " Drafts that need evidence stay out of this selection."}
           Selected messages that pass may leave at the next send window. A changed draft stops this batch.
         </DialogDescription>
       </DialogHeader>
@@ -63,9 +66,9 @@ function Batch({ rows, disabled, onClose, onBatch }: Props & { rows: OutboxRow[]
           <div className="flex items-center gap-2">
             <Checkbox
               aria-label="Select this page"
-              checked={count === rows.length ? true : count > 0 ? "indeterminate" : false}
-              disabled={disabled}
-              onCheckedChange={(e) => choose(new Set(e.checked ? rows.map((r) => r.id) : []))}
+              checked={count > 0 && count === selectable.length ? true : count > 0 ? "indeterminate" : false}
+              disabled={disabled || !selectable.length}
+              onCheckedChange={(e) => choose(new Set(e.checked ? selectable.map((r) => r.id) : []))}
             />
             <span className="text-xs">Select this page</span>
           </div>
@@ -78,7 +81,7 @@ function Batch({ rows, disabled, onClose, onBatch }: Props & { rows: OutboxRow[]
                 aria-label={"Select " + r.toAddr}
                 className="mt-1"
                 checked={selected.has(r.id)}
-                disabled={disabled}
+                disabled={disabled || needsProof(r)}
                 onCheckedChange={(e) =>
                   choose((old) => {
                     const next = new Set(old);
@@ -91,15 +94,21 @@ function Batch({ rows, disabled, onClose, onBatch }: Props & { rows: OutboxRow[]
               <details className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
                 <summary className="cursor-pointer font-medium">
                   {r.toAddr}
-                  <span className="block font-normal text-fg-secondary">{r.subject}</span>
+                  {needsProof(r) && (
+                    <span className="ml-2 text-xs font-normal text-destructive">Needs evidence</span>
+                  )}
+                  <span className="block font-normal text-fg-secondary">
+                    <EvidenceText row={r} field="subject" />
+                  </span>
                 </summary>
                 <p className="mt-2 text-xs text-fg-secondary">
                   From {r.from ?? "an eligible workspace inbox"} · Revision {r.review.revision}
                 </p>
                 <p className="mt-2 whitespace-pre-wrap">
-                  {r.body}
+                  <EvidenceText row={r} field="body" />
                   {r.footer}
                 </p>
+                <EvidenceNotes row={r} />
                 {r.signatureHtml && <pre className="mt-2 whitespace-pre-wrap text-xs">{r.signatureHtml}</pre>}
               </details>
             </li>
@@ -113,7 +122,7 @@ function Batch({ rows, disabled, onClose, onBatch }: Props & { rows: OutboxRow[]
         <Button
           size="sm"
           disabled={disabled || !count}
-          onClick={() => onBatch(rows.filter((r) => selected.has(r.id)))}
+          onClick={() => onBatch(selectable.filter((r) => selected.has(r.id)))}
         >
           Approve selected ({count})
         </Button>

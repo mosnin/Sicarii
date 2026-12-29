@@ -4,6 +4,7 @@ import { isFreemail, lookupVerdict } from "@/lib/prospecting/compliance-rules";
 import { normalizeEmail, emailDomain } from "./suppression";
 import { gateEmail, type GateIssue } from "./gate";
 import { needsFooter } from "./footer";
+import { evidenceIssues } from "./copy-evidence";
 import type { ReviewedRow } from "./review-proof";
 
 // One suppression read for the entire locked set. Use current rules directly.
@@ -63,6 +64,7 @@ export async function reviewEligibility(
       if (row.mailbox?.provider === "AGENTMAIL")
         issues.push({ code: "provider_policy", message: "This inbox is restricted to verified responses." });
     }
+    issues.push(...evidenceIssues(row.evidence));
     checks.set(row.id, issues);
   }
   return checks;

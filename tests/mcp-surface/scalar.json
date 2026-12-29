@@ -906,6 +906,12 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "sales_review_copy": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "sales_run_research": {
       "destructiveHint": false,
       "idempotentHint": false,
@@ -1121,8 +1127,8 @@
     "transport": "streamable-http"
   },
   "instructions": {
-    "length": 2698,
-    "sha256": "4a3610f4b348372b9130888564e8d756c1fdb3a8ab09dcc23bbc138be6735225"
+    "length": 2829,
+    "sha256": "7bcb4436f4e4bb2d1eccd5b8ee93547a9f1577117c7b1798511c77a836d3b47b"
   },
   "kind": "server-snapshot",
   "prompts": [],
@@ -6664,6 +6670,65 @@
         "type": "object"
       },
       "name": "sales_research_plans"
+    },
+    {
+      "description": "Check open campaign drafts for unsupported claims. Start with campaignId. Page using next as after with expectedRevision and expectedKnowledgeRevision. For 1 to 20 exact drafts use their IDs as stepIds with expectedRevision and optional parallel draftRevisions. No message text, approval or send.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "after": {
+            "pattern": "^[a-zA-Z0-9_-]{1,128}$",
+            "type": "string"
+          },
+          "campaignId": {
+            "pattern": "^[a-zA-Z0-9_-]{1,128}$",
+            "type": "string"
+          },
+          "draftRevisions": {
+            "items": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          },
+          "expectedKnowledgeRevision": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "expectedRevision": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "type": "number"
+          },
+          "stepIds": {
+            "items": {
+              "pattern": "^[a-zA-Z0-9_-]{1,128}$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "campaignId"
+        ],
+        "type": "object"
+      },
+      "name": "sales_review_copy"
     },
     {
       "description": "Run one paid Treg research lease, up to check.maxCostMicros. Copy check exactly from the task. Verified matches release dependents. Holds require review. Never sends or saves contacts.",

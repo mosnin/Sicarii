@@ -4,6 +4,7 @@
 // rendered page steady while a message or confirmation is open.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { EvidenceText, EvidenceNotes, needsProof } from "./copy-evidence";
 import type { OutboxRow } from "@/lib/outreach/review-queue";
 import { ReviewDialogs, type Confirmation } from "./review-dialogs";
 import { Checkmark, Dismiss, Edit, Mail, Send, SpinnerArc } from "@/components/jiggicons";
@@ -138,6 +139,11 @@ export function OutboxQueue({
   const act = useCallback(
     async (row: OutboxRow, action: Exclude<Action, "save">) => {
       if (disabled) return;
+      if ((action === "approve" || action === "gmail") && needsProof(row)) {
+        setExpanded(row.id);
+        setRowError({ id: row.id, text: "Resolve the flagged claims before approval." });
+        return;
+      }
       setBusy({ id: row.id, action });
       setAllResult(null);
       onPin(true, true);
@@ -512,20 +518,25 @@ function OutboxItem({
             <span className="glist-name">{name}</span>
           </span>
           <span className="glist-meta">
-            {row.contact.company && (
+            {needsProof(row) && (
+              <span className="shrink-0 text-xs font-medium text-tag-red">Needs evidence</span>
+            )}
+            {row.contact.company && !needsProof(row) && (
               <span className="glist-pill">
                 <span>{row.contact.company}</span>
               </span>
             )}
-            <span className="glist-pill is-wide">
-              <span>{KIND_LABEL[row.kind] ?? row.kind}</span>
-            </span>
-            {row.holdReasons.length > 0 && row.status === "HELD" && (
+            {!needsProof(row) && (
+              <span className="glist-pill is-wide">
+                <span>{KIND_LABEL[row.kind] ?? row.kind}</span>
+              </span>
+            )}
+            {row.holdReasons.length > 0 && row.status === "HELD" && !needsProof(row) && (
               <span className="glist-pill">
                 <span>{plural(row.holdReasons.length, "reason")}</span>
               </span>
             )}
-            {row.approvedBy === "autopilot" && (
+            {row.approvedBy === "autopilot" && !needsProof(row) && (
               <span className="glist-pill">
                 <span>Autopilot</span>
               </span>
@@ -612,13 +623,16 @@ function OutboxItem({
                 </div>
                 <div className="flex gap-2 px-3 py-1.5">
                   <dt className="w-14 shrink-0 text-fg-tertiary">Subject</dt>
-                  <dd className="min-w-0 font-medium text-foreground">{row.subject}</dd>
+                  <dd className="min-w-0 font-medium text-foreground [overflow-wrap:anywhere]">
+                    <EvidenceText row={row} field="subject" />
+                  </dd>
                 </div>
               </dl>
-              <p className="whitespace-pre-wrap border-t border-border px-3 py-2.5 text-sm text-foreground">
-                {row.body}
+              <p className="whitespace-pre-wrap border-t border-border px-3 py-2.5 text-sm text-foreground [overflow-wrap:anywhere]">
+                <EvidenceText row={row} field="body" />
                 <span className="text-fg-secondary">{row.footer}</span>
               </p>
+              <EvidenceNotes row={row} />
               {row.signatureHtml && (
                 <details className="border-t border-border p-3 text-xs">
                   <summary className="cursor-pointer">Signature source</summary>
@@ -632,7 +646,7 @@ function OutboxItem({
             <div className="flex flex-wrap items-center gap-1.5">
               {decidable && (
                 <>
-                  <Button size="sm" onClick={() => onAct("approve")} disabled={anyBusy}>
+                  <Button size="sm" onClick={() => onAct("approve")} disabled={anyBusy || needsProof(row)}>
                     {busy === "approve" ? (
                       <SpinnerArc animate="none" className="size-4 animate-spin" />
                     ) : (
@@ -664,7 +678,12 @@ function OutboxItem({
                 </Button>
               )}
               {row.gmail && (
-                <Button size="sm" variant="ghost" onClick={() => onAct("gmail")} disabled={anyBusy}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => onAct("gmail")}
+                  disabled={anyBusy || needsProof(row)}
+                >
                   Open in Gmail
                 </Button>
               )}
@@ -704,6 +723,7 @@ function OutboxItem({
                   <span>
                     {d.actor} · {decisionNames[d.action] ?? d.action.replaceAll("_", " ")}
                   </span>
+                  {d.sourceIds.length > 0 && <span>{plural(d.sourceIds.length, "source")}</span>}
                   {d.reasonCodes.length > 0 && (
                     <span>{d.reasonCodes.map((c) => c.replaceAll("_", " ")).join(", ")}</span>
                   )}
