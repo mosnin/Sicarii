@@ -73,6 +73,40 @@ function send(data: unknown, jwt = token, overrides: Partial<Config> = {}) {
   );
 }
 describe("Scalar analytics receiver", () => {
+  it("serves public service history only to its own deployment and always from its assigned stage", async () => {
+    const data = vi.fn(async () => ({ success: true, results: [] }));
+    const bind = vi.fn(() => ({ all: data }));
+    const store = { prepare: vi.fn(() => ({ bind })) } as unknown as NonNullable<Config["SERVICE_SAMPLES"]>;
+    const worker = { ...env, SERVICE_SAMPLES: store };
+    const read = (jwt?: string, search = "", method = "GET") =>
+      receive(
+        new Request(AUDIENCE + "/v1/availability" + search, {
+          method,
+          headers: jwt ? { authorization: "Bearer " + jwt } : {},
+        }),
+        worker,
+        keys,
+      );
+    expect((await read()).status).toBe(401);
+    expect((await read(await issue({ project_id: "prj_other123" }))).status).toBe(401);
+    expect((await read(token, "?stage=live")).status).toBe(404);
+    expect((await read(token, "", "POST")).status).toBe(405);
+    expect(data).not.toHaveBeenCalled();
+    const res = await read(token);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toMatchObject({
+      stage: "preview",
+      schema: "scalar.availability.v1",
+      samples: [],
+    });
+    expect(bind).toHaveBeenCalledWith("preview", expect.any(Number), expect.any(Number), 192);
+    data.mockRejectedValueOnce(new Error("Private failure"));
+    const denied = await read(token);
+    expect(denied.status).toBe(503);
+    expect(await denied.text()).toBe("");
+  });
+
   it("accepts only this deployment identity and audience", async () => {
     sink.mockClear();
     for (const patch of [

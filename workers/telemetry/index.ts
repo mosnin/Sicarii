@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 import { AUDIENCE } from "../../src/lib/admetos/span-wire";
+import { loadHistory, type Samples } from "../availability/store";
 import { parse, type Point } from "./parse";
 
 export interface Config {
@@ -8,6 +9,7 @@ export interface Config {
   VERCEL_PROJECT_ID: string;
   VERCEL_PROJECT_NAME: string;
   STAGE: "preview" | "live";
+  SERVICE_SAMPLES?: Samples;
   TRACES: { writeDataPoint(point: Point): void };
 }
 const BYTE_LIMIT = 192 * 1024;
@@ -99,6 +101,16 @@ export async function receive(req: Request, env: Config, keys = keysFor) {
   const { origin, pathname, search } = new URL(req.url);
   if (origin !== AUDIENCE || search) return empty(404);
   if (pathname === "/health" && req.method === "GET") return empty(configured(env) ? 204 : 503);
+  if (pathname === "/v1/availability") {
+    if (req.method !== "GET") return empty(405);
+    if (!configured(env) || !env.SERVICE_SAMPLES) return empty(503);
+    if (!(await allowed(req, env, keys))) return empty(401);
+    try {
+      return Response.json(await loadHistory(env.SERVICE_SAMPLES, env.STAGE), options);
+    } catch {
+      return empty(503);
+    }
+  }
   if (pathname !== "/v1/traces") return empty(404);
   if (req.method !== "POST") return empty(405);
   if (!configured(env)) return empty(503);
