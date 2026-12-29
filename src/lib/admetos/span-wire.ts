@@ -23,6 +23,7 @@ export const OPERATIONS = new Set([
   "scalar.oauth.connections",
   "scalar.oauth.disconnect",
   "scalar.events.check",
+  "scalar.service.checks",
   "scalar.events.glove",
   "scalar.session.login",
   "scalar.session.switch",

@@ -1421,6 +1421,7 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       ["POST", "/api/sales", { action:"approve_research_plan", data:{...acceptance,revision:2} }],
       ["POST", "/api/sales", { action:"close_research_plan", data:{id:proposal.id,revision:2} }],
       ["GET", "/api/settings/events"],
+      ["GET", "/api/settings/service-checks"],
       ["GET", "/api/sales?view=mailbox_history&id=" + req.id],
       ...[
         "quote",

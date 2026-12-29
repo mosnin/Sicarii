@@ -713,6 +713,8 @@ try {
   await deployment.click();
   await page.locator("#workspace-checks").evaluate(e=>e.scrollIntoView({block:"center"}));
   await capture("Workspace-events-small");
+  const {serviceBrowser}=await import("./service-browser.mjs");
+  await serviceBrowser(page,origin,capture);
   const snapshot=page.locator("#workspace-checks time");
   const asOf=await snapshot.getAttribute("datetime");
   await button("Refresh checks").click();

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Requirement } from "@/lib/deployment";
 import { workspaceSetup } from "@/lib/sales/setup";
+import { ServiceChecks } from "./service-checks";
 import { Section } from "./kit";
 import { CheckEvents, RefreshChecks } from "./check-events";
 
@@ -179,6 +180,7 @@ export async function WorkspaceSetup({ userId, actorId }: { userId: string; acto
             ))}
           </dl>
         </details>
+        <ServiceChecks summaryStyle={disclosure} />
         <details>
           <summary className={disclosure}>
             Deployment settings{" "}

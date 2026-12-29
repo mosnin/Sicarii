@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { serviceChecks } from "@/lib/admetos/service-checks";
 import { consumerConfig } from "@/lib/admetos/bus";
 import { inspectSubscriptions, localCoverage } from "@/lib/admetos/subscriptions";
 import { deploymentPlan } from "@/lib/deployment";
@@ -51,6 +52,14 @@ function subscriptions(tx: Prisma.TransactionClient, orgId: string) {
       sealedSecret: true,
     },
   });
+}
+
+export async function publicServiceHistory(c: Admin) {
+  const orgId = await readSnapshot((tx) => org(tx, c));
+  const report = await serviceChecks();
+  const current = await readSnapshot((tx) => org(tx, c));
+  if (current !== orgId) throw new OpError("The organization changed. Reload Scalar.", 403);
+  return report;
 }
 
 export async function checkBus(c: Admin) {
