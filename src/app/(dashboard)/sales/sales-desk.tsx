@@ -795,6 +795,7 @@ function Desk({
                 ))}
                 {!snap.sources?.length && <p>No approved facts.</p>}
               </div>
+              <Link href="/knowledge">Review the brief and evidence history</Link>
               <Link href="/settings?tab=offer">Edit offer and writing rules</Link>
             </>
           )}

@@ -1286,6 +1286,9 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
     const adminView=(await app.call("/api/auth/admetos/status",{headers:{cookie:seller.session}})).headers.get("x-scalar-view");
     expect(adminView).toBeTruthy();
     const crmHeaders={cookie:seller.session,"content-type":"application/json",origin:config.homepage,"x-scalar-view":adminView};
+    const {sdrJourney}=await import("./sdr.mjs");
+    await sdrJourney({app,crmHeaders,tool,seller,log});
+    expect(e.catalog.calls).toHaveLength(5);
     await reviewJourney({root,fixture,orgId:w.orgId,app,crmHeaders,tool,log});
     await outcomeJourney({root,fixture,orgId:w.orgId,app,crmHeaders,tool,log});
     const fieldBody={schemaVersion:1,requestKey:"crm:score",label:"Contract ceiling",key:"contract_ceiling",
@@ -1422,6 +1425,9 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       ["POST", "/api/sales", { action:"close_research_plan", data:{id:proposal.id,revision:2} }],
       ["GET", "/api/settings/events"],
       ["GET", "/api/settings/service-checks"],
+      ["PATCH", "/api/knowledge", {}],
+      ["POST", "/api/ai-sdr", {}],
+      ["PATCH", "/api/ai-sdr", {}],
       ["GET", "/api/sales?view=mailbox_history&id=" + req.id],
       ...[
         "quote",
@@ -1682,6 +1688,11 @@ it("runs a signed Scalar project through Accounts and the Admetos MCP gateway", 
       "scalar.mcp.sales_evaluate_workbook",
       "scalar.mcp.sales_capture_workbook",
       "scalar.mcp.sales_outbox",
+      "scalar.mcp.sales_knowledge",
+      "scalar.mcp.sales_check_claims",
+      "scalar.mcp.sales_sdr",
+      "scalar.mcp.sales_sdr_capacity",
+      "scalar.mcp.sales_propose_sdr",
       "scalar.outreach.review",
       ...(process.env.SCALAR_LAB_CHROMIUM ? [
         "scalar.outreach.edit",

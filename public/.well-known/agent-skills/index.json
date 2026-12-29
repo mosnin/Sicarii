@@ -44,6 +44,13 @@
       "digest": "sha256:9e17d984281bd90c9f66d04bff41e787b17a849c1841a2aa9bc5ec50683f3c99"
     },
     {
+      "name": "scalar-sales-development",
+      "description": "Check saved AI SDR targets, share sender capacity, ground claims in approved evidence and request a bounded research plan.",
+      "type": "skill-md",
+      "url": "./scalar-sales-development/SKILL.md",
+      "digest": "sha256:4d0827b82d7eb294b7fa3461167a519543b069c1823a9804f05e2f3c11f6af8d"
+    },
+    {
       "name": "scalar-schedules",
       "description": "Propose bounded recurring research, inspect runs and stop new reservations.",
       "type": "skill-md",

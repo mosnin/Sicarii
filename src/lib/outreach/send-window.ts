@@ -152,7 +152,12 @@ export interface LocalParts {
   weekday: number; // 0=Sun
 }
 
-export function localParts(at: Date, zone: string): LocalParts {
+// A window scan can touch 768 quarter-hours. Reuse the formatter across
+// those instants and across mailboxes, with a bound on arbitrary zone input.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function formatter(zone: string) {
+  const cached = formatters.get(zone);
+  if (cached) return cached;
   const f = new Intl.DateTimeFormat("en-US", {
     timeZone: zone,
     hourCycle: "h23",
@@ -163,6 +168,13 @@ export function localParts(at: Date, zone: string): LocalParts {
     minute: "numeric",
     weekday: "short",
   });
+  if (formatters.size >= 128) formatters.delete(formatters.keys().next().value!);
+  formatters.set(zone, f);
+  return f;
+}
+
+export function localParts(at: Date, zone: string): LocalParts {
+  const f=formatter(zone);
   const p: Record<string, string> = {};
   for (const part of f.formatToParts(at)) p[part.type] = part.value;
   return {
@@ -209,5 +221,19 @@ export function startOfLocalDay(now: Date, zone: string): Date {
     const wall = Date.UTC(q.year, q.month - 1, q.day, q.hour, q.minute);
     guess = wallMidnight - (wall - guess);
   }
-  return new Date(guess);
+  // Midnight can be skipped or repeated. For example, Chile advances
+  // straight from 23:59 to 01:00. Do not grant a second daily allowance
+  // during that transition or count the prior day's last hour.
+  const sameDay = (ms: number) => {
+    const q = localParts(new Date(ms),zone);
+    return q.year===p.year && q.month===p.month && q.day===p.day;
+  };
+  if (guess<=+now && sameDay(guess) && !sameDay(guess-1)) return new Date(guess);
+  let lo=+now - 48 * 3600000, hi=+now;
+  while(hi-lo>1) {
+    const mid=lo+Math.floor((hi-lo)/2);
+    if(sameDay(mid)) hi=mid;
+    else lo=mid;
+  }
+  return new Date(hi);
 }

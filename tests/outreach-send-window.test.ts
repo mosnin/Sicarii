@@ -92,3 +92,15 @@ describe("zones", () => {
     expect(startOfLocalDay(new Date(Date.UTC(2026, 2, 8, 18)), "America/New_York")).toEqual(new Date(Date.UTC(2026, 2, 8, 5)));
   });
 });
+
+describe("Daily sending limits at local midnight",()=>{
+  it.each([
+    ["America/Santiago","2026-09-06T16:00:00Z","2026-09-06T04:00:00.000Z"],
+    ["America/Havana","2026-03-08T16:00:00Z","2026-03-08T05:00:00.000Z"],
+    ["America/Havana","2026-11-01T05:30:00Z","2026-11-01T04:00:00.000Z"],
+    ["Australia/Lord_Howe","2026-10-04T09:00:00Z","2026-10-03T13:30:00.000Z"],
+    ["Pacific/Apia","2011-12-30T15:00:00Z","2011-12-30T10:00:00.000Z"],
+  ])("uses the first real instant of the day in %s at %s",(zone,at,expected)=>{
+    expect(startOfLocalDay(new Date(at),zone).toISOString()).toBe(expected);
+  });
+});

@@ -4,6 +4,7 @@
 // or write the offer every first email asks for, preview a sample email, and
 // manage custom playbooks next to the built-in library.
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Add, BookOpen, Delete, Globe, SpinnerArc } from "@/components/jiggicons";
@@ -45,6 +46,9 @@ export function OfferSection({
 }) {
   return (
     <div className="space-y-8">
+      <p className="text-sm text-fg-secondary">
+        Website notes guide targeting. <Link className="text-primary underline" href="/knowledge">Review the brief and approve claims in Knowledge</Link>.
+      </p>
       <TrainFromWebsite productContext={productContext} trainedFromUrl={trainedFromUrl} trainedAt={trainedAt} />
       <OfferEditor />
       <Playbooks />

@@ -38,6 +38,9 @@ type Target = {
     | "sales_set_fields"
     | "sales_save_view"
     | "sales_remove_view"
+    | "sales_sdr"
+    | "sales_sdr_capacity"
+    | "sales_sources"
     | "sales_research_plans"
     | "sales_project"
     | "sales_mailboxes"
@@ -104,6 +107,9 @@ export async function workAccess(tx: Tx, c: Caller, { admin, tool, projectId }: 
         tool === "sales_views" ||
         tool === "sales_records" ||
         tool === "sales_field_history" ||
+        tool === "sales_sdr" ||
+        tool === "sales_sdr_capacity" ||
+        tool === "sales_sources" ||
         tool === "sales_research_plans" ||
         tool === "sales_mailboxes" ||
         tool === "sales_work" ||

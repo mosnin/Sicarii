@@ -8,6 +8,7 @@ import { getWorkspaceAdmin } from "@/lib/auth-utils";
 
 const patchSchema = z.object({
   productContext: z.string().max(20000).optional(),
+  expectedProductContext: z.string().max(20000).optional(),
   agentMailApiKey: z.string().trim().max(300).optional(),
   agentPhoneApiKey: z.string().trim().max(300).optional(),
   taskWebhookUrl: z
@@ -71,6 +72,13 @@ export async function PATCH(req: NextRequest) {
     }
 
     const updated = await adminChange(ctx, async (tx) => {
+      const expected = parsed.data.expectedProductContext;
+      if (expected !== undefined && data.productContext !== undefined) {
+        const [current] = await tx.$queryRaw<{ productContext: string | null }[]>`
+          SELECT "productContext" FROM users WHERE id=${user.id} FOR UPDATE`;
+        if (!current || (current.productContext ?? "") !== expected)
+          throw new OpError("Product notes changed. Copy your edits and reload to compare.", 409);
+      }
       const saved = await tx.user.update({ where: { id: user.id }, data });
       if (data.agentMailApiKey !== undefined) {
         await tx.mailbox.updateMany({

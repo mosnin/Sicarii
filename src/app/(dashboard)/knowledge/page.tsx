@@ -1,2 +1,5 @@
-import { redirect } from "next/navigation";
-export default function Page(){ redirect("/sales?view=sources"); }
+import { Knowledge } from "./knowledge";
+
+export default function Page() {
+  return <Knowledge stream={!!process.env.SCALAR_LIVE_POSTGRES_URL} />;
+}

@@ -95,6 +95,7 @@ try {
   }
   const dest = join(fixture, "scalar.test.ts");
   copyFileSync(join(here, "scenario.mjs"), dest);
+  copyFileSync(join(here, "sdr.mjs"), join(fixture,"sdr.mjs"));
   copyFileSync(join(here,"review.mjs"),join(fixture,"review.mjs"));
   copyFileSync(join(here,"connector.mjs"),join(fixture,"connector.mjs"));
   copyFileSync(join(here, "outcomes.mjs"), join(fixture,"outcomes.mjs"));

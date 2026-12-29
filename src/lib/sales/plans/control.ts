@@ -7,12 +7,13 @@ import { cacheEnabled } from "../research-execution";
 import { workAccess } from "../authority";
 import { authorizedOrg, fingerprint, hash } from "../research-ledger";
 import { databaseNow } from "../work-dispatch";
-import { audience } from "../live";
+import { validateSetupApproval } from "../sdr-proof";
+import { changed, issuer } from "./context";
+export { changed, issuer };
 import { approval, selection, bounds, interval, day, proposal, validate } from "./spec";
 
 export type Tx = Prisma.TransactionClient;
 export type Caller = { userId: string; actor: string };
-export const issuer = () => process.env.ADMETOS_ISSUER?.trim().replace(/\/+$/, "") ?? "";
 export function checked(plan: SalesResearchPlan) {
   const q = validate(plan.spec);
   if (plan.specHash !== fingerprint(q)) throw new OpError("The terms changed. Submit a new proposal.", 409);
@@ -27,10 +28,6 @@ export async function lock(tx: Tx, id: string, userId: string) {
   return p;
 }
 
-export async function changed(tx: Tx, userId: string) {
-  if (process.env.SCALAR_LIVE_POSTGRES_URL)
-    await tx.$executeRaw`SELECT pg_notify('scalar_sales_changed',${audience(userId)})`;
-}
 export async function audit(tx: Tx, p: SalesResearchPlan, actorId: string, action: string) {
   await tx.salesResearchDecision.create({
     data: {
@@ -60,6 +57,9 @@ export async function planOrg(tx: Tx, c: Caller, read = false) {
   return binding.orgId;
 }
 export async function propose(c: Caller, input: unknown) {
+  return prisma.$transaction((tx) => proposeInTx(tx, c, input));
+}
+export async function proposeInTx(tx: Tx, c: Caller, input: unknown) {
   const parsed = proposal.safeParse(input);
   if (!parsed.success) throw new OpError("Check the plan, target, schedule and stable proposal key.");
   const { key, ...terms } = parsed.data;
@@ -67,19 +67,17 @@ export async function propose(c: Caller, input: unknown) {
   const specHash = fingerprint(spec),
     keyHash = hash(key),
     userId = c.userId;
-  return prisma.$transaction(async (tx) => {
-    const orgId = await planOrg(tx, c);
-    const id = randomUUID();
-    const p = await tx.salesResearchPlan.upsert({
-      where: { userId_keyHash: { userId, keyHash } },
-      create: { id, userId, orgId, issuer: issuer(), spec, keyHash, specHash },
-      update: { keyHash },
-    });
-    if (p.specHash !== specHash || p.orgId !== orgId || p.issuer !== issuer())
-      throw new OpError("Proposal key already in use. Use the same terms or choose another key.", 409);
-    if (p.id === id) await audit(tx, p, c.actor, "proposed");
-    return { ...status(p), ...bounds(spec), replayed: p.id !== id };
+  const orgId = await planOrg(tx, c);
+  const id = randomUUID();
+  const p = await tx.salesResearchPlan.upsert({
+    where: { userId_keyHash: { userId, keyHash } },
+    create: { id, userId, orgId, issuer: issuer(), spec, keyHash, specHash },
+    update: { keyHash },
   });
+  if (p.specHash !== specHash || p.orgId !== orgId || p.issuer !== issuer())
+    throw new OpError("Proposal key already in use. Use the same terms or choose another key.", 409);
+  if (p.id === id) await audit(tx, p, c.actor, "proposed");
+  return { ...status(p), ...bounds(spec), replayed: p.id !== id };
 }
 
 export async function decide(c: Caller, action: "approve" | "pause" | "close", input: unknown) {
@@ -106,6 +104,7 @@ export async function decide(c: Caller, action: "approve" | "pause" | "close", i
         terms.confirmMicros !== limits.lifetimeMicros
       )
         throw new OpError("Confirm the full original plan ceiling.", 409);
+      await validateSetupApproval(tx, c, p);
       if (!cacheEnabled() || !isResearchConfigured())
         throw new OpError("Connect Research and its review store before activation.", 503);
       const policy = await tx.salesResearchPolicy.findUnique({ where: { userId } });

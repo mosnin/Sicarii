@@ -1,52 +1,41 @@
-import { FloatIn } from "@/components/ui/float-in";
-import { getDbUser } from "@/lib/server-user";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getAuthContextOrNull } from "@/lib/auth-utils";
 import { ProductContextEditor } from "@/components/dashboard/product-context-editor";
-
-export const dynamic = "force-dynamic";
-
-const PILLARS = [
-  { n: "01", label: "Agent-consumable", body: "Scalar reads this before it acts, discovering, enriching, and writing." },
-  { n: "02", label: "Single source of truth", body: "One canonical store of your positioning, ICP, and message fit." },
-  { n: "03", label: "Informed outreach", body: "Agents sell with understanding, not generic copy." },
-];
+import ui from "@/components/sales/setup.module.css";
 
 export default async function ProductContextPage() {
-  const user = await getDbUser();
-
+  const ctx = await getAuthContextOrNull();
+  if (!ctx) redirect("/sign-in");
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <FloatIn delay={0}>
-        <div className="relative overflow-hidden rounded-[8px] border border-border bg-card">
-          <div className="relative z-10 px-4 py-6 sm:px-6 sm:py-8">
-            <p className="text-xs font-medium text-primary/80">Scalar // Context</p>
-            <h1 className="mt-1 text-2xl font-semibold text-foreground">Product Context</h1>
-            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              A store of what you&apos;re selling, read by Scalar before every action,
-              so outreach is informed instead of generic. The better this is, the
-              sharper every agent touch becomes.
+    <div className={ui.page}>
+      <header className={ui.bar}>
+        <div>
+          <h1>Original product notes</h1>
+          <p>Background from onboarding and website training. These notes cannot approve a claim.</p>
+        </div>
+        <Link href="/knowledge">Open Knowledge</Link>
+      </header>
+      <div className={ui.split}>
+        <ProductContextEditor
+          initial={ctx.account.productContext ?? ""}
+          admin={ctx.workspaceRole === "admin"}
+        />
+        <aside className={ui.aside}>
+          <div className={ui.compact}>
+            <h2>Using these notes</h2>
+            <p>
+              Describe who you help, what they buy and the problem you solve. Scalar can use this background
+              to assess fit and suggest wording.
             </p>
+            <p>
+              Save your structured brief and dated evidence separately. Retraining from a website can replace
+              these notes.
+            </p>
+            <Link href="/settings?tab=offer">Website training and offers</Link>
           </div>
-        </div>
-      </FloatIn>
-
-      {/* Pillars */}
-      <FloatIn delay={0.04}>
-        <div className="grid gap-2 sm:grid-cols-3">
-          {PILLARS.map((item) => (
-            <div key={item.label} className="h-full rounded-[8px] border border-border bg-card p-3">
-              <span className="twenty-label tabular-nums">{item.n}</span>
-              <p className="mt-1 text-sm font-medium text-foreground">{item.label}</p>
-              <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{item.body}</p>
-            </div>
-          ))}
-        </div>
-      </FloatIn>
-
-      {/* Editor */}
-      <FloatIn delay={0.08}>
-        <ProductContextEditor initial={user?.productContext ?? ""} />
-      </FloatIn>
+        </aside>
+      </div>
     </div>
   );
 }

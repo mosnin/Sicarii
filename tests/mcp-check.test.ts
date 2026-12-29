@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as mcpPost } from "@/app/api/mcp/[transport]/route";
 import { prismaAdmetosStore } from "@/lib/admetos/store";
 import { resetKeyCaches } from "@/lib/admetos/tokens";
+import { defaultAiSdrConfig } from "@/lib/ai-sdr";
 import { FakeDb } from "./admetos-fakes";
 import { mockIssuer, TEST_ORG, type MockIssuer } from "./support/admetos-conformance/index.js";
 import { formatMcpCheck, readToolsFromManifest, runMcpCheck, runMcpEvals } from "./support/mcp-check";
@@ -88,6 +89,7 @@ afterAll(async () => {
 const handler: typeof fetch = async (input, init) => mcpPost(new Request(input, init));
 
 /** A workspace with an owner signed in through Admetos, and a contact and a company made through the MCP itself. */
+const setupId = randomUUID();
 const projectId = randomUUID();
 const taskId = randomUUID();
 const crmField = randomUUID();
@@ -151,6 +153,19 @@ async function seed() {
         [{ id:crmField,recordKind:"contact",label:"Tier",valueType:"TEXT",key:"tier",revision:1,options:[],description:null,archivedAt:null }] : [],
       findFirst: async ({where}:{where:{id:string;userId:string}})=>where.id===crmField&&where.userId===userId?{id:crmField}:null,
     },
+    salesSource: {findMany:async({where}:{where:{userId:string}})=>{
+      if(where.userId!==userId)throw Error("Unexpected evidence scope");
+      return [];
+    }},
+    knowledgeRevision:{findFirst:async()=>null},
+    ...Object.fromEntries(["mailbox","mailMessage"].map(table=>[table,{
+      findFirst:async()=>null,findMany:async()=>[],findUnique:async()=>null,count:async()=>0,groupBy:async()=>[],
+    }])),
+    aiSdrConfig:{findMany:async({where}:{where:{userId:string;id?:{in:string[]}}})=>{
+      if(where.userId!==userId || (where.id && !where.id.in.includes(setupId)))throw Error("Unexpected setup scope");
+      const terms=defaultAiSdrConfig();
+      return [{id:setupId,userId,revision:1,name:terms.name,state:terms.state,terms,updatedAt:now,plan:null}];
+    }},
     salesCrmValueChange: {findMany:async()=>[]},
     salesCrmView: {findMany:async()=>[]},
     salesCrmValue: {findMany:async()=>[]},
@@ -224,6 +239,8 @@ describe("Scalar MCP check", { timeout: 180_000 }, () => {
             {id:"person",label:"Name",kind:"crm",field:{kind:"core",field:"name"}},
           ]},rows:[{id:contactId}]
         },
+        sales_check_claims:{expectedRevision:0,claims:[{sourceId:setupId,statement:"Absent statement"}]},
+        sales_sdr_capacity:{setups:[{id:setupId,revision:1}]},
         sales_fields: {kind:"contact"},
         sales_records: {query:{schemaVersion:2,kind:"contact"},columns:["name","company"]},
         sales_field_history: {fieldId:crmField,record:{kind:"contact",id:contactId}},

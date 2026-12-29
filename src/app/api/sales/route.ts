@@ -67,7 +67,7 @@ function readSales(req: Request, view: string | null) {
       if (!admin) throw new OpError("Workspace admin required.", 403);
       return graph.graphStatus(c);
     }
-    if (params.get("view") === "sources") return { admin, sources: await kb.approved(userId) };
+    if (params.get("view") === "sources") return { admin, sources: await kb.approved(c) };
     if (params.get("view") === "domains") {
       const parsed = mail.page.safeParse(Object.fromEntries(params));
       if (!parsed.success) throw new OpError("Check the address filter and page.");

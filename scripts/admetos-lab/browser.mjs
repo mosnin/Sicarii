@@ -889,6 +889,13 @@ try {
   await text("Paused").first().waitFor();
   assert.equal(await text("Paused").count(),2);
   assert.deepEqual(failures,[]);
+  stage="Sales knowledge";
+  await page.setViewportSize({width:1280,height:860});
+  const {knowledgeBrowser}=await import("./knowledge-browser.mjs");
+  await knowledgeBrowser(page,origin,capture);
+  stage="Sales development";
+  const {sdrBrowser}=await import("./sdr-browser.mjs");
+  await sdrBrowser(page,origin,capture);
   stage="Treg plan";
   await page.setViewportSize({width:1280,height:860});
   await page.goto(origin+"/autopilot",{waitUntil:"domcontentloaded"});

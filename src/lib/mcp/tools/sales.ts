@@ -10,6 +10,7 @@ import type { ToolDeclaration } from "@/lib/admetos/mcp-tools";
 import { actorFrom, gated, type McpExtra } from "@/lib/mcp/helpers";
 import * as work from "@/lib/sales/work";
 import * as mail from "@/lib/sales/domains";
+import * as sdr from "@/lib/sales/sdr-tools";
 import { approved } from "@/lib/sales/knowledge";
 import { researchSummary } from "@/lib/sales/research-ledger";
 import { emailLookup, emailDescription } from "@/lib/sales/work-email";
@@ -202,11 +203,31 @@ export function registerSalesTools(server: McpServer) {
     call(e, "sales_guide", () => salesGuide(q)),
   );
   server.tool(
+    "sales_knowledge",sdr.descriptions.sales_knowledge,sdr.knowledgeInput.shape,READ,
+    (q,e)=>call(e,"sales_knowledge",c=>sdr.brief(c,q),90),
+  );
+  server.tool(
+    "sales_check_claims",sdr.descriptions.sales_check_claims,sdr.verifyClaims.shape,READ,
+    (q,e)=>call(e,"sales_check_claims",c=>sdr.verifyKnowledgeClaims(c,q),90),
+  );
+  server.tool(
+    "sales_sdr",sdr.descriptions.sales_sdr,sdr.listInput.shape,READ,
+    (q,e)=>call(e,"sales_sdr",c=>sdr.setups(c,q),60),
+  );
+  server.tool(
+    "sales_sdr_capacity",sdr.descriptions.sales_sdr_capacity,sdr.setupSelection.shape,READ,
+    (q,e)=>call(e,"sales_sdr_capacity",c=>sdr.capacity(c,q),20),
+  );
+  server.tool(
+    "sales_propose_sdr",sdr.descriptions.sales_propose_sdr,sdr.submitInput.shape,WRITE,
+    (q,e)=>call(e,"sales_propose_sdr",c=>sdr.submit(c,q),15),
+  );
+  server.tool(
     "sales_sources",
     "Read current human-approved facts, URLs and expiry dates for grounded messaging.",
     {},
     READ,
-    (_, e) => call(e, "sales_sources", (c) => approved(c.userId)),
+    (_, e) => call(e, "sales_sources", (c) => approved(c)),
   );
   server.tool(
     "sales_budget",
@@ -287,6 +308,11 @@ export const SALES_TOOL_DECLARATIONS: ToolDeclaration[] = [
   { name: "sales_report", effect: "write", compensation: "manual" },
   { name: "sales_operations", effect: "read" },
   { name: "sales_guide", effect: "read" },
+  { name: "sales_knowledge", effect: "read" },
+  { name: "sales_check_claims", effect: "read" },
+  { name: "sales_sdr", effect: "read" },
+  { name: "sales_sdr_capacity", effect: "read" },
+  { name: "sales_propose_sdr", effect: "write", compensation: "manual" },
   { name: "sales_sources", effect: "read" },
   { name: "sales_budget", effect: "read" },
   { name: "sales_prospects", effect: "external", areas: ["billing"] },

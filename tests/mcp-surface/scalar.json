@@ -738,6 +738,12 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
+    "sales_check_claims": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "sales_claim": {
       "destructiveHint": false,
       "idempotentHint": false,
@@ -786,6 +792,12 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "sales_knowledge": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "sales_mailboxes": {
       "destructiveHint": false,
       "idempotentHint": true,
@@ -823,6 +835,12 @@
       "readOnlyHint": false
     },
     "sales_propose_research_plan": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "sales_propose_sdr": {
       "destructiveHint": false,
       "idempotentHint": false,
       "openWorldHint": false,
@@ -899,6 +917,18 @@
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false
+    },
+    "sales_sdr": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "sales_sdr_capacity": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
     },
     "sales_set_fields": {
       "destructiveHint": false,
@@ -1085,8 +1115,8 @@
     "transport": "streamable-http"
   },
   "instructions": {
-    "length": 2408,
-    "sha256": "bc7e078080bba74ebaaaa55c462977ec2ed05ebd5f9def99a6a444b78b4383fb"
+    "length": 2596,
+    "sha256": "c57c15605c3fb8a9eda16781967c7ae8aee56732a2479d1e436d75b68c2150e8"
   },
   "kind": "server-snapshot",
   "prompts": [],
@@ -4437,6 +4467,50 @@
       "name": "sales_capture_workbook"
     },
     {
+      "description": "Compare 1 to 20 literal statements to their active human approvals at a revision. No network validation or sending permission.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "claims": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "sourceId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "statement": {
+                  "maxLength": 700,
+                  "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sourceId",
+                "statement"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          },
+          "expectedRevision": {
+            "maximum": 2147483646,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "claims",
+          "expectedRevision"
+        ],
+        "type": "object"
+      },
+      "name": "sales_check_claims"
+    },
+    {
       "description": "Lease up to 20 ready tasks for 15 minutes. Use a fresh requestKey per pull, reuse on retry. Set checks to skip or only for Treg tasks. No send or spend authority.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -5442,6 +5516,30 @@
       "name": "sales_guide"
     },
     {
+      "description": "Read current sales guidance and up to five approved quotes. Notes are unverified. Supply selected sourceIds or use the newest. Check expectedRevision when preparing a draft.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "expectedRevision": {
+            "maximum": 2147483646,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sourceIds": {
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "name": "sales_knowledge"
+    },
+    {
       "description": "Up to 50 mailbox requests, newest first. Use q for partial address and queue for review. At 50, use the last id as cursor.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -5708,6 +5806,36 @@
         "type": "object"
       },
       "name": "sales_propose_research_plan"
+    },
+    {
+      "description": "Attach a draft Treg research plan to an editable setup for human approval. Reuse the same UUID key and revision on retry. No spend, approval, import or send.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "key": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 2147483646,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "name": "sales_propose_sdr"
     },
     {
       "description": "Treg via Admetos wallet. Supply domain, title for sourcing or fullName for enrichment, and a micro-USD ceiling. Use a stable requestKey. Review only.",
@@ -7485,6 +7613,72 @@
         "type": "object"
       },
       "name": "sales_save_workbook"
+    },
+    {
+      "description": "List sales development setups, blockers and costs. Pass id for the exact research target and knowledge references. Follow next with before. No recipient data.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "before": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "take": {
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "sales_sdr"
+    },
+    {
+      "description": "Model shared daily capacity across 1 to 64 current setups. Pass setups as id and revision pairs. Planning only. No slot reservation or send authority.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "setups": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "revision": {
+                  "maximum": 2147483646,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "revision"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "setups"
+        ],
+        "type": "object"
+      },
+      "name": "sales_sdr_capacity"
     },
     {
       "description": "Set or clear up to 50 custom cells atomically. Pin each field and value revision. Repeat the same requestKey only for retries.",

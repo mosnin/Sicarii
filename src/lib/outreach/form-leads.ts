@@ -6,6 +6,7 @@
 // lead.created, and gets a first-answer draft that always waits for a human.
 // At most 50 such drafts per tenant per day.
 
+import { writerKnowledge } from "@/lib/knowledge-store";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
 import { candidates, matchesLead, recordLead, takeDraft } from "./lead-intake";
@@ -196,7 +197,7 @@ export async function draftLeadAnswer(
   const taken = await takeDraft(userId, input);
   if (!taken) return null;
   const { contact, lead, inbound } = taken;
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { productContext: true } });
+  const productContext = await writerKnowledge(userId);
   const written = await writeAnswer(userId, {
     kind: inbound ? "lead" : "manual",
     contact: { name: contact.name, title: contact.title, company: contact.company },
@@ -209,7 +210,7 @@ export async function draftLeadAnswer(
     offer: readOffer(settings.offer),
     timeZone: settings.defaultTimezone,
     emailRules: settings.emailRules,
-    productContext: user?.productContext ?? null,
+    productContext,
   });
   if (!written) return null;
   const mailboxId =

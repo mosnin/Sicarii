@@ -798,6 +798,27 @@
         "effect": "read"
       },
       {
+        "name": "sales_knowledge",
+        "effect": "read"
+      },
+      {
+        "name": "sales_check_claims",
+        "effect": "read"
+      },
+      {
+        "name": "sales_sdr",
+        "effect": "read"
+      },
+      {
+        "name": "sales_sdr_capacity",
+        "effect": "read"
+      },
+      {
+        "name": "sales_propose_sdr",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
         "name": "sales_sources",
         "effect": "read"
       },

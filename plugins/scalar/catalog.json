@@ -5,6 +5,7 @@
   {"slug": "scalar-controls", "group": "Access", "terms": "credits receipt wallet cost limit billing policy payment grant operations monitoring latency queues", "primary": ["sales_operations", "sales_budget", "admetos_approval"]},
   {"slug": "scalar-discover", "group": "Research", "terms": "icp segment company organization find leads fit", "primary": ["search_crm"]},
   {"slug": "scalar-prospect", "group": "Research", "terms": "sourcing contacts people data lookup enrichment domain role", "primary": ["sales_prospects", "sales_accounts", "sales_email"]},
+  {"slug": "scalar-sales-development", "group": "Research", "terms": "AI SDR setup sales development knowledge brief review evidence claim shared capacity warmup fleet", "primary": ["sales_sdr", "sales_sdr_capacity", "sales_knowledge", "sales_check_claims", "sales_propose_sdr"]},
   {"slug": "scalar-schedules", "group": "Research", "terms": "autopilot recurring scheduled routine approval budget ceiling pause plan"},
   {"slug": "scalar-workbooks", "group": "Research", "terms": "workbooks formula spreadsheet DAG calculation lookup Wilson Jeffreys scoring provenance review"},
   {"slug": "scalar-enrich", "group": "Research", "terms": "match accuracy email provenance identity contact", "primary": ["get_provenance", "get_contact", "get_entity", "update_contact"]},

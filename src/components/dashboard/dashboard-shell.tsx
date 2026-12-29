@@ -36,7 +36,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { type AdmetosAccount, AccountControl, AccountControlsProvider, WorkspaceControl } from "@/components/dashboard/account-controls";
-import { Receipt, Folder, Glasses, PuzzlePiece, Book, ChevronRight, Dismiss, Bot, Briefcase, Home, Calendar, Calculator, Message, Megaphone, Mail, PanelLeft, PanelLeftContract, Building, Bell, Send, ToggleLeft, Handshake } from "@/components/jiggicons";
+import { Target, Receipt, Folder, Glasses, PuzzlePiece, Book, ChevronRight, Dismiss, Bot, Briefcase, Home, Calendar, Calculator, Message, Megaphone, Mail, PanelLeft, PanelLeftContract, Building, Bell, Send, ToggleLeft, Handshake } from "@/components/jiggicons";
 import type { JiggiconAnimate, JiggiconVariant } from "jiggicons-react";
 
 // ── MobileNavContext ──────────────────────────────────────────────────────────
@@ -83,7 +83,8 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Autopilot", href: "/autopilot", icon: Bot, section: "workspace" },
   { label: "Insights", href: "/insights", icon: Receipt, section: "workspace" },
   { label: "Scalar", href: "/agent", icon: ScalarLogoIcon, section: "agent" },
-  { label: "Context", href: "/product-context", icon: Book, section: "agent" },
+  { label: "AI SDR", href: "/ai-sdr", icon: Target, section: "agent" },
+  { label: "Knowledge", href: "/knowledge", icon: Book, section: "agent" },
   { label: "Connect", href: "/connect", icon: PuzzlePiece, section: "agent" },
   { label: "Settings", href: "/settings", icon: ToggleLeft, section: "system" },
 ];
@@ -132,11 +133,13 @@ const LAUNCHPAD_TILES: Tile[] = [
       "Talk to Scalar, your agent. Search, enrich, and orchestrate your pipeline in plain language.",
     highlight: true,
   },
+  { label: "AI SDR", href: "/ai-sdr", description: "Plan a target, check sender capacity and submit research for review." },
+  { label: "Knowledge", href: "/knowledge", description: "Manage the sales brief, approved evidence and revision history." },
   {
-    label: "Product Context",
+    label: "Product notes",
     href: "/product-context",
     description:
-      "Ground your agents in your product - positioning, ICP, and message fit.",
+      "Edit the original notes from onboarding and website training.",
   },
   {
     label: "Radar",
@@ -225,7 +228,9 @@ const VIEW_SUBTITLES: Record<string, string> = {
   "/calendar": "Meetings and the sends waiting for their time",
   "/numbers": "What was found, sent, answered and booked",
   "/agent": "Talk to Scalar",
-  "/product-context": "What you sell, read before every action",
+  "/product-context": "Unverified background for targeting",
+  "/knowledge": "Sales guidance and approved statements",
+  "/ai-sdr": "Sales development plans and review",
   "/skills": "Playbooks for operating Scalar",
   "/settings": "Your account, sending, agent access and connections",
   "/connect": "Point your agent at Scalar and watch its first call land",

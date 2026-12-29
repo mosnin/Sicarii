@@ -28,7 +28,7 @@ Reuse a description within the same authorized session. Discard it on organizati
 
 Run [the signed gateway lab](../../scripts/admetos-lab/README.md) with the optional tokenizer to measure schema arrays, then search and description content arrays. These counts exclude prompt wrappers, task output, model responses, caching and provider charges. Check the current run before sizing a deployment. Prefer record IDs, stable cursors and one concise evidence reference over entire conversations.
 
-In the 176-tool candidate the signed lab discovered 185 definitions across two pages. With `o200k_base`, full tool arrays used 45,975 tokens. The compact gateway's nine definitions used 1,574. Searching `sales_work` and describing its definition took another 794. That session needed about 5.2% of full discovery for the lookup. Reuse the approved definition while the connection remains current. Use [outbox review](delivery.md) for compact message receipts. A [campaign report](outcomes.md) is a workspace read and can use the supervised reader. Ask for evidence detail only to diagnose a gap.
+In the 181-tool candidate the signed lab discovered 190 definitions across two pages. With `o200k_base`, full tool arrays used 47,499 tokens. The compact gateway's nine definitions used 1,574. Searching `sales_work` and describing its definition took another 794. That session needed about 5.0% of full discovery for the lookup. Reuse the approved definition while the connection remains current. Use [outbox review](delivery.md) for compact message receipts. A [campaign report](outcomes.md) is a workspace read and can use the supervised reader. Ask for evidence detail only to diagnose a gap.
 
 ## Verified distribution
 

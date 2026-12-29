@@ -121,6 +121,28 @@
     ]
   },
   {
+    "slug": "scalar-sales-development",
+    "name": "Review sales development setups",
+    "group": "Research",
+    "terms": "AI SDR setup sales development knowledge brief review evidence claim shared capacity warmup fleet",
+    "primary": [
+      "sales_sdr",
+      "sales_sdr_capacity",
+      "sales_knowledge",
+      "sales_check_claims",
+      "sales_propose_sdr"
+    ],
+    "tools": [
+      "sales_sdr",
+      "sales_sdr_capacity",
+      "sales_knowledge",
+      "sales_sources",
+      "sales_check_claims",
+      "sales_budget",
+      "sales_propose_sdr"
+    ]
+  },
+  {
     "slug": "scalar-schedules",
     "name": "Schedule Treg research",
     "group": "Research",

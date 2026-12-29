@@ -1490,6 +1490,56 @@ CREATE TABLE IF NOT EXISTS "scalar_sales_sources" (
 );
 
 -- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_knowledge_revisions" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "actor" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "document" JSONB NOT NULL,
+    "requestKey" TEXT NOT NULL,
+    "requestHash" TEXT NOT NULL,
+    "sourceId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_knowledge_revisions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sdr_configs" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "issuer" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "state" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "terms" JSONB NOT NULL,
+    "planId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "scalar_sdr_configs_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "scalar_sdr_revisions" (
+    "id" TEXT NOT NULL,
+    "configId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "actor" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "terms" JSONB NOT NULL,
+    "planId" TEXT,
+    "requestKey" TEXT NOT NULL,
+    "requestHash" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "scalar_sdr_revisions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "scalar_sales_domains" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
@@ -2386,6 +2436,12 @@ ALTER TABLE "scalar_sales_graph_pumps" ADD COLUMN IF NOT EXISTS "lastError" TIME
 ALTER TABLE "scalar_sales_graph_pumps" ADD COLUMN IF NOT EXISTS "failures" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "scalar_sales_sources" ADD COLUMN IF NOT EXISTS "revokedAt" TIMESTAMP(3);
 ALTER TABLE "scalar_sales_sources" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_knowledge_revisions" ADD COLUMN IF NOT EXISTS "sourceId" TEXT;
+ALTER TABLE "scalar_knowledge_revisions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_sdr_configs" ADD COLUMN IF NOT EXISTS "planId" TEXT;
+ALTER TABLE "scalar_sdr_configs" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "scalar_sdr_revisions" ADD COLUMN IF NOT EXISTS "planId" TEXT;
+ALTER TABLE "scalar_sdr_revisions" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "state" TEXT NOT NULL DEFAULT 'requested';
 ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "approvedBy" TEXT;
 ALTER TABLE "scalar_sales_domains" ADD COLUMN IF NOT EXISTS "receipt" TEXT;
@@ -3034,6 +3090,33 @@ CREATE INDEX IF NOT EXISTS "scalar_sales_graph_spaces_purgeAt_idx" ON "scalar_sa
 CREATE INDEX IF NOT EXISTS "scalar_sales_sources_userId_revokedAt_expiresAt_idx" ON "scalar_sales_sources"("userId", "revokedAt", "expiresAt");
 
 -- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sales_sources_userId_createdAt_id_idx" ON "scalar_sales_sources"("userId", "createdAt", "id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_knowledge_revisions_userId_revision_key" ON "scalar_knowledge_revisions"("userId", "revision");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_knowledge_revisions_userId_requestKey_key" ON "scalar_knowledge_revisions"("userId", "requestKey");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sdr_configs_userId_state_createdAt_id_idx" ON "scalar_sdr_configs"("userId", "state", "createdAt", "id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sdr_configs_id_userId_key" ON "scalar_sdr_configs"("id", "userId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sdr_configs_planId_userId_issuer_orgId_key" ON "scalar_sdr_configs"("planId", "userId", "issuer", "orgId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "scalar_sdr_revisions_userId_planId_idx" ON "scalar_sdr_revisions"("userId", "planId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sdr_revisions_configId_revision_key" ON "scalar_sdr_revisions"("configId", "revision");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_sdr_revisions_userId_requestKey_key" ON "scalar_sdr_revisions"("userId", "requestKey");
+
+-- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_sales_domains_userId_state_idx" ON "scalar_sales_domains"("userId", "state");
 
 -- CreateIndex
@@ -3128,6 +3211,9 @@ CREATE INDEX IF NOT EXISTS "scalar_research_plans_status_nextRunAt_id_idx" ON "s
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "scalar_research_plans_userId_createdAt_id_idx" ON "scalar_research_plans"("userId", "createdAt", "id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_plans_id_userId_issuer_orgId_key" ON "scalar_research_plans"("id", "userId", "issuer", "orgId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "scalar_research_plans_userId_keyHash_key" ON "scalar_research_plans"("userId", "keyHash");
@@ -3584,6 +3670,26 @@ EXCEPTION WHEN duplicate_object THEN null; END $$;
 
 -- AddForeignKey
 DO $$ BEGIN
+  ALTER TABLE "scalar_knowledge_revisions" ADD CONSTRAINT "scalar_knowledge_revisions_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sdr_configs" ADD CONSTRAINT "scalar_sdr_configs_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sdr_configs" ADD CONSTRAINT "scalar_sdr_configs_planId_userId_issuer_orgId_fkey" FOREIGN KEY ("planId", "userId", "issuer", "orgId") REFERENCES "scalar_research_plans"("id", "userId", "issuer", "orgId") ON DELETE NO ACTION ON UPDATE NO ACTION;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+  ALTER TABLE "scalar_sdr_revisions" ADD CONSTRAINT "scalar_sdr_revisions_configId_userId_fkey" FOREIGN KEY ("configId", "userId") REFERENCES "scalar_sdr_configs"("id", "userId") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
   ALTER TABLE "scalar_sales_domains" ADD CONSTRAINT "scalar_sales_domains_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN null; END $$;
 
@@ -3957,6 +4063,9 @@ ALTER TABLE "scalar_sales_receipts" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_graph_spaces" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_graph_pumps" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_sources" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_knowledge_revisions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sdr_configs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "scalar_sdr_revisions" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_domains" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_sales_domain_receipts" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "scalar_research_policies" ENABLE ROW LEVEL SECURITY;

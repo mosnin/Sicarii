@@ -28,6 +28,8 @@ model User {
   salesProjects      SalesProject[]
   salesGraphSpace    SalesGraphSpace?
   salesSources       SalesSource[]
+  knowledgeRevisions KnowledgeRevision[]
+  aiSdrConfigs        AiSdrConfig[]
   salesDomains       SalesDomain[]
   id                 String         @id @default(uuid())
   clerkId            String         @unique
@@ -2312,7 +2314,73 @@ model SalesSource {
   createdAt  DateTime  @default(now())
 
   @@index([userId, revokedAt, expiresAt])
+  @@index([userId, createdAt, id])
   @@map("scalar_sales_sources")
+}
+
+// Workspace guidance is versioned separately from primary evidence. A
+// revision records source changes by id. It never restores withdrawn
+// evidence. Each operation commits with its authority and retry key.
+model KnowledgeRevision {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  revision    Int
+  actor       String
+  action      String
+  document    Json
+  requestKey  String
+  requestHash String
+  sourceId    String?
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, revision])
+  @@unique([userId, requestKey])
+  @@map("scalar_knowledge_revisions")
+}
+
+// Review-only configuration. A linked Treg plan has its own immutable
+// proposal and a separate human approval. No field enables automatic mail.
+model AiSdrConfig {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  issuer     String
+  orgId      String
+  name       String
+  state      String
+  revision   Int
+  terms      Json
+  planId     String?
+  plan       SalesResearchPlan? @relation(fields: [planId, userId, issuer, orgId], references: [id, userId, issuer, orgId], onDelete: NoAction, onUpdate: NoAction)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  revisions  AiSdrRevision[]
+
+  @@unique([id, userId])
+  @@unique([planId, userId, issuer, orgId])
+  @@index([userId, state, createdAt, id])
+  @@map("scalar_sdr_configs")
+}
+
+model AiSdrRevision {
+  id          String   @id @default(uuid())
+  configId    String
+  userId      String
+  config      AiSdrConfig @relation(fields: [configId, userId], references: [id, userId], onDelete: Cascade)
+  revision    Int
+  actor       String
+  action      String
+  terms       Json
+  planId      String?
+  requestKey  String
+  requestHash String
+  createdAt   DateTime @default(now())
+
+  @@unique([configId, revision])
+  @@unique([userId, requestKey])
+  @@index([userId, planId])
+  @@map("scalar_sdr_revisions")
 }
 
 model SalesDomain {
@@ -2556,6 +2624,7 @@ model SalesFunding {
 // Recurring Treg plans have a separate, exact micro-USD budget. They never
 // translate research holds to CRM credits or fall through to legacy sourcing.
 model SalesResearchPlan {
+  salesSetup   AiSdrConfig?
   id           String   @id @default(uuid())
   userId       String
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -2578,6 +2647,7 @@ model SalesResearchPlan {
   updatedAt    DateTime @updatedAt
   runs         SalesResearchRun[]
 
+  @@unique([id, userId, issuer, orgId])
   @@unique([userId,keyHash])
   @@index([status,nextRunAt,id])
   @@index([userId,createdAt,id])

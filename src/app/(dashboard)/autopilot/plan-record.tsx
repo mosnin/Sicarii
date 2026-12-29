@@ -234,6 +234,10 @@ function Decision({ p, mutate, busy, admin }: { p: Entry; mutate: Mutate; busy: 
   const ended = p.reason === "expired";
   return (
     <div className={ui.block}>
+      {p.setup && <p>
+        <Link href={"/ai-sdr?id="+p.setup.id}>Review AI SDR setup, revision {p.setup.revision}</Link>.
+        {" "}Approval covers Research only.
+      </p>}
       {active ? (
         <>
           <p>Pausing stops new reservations. A lookup already in progress may still settle.</p>

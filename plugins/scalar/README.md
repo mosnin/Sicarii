@@ -19,6 +19,7 @@ The Skills page also copies or downloads one Markdown file. Compatible clients c
 | Query records, edit fields or save a view | [CRM records](skills/scalar-records/SKILL.md) |
 | Coordinate leased work | [Projects](skills/scalar-fleet/SKILL.md) |
 | Reconcile a payment or approval | [Controls](skills/scalar-controls/SKILL.md) |
+| Verify the brief and compare shared sender capacity | [Sales development](skills/scalar-sales-development/SKILL.md) |
 | Find accounts and buyers | [Discovery](skills/scalar-discover/SKILL.md), [Treg](skills/scalar-prospect/SKILL.md) |
 | Verify or link existing records | [Enrichment](skills/scalar-enrich/SKILL.md), [Contact links](skills/scalar-link-contacts/SKILL.md) |
 | Review new evidence | [Signals](skills/scalar-intent-monitors/SKILL.md) |

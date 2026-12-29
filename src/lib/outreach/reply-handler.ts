@@ -9,6 +9,7 @@
 //                        PENDING_APPROVAL) for the five answerable intents.
 // Nothing here sends mail. Nothing here removes an opt-out.
 
+import { writerKnowledge } from "@/lib/knowledge-store";
 import { prisma } from "@/lib/prisma";
 import { OpError } from "@/lib/op-error";
 import type { MailMessage } from "@/generated/prisma/client";
@@ -167,9 +168,9 @@ export async function draftReplyForMessage(
   let body = opts.body ? noDashes(opts.body.trim()) : null;
   let why = opts.body ? "Drafted by your agent." : "";
   if (!body) {
-    const [settings, user] = await Promise.all([
+    const [settings, productContext] = await Promise.all([
       getOutreachSettings(userId),
-      prisma.user.findUnique({ where: { id: userId }, select: { productContext: true } }),
+      writerKnowledge(userId),
     ]);
     const footers = [settings.optOutLine, settings.postalAddress];
     const written = await writeAnswer(userId, {
@@ -181,7 +182,7 @@ export async function draftReplyForMessage(
       offer: readOffer(settings.offer),
       timeZone: settings.defaultTimezone,
       emailRules: settings.emailRules,
-      productContext: user?.productContext ?? null,
+      productContext,
       instructions: opts.instructions ?? null,
     });
     if (!written) return null;

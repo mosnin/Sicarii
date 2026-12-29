@@ -65,6 +65,7 @@ export async function readPlans(c: Caller, raw: unknown) {
       orderBy: [...byDate],
       take: take + 1,
       include: {
+        salesSetup: {select:{id:true,revision:true}},
         runs: {
           where: { ordinal: q.run },
           orderBy: { ordinal: "desc" },
@@ -142,6 +143,7 @@ export async function readPlans(c: Caller, raw: unknown) {
         ...(q.id
           ? {
               spec,
+              ...(p.salesSetup ? {setup:p.salesSetup} : {}),
               steps: limits.steps,
               maxMicros: limits.maxMicros,
               approvedAt: p.approvedAt,
